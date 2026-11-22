@@ -215,7 +215,7 @@ def comfort(A, prefet, p1, kids, t1, period) -> None:
         from pypdf import PdfReader
         txt = "".join(p.extract_text() for p in PdfReader(io.BytesIO(r.content)).pages)
         check("le PDF contient les élèves présents, pas celui qui est parti, et aucun caractère invisible",
-              "ELEVE1" in txt and "Fiche de cotation" in txt and " " not in txt and " " not in txt, txt[:120])
+              "ELEVE1" in txt and "FICHE DES POINTS" in txt and " " not in txt and " " not in txt, txt[:120])
     except ImportError:
         pass
     check("fiche imprimable refusée à un enseignant d'un autre cours",

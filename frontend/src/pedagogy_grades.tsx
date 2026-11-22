@@ -11,13 +11,13 @@ import {Button, Skeleton} from './platform/ui';
 
 /* V2 lot 3b — grade entry (owner 2026-11-22: « les enseignants ne doivent pas se plaindre… même à la main c'est bien »).
    Faster than the paper register: type the mark, Enter → saved and next pupil (no « Enregistrer » button, no column
-   jump); « a » = absent, « d » = dispensé; a pasted column fills the empty cells; each row shows its state (saved,
+   jump); « a » = absent (a missing mark: « non classé » on the bulletin until made up); a pasted column fills the empty cells; each row shows its state (saved,
    waiting for the network, conflict). Parent project rules are enforced by the server (maximum, no exam column for a
    course without exam, calendar window, the teacher of the course only). */
 
 type RowState = 'idle' | 'saving' | 'saved' | 'queued' | 'error' | 'conflict';
 type Row = {text: string; saved: Pick<GradePupil, 'status' | 'value' | 'version'>; state: RowState; message?: string; theirs?: {status: GradePupil['status']; value: number | null; version: number}};
-const shown = (s: Pick<GradePupil, 'status' | 'value'>) => s.status === 'NOTE' ? String(s.value) : s.status === 'ABSENT' ? 'a' : s.status === 'DISPENSE' ? 'd' : '';
+const shown = (s: Pick<GradePupil, 'status' | 'value'>) => s.status === 'NOTE' ? String(s.value) : s.status === 'ABSENT' ? 'a' : s.status === 'DISPENSE' ? 'd' : '';   // DISPENSE: old rows only
 const STATE_WHY: Record<string, string> = {CLOSED: 'La saisie de cette période est clôturée par la direction.', UPCOMING: 'Cette période n’a pas encore commencé.',
   DRAFT: 'Le calendrier n’est pas encore validé par la direction.', ONGOING: '', OPEN: ''};
 const TIP_KEY = 'edusync.grades.tip.seen';
@@ -90,7 +90,7 @@ export function GradeEntry({token, classId, course, onBack}: {token: string; cla
   const empty = present.filter(p => !(rows[p.student_id]?.text)).length;
   const needle = q.trim().toLowerCase();
   const visible = (p: GradePupil) => (!needle || p.name.toLowerCase().includes(needle)) && (!onlyEmpty || !(rows[p.student_id]?.text) || p.departed);
-  const file = `fiche-${sheet.class.label}-${sheet.course.label}-${sheet.period.code}.pdf`.replace(/\s+/g, '-');
+  const file = `fiche-des-points-${sheet.class.label}-${sheet.course.label}.pdf`.replace(/\s+/g, '-');
   return <div className="pgr">
     <header className="pgr-head">
       <button type="button" className="pgr-back" onClick={onBack}><NavGlyph g="chevronLeft" size={18}/>Mes classes</button>
@@ -108,7 +108,7 @@ export function GradeEntry({token, classId, course, onBack}: {token: string; cla
       {empty > 0 && <button type="button" className="pcd-follow" aria-pressed={onlyEmpty} onClick={() => setOnlyEmpty(x => !x)}>Sans cote ({empty})</button>}
     </div>}
     {sheet.can_enter && tip && <div className="pgr-tip"><NavGlyph g="sparkles" size={16}/><span>Tapez la cote puis <b>Entrée</b> (ou « Suivant ») : elle est enregistrée et on passe à l’élève suivant.
-      <b>a</b> (ou le bouton « Abs. ») = absent à cette évaluation, <b>d</b> = dispensé (excusé par la direction).</span>
+      <b>a</b> (ou le bouton « Abs. ») = absent à cette évaluation : sans cote de rattrapage, l’élève sera « non classé » au bulletin.</span>
       <button type="button" aria-label="Compris" onClick={() => { setTip(false); try { localStorage.setItem(TIP_KEY, '1'); } catch { /* private mode */ } }}>Compris</button></div>}
     <ol className="pgr-list">{sheet.pupils.map((p, i) => {
       const r = rows[p.student_id] ?? {text: '', saved: {status: null, value: null, version: null}, state: 'idle' as RowState};
@@ -145,8 +145,8 @@ export function GradeEntry({token, classId, course, onBack}: {token: string; cla
     </div>}
     <div className="pgr-foot">
       {sheet.can_enter && <Button icon="doc" onClick={() => setPaste(true)}>Coller une liste de cotes</Button>}
-      <Button icon="print" onClick={() => void downloadGradeSheetPdf(token, classId, course, sheet.period.code, false, file).catch(e => toast.error(friendlyError(e)))}>Fiche vierge à imprimer</Button>
-      {marks.length > 0 && <Button icon="print" onClick={() => void downloadGradeSheetPdf(token, classId, course, sheet.period.code, true, file).catch(e => toast.error(friendlyError(e)))}>Fiche avec les cotes</Button>}
+      <Button icon="print" onClick={() => void downloadGradeSheetPdf(token, classId, course, sheet.period.code, false, file).catch(e => toast.error(friendlyError(e)))}>Fiche des points vierge</Button>
+      <Button icon="print" onClick={() => void downloadGradeSheetPdf(token, classId, course, sheet.period.code, true, file).catch(e => toast.error(friendlyError(e)))}>Fiche des points remplie</Button>
     </div>
     {paste && <PasteDialog token={token} sheet={sheet} classId={classId} course={course} onClose={() => setPaste(false)} onDone={() => { setPaste(false); load(sheet.period.code); }}/>}
   </div>;

@@ -2,7 +2,7 @@
 and the directors follow and read (no entry) and steer through the calendar (close / reopen a period).
 
 GET  /pedagogy/grades/sheet?class_id&course_code[&period]   the class list for one course and period, with the marks
-PUT  /pedagogy/grades/cell                                  one mark (what was typed: « 14 », « a », « d », empty) —
+PUT  /pedagogy/grades/cell                                  one mark (what was typed: « 14 », « a », empty) —
                                                             saved at once; a replay of the same value changes nothing;
                                                             a different value over a newer version → 409 (no silent overwrite)
 POST /pedagogy/grades/paste                                 a pasted column fills the EMPTY cells in class order
@@ -312,16 +312,42 @@ class RemindIn(BaseModel):
 def sheet_pdf(class_id: UUID, course_code: str, period: str | None = Query(default=None, max_length=4), with_marks: bool = False,
               actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services),
               _module: ActorContext = Depends(require_pedagogy)):
-    """The printable grade sheet (empty, or with the marks already entered) — paper in class, typed or pasted later."""
+    """The « FICHE DES POINTS » of the parent project (validated paper model): the whole year of one course in one class,
+    empty or with the marks already entered and the computed totals. `period` is accepted for old links and ignored."""
     from fastapi.responses import Response as RawResponse
-    from edusync.modules.pedagogy.application.documents import grade_sheet_pdf, school_identity
+    from edusync.modules.access.api.router import _user_cards
+    from edusync.modules.pedagogy.application.documents import school_identity
+    from edusync.modules.pedagogy.application.points_sheet import points_sheet_pdf
+    from edusync.modules.pedagogy.domain import results as rs
     with _tx(services, actor) as conn:
         ctx = _context(conn, actor, class_id, course_code.strip().upper())
-        sheet_ = _sheet(conn, actor, ctx, _period(ctx, period.strip().upper() if period else None))
+        pupils = [p for p in _pupils(conn, actor, ctx) if not p["departed"]]
+        rows = conn.execute(text("""SELECT student_id,period_code,status,value FROM pedagogy_grades
+            WHERE school_id=:s AND class_id=:c AND course_code=:k"""),
+            {"s": str(actor.school_id), "c": str(class_id), "k": ctx["line"]["course_code"]}).mappings().all()
+        people = conn.execute(text("""SELECT 'PROF' AS role, m.user_id FROM pedagogy_teaching_assignments a JOIN school_memberships m ON m.id=a.membership_id
+              WHERE a.class_id=:c AND a.course_code=:k
+            UNION ALL SELECT 'TITULAIRE', m.user_id FROM pedagogy_class_titulars t JOIN school_memberships m ON m.id=t.membership_id
+              WHERE t.class_id=:c"""), {"c": str(class_id), "k": ctx["line"]["course_code"]}).mappings().all()
+        section = conn.execute(text("SELECT section_code FROM ref_classes WHERE code=:r"), {"r": ctx["class"]["ref_class_code"]}).scalar_one_or_none()
         school = school_identity(conn, actor.school_id)
-    pdf = grade_sheet_pdf(school=school, year_label=ctx["year"]["label"], class_label=sheet_["class"]["label"], course_label=sheet_["course"]["label"],
-                          period_label=sheet_["period"]["label"], maximum=sheet_["period"]["max"], pupils=sheet_["pupils"], with_marks=with_marks)
-    name = f"fiche-{sheet_['class']['label']}-{sheet_['course']['code']}-{sheet_['period']['code']}.pdf".replace(" ", "-")
+    cards = _user_cards(services, {str(p["user_id"]) for p in people})
+    who = {r: ", ".join(sorted({cards.get(str(p["user_id"]), {}).get("full_name", "") for p in people if p["role"] == r} - {""})) for r in ("PROF", "TITULAIRE")}
+    marks: dict[str, dict[str, int]] = {}
+    absent: dict[str, dict[str, bool]] = {}
+    for r in rows:
+        if r["status"] == "NOTE":
+            marks.setdefault(str(r["student_id"]), {})[r["period_code"]] = r["value"]
+        elif r["status"] == "ABSENT":
+            absent.setdefault(str(r["student_id"]), {})[r["period_code"]] = True
+    line = rs.Line(ctx["line"]["course_code"], ctx["line"]["label"], ctx["maxima"], has_exam=ctx["line"]["has_exam"])
+    pdf = points_sheet_pdf(school_name=school.get("name") or "École", class_label=ctx["class"]["label"], course_label=ctx["line"]["label"],
+                           year_label=ctx["year"]["label"], teacher=who["PROF"], titular=who["TITULAIRE"],
+                           section_word={"PRI": "PRIMAIRE", "MAT": "MATERNELLE"}.get(section or "", "SECONDAIRE"),
+                           structure=ctx["class"]["structure"] or "SEMESTRIEL", line=line,
+                           pupils=[{"name": p["name"], "marks": marks.get(p["student_id"], {}), "absent": absent.get(p["student_id"], {})} for p in pupils],
+                           with_marks=with_marks)
+    name = f"fiche-des-points-{ctx['class']['label']}-{ctx['line']['course_code']}.pdf".replace(" ", "-")
     return RawResponse(pdf, media_type="application/pdf", headers={"Content-Disposition": f'inline; filename="{name}"'})
 
 

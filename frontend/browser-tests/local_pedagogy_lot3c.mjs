@@ -73,7 +73,7 @@ try {
     const sum = await p.locator('.pgr-sum').innerText().catch(() => '');
     step('résumé de la classe : moyenne, sous la moitié, meilleure · plus faible, sans cote', /moyenne sur 40/.test(sum) && /sous la moitié/.test(sum), sum);
     await p.screenshot({path: `${OUT}/3_sheet_summary_390.png`, fullPage: true});
-    const [dl] = await Promise.all([p.waitForEvent('download', {timeout: 15000}), p.getByRole('button', {name: 'Fiche vierge à imprimer'}).click()]);
+    const [dl] = await Promise.all([p.waitForEvent('download', {timeout: 15000}), p.getByRole('button', {name: 'Fiche des points vierge'}).click()]);
     const file = await dl.path(); const head = fs.readFileSync(file).subarray(0, 5).toString();
     step('fiche vierge à imprimer : un vrai PDF téléchargé', head === '%PDF-' && dl.suggestedFilename().endsWith('.pdf'), dl.suggestedFilename());
     fs.copyFileSync(file, `${OUT}/fiche_vierge.pdf`);
