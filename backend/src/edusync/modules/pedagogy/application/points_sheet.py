@@ -11,14 +11,21 @@ Drawn on the canvas (not a flowing table) so that every line sits where it sits 
 from __future__ import annotations
 
 from io import BytesIO
+from pathlib import Path
 
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4, landscape
 from reportlab.pdfgen import canvas
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
 
 from edusync.modules.pedagogy.domain import results as rs
 
-FONT, BOLD = "Helvetica", "Helvetica-Bold"          # paper: Calibri / Calibri-Bold (metric twin « Carlito » once allowed)
+FONTS = Path(__file__).resolve().parents[1] / "reference" / "fonts"
+FONT, BOLD = "Carlito", "Carlito-Bold"                # paper: Calibri; Carlito is its free metric twin (OFL, owner OK 2026-11-23)
+for _name, _file in ((FONT, "Carlito-Regular.ttf"), (BOLD, "Carlito-Bold.ttf")):
+    if _name not in pdfmetrics.getRegisteredFontNames():
+        pdfmetrics.registerFont(TTFont(_name, str(FONTS / _file)))
 RED = colors.HexColor("#C00000")
 # (column, header text, superscript) — the paper's own words
 HEAD = {"P1": ("1", "ère", " P"), "P2": ("2", "ème", " P"), "P3": ("3", "ème", " P"), "P4": ("4", "ème", " P"),
@@ -45,7 +52,7 @@ def points_sheet_pdf(*, school_name: str, class_label: str, course_label: str, y
     page = A4 if structure == "SEMESTRIEL" else landscape(A4)
     W, H = page
     buf = BytesIO()
-    c = canvas.Canvas(buf, pagesize=page)
+    c = canvas.Canvas(buf, pagesize=page, initialFontName=FONT, initialFontSize=9.5)
     c.setTitle(f"Fiche des points - {class_label} - {course_label}"); c.setAuthor(school_name)
     left, right = 30.0, W - 30.0
     name_w = (right - left) * (.36 if structure == "SEMESTRIEL" else .30)

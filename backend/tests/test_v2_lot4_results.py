@@ -85,3 +85,17 @@ def test_results_route_is_wired_guarded_and_proven_in_ci():
     assert "is_titular" in api and "pedagogy.grades.read" in api                    # direction or titular only
     assert "pedagogy_results_router" in (root / "backend/src/edusync/bootstrap/app.py").read_text(encoding="utf-8")
     assert "tools/ci/pedagogy_results_postgres_integration.py" in (root / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+
+
+def test_points_sheet_uses_the_free_calibri_twin_with_its_licence():
+    """Owner 2026-11-23: Carlito (OFL), metric twin of the paper's Calibri, embedded in the sheet."""
+    import io
+    from pathlib import Path
+    from pypdf import PdfReader
+    from edusync.modules.pedagogy.application.points_sheet import FONTS, points_sheet_pdf
+    assert (FONTS / "OFL.txt").read_text(encoding="utf-8").startswith("Copyright 2013 The Carlito Project Authors")
+    pdf = points_sheet_pdf(school_name="École", class_label="1re A", course_label="Français", year_label="2026-2027", teacher="", titular="",
+                           section_word="SECONDAIRE", structure="SEMESTRIEL", line=rs.Line("FR", "Français", MX), pupils=[], with_marks=False)
+    fonts = {str(f.get_object()["/BaseFont"]) for f in PdfReader(io.BytesIO(pdf)).pages[0]["/Resources"]["/Font"].values()}
+    assert any("Carlito" in f for f in fonts) and not any("Helvetica" in f for f in fonts), fonts
+    assert Path(FONTS).is_dir()
