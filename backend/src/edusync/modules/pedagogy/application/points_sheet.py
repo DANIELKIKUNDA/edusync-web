@@ -6,7 +6,9 @@ One sheet per class × course for the WHOLE year, exactly the paper layout: scho
 PROF, COURS / TITULAIRE, ANNEE SCOLAIRE / SECTION, then the grid — header row (1ère P, 2ème P, EXAM, TOT, …, TG), the
 « MAXIMA » band, the « N° | NOMS POST-NOMS ET PRENOM » row carrying the maxima, one row per pupil. Secondary and CTEB:
 two semesters (portrait); primary: three trimesters (landscape, same grid). Exam cells of a course without exam are
-hatched, as on the official bulletins. Totals are computed (domain.results), never typed; a mark under half is red.
+hatched, as on the official bulletins. Totals are computed (domain.results), never typed, and only when EVERY mark of
+the total is there (owner 2026-11-23: a pupil with a blank gets no total — the teacher must give the missing mark first);
+a missing mark — never typed or « a » — is an EMPTY cell; a mark or a total under half of its maximum is red.
 Drawn on the canvas (not a flowing table) so that every line sits where it sits on paper."""
 from __future__ import annotations
 
@@ -135,9 +137,7 @@ def points_sheet_pdf(*, school_name: str, class_label: str, course_label: str, y
             value, mx = rs.course_cell(line, structure, code, p.get("marks", {}))
             if mx <= 0:
                 continue
-            if value is None and code in rs.SIMPLE and p.get("absent", {}).get(code):
-                c.setFillColor(RED); c.setFont(FONT, 9); c.drawCentredString(x_col(i) + col_w / 2, y + 5, "a")
-            elif value is not None:
+            if value is not None:                         # a missing mark (never typed, or « a ») stays an empty cell
                 c.setFillColor(RED if rs.is_red(value, mx) else colors.black)
                 c.setFont(BOLD if code in ("TOT_S1", "TOT_S2", "TOT_T1", "TOT_T2", "TOT_T3", "TG") else FONT, 9.5)
                 c.drawCentredString(x_col(i) + col_w / 2, y + 5, str(value))

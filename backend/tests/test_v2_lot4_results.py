@@ -99,3 +99,23 @@ def test_points_sheet_uses_the_free_calibri_twin_with_its_licence():
     fonts = {str(f.get_object()["/BaseFont"]) for f in PdfReader(io.BytesIO(pdf)).pages[0]["/Resources"]["/Font"].values()}
     assert any("Carlito" in f for f in fonts) and not any("Helvetica" in f for f in fonts), fonts
     assert Path(FONTS).is_dir()
+
+
+def test_points_sheet_business_rules_blank_stays_blank_no_total_red_failures():
+    """Owner 2026-11-23: no « a » on the sheet (an empty cell); no total for a pupil with a blank — the teacher must give
+    the missing mark first; failures written in red."""
+    import io
+    from pypdf import PdfReader
+    from edusync.modules.pedagogy.application.points_sheet import points_sheet_pdf
+    sem = {"P1": 20, "P2": 20, "EX1": 40, "P3": 20, "P4": 20, "EX2": 40, "P5": 0, "P6": 0, "EX3": 0}
+    pupils = [{"name": "ZOLA", "marks": {"P1": 7, "EX1": 33, "P3": 11, "P4": 12, "EX2": 31}, "absent": {"P2": True}}]
+    pdf = points_sheet_pdf(school_name="École", class_label="1re A", course_label="Français", year_label="2026-2027", teacher="", titular="",
+                           section_word="SECONDAIRE", structure="SEMESTRIEL", line=rs.Line("FR", "Français", sem), pupils=pupils, with_marks=True)
+    page = PdfReader(io.BytesIO(pdf)).pages[0]
+    tokens = page.extract_text().split()
+    assert "a" not in tokens and "Abs." not in tokens                          # the absence is an empty cell
+    assert "54" in tokens                                                      # S2 complete: 11 + 12 + 31
+    assert "40" not in tokens[tokens.index("ZOLA"):]                           # S1 has a blank: no TOT (7 + 33)
+    assert "94" not in tokens and "134" not in tokens                          # and no TG
+    stream = page.get_contents().get_data().decode("latin-1")
+    assert ".752941 0 0 rg" in stream                                         # 7 / 20: written in red (#C00000)
