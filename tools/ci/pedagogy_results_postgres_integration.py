@@ -104,6 +104,62 @@ def run() -> None:
         pass
 
 
+def referential_fixes() -> None:
+    """Lot 4b: programmes adopted BEFORE the correction of the referential (official bulletins) are corrected once."""
+    from three_roles_postgres_integration import ENGINE, text
+    print("\n== V2 lot 4b — programmes déjà adoptés corrigés d'après les bulletins officiels (23/11/2026)")
+    B = school("C")
+    grant_pedagogy(B["id"])
+    prefet = with_role("PREFET_ETUDES", B)
+    c4 = school_class(B, "SECONDAIRE", "4e Foresterie", "H4", "FOR")
+    c1 = school_class(B, "SECONDAIRE", "1re Hydro", "H1", "HYDRO")
+    c5 = school_class(B, "SECONDAIRE", "4e Vétérinaire", "H4", "VET")
+    as_(prefet).post("/api/v1/pedagogy/class-links/accept-suggestions")
+    links = dict(one_all("SELECT k.ref_class_code, k.class_id FROM pedagogy_class_links k WHERE k.class_id = ANY(:ids)", ids=[str(c4), str(c1), str(c5)]))
+    check("les classes sont reliées à 4FOR, 1HYDRO et 4VET", {"4FOR", "1HYDRO", "4VET"} <= set(links), links)
+    as_(prefet).post("/api/v1/pedagogy/programmes/adopt-official", json={})
+    prog = dict(one_all("SELECT ref_class_code, id FROM pedagogy_programmes WHERE school_id=:s", s=B["id"]))
+    check("le référentiel corrigé n'a plus « Pour le contrôle » : programme 4FOR adopté sans ce faux cours",
+          one("SELECT count(*) FROM pedagogy_programme_lines WHERE programme_id=:p AND course_code='POUR_LE_CONTROLE'", p=prog["4FOR"])[0] == 0)
+    check("1HYDRO adoptée avec les « Travaux pratiques » de la page officielle",
+          one("SELECT count(*) FROM pedagogy_programme_lines WHERE programme_id=:p AND course_code='TRAVAUX_PRATIQUES'", p=prog["1HYDRO"])[0] == 1)
+    # the state of a school that adopted BEFORE the correction: the fake course is there, the official one missing
+    sql("INSERT INTO ref_courses(code,label) VALUES('POUR_LE_CONTROLE','Pour le contrôle') ON CONFLICT DO NOTHING")
+    for cls in ("4FOR", "4VET"):
+        sql("UPDATE pedagogy_programme_lines SET sort_order=sort_order+1 WHERE programme_id=:p AND sort_order>=3", p=prog[cls])
+        sql("""INSERT INTO pedagogy_programme_lines(programme_id,school_id,course_code,sort_order,source,mandatory,has_exam,calculable,semester_structure,
+              max_p1,max_p2,max_ex1,max_p3,max_p4,max_ex2,max_p5,max_p6,max_ex3) VALUES(:p,:s,'POUR_LE_CONTROLE',3,'OFFICIEL',true,true,true,true,10,10,20,10,10,20,0,0,0)""",
+            p=prog[cls], s=B["id"])
+    sql("DELETE FROM pedagogy_programme_lines WHERE programme_id=:p AND course_code='TRAVAUX_PRATIQUES'", p=prog["1HYDRO"])
+    kid = pupil(B, c5, "VETO", "F")
+    sql("""INSERT INTO pedagogy_grades(school_id,academic_year_id,class_id,student_id,course_code,period_code,status,value,max_value,entered_by)
+        VALUES(:s,:y,:c,:st,'POUR_LE_CONTROLE','P1','NOTE',7,10,:m)""", s=B["id"], y=B["year"], c=c5, st=kid, m=prefet.membership_id)
+    migration = (Path(__file__).resolve().parents[2] / "backend/migrations/0128_pedagogy_referential_fixes.sql").read_text(encoding="utf-8")
+    for _ in range(2):                                                          # the update runs again: nothing changes twice
+        with ENGINE.begin() as c:
+            c.exec_driver_sql(migration, execution_options={"no_parameters": True})
+    order4 = [r[0] for r in one_all("SELECT course_code FROM pedagogy_programme_lines WHERE programme_id=:p ORDER BY sort_order", p=prog["4FOR"])]
+    check("4FOR adoptée avant la correction : « Pour le contrôle » retiré, ordre officiel recompacté (1, 2, 3…)",
+          "POUR_LE_CONTROLE" not in order4 and [r[0] for r in one_all("SELECT sort_order FROM pedagogy_programme_lines WHERE programme_id=:p ORDER BY sort_order",
+          p=prog["4FOR"])] == list(range(1, len(order4) + 1)) and order4[:3] == ["RELIGION", "EDUCATION_A_LA_VIE", "EDUCATION_CIVIQUE_ET_MORALE"], order4[:4])
+    check("une cote déjà saisie n'est jamais effacée : 4VET garde la ligne et sa cote, la trace le dit",
+          one("SELECT count(*) FROM pedagogy_programme_lines WHERE programme_id=:p AND course_code='POUR_LE_CONTROLE'", p=prog["4VET"])[0] == 1
+          and one("SELECT count(*) FROM pedagogy_grades WHERE student_id=:s", s=kid)[0] == 1
+          and one("SELECT outcome FROM pedagogy_referential_fixes WHERE programme_id=:p AND fix_code='4B-DEL-POUR_LE_CONTROLE'", p=prog["4VET"])[0] == "KEPT_GRADES")
+    tp = one_all("SELECT sort_order, has_exam, max_p1, max_ex1 FROM pedagogy_programme_lines WHERE programme_id=:p AND course_code='TRAVAUX_PRATIQUES'", p=prog["1HYDRO"])
+    last = one("SELECT max(sort_order) FROM pedagogy_programme_lines WHERE programme_id=:p", p=prog["1HYDRO"])[0]
+    check("1HYDRO : les « Travaux pratiques » manquants ajoutés une seule fois, à la fin, sans examen, 100 par période",
+          len(tp) == 1 and tp[0][0] == last and tp[0][1] is False and tp[0][2] == 100 and tp[0][3] == 0, tp)
+    check("chaque correction appliquée est tracée pour l’école (une fois par programme)",
+          one("SELECT count(*) FROM pedagogy_referential_fixes WHERE school_id=:s", s=B["id"])[0] >= 3)
+
+
+def one_all(query: str, **params):
+    from three_roles_postgres_integration import ENGINE, text
+    with ENGINE.begin() as c:
+        return c.execute(text(query), {k: (str(v) if isinstance(v, uuid.UUID) else v) for k, v in params.items()}).all()
+
+
 def sql_all(A: dict, class_id) -> list[tuple[str, str, int]]:
     """Calculable courses of the class with a P1 maximum: (code, label, max P1)."""
     from three_roles_postgres_integration import ENGINE, text
@@ -116,6 +172,7 @@ def sql_all(A: dict, class_id) -> list[tuple[str, str, int]]:
 
 def main() -> int:
     run()
+    referential_fixes()
     CLIENT.__exit__(None, None, None)
     fails = [r for r in RESULTS if r[0] == "FAIL"]
     print(f"\n{len(RESULTS) - len(fails)}/{len(RESULTS)} PASS · {len(fails)} FAIL")

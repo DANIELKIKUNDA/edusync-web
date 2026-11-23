@@ -9,8 +9,8 @@ Ces données viennent du projet père `DANIELKIKUNDA/educsunc-platform`, dossier
 | `sections.json` | Maternelle, Primaire, Secondaire | 3 |
 | `options.json` | options d'études : code officiel, sigle et groupe (GENERAL, GROUPE_1, GROUPE_2) | 51 |
 | `classes.json` | classes officielles : section, option, cycle, structure d'évaluation | 215 |
-| `courses.json` | cours officiels, chacun présent une seule fois | 485 |
-| `programmes.json` | programmes par classe : ordre du bulletin, maxima P1 P2 EX1 P3 P4 EX2 P5 P6 EX3 | 130 programmes, 2 658 lignes |
+| `courses.json` | cours officiels, chacun présent une seule fois | 482 |
+| `programmes.json` | programmes par classe : ordre du bulletin, maxima P1 P2 EX1 P3 P4 EX2 P5 P6 EX3 | 130 programmes, 2 652 lignes |
 
 **Structures d'évaluation**
 - Primaire : trimestriel, soit P1 à P6 et EX1 à EX3.
@@ -31,6 +31,44 @@ Règles : **« l'examen est toujours le double de la période »** ; un cours sa
 27 noms étaient mal encodés dans la source (par exemple « PÃ©dagogie » au lieu de « Pédagogie ») ; ils ont été réparés.
 
 Les intitulés de domaine utilisent désormais tous la même apostrophe. Par exemple, « L’UNIVERS SOCIAL ET ENVIRONNEMENT » s'écrivait de deux façons.
+
+## Corrections d'après les bulletins officiels (23/11/2026, lot 4b)
+
+Chaque programme a été comparé, ligne par ligne, à la page du **bulletin officiel MINEDUC 2024-2025** de sa classe
+(cours, ordre, maxima). Règle du propriétaire : **le bulletin officiel fait foi**. Après correction, 113 pages sur 118
+concordent exactement ; les 5 autres ne diffèrent que par une abréviation ou une coquille imprimée sur la page
+officielle (par exemple « 10 » au lieu de « 100 » pour l'examen de Français en 2HYDRO).
+
+**Faux cours retirés** : mots du bulletin pris pour des cours lors de l'import du projet père.
+
+| Cours retiré | Classes | Origine |
+|---|---|---|
+| « Pour le contrôle » | 4FOR, 4HEB, 4HP, 4IA, 4LM, 4MMO, 4MUS, 4PN, 4PPS, 4VET | texte du cadre « Examen d'État » |
+| « Obt. » et « MAX » | 4SOC | titres de colonnes |
+
+**Cours absents de la page officielle, retirés** :
+
+| Classe | Cours retirés |
+|---|---|
+| 3HYDRO | « O.d.t. », « R.d.m. » |
+| 4HYDRO | « O.d.t. » |
+| 3MA | « T.h.p. » |
+
+**Cours de la page officielle qui manquaient, ajoutés à leur place** :
+
+| Classe | Cours ajouté | Maxima |
+|---|---|---|
+| 1HYDRO, 2HYDRO, 3HYDRO | Travaux pratiques (sans examen) | 100 par période |
+| 2NOR | Travaux pratiques (sans examen), avant le stage | 100 par période |
+| 4MEN | Religion, Éducation à la vie, Éducation civique et morale | 10 par période |
+| 1HP | Travaux musicale / Écriture | 20 par période |
+| 1TCC, 2TCC | Travaux ménagers (sans examen) | 20 par période |
+
+Les écoles qui avaient déjà adopté ces programmes sont corrigées à la mise à jour : le faux cours est retiré s'il n'a
+aucune cote, le cours manquant est ajouté, l'ordre officiel est rétabli. Une cote déjà saisie n'est jamais effacée.
+
+Correspondance confirmée : la page « Pédagogie générale / cycle court » est celle de la **Normale** (1NOR, 2NOR).
+Page officielle encore manquante : **4e Scientifique** (4SC).
 
 ## Ce qui manque dans la source
 
