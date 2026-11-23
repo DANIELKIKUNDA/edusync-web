@@ -737,3 +737,24 @@ export type MissingTeacher={membership_id:string;full_name:string;items:{class_i
 export async function getGradesMissing(token:string){return json<{teachers:MissingTeacher[]}>(await fetch(`${API}/pedagogy/grades/missing`,{headers:auth(token)}),'Suivi indisponible')}
 export async function remindTeachers(token:string,membershipIds?:string[]){return json<{teachers:number;sent:number}>(await fetch(`${API}/pedagogy/grades/remind`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify({membership_ids:membershipIds??null})}),'Relance impossible')}
 export async function reportFactBatch(token:string,body:{class_id:string;student_ids:string[];rule_code:string}){return json<{count:number;rule:string;pupils:ConductPupil[];offline_queued?:boolean}>(await fetch(`${API}/pedagogy/conduct/facts/batch`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify(body)}),'Signalement groupé impossible')}
+
+// ---------------------------------------------------------------- V2 lot 4 — résultats et bulletins officiels (2026-11-23)
+export type ClassResult={student_id:string;name:string;sex:'M'|'F'|null;status:'CLASSE'|'NON_CLASSE'|'ABANDON';place:number|null;total:number|null;
+  maximum:number;percent:string;success:boolean|null;missing:string[];motive:string;application:string};
+export type StatRow={F:number;G:number;T:number;percent:string};
+export type ClassResults={class:{id:string;label:string;structure:string};year:{id:string;label:string};column:{code:string;label:string};
+  columns:{code:string;label:string}[];results:ClassResult[];statistics:{inscrits:StatRow;abandons:StatRow;participants:StatRow;non_classes:StatRow;
+  reussite:StatRow;echec:StatRow;sexe_manquant:string[]}};
+export async function getClassResults(token:string,classId:string,column:string){const q=new URLSearchParams({class_id:classId,column});
+  return json<ClassResults>(await fetch(`${API}/pedagogy/results/class?${q}`,{headers:auth(token)}),'Résultats indisponibles')}
+export type BulletinAvailability={class_id:string;ref_class_code:string|null;official_model:boolean;ready:boolean;
+  source:{file:string;page:number}|null;courses_not_on_official_page:string[];maxima_changed:string[];message:string|null};
+export async function getBulletinAvailability(token:string,classId:string){
+  return json<BulletinAvailability>(await fetch(`${API}/pedagogy/bulletins/availability?class_id=${encodeURIComponent(classId)}`,{headers:auth(token)}),'Bulletins indisponibles')}
+/** The official MINEDUC bulletins of a class (or one pupil), filled: downloaded as a file (works on every phone). */
+export async function downloadBulletins(token:string,classId:string,fileName:string,studentId?:string){
+  const q=new URLSearchParams({class_id:classId});if(studentId)q.set('student_id',studentId);
+  const r=await fetch(`${API}/pedagogy/bulletins/class.pdf?${q}`,{headers:auth(token)});
+  if(!r.ok)throw new UserFacingError(await serverDetail(r,'Bulletins indisponibles'));
+  const url=URL.createObjectURL(await r.blob());const a=document.createElement('a');a.href=url;a.download=fileName;a.click();
+  window.setTimeout(()=>URL.revokeObjectURL(url),2000)}

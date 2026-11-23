@@ -29,7 +29,7 @@ END $$;
 
 INSERT INTO ref_courses(code,label) VALUES
   ('TRAVAUX_PRATIQUES','Travaux pratiques'), ('TRAVAUX_MENAGERS','Travaux ménagers'),
-  ('TRAVAUX_MUSICALE_ECRITURE','Travaux musicale / Ecriture')
+  ('TRAVAUX_MUSICALE_ECRITURE','Travaux musicale / Ecriture'), ('APPLICATION_ELECTRIQUE','Application électrique')
 ON CONFLICT (code) DO NOTHING;
 
 DO $$
@@ -68,7 +68,8 @@ BEGIN
       (3,'3HYDRO','TRAVAUX_PRATIQUES',NULL,100,false,true),(4,'2NOR','TRAVAUX_PRATIQUES','STAGE',100,false,true),
       (5,'4MEN','RELIGION','ACTUALITES',10,true,false),(6,'4MEN','EDUCATION_A_LA_VIE','ACTUALITES',10,true,true),
       (7,'4MEN','EDUCATION_CIVIQUE_ET_MORALE','ACTUALITES',10,true,true),(8,'1HP','TRAVAUX_MUSICALE_ECRITURE','CHIMIE',20,true,true),
-      (9,'1TCC','TRAVAUX_MENAGERS','COUPE',20,false,true),(10,'2TCC','TRAVAUX_MENAGERS','COUPE',20,false,true))
+      (9,'1TCC','TRAVAUX_MENAGERS','COUPE',20,false,true),(10,'2TCC','TRAVAUX_MENAGERS','COUPE',20,false,true),
+      (11,'4ELEC','APPLICATION_ELECTRIQUE','AUTOMATION',20,true,true))
       AS v(n, cls, course, before_course, mx, exam, mandatory) ORDER BY n
   LOOP
     FOR p IN SELECT pr.id, pr.school_id, pr.structure FROM pedagogy_programmes pr

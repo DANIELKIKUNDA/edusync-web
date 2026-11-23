@@ -22,6 +22,7 @@ def test_courses_of_the_official_pages_are_there_at_their_place():
     assert LINES["2NOR"][-2:] == ["TRAVAUX_PRATIQUES", "STAGE"]
     assert LINES["4MEN"][:4] == ["RELIGION", "EDUCATION_A_LA_VIE", "EDUCATION_CIVIQUE_ET_MORALE", "ACTUALITES"]
     assert LINES["1HP"][LINES["1HP"].index("TRAVAUX_MUSICALE_ECRITURE") + 1] == "CHIMIE"
+    assert LINES["4ELEC"][LINES["4ELEC"].index("APPLICATION_ELECTRIQUE") + 1] == "AUTOMATION"
     for cls in ("1TCC", "2TCC"):
         assert LINES[cls][LINES[cls].index("TRAVAUX_MENAGERS") + 1] == "COUPE"
     tp = next(l for p in REF.programmes if p["class"] == "1HYDRO" for l in p["lines"] if l["course"] == "TRAVAUX_PRATIQUES")

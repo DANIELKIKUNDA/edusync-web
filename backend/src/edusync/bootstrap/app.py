@@ -46,6 +46,7 @@ from edusync.modules.pedagogy.api.teaching import router as pedagogy_teaching_ro
 from edusync.modules.pedagogy.api.grades import router as pedagogy_grades_router
 from edusync.modules.pedagogy.api.conduct_facts import router as pedagogy_conduct_router
 from edusync.modules.pedagogy.api.results import router as pedagogy_results_router
+from edusync.modules.pedagogy.api.bulletins import router as pedagogy_bulletins_router
 from edusync.modules.subscriptions.api.school_router import router as school_subscription_router
 from edusync.modules.subscriptions.api.payment_webhooks import router as subscription_payment_webhooks_router
 from edusync.shared.infrastructure.observability import CorrelationLoggingMiddleware, configure_logging
@@ -226,5 +227,6 @@ def create_app(*, settings: Settings | None = None, services: AppServices | None
     app.include_router(pedagogy_teaching_router, prefix="/api/v1/pedagogy")
     app.include_router(pedagogy_grades_router, prefix="/api/v1/pedagogy")
     app.include_router(pedagogy_results_router, prefix="/api/v1/pedagogy")
+    app.include_router(pedagogy_bulletins_router, prefix="/api/v1/pedagogy")
     app.include_router(pedagogy_conduct_router, prefix="/api/v1/pedagogy")
     return app

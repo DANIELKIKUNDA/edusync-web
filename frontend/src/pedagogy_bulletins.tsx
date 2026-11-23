@@ -1,0 +1,103 @@
+import React, {useCallback, useEffect, useState} from 'react';
+import {toast} from 'sonner';
+import {downloadBulletins, getBulletinAvailability, getClassResults, getGradeProgress, getMyTeaching,
+  type BulletinAvailability, type ClassResults} from './api';
+import {friendlyError} from './platform/errors';
+import {useLive} from './platform/live';
+import {NavGlyph} from './platform/nav_icons';
+import {Button, Skeleton} from './platform/ui';
+
+/* V2 lot 4 — « Bulletins » (owner 2026-11-23: « des bulletins identiques aux vrais … utilisés comme archives ; l'enseignant
+   va les utiliser pour remplir les bulletins cartonnés »). One task per screen: choose the class → see its results →
+   print. The PDF is the real MINEDUC page of the class, filled by the server (the screen only shows and downloads).
+   The direction sees the classes of its sections; a titular sees the classes he holds. */
+
+type ClassItem = {class_id: string; label: string; section_label: string};
+const fileOf = (s: string) => s.normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^\w-]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
+
+export function BulletinsTab({token, direction}: {token: string; direction: boolean}) {
+  const [classes, setClasses] = useState<ClassItem[] | null>(null); const [error, setError] = useState('');
+  const [open, setOpen] = useState<ClassItem | null>(null);
+  useEffect(() => {
+    (direction ? getGradeProgress(token).then(r => r.items.map(i => ({class_id: i.class_id, label: i.label, section_label: i.section_label})))
+               : getMyTeaching(token).then(r => r.titular_of.map(t => ({class_id: t.class_id, label: t.label, section_label: 'Mes classes'}))))
+      .then(setClasses).catch(e => setError(friendlyError(e)));
+  }, [token, direction]);
+  if (error) return <div className="sc-error" role="alert"><NavGlyph g="alert" size={18}/><div><b>Bulletins indisponibles</b><small>{error}</small></div></div>;
+  if (!classes) return <Skeleton lines={6}/>;
+  if (open) return <ClassBulletins token={token} item={open} onBack={() => setOpen(null)}/>;
+  if (!classes.length) return <p className="pc-intro">{direction ? 'Aucune classe avec un programme en service.' : 'Vous n’êtes titulaire d’aucune classe.'}</p>;
+  const sections = [...new Set(classes.map(c => c.section_label))];
+  return <>
+    <p className="pc-intro">Le bulletin est la <b>vraie page officielle MINEDUC</b> de la classe, remplie par EduSync : chaque cote est à la place où
+      l’enseignant la recopie sur le bulletin cartonné. Gardez-les comme archives de l’école.</p>
+    {sections.map(sec => <section key={sec} className="pg-section"><h3>{sec}</h3>
+      <ul className="pgb-classes">{classes.filter(c => c.section_label === sec).map(c => <li key={c.class_id}>
+        <button type="button" onClick={() => setOpen(c)}><b>{c.label}</b><span>Résultats et bulletins</span><NavGlyph g="chevronRight" size={16}/></button>
+      </li>)}</ul></section>)}
+  </>;
+}
+
+function ClassBulletins({token, item, onBack}: {token: string; item: ClassItem; onBack: () => void}) {
+  const [column, setColumn] = useState('P1'); const [data, setData] = useState<ClassResults | null>(null);
+  const [avail, setAvail] = useState<BulletinAvailability | null>(null); const [error, setError] = useState(''); const [busy, setBusy] = useState('');
+  const load = useCallback(() => {
+    getClassResults(token, item.class_id, column).then(setData).catch(e => setError(friendlyError(e)));
+  }, [token, item.class_id, column]);
+  useEffect(load, [load]);
+  useEffect(() => { getBulletinAvailability(token, item.class_id).then(setAvail).catch(() => undefined); }, [token, item.class_id]);
+  useLive(['pedagogy'], load);
+  async function print(studentId?: string, name?: string) {
+    setBusy(studentId ?? 'all');
+    try { await downloadBulletins(token, item.class_id, `bulletins-${fileOf(item.label)}${name ? '-' + fileOf(name) : ''}.pdf`, studentId); }
+    catch (e) { toast.error(friendlyError(e)); } finally { setBusy(''); }
+  }
+  const head = <div className="pgb-head">
+    <button type="button" className="pgr-back" onClick={onBack}><NavGlyph g="chevronLeft" size={18}/>Classes</button>
+    <h3>{item.label}</h3></div>;
+  if (error) return <>{head}<div className="sc-error" role="alert"><NavGlyph g="alert" size={18}/><div><b>Résultats indisponibles</b><small>{error}</small></div></div></>;
+  if (!data) return <>{head}<Skeleton lines={8}/></>;
+  const st = data.statistics; const ready = !!avail?.ready;
+  const ranked = data.results.filter(r => r.status === 'CLASSE'); const nc = data.results.filter(r => r.status === 'NON_CLASSE');
+  const gone = data.results.filter(r => r.status === 'ABANDON');
+  return <div className="pgb">
+    {head}
+    <div className="pgb-print">
+      <Button variant="primary" icon="print" disabled={!ready || !!busy} onClick={() => void print()}>
+        {busy === 'all' ? 'Préparation…' : `Bulletins officiels de la classe (${ranked.length + nc.length + gone.length})`}</Button>
+      <small>{ready ? 'Modèle officiel MINEDUC 2024-2025 de cette classe, une page par élève.' : (avail?.message ?? 'Vérification du modèle officiel…')}</small>
+      {avail && (avail.courses_not_on_official_page.length > 0 || avail.maxima_changed.length > 0) && <div className="pgb-warn" role="note">
+        <b>Le programme de l’école diffère du bulletin officiel</b>
+        {avail.maxima_changed.length > 0 && <small>Maxima changés par l’école (la page officielle garde ceux du MINEDUC) : {avail.maxima_changed.join(' · ')}</small>}
+        {avail.courses_not_on_official_page.length > 0 && <small>Cours de l’école absents de la page officielle (non imprimés) : {avail.courses_not_on_official_page.join(', ')}</small>}
+        <small>Les totaux du bulletin suivent le programme de l’école : revoyez le programme dans « Programmes » pour qu’il redevienne l’officiel.</small>
+      </div>}
+    </div>
+    <label className="pgb-col">Résultats de
+      <select value={column} onChange={e => { setData(null); setColumn(e.target.value); }}>
+        {data.columns.map(c => <option key={c.code} value={c.code}>{c.label}</option>)}</select></label>
+    <div className="pg-summary pgb-stats" aria-label="Statistiques de la classe">
+      <div><b>{st.participants.T}</b><small>participants ({st.participants.F} F · {st.participants.G} G)</small></div>
+      <div className={st.reussite.T ? 'pg-ok' : ''}><b>{st.reussite.T}</b><small>réussites{st.reussite.percent ? ` · ${st.reussite.percent} %` : ''}</small></div>
+      <div className={st.echec.T ? 'bad' : ''}><b>{st.echec.T}</b><small>échecs (sous 50 %)</small></div>
+      <div className={st.non_classes.T ? 'warn' : ''}><b>{st.non_classes.T}</b><small>non classés</small></div>
+    </div>
+    {st.sexe_manquant.length > 0 && <p className="pgb-warn">Sexe non renseigné pour {st.sexe_manquant.length} élève{st.sexe_manquant.length > 1 ? 's' : ''} :
+      complétez la fiche de l’élève pour des statistiques justes.</p>}
+    <ol className="pgb-list">
+      {ranked.map(r => <li key={r.student_id}>
+        <span className="pgb-place">{r.place}</span>
+        <div><b>{r.name}</b><small>{r.total} / {r.maximum} · <span className={r.success ? '' : 'pgr-fail'}>{r.percent} %</span>{r.application ? ` · application ${r.application}` : ''}</small></div>
+        <Button size="sm" icon="print" disabled={!ready || !!busy} onClick={() => void print(r.student_id, r.name)}>{busy === r.student_id ? '…' : 'Bulletin'}</Button>
+      </li>)}
+    </ol>
+    {nc.length > 0 && <section className="pg-section"><h3>Non classés ({nc.length})</h3>
+      <p className="pc-intro">Une cote manque : l’enseignant doit d’abord donner la cote manquante (rattrapage), puis l’élève sera classé.</p>
+      <ul className="pgb-list nc">{nc.map(r => <li key={r.student_id}>
+        <span className="pgb-place">NC</span><div><b>{r.name}</b><small>{r.motive}</small></div>
+        <Button size="sm" icon="print" disabled={!ready || !!busy} onClick={() => void print(r.student_id, r.name)}>{busy === r.student_id ? '…' : 'Bulletin'}</Button>
+      </li>)}</ul></section>}
+    {gone.length > 0 && <section className="pg-section"><h3>Abandons ({gone.length})</h3>
+      <ul className="pgb-list">{gone.map(r => <li key={r.student_id}><span className="pgb-place">—</span><div><b>{r.name}</b><small>Compté dans les statistiques, hors classement</small></div></li>)}</ul></section>}
+  </div>;
+}

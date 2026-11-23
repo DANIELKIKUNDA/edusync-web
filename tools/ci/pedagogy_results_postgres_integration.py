@@ -89,6 +89,7 @@ def run() -> None:
     r = as_(prefet).get(f"/api/v1/pedagogy/results/class?class_id={h1}&column=TOT_S1")
     check("1er semestre : sans P2 ni examen, personne n'est classé", r.status_code == 200 and all(x["status"] != "CLASSE" for x in r.json()["results"]))
 
+    official_bulletins(A, prefet, titular, other, h1, {"AMANI": amani, "BAHATI": bahati})
     sheet = as_(titular).get(f"/api/v1/pedagogy/grades/sheet?class_id={h1}&course_code=FRANCAIS").json()
     r = cell(titular, h1, "FRANCAIS", sheet["period"]["code"], amani, "d")
     check("« d » (dispensé) n'existe plus : refusé avec un message clair", r.status_code == 422 and "absent" in r.text, r.text[:160])
@@ -102,6 +103,37 @@ def run() -> None:
               and "DEPART" not in txt and "MUTE" not in txt, txt[:200])
     except ImportError:
         pass
+
+
+def official_bulletins(A: dict, prefet, titular, other, h1, names: dict) -> None:
+    """Lot 4b: the real MINEDUC page of the class, filled — one page per pupil, the transferred pupil excluded."""
+    sql("UPDATE schools SET mineduc_code='123456789', commune='Kampemba', educational_province='HAUT-KATANGA 1' WHERE id=:s", s=A["id"])
+    sql("UPDATE students SET mineduc_id='00011122233344455566677', permanent_number='1234567890123', birth_place='Lubumbashi', birth_date='2009-03-12' WHERE id=:s",
+        s=names["AMANI"])
+    av = as_(prefet).get(f"/api/v1/pedagogy/bulletins/availability?class_id={h1}").json()
+    check("1re Commerciale : le bulletin officiel MINEDUC est disponible, tous les cours sont sur la page officielle",
+          av.get("ready") is True and av["ref_class_code"] == "1CG" and av["courses_not_on_official_page"] == [] and av["maxima_changed"] == [], av)
+    r = as_(prefet).get(f"/api/v1/pedagogy/bulletins/class.pdf?class_id={h1}")
+    check("bulletins de la classe : un vrai PDF", r.status_code == 200 and r.content[:5] == b"%PDF-", r.status_code)
+    try:
+        from pypdf import PdfReader
+        pages = PdfReader(io.BytesIO(r.content)).pages
+        texts = [pg.extract_text() for pg in pages]
+        check("une page par élève (5), l'élève muté exclu, chaque page avec son seul élève",
+              len(pages) == 5 and not any("MUTE" in x for x in texts) and sum("AMANI" in x for x in texts) == 1, len(pages))
+        amani = next(x for x in texts if "AMANI" in x)
+        check("c'est la vraie page officielle : République, ministère, 1re année Commerciale & Gestion",
+              "REPUBLIQUE DEMOCRATIQUE DU CONGO" in amani and "COMMERCIALE" in amani and "Correspondance" in amani, amani[:160])
+        check("identité écrite : province éducationnelle, commune, lieu et date de naissance",
+              "HAUT-KATANGA 1" in amani and "Kampemba" in amani and "12/03/2009" in amani, amani[:300])
+        bahati = next(x for x in texts if "BAHATI" in x)
+        check("un élève non classé : « N.C. » à la place, pas de total", "N.C." in bahati)
+    except ImportError:
+        pass
+    one_pupil = as_(prefet).get(f"/api/v1/pedagogy/bulletins/class.pdf?class_id={h1}&student_id={names['AMANI']}")
+    check("le bulletin d'un seul élève", one_pupil.status_code == 200 and one_pupil.content[:5] == b"%PDF-")
+    check("le titulaire imprime les bulletins de sa classe", as_(titular).get(f"/api/v1/pedagogy/bulletins/class.pdf?class_id={h1}").status_code == 200)
+    check("un autre enseignant ne les imprime pas", as_(other).get(f"/api/v1/pedagogy/bulletins/class.pdf?class_id={h1}").status_code == 403)
 
 
 def referential_fixes() -> None:

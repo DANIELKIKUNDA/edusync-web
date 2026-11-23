@@ -10,6 +10,7 @@ import {CalendarTab} from './pedagogy_calendar';
 import {ProgrammesTab} from './pedagogy_programmes';
 import {MyClassesTab, TeachersTab} from './pedagogy_teachers';
 import {GradeEntry, GradeProgressTab} from './pedagogy_grades';
+import {BulletinsTab} from './pedagogy_bulletins';
 import {ConductArea} from './pedagogy_conduct';
 import './pedagogy_grades.css';
 import './pedagogy_teachers.css';
@@ -24,13 +25,14 @@ import './pedagogy_v2.css';
 const COL: Record<MaxKey, string> = {max_p1: 'P1', max_p2: 'P2', max_ex1: 'EX1', max_p3: 'P3', max_p4: 'P4', max_ex2: 'EX2', max_p5: 'P5', max_p6: 'P6', max_ex3: 'EX3'};
 const SECTION_OF: Record<string, 'MAT' | 'PRI' | 'SEC'> = {MATERNELLE: 'MAT', PRIMAIRE: 'PRI', SECONDAIRE: 'SEC'};
 const CYCLE_LABEL: Record<string, string> = {MATERNELLE: 'Maternelle', PRIMAIRE: 'Primaire', EB: 'Éducation de base', HUMANITE: 'Humanités'};
-type Tab = 'mine' | 'steps' | 'follow' | 'links' | 'calendar' | 'programmes' | 'teachers' | 'conduct' | 'referential';
+type Tab = 'mine' | 'steps' | 'follow' | 'bulletins' | 'links' | 'calendar' | 'programmes' | 'teachers' | 'conduct' | 'referential';
 const MANAGE_ANY = ['pedagogy.class_links.manage', 'pedagogy.calendar.manage', 'pedagogy.programmes.manage', 'pedagogy.teaching.manage'];
 /* tab → label and the rights that show it (the server checks again) */
 const TABS: [Tab, string, (has: (c: string) => boolean) => boolean][] = [
   ['mine', 'Mes classes', has => has('pedagogy.teaching.own.read')],
   ['steps', 'Étapes', has => MANAGE_ANY.some(has)],
   ['follow', 'Suivi des cotes', has => has('pedagogy.grades.read')],
+  ['bulletins', 'Bulletins', has => has('pedagogy.grades.read') || has('pedagogy.teaching.own.read')],
   ['links', 'Classes', has => MANAGE_ANY.some(has)],
   ['calendar', 'Calendrier', has => has('pedagogy.referential.read')],
   ['programmes', 'Programmes', has => has('pedagogy.referential.read')],
@@ -62,6 +64,7 @@ export default function PedagogyPage({token, permissions = []}: {token: string; 
     {ref && entry && <GradeEntry token={token} classId={entry.classId} course={entry.course} onBack={() => { setEntry(null); changed(); }}/>}
     {ref && !entry && tab === 'mine' && <MyClassesTab key={nonce} token={token} onOpen={(classId, course) => { setEntry({classId, course}); window.scrollTo({top: 0}); }}/>}
     {ref && !entry && tab === 'follow' && <GradeProgressTab token={token}/>}
+    {ref && !entry && tab === 'bulletins' && <BulletinsTab token={token} direction={has('pedagogy.grades.read')}/>}
     {ref && !entry && tab === 'steps' && <StepsTab key={nonce} token={token} go={go} canTeach={has('pedagogy.teaching.manage')}/>}
     {ref && !entry && tab === 'links' && <LinksTab token={token} referential={ref} onChanged={changed}/>}
     {ref && !entry && tab === 'calendar' && <CalendarTab token={token} onChanged={changed}/>}

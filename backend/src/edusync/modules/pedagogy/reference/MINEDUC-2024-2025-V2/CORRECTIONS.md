@@ -9,8 +9,8 @@ Ces données viennent du projet père `DANIELKIKUNDA/educsunc-platform`, dossier
 | `sections.json` | Maternelle, Primaire, Secondaire | 3 |
 | `options.json` | options d'études : code officiel, sigle et groupe (GENERAL, GROUPE_1, GROUPE_2) | 51 |
 | `classes.json` | classes officielles : section, option, cycle, structure d'évaluation | 215 |
-| `courses.json` | cours officiels, chacun présent une seule fois | 482 |
-| `programmes.json` | programmes par classe : ordre du bulletin, maxima P1 P2 EX1 P3 P4 EX2 P5 P6 EX3 | 130 programmes, 2 652 lignes |
+| `courses.json` | cours officiels, chacun présent une seule fois | 483 |
+| `programmes.json` | programmes par classe : ordre du bulletin, maxima P1 P2 EX1 P3 P4 EX2 P5 P6 EX3 | 130 programmes, 2 653 lignes |
 
 **Structures d'évaluation**
 - Primaire : trimestriel, soit P1 à P6 et EX1 à EX3.
@@ -35,7 +35,7 @@ Les intitulés de domaine utilisent désormais tous la même apostrophe. Par exe
 ## Corrections d'après les bulletins officiels (23/11/2026, lot 4b)
 
 Chaque programme a été comparé, ligne par ligne, à la page du **bulletin officiel MINEDUC 2024-2025** de sa classe
-(cours, ordre, maxima). Règle du propriétaire : **le bulletin officiel fait foi**. Après correction, 113 pages sur 118
+(cours, ordre, maxima). Règle du propriétaire : **le bulletin officiel fait foi**. Après correction, 114 pages sur 118
 concordent exactement ; les 5 autres ne diffèrent que par une abréviation ou une coquille imprimée sur la page
 officielle (par exemple « 10 » au lieu de « 100 » pour l'examen de Français en 2HYDRO).
 
@@ -62,6 +62,7 @@ officielle (par exemple « 10 » au lieu de « 100 » pour l'examen de Français
 | 2NOR | Travaux pratiques (sans examen), avant le stage | 100 par période |
 | 4MEN | Religion, Éducation à la vie, Éducation civique et morale | 10 par période |
 | 1HP | Travaux musicale / Écriture | 20 par période |
+| 4ELEC | Application électrique (avant Automation ; le mot « Application » avait été pris pour la ligne du bas) | 20 par période |
 | 1TCC, 2TCC | Travaux ménagers (sans examen) | 20 par période |
 
 Les écoles qui avaient déjà adopté ces programmes sont corrigées à la mise à jour : le faux cours est retiré s'il n'a

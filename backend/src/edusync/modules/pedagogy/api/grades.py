@@ -347,8 +347,9 @@ def sheet_pdf(class_id: UUID, course_code: str, period: str | None = Query(defau
                            structure=ctx["class"]["structure"] or "SEMESTRIEL", line=line,
                            pupils=[{"name": p["name"], "marks": marks.get(p["student_id"], {}), "absent": absent.get(p["student_id"], {})} for p in pupils],
                            with_marks=with_marks)
-    name = f"fiche-des-points-{ctx['class']['label']}-{ctx['line']['course_code']}.pdf".replace(" ", "-")
-    return RawResponse(pdf, media_type="application/pdf", headers={"Content-Disposition": f'inline; filename="{name}"'})
+    from edusync.modules.pedagogy.api.bulletins import ascii_name
+    name = ascii_name(f"fiche-des-points-{ctx['class']['label']}-{ctx['line']['course_code']}")
+    return RawResponse(pdf, media_type="application/pdf", headers={"Content-Disposition": f'inline; filename="{name}.pdf"'})
 
 
 def _current_periods(conn, actor: ActorContext, year: dict) -> dict[str, str]:

@@ -109,3 +109,24 @@ div.pgr-conflict .ui-btn{min-height:44px}
   background:var(--es-surface);border:1px solid var(--es-brand);box-shadow:0 -8px 24px rgba(15,23,42,.15)}
 .pcd-bar>b{color:var(--es-ink);font-size:14px}
 @media (min-width:720px){.pgr-sum{grid-template-columns:repeat(4,minmax(0,1fr))}.pcd-bar{bottom:12px}}
+
+/* lot 4 — bulletins */
+.pgb{display:grid;gap:12px}
+.pgb-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px}.pgb-head h3{margin:0;font-size:17px;color:var(--es-ink)}
+.pgb-classes{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.pgb-classes button{all:unset;box-sizing:border-box;cursor:pointer;width:100%;min-height:52px;display:grid;grid-template-columns:minmax(0,1fr) auto auto;
+  align-items:center;gap:10px;padding:10px 14px;border:1px solid var(--es-line);border-radius:12px;background:var(--es-surface);color:var(--es-ink)}
+.pgb-classes button span{color:var(--es-muted);font-size:13px}.pgb-classes button:focus-visible{outline:2px solid var(--es-brand);outline-offset:2px}
+.pgb-print{display:grid;gap:6px;padding:12px;border-radius:14px;border:1px solid var(--es-brand);background:var(--es-brand-soft)}
+.pgb-print .ui-btn{min-height:48px}.pgb-print small{color:var(--es-muted);font-size:12.5px}
+.pgb-warn{color:var(--es-warn);font-size:13px;margin:0;display:grid;gap:3px}.pgb-warn small{color:var(--es-ink)}
+.pgb-col{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-weight:600;color:var(--es-ink)}
+.pgb-col select{min-height:44px;padding:0 10px;border-radius:10px;border:1px solid var(--es-line);background:var(--es-surface);color:var(--es-ink);font:inherit}
+.pgb-stats .bad b{color:var(--es-bad)}.pgb-stats .warn b{color:var(--es-warn)}
+.pgb-list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.pgb-list li{display:grid;grid-template-columns:40px minmax(0,1fr) auto;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--es-line);border-radius:12px;background:var(--es-surface)}
+.pgb-list li>div{display:grid;gap:2px;min-width:0}.pgb-list b{color:var(--es-ink);overflow-wrap:anywhere}.pgb-list small{color:var(--es-muted);font-size:12.5px}
+.pgb-list .ui-btn{min-height:44px}
+.pgb-place{display:grid;place-items:center;width:36px;height:36px;border-radius:10px;background:var(--es-brand-soft);color:var(--es-brand);font-weight:800;font-variant-numeric:tabular-nums}
+.pgb-list.nc .pgb-place{background:var(--es-warn-soft, #fff4e5);color:var(--es-warn)}
+@media (min-width:720px){.pgb-stats{grid-template-columns:repeat(4,minmax(0,1fr))}}
