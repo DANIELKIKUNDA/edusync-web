@@ -75,7 +75,7 @@ def _context(conn, actor: ActorContext, class_id: UUID, course: str) -> dict:
     if not c["programme_id"]:
         raise HTTPException(409, "Le programme de cette classe n’est pas encore en service.")
     line = conn.execute(text("SELECT l.course_code,k.label,l.has_exam," + PERIOD_COLUMNS + """ FROM pedagogy_programme_lines l
-        JOIN ref_courses k ON k.code=l.course_code WHERE l.programme_id=:p AND l.course_code=:k"""),
+        JOIN ref_courses k ON k.code=l.course_code WHERE l.programme_id=:p AND l.course_code=:k AND l.taught"""),
         {"p": str(c["programme_id"]), "k": course}).mappings().first()
     if line is None:
         raise HTTPException(404, "Ce cours n’est pas au programme de cette classe")
@@ -282,7 +282,7 @@ def progress(actor: ActorContext = Depends(require_school_actor), services: AppS
             FROM school_classes c JOIN school_sections s ON s.id=c.section_id
             JOIN pedagogy_class_links lk ON lk.class_id=c.id JOIN ref_classes rc ON rc.code=lk.ref_class_code
             JOIN pedagogy_programmes p ON p.school_id=c.school_id AND p.academic_year_id=c.academic_year_id AND p.ref_class_code=lk.ref_class_code AND p.status='VALIDATED'
-            JOIN pedagogy_programme_lines l ON l.programme_id=p.id JOIN ref_courses k ON k.code=l.course_code
+            JOIN pedagogy_programme_lines l ON l.programme_id=p.id AND l.taught JOIN ref_courses k ON k.code=l.course_code
             WHERE c.school_id=:s AND c.academic_year_id=:y AND c.enabled
             ORDER BY s.code, c.label, l.sort_order"""), {"s": str(actor.school_id), "y": str(year["id"])}).mappings().all()
         counts = {(str(r[0]), r[1], r[2]): r[3] for r in conn.execute(text("""SELECT g.class_id,g.course_code,g.period_code,count(*) FROM pedagogy_grades g

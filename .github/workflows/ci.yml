@@ -243,6 +243,11 @@ jobs:
         env:
           CI: "true"
         run: python ../tools/ci/pedagogy_results_postgres_integration.py
+      - name: Intégration — V2 lot 4c, le bulletin de cette année est arrivé (PostgreSQL réel)
+        working-directory: backend
+        env:
+          CI: "true"
+        run: python ../tools/ci/pedagogy_model_change_postgres_integration.py
       - name: Arrêt PostgreSQL isolé
         if: always()
         run: docker rm -f "$PG_CONTAINER" 2>/dev/null || true

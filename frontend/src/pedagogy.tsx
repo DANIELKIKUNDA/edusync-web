@@ -64,7 +64,7 @@ export default function PedagogyPage({token, permissions = []}: {token: string; 
     {ref && entry && <GradeEntry token={token} classId={entry.classId} course={entry.course} onBack={() => { setEntry(null); changed(); }}/>}
     {ref && !entry && tab === 'mine' && <MyClassesTab key={nonce} token={token} onOpen={(classId, course) => { setEntry({classId, course}); window.scrollTo({top: 0}); }}/>}
     {ref && !entry && tab === 'follow' && <GradeProgressTab token={token}/>}
-    {ref && !entry && tab === 'bulletins' && <BulletinsTab token={token} direction={has('pedagogy.grades.read')}/>}
+    {ref && !entry && tab === 'bulletins' && <BulletinsTab token={token} direction={has('pedagogy.grades.read')} canChangeModel={has('pedagogy.programmes.manage')}/>}
     {ref && !entry && tab === 'steps' && <StepsTab key={nonce} token={token} go={go} canTeach={has('pedagogy.teaching.manage')}/>}
     {ref && !entry && tab === 'links' && <LinksTab token={token} referential={ref} onChanged={changed}/>}
     {ref && !entry && tab === 'calendar' && <CalendarTab token={token} onChanged={changed}/>}

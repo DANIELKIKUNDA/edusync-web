@@ -6,6 +6,7 @@ import {friendlyError} from './platform/errors';
 import {useLive} from './platform/live';
 import {NavGlyph} from './platform/nav_icons';
 import {Button, Skeleton} from './platform/ui';
+import {ModelChangeDialog} from './pedagogy_model_change';
 
 /* V2 lot 4 — « Bulletins » (owner 2026-11-23: « des bulletins identiques aux vrais … utilisés comme archives ; l'enseignant
    va les utiliser pour remplir les bulletins cartonnés »). One task per screen: choose the class → see its results →
@@ -15,7 +16,7 @@ import {Button, Skeleton} from './platform/ui';
 type ClassItem = {class_id: string; label: string; section_label: string};
 const fileOf = (s: string) => s.normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^\w-]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
 
-export function BulletinsTab({token, direction}: {token: string; direction: boolean}) {
+export function BulletinsTab({token, direction, canChangeModel = false}: {token: string; direction: boolean; canChangeModel?: boolean}) {
   const [classes, setClasses] = useState<ClassItem[] | null>(null); const [error, setError] = useState('');
   const [open, setOpen] = useState<ClassItem | null>(null);
   useEffect(() => {
@@ -25,7 +26,7 @@ export function BulletinsTab({token, direction}: {token: string; direction: bool
   }, [token, direction]);
   if (error) return <div className="sc-error" role="alert"><NavGlyph g="alert" size={18}/><div><b>Bulletins indisponibles</b><small>{error}</small></div></div>;
   if (!classes) return <Skeleton lines={6}/>;
-  if (open) return <ClassBulletins token={token} item={open} onBack={() => setOpen(null)}/>;
+  if (open) return <ClassBulletins token={token} item={open} canChangeModel={canChangeModel} onBack={() => setOpen(null)}/>;
   if (!classes.length) return <p className="pc-intro">{direction ? 'Aucune classe avec un programme en service.' : 'Vous n’êtes titulaire d’aucune classe.'}</p>;
   const sections = [...new Set(classes.map(c => c.section_label))];
   return <>
@@ -38,14 +39,16 @@ export function BulletinsTab({token, direction}: {token: string; direction: bool
   </>;
 }
 
-function ClassBulletins({token, item, onBack}: {token: string; item: ClassItem; onBack: () => void}) {
+function ClassBulletins({token, item, canChangeModel, onBack}: {token: string; item: ClassItem; canChangeModel: boolean; onBack: () => void}) {
+  const [changing, setChanging] = useState(false);
   const [column, setColumn] = useState('P1'); const [data, setData] = useState<ClassResults | null>(null);
   const [avail, setAvail] = useState<BulletinAvailability | null>(null); const [error, setError] = useState(''); const [busy, setBusy] = useState('');
   const load = useCallback(() => {
     getClassResults(token, item.class_id, column).then(setData).catch(e => setError(friendlyError(e)));
   }, [token, item.class_id, column]);
   useEffect(load, [load]);
-  useEffect(() => { getBulletinAvailability(token, item.class_id).then(setAvail).catch(() => undefined); }, [token, item.class_id]);
+  const loadAvail = useCallback(() => { getBulletinAvailability(token, item.class_id).then(setAvail).catch(() => undefined); }, [token, item.class_id]);
+  useEffect(loadAvail, [loadAvail]);
   useLive(['pedagogy'], load);
   async function print(studentId?: string, name?: string) {
     setBusy(studentId ?? 'all');
@@ -66,6 +69,8 @@ function ClassBulletins({token, item, onBack}: {token: string; item: ClassItem; 
       <Button variant="primary" icon="print" disabled={!ready || !!busy} onClick={() => void print()}>
         {busy === 'all' ? 'Préparation…' : `Bulletins officiels de la classe (${ranked.length + nc.length + gone.length})`}</Button>
       <small>{ready ? 'Modèle officiel MINEDUC 2024-2025 de cette classe, une page par élève.' : (avail?.message ?? 'Vérification du modèle officiel…')}</small>
+      {canChangeModel && avail?.ref_class_code && avail.official_model && <Button icon="refresh" disabled={!!busy} onClick={() => setChanging(true)}>
+        Le bulletin de cette année est arrivé</Button>}
       {avail && (avail.courses_not_on_official_page.length > 0 || avail.maxima_changed.length > 0) && <div className="pgb-warn" role="note">
         <b>Le programme de l’école diffère du bulletin officiel</b>
         {avail.maxima_changed.length > 0 && <small>Maxima changés par l’école (la page officielle garde ceux du MINEDUC) : {avail.maxima_changed.join(' · ')}</small>}
@@ -97,6 +102,8 @@ function ClassBulletins({token, item, onBack}: {token: string; item: ClassItem; 
         <span className="pgb-place">NC</span><div><b>{r.name}</b><small>{r.motive}</small></div>
         <Button size="sm" icon="print" disabled={!ready || !!busy} onClick={() => void print(r.student_id, r.name)}>{busy === r.student_id ? '…' : 'Bulletin'}</Button>
       </li>)}</ul></section>}
+    {changing && avail?.ref_class_code && <ModelChangeDialog token={token} refClass={avail.ref_class_code} title={item.label}
+      onClose={() => setChanging(false)} onApplied={() => { loadAvail(); load(); }}/>}
     {gone.length > 0 && <section className="pg-section"><h3>Abandons ({gone.length})</h3>
       <ul className="pgb-list">{gone.map(r => <li key={r.student_id}><span className="pgb-place">—</span><div><b>{r.name}</b><small>Compté dans les statistiques, hors classement</small></div></li>)}</ul></section>}
   </div>;

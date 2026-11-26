@@ -35,7 +35,7 @@ JOIN school_memberships m ON m.id=a.membership_id AND m.active
 JOIN school_classes c ON c.id=a.class_id AND c.academic_year_id=:y
 JOIN pedagogy_class_links lk ON lk.class_id=c.id JOIN ref_classes rc ON rc.code=lk.ref_class_code AND rc.structure=:t
 JOIN pedagogy_programmes p ON p.school_id=c.school_id AND p.academic_year_id=c.academic_year_id AND p.ref_class_code=lk.ref_class_code AND p.status='VALIDATED'
-JOIN pedagogy_programme_lines l ON l.programme_id=p.id AND l.course_code=a.course_code
+JOIN pedagogy_programme_lines l ON l.programme_id=p.id AND l.course_code=a.course_code AND l.taught
 JOIN ref_courses k ON k.code=a.course_code
 LEFT JOIN present pr ON pr.class_id=c.id
 LEFT JOIN graded gr ON gr.class_id=c.id AND gr.course_code=a.course_code

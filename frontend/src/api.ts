@@ -758,3 +758,24 @@ export async function downloadBulletins(token:string,classId:string,fileName:str
   if(!r.ok)throw new UserFacingError(await serverDetail(r,'Bulletins indisponibles'));
   const url=URL.createObjectURL(await r.blob());const a=document.createElement('a');a.href=url;a.download=fileName;a.click();
   window.setTimeout(()=>URL.revokeObjectURL(url),2000)}
+
+// ---------------------------------------------------------------- V2 lot 4c — le bulletin de cette année est arrivé (2026-11-26)
+export type ModelLine={course_code:string;label:string;sort_order:number;source:'OFFICIEL'|'AJOUT_ETAT';mandatory:boolean;has_exam:boolean;
+  calculable:boolean;taught:boolean;term_points:number[];max_p1:number;max_p3:number;max_p5:number};
+export type ModelChange={id:string;ref_class_code:string;label:string;structure:'TRIMESTRIEL'|'SEMESTRIEL';status:'DRAFT'|'APPLIED'|'CANCELLED';
+  origin:'SCHOOL'|'SHARED';year:string;lines:ModelLine[];
+  differences:{type:string;course_code:string;label:string;kind:string;old?:unknown;new?:unknown}[];
+  conversions:{marks:number;by_course:{course_code:string;label:string;marks:number;examples:{period:string;old:string;new:string}[]}[]};
+  kept_marks:number;reports:{signature:string;schools:number;first_reported:string;same_as_mine:boolean;courses:number;differences:number}[];
+  summary:{differences?:Record<string,number>;converted_marks?:number;kept_marks?:number}};
+const mc=(token:string,path:string,init:RequestInit={})=>fetch(`${API}/pedagogy/model-changes${path}`,{...init,headers:init.method?mutationHeaders(token):auth(token)});
+export async function openModelChange(token:string,refClassCode:string){return json<ModelChange>(await mc(token,'',{method:'POST',body:JSON.stringify({ref_class_code:refClassCode})}),'Ouverture impossible')}
+export async function saveModelLine(token:string,id:string,course:string,body:{term_points:number[];has_exam:boolean;taught:boolean}){
+  return json<ModelChange>(await mc(token,`/${id}/lines/${encodeURIComponent(course)}`,{method:'PUT',body:JSON.stringify(body)}),'Cours non enregistré')}
+export async function removeModelLine(token:string,id:string,course:string){return json<ModelChange>(await mc(token,`/${id}/lines/${encodeURIComponent(course)}`,{method:'DELETE'}),'Cours non retiré')}
+export async function moveModelLine(token:string,id:string,course:string,direction:'up'|'down'){
+  return json<ModelChange>(await mc(token,`/${id}/move`,{method:'POST',body:JSON.stringify({course_code:course,direction})}),'Ordre non changé')}
+export async function useModelReport(token:string,id:string,signature:string){
+  return json<ModelChange>(await mc(token,`/${id}/use-report`,{method:'POST',body:JSON.stringify({signature})}),'Bulletin signalé indisponible')}
+export async function applyModelChange(token:string,id:string){return json<ModelChange>(await mc(token,`/${id}/apply`,{method:'POST',body:'{}'}),'Application impossible')}
+export async function cancelModelChange(token:string,id:string){return json<{cancelled:boolean}>(await mc(token,`/${id}/cancel`,{method:'POST',body:'{}'}),'Annulation impossible')}
