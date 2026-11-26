@@ -254,6 +254,7 @@ def main() -> None:
             ("0128_pedagogy_referential_fixes", "0128_pedagogy_referential_fixes.sql"),
             ("0129_bulletin_identity_fields", "0129_bulletin_identity_fields.sql"),
             ("0130_pedagogy_model_changes", "0130_pedagogy_model_changes.sql"),
+            ("0131_school_code_dash", "0131_school_code_dash.sql"),
         ]
         # CI only (rbac-contract job): stop after a given migration to snapshot the state BEFORE a later one.
         until = os.environ.get("EDUSYNC_MIGRATE_UNTIL", "").strip()

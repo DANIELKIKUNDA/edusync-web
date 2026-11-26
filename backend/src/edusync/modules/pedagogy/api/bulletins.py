@@ -122,6 +122,7 @@ def class_bulletins(class_id: UUID, student_id: UUID | None = Query(default=None
         official = _official(conn, cls["ref_class_code"])
     results = {col: {r.student_id: r for r in rs.class_results(data["lines"], structure, col, data["pupils"], data["marks"])}
                for col in printable}
+    classified = {col: sum(1 for r in res.values() if r.status == "CLASSE") for col, res in results.items()}
     present = [p for p in data["pupils"] if p.get("left") != "TRANSFERRED"]
     participants = sum(1 for p in present if p.get("left") != "ABANDON")
     wanted = [p for p in present if student_id is None or p["student_id"] == str(student_id)]
@@ -136,7 +137,7 @@ def class_bulletins(class_id: UUID, student_id: UUID | None = Query(default=None
             birth_date=born.strftime("%d/%m/%Y") if born else "", class_label=cls["label"], national_id=who.get("mineduc_id") or "",
             permanent_number=who.get("permanent_number") or "", marks=data["marks"].get(p["student_id"], {}),
             column_results={col: res[p["student_id"]] for col, res in results.items() if p["student_id"] in res},
-            participants=participants, conduct=_column_conduct(structure, printable, conduct.get(p["student_id"], {})),
+            participants=participants, classified=classified, conduct=_column_conduct(structure, printable, conduct.get(p["student_id"], {})),
             printable_columns=printable))
     try:
         pdf = bp.bulletins_pdf(cls["ref_class_code"] or "", data["lines"], school, pupils, year["label"], official)

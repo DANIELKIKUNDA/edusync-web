@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from dataclasses import replace
 from datetime import date
 from decimal import Decimal
@@ -124,16 +125,16 @@ def _bulletin_identity(conn,school_id)->dict:
 
 def _clean_bulletin_identity(body:IdentityPatch,old:dict)->dict:
     """A client that does not send a field keeps it (older screen, setup assistant); an explicit empty value clears it.
-    The code: digits and capital letters only, spaces and dashes removed (the bulletin has one box per character)."""
+    The code: digits and capital letters, the State's dash kept (« 7-710625 »), spaces removed (one box per character)."""
     out={}
     for k in BULLETIN_IDENTITY:
         if k not in body.model_fields_set:
             out[k]=old[k];continue
         v=(getattr(body,k) or '').strip()
         if k=='mineduc_code':
-            v=v.replace(' ','').replace('-','').upper()
-            if v and not (v.isascii() and v.isalnum() and len(v)<=16):
-                raise ValueError('Le code de l’école ne contient que des chiffres et des lettres (16 au plus).')
+            v=v.replace(' ','').upper()
+            if v and not (re.fullmatch(r'[0-9A-Z]+(-[0-9A-Z]+)*',v) and len(v)<=16):
+                raise ValueError('Le code de l’école ne contient que des chiffres, des lettres et le tiret (ex. 7-710625), 16 signes au plus.')
         elif k=='educational_province':
             v=' '.join(v.upper().split())
         else:

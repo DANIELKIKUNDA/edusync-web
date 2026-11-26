@@ -74,3 +74,14 @@ def test_the_misprinted_3sc_maxima_are_covered_and_rewritten_exam_double_of_the_
     assert words.count("480") == 1 and words.count("240") == 2 and words.count("160") == 2   # sous-total S1, S2, TG; TG of both courses
     for cls in ("7EB", "8EB", "1SC", "2SC"):                                                 # the other pages are right: nothing covered
         assert all(p["n"] == r for p, r in bp.expected_maxima(bp.layout_for(cls), cls, _lines(cls))), cls
+
+
+def test_the_number_after_the_place_counts_the_classified_pupils_only():
+    """Owner 2026-11-26: « pour le nombre d'élèves pour la place on compte seulement les élèves classés »."""
+    for cls in ("7EB", "1CG", "2PR"):
+        lines = _lines(cls)
+        marks = {l.course_code: {"P1": l.maxima["P1"]} for l in lines if l.maxima.get("P1")}
+        r = rs.class_results(lines, "TRIMESTRIEL" if cls.endswith("PR") else "SEMESTRIEL", "P1", [{"student_id": "x", "name": "X"}], {"x": marks})[0]
+        pupil = bp.PupilBulletin(name="X", marks=marks, column_results={"P1": r}, participants=44, classified={"P1": 37}, printable_columns=("P1",))
+        words = PdfReader(io.BytesIO(bp._overlay(bp.layout_for(cls), cls, lines, bp.SchoolHeader(), pupil, "2026-2027"))).pages[0].extract_text().split()
+        assert "37" in words and "44" not in words, cls

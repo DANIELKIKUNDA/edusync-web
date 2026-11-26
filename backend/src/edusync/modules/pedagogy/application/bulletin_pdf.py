@@ -84,8 +84,14 @@ class PupilBulletin:
     marks: dict[str, dict[str, int]] = field(default_factory=dict)
     column_results: dict[str, rs.PupilResult] = field(default_factory=dict)
     participants: int = 0
+    # owner 2026-11-26: « pour le nombre d'élèves pour la place on compte seulement les élèves classés » — per column
+    classified: dict[str, int] = field(default_factory=dict)
     conduct: dict[str, str] = field(default_factory=dict)
     printable_columns: tuple[str, ...] = SEMESTER_COLUMNS     # the columns already reached in the year
+
+    def ranked(self, column: str) -> int:
+        """The number after the place: the pupils CLASSÉS in that column (non classés and abandons not counted)."""
+        return self.classified.get(column, self.participants)
 
 
 @dataclass
@@ -191,9 +197,9 @@ def _overlay(layout: dict, ref_class: str, lines: list[rs.Line], school: SchoolH
             slash = min(layout["slashes"], key=lambda v: abs(v - x)) if layout["slashes"] else None
             if slash is not None and abs(slash - x) < 18:
                 put(slash - 1.8, s["PLACE"] - .3, str(r.place), 8, align="right")
-                put(slash + 1.8, s["PLACE"] - .3, str(pupil.participants), 8, align="left")
+                put(slash + 1.8, s["PLACE"] - .3, str(pupil.ranked(col)), 8, align="left")
             else:
-                put(x, s["PLACE"] - .3, f"{r.place}/{pupil.participants}", 8)
+                put(x, s["PLACE"] - .3, f"{r.place}/{pupil.ranked(col)}", 8)
         elif r.status == "NON_CLASSE":
             put(x, s["PLACE"] - .3, "N.C.", 7.5, RED)
         if col in ("P1", "P2", "P3", "P4"):
@@ -281,7 +287,7 @@ def _primary_values(layout: dict, ref_class: str, lines: list[rs.Line], pupil: P
         elif r.status == "NON_CLASSE":
             put(x, s["PLACE"] - .3, "N.C.", 7, RED)
         if r.status != "ABANDON":
-            put(x, s["NBRE"] - .3, str(pupil.participants), 7.5)
+            put(x, s["NBRE"] - .3, str(pupil.ranked(col)), 7.5)
         # owner 2026-11-26: on the primary page application and conduct exist under every column
         put(x, s["APPLICATION"] - .3, rs.application(r, col, every_column=True), 7.5)
         put(x, s["CONDUITE"] - .3, pupil.conduct.get(col, ""), 7.5)

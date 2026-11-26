@@ -115,13 +115,15 @@ def school_identity(A: dict) -> None:
         ov = as_(admin).get("/api/v1/settings/overview").json()["school"]
         return as_(admin).patch("/api/v1/settings/identity", json={"name": ov["name"], **body},
                                 headers={"Idempotency-Key": str(uuid.uuid4()), "If-Match": str(ov["version"])})
-    r = patch({"mineduc_code": "123 456-789", "commune": " Kampemba ", "educational_province": "haut-katanga  1"})
+    r = patch({"mineduc_code": " 7-710 625", "commune": " Kampemba ", "educational_province": "haut-katanga  1"})
     sch = as_(admin).get("/api/v1/settings/overview").json()["school"]
-    check("identité du bulletin saisie une fois : code nettoyé, province éducationnelle en majuscules",
-          r.status_code == 200 and (sch["mineduc_code"], sch["commune"], sch["educational_province"]) == ("123456789", "Kampemba", "HAUT-KATANGA 1"), (r.status_code, r.text[:200]))
+    check("identité du bulletin saisie une fois : code de l'État avec son tiret, province éducationnelle en majuscules",
+          r.status_code == 200 and (sch["mineduc_code"], sch["commune"], sch["educational_province"]) == ("7-710625", "Kampemba", "HAUT-KATANGA 1"), (r.status_code, r.text[:200]))
     r = patch({})
     sch = as_(admin).get("/api/v1/settings/overview").json()["school"]
-    check("un écran qui ne les envoie pas les garde", r.status_code == 200 and sch["mineduc_code"] == "123456789" and sch["commune"] == "Kampemba", r.status_code)
+    check("un écran qui ne les envoie pas les garde", r.status_code == 200 and sch["mineduc_code"] == "7-710625" and sch["commune"] == "Kampemba", r.status_code)
+    r = patch({"mineduc_code": "7--71"})
+    check("deux tirets de suite : refusé", r.status_code == 409, r.status_code)
     r = patch({"mineduc_code": "12/34"})
     check("un code avec d'autres signes que chiffres et lettres : refusé avec un message clair", r.status_code == 409 and "code de l’école" in r.text, r.text[:200])
     r = as_(with_role("ENSEIGNANT", A)).patch("/api/v1/settings/identity", json={"name": "Autre nom", "mineduc_code": "1"},
