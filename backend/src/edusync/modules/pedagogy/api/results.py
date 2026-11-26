@@ -105,3 +105,50 @@ def class_results(class_id: UUID, column: str = "P1", actor: ActorContext = Depe
             "column": {"code": column, "label": rs.LABELS[column]},
             "columns": [{"code": code, "label": rs.LABELS[code]} for code, _ in rs.STRUCTURES[structure]],
             "results": [_result_out(r, column) for r in results], "statistics": stats}
+
+
+SQL_ARRIVALS = """SELECT student_id,enrolled_on FROM enrollments WHERE school_id=:s AND class_id=:c AND academic_year_id=:y
+    AND status IN ('VALIDATED','COMPLETED')"""
+SQL_CATCH_UP = """SELECT DISTINCT g.student_id,g.course_code,g.period_code FROM pedagogy_grades g
+    JOIN pedagogy_grade_history h ON h.grade_id=g.id AND h.source='RATTRAPAGE' WHERE g.school_id=:s AND g.class_id=:c AND g.academic_year_id=:y"""
+SQL_TEACHERS = """SELECT a.course_code,a.membership_id,m.user_id FROM pedagogy_teaching_assignments a
+    JOIN school_memberships m ON m.id=a.membership_id WHERE a.class_id=:c"""
+
+
+@router.get("/results/missing")
+def missing_marks(class_id: UUID, actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services),
+                  _module: ActorContext = Depends(require_pedagogy)):
+    """Lot 4f (owner 2026-11-26): who is non classé, which marks are missing, why, what it blocks and who gives them —
+    computed in a few milliseconds by rules (domain.missing), for the direction and the titular."""
+    from edusync.modules.access.api.router import _user_cards
+    from edusync.modules.pedagogy.api.calendar import period_states
+    from edusync.modules.pedagogy.domain import missing as ms
+    with _tx(services, actor) as conn:
+        data = class_data(conn, actor, class_id)
+        structure = data["class"]["structure"] or "SEMESTRIEL"
+        states = period_states(conn, actor, data["year"], structure)
+        params = {"s": str(actor.school_id), "c": str(class_id), "y": str(data["year"]["id"])}
+        arrivals = {str(r[0]): r[1] for r in conn.execute(text(SQL_ARRIVALS), params)}
+        teachers = conn.execute(text(SQL_TEACHERS), {"c": str(class_id)}).mappings().all()
+        caught = {(str(r[0]), r[1], r[2]) for r in conn.execute(text(SQL_CATCH_UP), params)}
+    done = [code for code in gd.COLUMN_OF if states.get(code, {}).get("state") in ("OPEN", "CLOSED")]
+    ends = {code: s["ends_on"] for code, s in states.items() if s.get("ends_on")}
+    entries = ms.analyse(data["lines"], structure, data["pupils"], data["marks"], data["absent"], done, arrivals, ends, caught)
+    cards = _user_cards(services, {str(t["user_id"]) for t in teachers})
+    by_course = {t["course_code"]: t for t in teachers}
+    titular = bool(data["class"]["is_titular"])
+    for e in entries:
+        for c in e["courses"]:
+            t = by_course.get(c["course_code"])
+            c["teacher"] = cards.get(str(t["user_id"]), {}).get("full_name") if t else None
+            mine = bool(t and str(t["membership_id"]) == str(actor.membership_id))
+            for g in c["gaps"]:
+                g["reason_label"] = ms.REASONS[g["reason"]]
+                g["closed"] = states.get(g["period"], {}).get("state") == "CLOSED"
+                g["can_enter"] = mine or (titular and g["reason"] == "ARRIVE_APRES")
+    total = sum(e["missing"] for e in entries)
+    return {"class": {"id": str(class_id), "label": data["class"]["label"]}, "periods_done": done,
+            "summary": ("Tous les élèves ont leurs cotes : chacun est classé." if not entries else
+                        f"{len(entries)} élève{'s' if len(entries) > 1 else ''} non classé{'s' if len(entries) > 1 else ''} "
+                        f"à cause de {total} cote{'s' if total > 1 else ''} manquante{'s' if total > 1 else ''}."),
+            "pupils": entries}

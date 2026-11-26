@@ -82,13 +82,46 @@ def _context(conn, actor: ActorContext, class_id: UUID, course: str) -> dict:
     teaches = conn.execute(text("SELECT 1 FROM pedagogy_teaching_assignments WHERE class_id=:c AND course_code=:k AND membership_id=:m"),
                            {"c": str(class_id), "k": course, "m": str(actor.membership_id)}).first() is not None
     can_enter = ENTER in actor.permissions and teaches
+    titular = ENTER in actor.permissions and conn.execute(text("SELECT 1 FROM pedagogy_class_titulars WHERE class_id=:c AND membership_id=:m"),
+                                                          {"c": str(class_id), "m": str(actor.membership_id)}).first() is not None
     secs = _sections(actor, READ)
-    can_read = can_enter or (READ in actor.permissions and (secs is None or str(c["section_code"]).upper() in secs))
+    can_read = can_enter or titular or (READ in actor.permissions and (secs is None or str(c["section_code"]).upper() in secs))
     if not can_read:
         raise HTTPException(403, "Seul l’enseignant de ce cours, ou la direction, consulte ces cotes")
     periods = period_states(conn, actor, year, c["structure"])
     maxima = {code: int(line[col]) for code, col in gd.COLUMN_OF.items()}
-    return {"year": year, "class": dict(c), "line": dict(line), "maxima": maxima, "periods": periods, "can_enter": can_enter}
+    return {"year": year, "class": dict(c), "line": dict(line), "maxima": maxima, "periods": periods, "can_enter": can_enter, "titular": titular}
+
+
+def _arrivals(conn, actor: ActorContext, ctx: dict) -> dict[str, object]:
+    """When each pupil of the class was enrolled (a late pupil owes the marks of the periods ended before)."""
+    return {str(r[0]): r[1] for r in conn.execute(text("""SELECT student_id,enrolled_on FROM enrollments
+        WHERE school_id=:s AND class_id=:c AND academic_year_id=:y AND status IN ('VALIDATED','COMPLETED')"""),
+        {"s": str(actor.school_id), "c": str(ctx["class"]["id"]), "y": str(ctx["year"]["id"])})}
+
+
+SQL_MARKED = """SELECT DISTINCT g.student_id FROM pedagogy_grades g WHERE g.school_id=:s AND g.class_id=:c AND g.period_code=:p
+    AND g.status='NOTE' AND NOT EXISTS (SELECT 1 FROM pedagogy_grade_history h WHERE h.grade_id=g.id AND h.source='RATTRAPAGE')"""
+
+
+def _marked(conn, actor: ActorContext, ctx: dict, period: str) -> set[str]:
+    """Pupils with at least one mark of this period in the class (whatever the course) — a catch-up mark proves nothing."""
+    return {str(r[0]) for r in conn.execute(text(SQL_MARKED), {"s": str(actor.school_id), "c": str(ctx["class"]["id"]), "p": period})}
+
+
+def _late(ctx: dict, period: str, enrolled_on, marked: bool) -> bool:
+    """Arrived after the period: enrolled after its last day AND not a single mark of it in any course — a school whose
+    pupils were registered in EduSync during the year (enrollment date = day of the import) is never taken for late."""
+    ends = ctx["periods"].get(period, {}).get("ends_on")
+    return bool(ends and enrolled_on and enrolled_on > ends and not marked)
+
+
+def _catch_up_cell(ctx: dict, period: str, current: dict | None, late: bool) -> bool:
+    """Owner 2026-11-26: a period closed for the class stays closed, but a MISSING mark of a pupil (never given, or « a »)
+    can still be given — automatically, no request to the direction. The course teacher gives it; the titular too when the
+    pupil arrived after the period (the marks of his former school, decision 4)."""
+    missing = current is None or current.get("status") != "NOTE"
+    return missing and (ctx["can_enter"] or (ctx["titular"] and late))
 
 
 def _pupils(conn, actor: ActorContext, ctx: dict) -> list[dict]:
@@ -130,13 +163,19 @@ def _period(ctx: dict, wanted: str | None) -> str:
 def _sheet(conn, actor: ActorContext, ctx: dict, period: str) -> dict:
     marks = _marks(conn, actor, ctx, period)
     maximum = ctx["maxima"][period]
+    state = ctx["periods"].get(period, {"state": "DRAFT", "allowed": False, "label": period})
+    closed = state["state"] == "CLOSED"
+    arrivals = _arrivals(conn, actor, ctx) if closed else {}
+    marked = _marked(conn, actor, ctx, period) if closed else set()
     pupils = []
     for p in _pupils(conn, actor, ctx):
         m = marks.get(p["student_id"])
         value = m["value"] if m else None
+        late = _late(ctx, period, arrivals.get(p["student_id"]), p["student_id"] in marked)
         pupils.append({**p, "status": m["status"] if m else None, "value": value, "version": m["version"] if m else None,
-                       "failing": gd.is_failing(value, maximum)})
-    state = ctx["periods"].get(period, {"state": "DRAFT", "allowed": False, "label": period})
+                       "failing": gd.is_failing(value, maximum), "late": late,
+                       "catch_up": closed and not p["departed"] and _catch_up_cell(ctx, period, dict(m) if m else None, late)})
+    catch_up = closed and any(p["catch_up"] for p in pupils)
     columns = [{"code": code, "label": ctx["periods"].get(code, {}).get("label", code), "max": ctx["maxima"][code],
                 "state": ctx["periods"].get(code, {}).get("state", "DRAFT"), "allowed": bool(ctx["periods"].get(code, {}).get("allowed"))}
                for code in gd.COLUMN_OF if ctx["maxima"][code] > 0 and (ctx["line"]["has_exam"] or not code.startswith("EX"))]
@@ -145,7 +184,7 @@ def _sheet(conn, actor: ActorContext, ctx: dict, period: str) -> dict:
     return {"class": {"id": str(ctx["class"]["id"]), "label": ctx["class"]["label"]},
             "course": {"code": ctx["line"]["course_code"], "label": ctx["line"]["label"], "has_exam": ctx["line"]["has_exam"]},
             "period": {"code": period, "label": state.get("label", period), "max": maximum, "state": state["state"], "allowed": state["allowed"]},
-            "periods": columns, "can_enter": ctx["can_enter"] and state["allowed"], "pupils": pupils,
+            "periods": columns, "can_enter": (ctx["can_enter"] and state["allowed"]) or catch_up, "catch_up": catch_up, "pupils": pupils,
             "progress": {"filled": filled, "total": len(active)}}
 
 
@@ -158,7 +197,7 @@ def sheet(class_id: UUID, course_code: str, period: str | None = Query(default=N
         return _sheet(conn, actor, ctx, _period(ctx, period.strip().upper() if period else None))
 
 
-def _guard_entry(ctx: dict, period: str) -> None:
+def _guard_entry(ctx: dict, period: str) -> str:
     # the column itself first: a clear reason beats a calendar message (« ce cours n’a pas d’examen »)
     if period not in gd.COLUMN_OF:
         raise HTTPException(404, "Période inconnue")
@@ -166,15 +205,18 @@ def _guard_entry(ctx: dict, period: str) -> None:
         raise HTTPException(422, "Ce cours n’a pas d’examen")
     if ctx["maxima"][period] <= 0:
         raise HTTPException(404, "Pas de cote pour cette période dans le programme")
+    state = ctx["periods"].get(period)
+    if state and state["state"] == "CLOSED" and (ctx["can_enter"] or ctx["titular"]):
+        return "RATTRAPAGE"
     if not ctx["can_enter"]:
         raise HTTPException(403, "Seul l’enseignant de ce cours saisit ses cotes")
-    state = ctx["periods"].get(period)
     if not state:
         raise HTTPException(409, "Le calendrier pédagogique n’est pas encore validé : la saisie n’est pas ouverte.")
     if not state["allowed"]:
         why = {"UPCOMING": "cette période n’a pas encore commencé", "CLOSED": "la saisie de cette période est clôturée",
                "DRAFT": "le calendrier n’est pas encore validé"}.get(state["state"], "la saisie est fermée")
         raise HTTPException(409, f"Saisie impossible : {why}.")
+    return "NORMAL"
 
 
 def _write(conn, actor: ActorContext, ctx: dict, period: str, student_id: str, status: str | None, value: int | None,
@@ -211,7 +253,7 @@ def put_cell(body: CellIn, actor: ActorContext = Depends(require_school_actor), 
     period = body.period.strip().upper()
     with _tx(services, actor) as conn:
         ctx = _context(conn, actor, body.class_id, body.course_code.strip().upper())
-        _guard_entry(ctx, period)
+        mode = _guard_entry(ctx, period)
         pupil = next((p for p in _pupils(conn, actor, ctx) if p["student_id"] == str(body.student_id)), None)
         if pupil is None:
             raise HTTPException(404, "Élève absent de cette classe")
@@ -224,7 +266,15 @@ def put_cell(body: CellIn, actor: ActorContext = Depends(require_school_actor), 
             raise HTTPException(422, str(exc)) from exc
         current = conn.execute(text("""SELECT id,status,value,version FROM pedagogy_grades WHERE class_id=:c AND student_id=:st AND course_code=:k
             AND period_code=:p FOR UPDATE"""), {"c": str(body.class_id), "st": str(body.student_id), "k": ctx["line"]["course_code"], "p": period}).mappings().first()
-        row = _write(conn, actor, ctx, period, str(body.student_id), status, value, body.expected_version, body.source, dict(current) if current else None)
+        source = body.source
+        if mode == "RATTRAPAGE":
+            late = _late(ctx, period, _arrivals(conn, actor, ctx).get(str(body.student_id)), str(body.student_id) in _marked(conn, actor, ctx, period))
+            if current is not None and current["status"] == "NOTE":
+                raise HTTPException(409, "Période clôturée : cette cote est déjà donnée, elle ne change plus.")
+            if not _catch_up_cell(ctx, period, dict(current) if current else None, late):
+                raise HTTPException(403, "Le titulaire donne les cotes d’un élève arrivé après la période ; les autres, l’enseignant du cours.")
+            source = "RATTRAPAGE"
+        row = _write(conn, actor, ctx, period, str(body.student_id), status, value, body.expected_version, source, dict(current) if current else None)
     return {"student_id": str(body.student_id), "status": row["status"], "value": row["value"], "version": row["version"],
             "failing": gd.is_failing(row["value"], maximum)}
 
@@ -235,7 +285,9 @@ def paste(body: PasteIn, actor: ActorContext = Depends(require_school_actor), se
     period = body.period.strip().upper()
     with _tx(services, actor) as conn:
         ctx = _context(conn, actor, body.class_id, body.course_code.strip().upper())
-        _guard_entry(ctx, period)
+        mode = _guard_entry(ctx, period)
+        if mode == "RATTRAPAGE" and not ctx["can_enter"]:
+            raise HTTPException(403, "Seul l’enseignant de ce cours colle une liste de cotes")
         try:
             cells = gd.parse_pasted(body.text, ctx["maxima"][period])
         except gd.GradeError as exc:
@@ -250,7 +302,8 @@ def paste(body: PasteIn, actor: ActorContext = Depends(require_school_actor), se
             if status is None or (current and current["status"]):                  # never overwrite a mark already there
                 skipped += 1 if status is not None else 0
                 continue
-            _write(conn, actor, ctx, period, pupil["student_id"], status, value, current["version"] if current else None, "PASTE", current)
+            _write(conn, actor, ctx, period, pupil["student_id"], status, value, current["version"] if current else None,
+                   "RATTRAPAGE" if mode == "RATTRAPAGE" else "PASTE", current)
             filled += 1
         PostgresAuditRepository(conn).append(AuditRecord(action="PEDAGOGY_GRADES_PASTED", entity_type="PedagogyGrades", entity_id=body.class_id,
             actor_user_id=actor.user_id, school_id=actor.school_id, source=actor.source, reason=None, old_data=None,

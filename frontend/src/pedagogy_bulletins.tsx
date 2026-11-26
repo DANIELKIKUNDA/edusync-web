@@ -1,7 +1,8 @@
 import React, {useCallback, useEffect, useState} from 'react';
 import {toast} from 'sonner';
-import {downloadBulletins, downloadProclamation, downloadSynthesis, getBulletinAvailability, getClassResults, getGradeProgress, getMyTeaching,
-  type BulletinAvailability, type ClassResults} from './api';
+import {downloadBulletins, downloadProclamation, downloadSynthesis, getBulletinAvailability, getClassResults, getGradeProgress, getMissingMarks, getMyTeaching,
+  type BulletinAvailability, type ClassResults, type MissingMarks} from './api';
+import {GradeEntry} from './pedagogy_grades';
 import {friendlyError} from './platform/errors';
 import {useLive} from './platform/live';
 import {NavGlyph} from './platform/nav_icons';
@@ -68,12 +69,38 @@ function SectionSynthesis({token, section, classes}: {token: string; section: st
   </div>;
 }
 
+const PERIOD_LABEL: Record<string, string> = {P1: '1re période', P2: '2e période', P3: '3e période', P4: '4e période', P5: '5e période', P6: '6e période',
+  EX1: 'examen 1', EX2: 'examen 2', EX3: 'examen 3'};
+
+/* Lot 4f (owner 2026-11-26) — « une intelligence qui analyse tout ça en quelques secondes »: every pupil who stays non classé,
+   the marks he misses, why (arrived after the period, absent, not given), what it blocks, and — when this user may give
+   it — the button that opens the right sheet at the right period. Rules, computed by the server: free, offline, private. */
+function MissingPanel({data, onGive}: {data: MissingMarks; onGive: (course: string, period: string) => void}) {
+  const [all, setAll] = useState(false);
+  if (!data.pupils.length) return <p className="pgb-ok"><NavGlyph g="check" size={16}/>{data.summary}</p>;
+  const shownPupils = all ? data.pupils : data.pupils.slice(0, 5);
+  return <section className="pgb-missing" aria-label="Ce qui empêche de classer">
+    <h3><NavGlyph g="sparkles" size={18}/>{data.summary}</h3>
+    <ul>{shownPupils.map(p => <li key={p.student_id}>
+      <b>{p.name}</b><small>{p.sentence}</small>
+      <div className="pgb-gaps">{p.courses.flatMap(c => c.gaps.map(g => {
+        const what = `${c.label} · ${PERIOD_LABEL[g.period] ?? g.period}`;
+        return g.can_enter ? <Button key={c.course_code + g.period} size="sm" icon="plus" onClick={() => onGive(c.course_code, g.period)}>Donner : {what}</Button>
+          : <span key={c.course_code + g.period} className="pgb-gap">{what}<em>{g.reason_label}{c.teacher ? ` · ${c.teacher}` : ''}</em></span>;
+      }))}</div>
+    </li>)}</ul>
+    {data.pupils.length > 5 && <button type="button" className="pcd-follow" onClick={() => setAll(x => !x)}>{all ? 'Voir moins' : `Voir les ${data.pupils.length} élèves`}</button>}
+  </section>;
+}
+
 function ClassBulletins({token, item, canChangeModel, onBack}: {token: string; item: ClassItem; canChangeModel: boolean; onBack: () => void}) {
   const [changing, setChanging] = useState(false);
   const [column, setColumn] = useState('P1'); const [data, setData] = useState<ClassResults | null>(null);
   const [avail, setAvail] = useState<BulletinAvailability | null>(null); const [error, setError] = useState(''); const [busy, setBusy] = useState('');
+  const [missing, setMissing] = useState<MissingMarks | null>(null); const [giving, setGiving] = useState<{course: string; period: string} | null>(null);
   const load = useCallback(() => {
     getClassResults(token, item.class_id, column).then(setData).catch(e => setError(friendlyError(e)));
+    getMissingMarks(token, item.class_id).then(setMissing).catch(() => setMissing(null));
   }, [token, item.class_id, column]);
   useEffect(load, [load]);
   const loadAvail = useCallback(() => { getBulletinAvailability(token, item.class_id).then(setAvail).catch(() => undefined); }, [token, item.class_id]);
@@ -92,6 +119,8 @@ function ClassBulletins({token, item, canChangeModel, onBack}: {token: string; i
   const head = <div className="pgb-head">
     <button type="button" className="pgr-back" onClick={onBack}><NavGlyph g="chevronLeft" size={18}/>Classes</button>
     <h3>{item.label}</h3></div>;
+  if (giving) return <GradeEntry token={token} classId={item.class_id} course={giving.course} period={giving.period} backLabel={item.label}
+    onBack={() => { setGiving(null); load(); }}/>;
   if (error) return <>{head}<div className="sc-error" role="alert"><NavGlyph g="alert" size={18}/><div><b>Résultats indisponibles</b><small>{error}</small></div></div></>;
   if (!data) return <>{head}<Skeleton lines={8}/></>;
   const st = data.statistics; const ready = !!avail?.ready;
@@ -113,6 +142,7 @@ function ClassBulletins({token, item, canChangeModel, onBack}: {token: string; i
         <small>Les totaux du bulletin suivent le programme de l’école : revoyez le programme dans « Programmes » pour qu’il redevienne l’officiel.</small>
       </div>}
     </div>
+    {missing && <MissingPanel data={missing} onGive={(course, period) => setGiving({course, period})}/>}
     <label className="pgb-col">Résultats de
       <select value={column} onChange={e => { setData(null); setColumn(e.target.value); }}>
         {data.columns.map(c => <option key={c.code} value={c.code}>{c.label}</option>)}</select></label>

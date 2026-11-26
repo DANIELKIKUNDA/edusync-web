@@ -697,11 +697,18 @@ export async function getConductScale(token:string){return json<ConductScale>(aw
 export async function saveConductScale(token:string,rules:ConductRule[],settings:{late_threshold:number;late_penalty:number;alert_below:number}){return json<ConductScale>(await fetch(`${API}/pedagogy/conduct/scale`,{method:'PUT',headers:mutationHeaders(token),body:JSON.stringify({rules,settings})}),'Barème non enregistré')}
 
 // ---------------------------------------------------------------- V2 lot 3b — cotes et faits de conduite (2026-11-22)
-export type GradePupil={student_id:string;name:string;status:'NOTE'|'ABSENT'|'DISPENSE'|null;value:number|null;version:number|null;failing:boolean;
+export type GradePupil={student_id:string;name:string;status:'NOTE'|'ABSENT'|'DISPENSE'|null;value:number|null;version:number|null;failing:boolean;catch_up?:boolean;late?:boolean;
   pupil_status:string;departed:boolean;left_on:string|null};
 export type GradeColumn={code:string;label:string;max:number;state:string;allowed:boolean};
 export type GradeSheet={class:{id:string;label:string};course:{code:string;label:string;has_exam:boolean};
-  period:{code:string;label:string;max:number;state:string;allowed:boolean};periods:GradeColumn[];can_enter:boolean;pupils:GradePupil[];progress:{filled:number;total:number}};
+  period:{code:string;label:string;max:number;state:string;allowed:boolean};periods:GradeColumn[];can_enter:boolean;catch_up?:boolean;pupils:GradePupil[];progress:{filled:number;total:number}};
+/* V2 lot 4f — what keeps pupils « non classés », why, what it blocks and who gives the mark (rules, a few milliseconds). */
+export type MissingGap={period:string;reason:'ARRIVE_APRES'|'ABSENT'|'NON_DONNEE';reason_label:string;closed:boolean;can_enter:boolean};
+export type MissingPupil={student_id:string;name:string;arrived_on:string|null;missing:number;blocks:string[];sentence:string;
+  courses:{course_code:string;label:string;teacher:string|null;gaps:MissingGap[]}[]};
+export type MissingMarks={class:{id:string;label:string};periods_done:string[];summary:string;pupils:MissingPupil[]};
+export async function getMissingMarks(token:string,classId:string){
+  return json<MissingMarks>(await fetch(`${API}/pedagogy/results/missing?class_id=${encodeURIComponent(classId)}`,{headers:auth(token)}),'Analyse indisponible')}
 export async function getGradeSheet(token:string,classId:string,course:string,period?:string){
   const q=new URLSearchParams({class_id:classId,course_code:course,...(period?{period}:{})});
   return json<GradeSheet>(await fetch(`${API}/pedagogy/grades/sheet?${q}`,{headers:auth(token)}),'Fiche de cotes indisponible')}

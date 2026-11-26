@@ -10,6 +10,7 @@ class; same total → same place; success from 50 %; statistics by sex. Readers:
 from __future__ import annotations
 
 import io
+from datetime import timedelta
 import sys
 import uuid
 from pathlib import Path
@@ -105,6 +106,50 @@ def run() -> None:
               and "DEPART" not in txt and "MUTE" not in txt, txt[:200])
     except ImportError:
         pass
+    late_pupil(A, prefet, titular, h1, lines)
+
+
+def late_pupil(A: dict, prefet, titular, h1, lines) -> None:
+    """Lot 4f (owner 2026-11-26): a pupil enrolled after the 1st period, that period then closed. Nobody opens anything: the
+    titular gives the marks of the former school in any course, the analysis explains why the pupil is non classé, and the
+    marks of the courses the new class also teaches follow the pupil when he changes class."""
+    ends = one("""SELECT p.ends_on FROM pedagogy_calendar_periods p JOIN pedagogy_calendars c ON c.id=p.calendar_id
+        WHERE c.school_id=:s AND c.structure='SEMESTRIEL' AND p.code='P1'""", s=A["id"])[0]
+    kid = pupil(A, h1, "TARDIF", "M")
+    sql("UPDATE enrollments SET enrolled_on=:d, enrollment_kind='TRANSFER_IN' WHERE student_id=:s", d=ends + timedelta(days=5), s=kid)
+    as_(prefet).post("/api/v1/pedagogy/calendars/SEMESTRIEL/periods/P1/close")
+    other_course = next(code for code, _, _ in lines if code != "FRANCAIS")          # a course the titular does not teach
+    r = cell(titular, h1, other_course, "P1", kid, "5")
+    check("élève arrivé après la 1re période, période clôturée : le titulaire donne sa cote (rattrapage automatique)",
+          r.status_code == 200, (r.status_code, r.text[:200]))
+    third = next(code for code, _, _ in lines if code not in ("FRANCAIS", other_course))
+    r = cell(titular, h1, third, "P1", kid, "4")
+    check("et la cote suivante aussi : une cote de rattrapage ne fait pas de lui un élève « présent » à la période", r.status_code == 200, (r.status_code, r.text[:200]))
+    stay = next(p for p in as_(prefet).get(f"/api/v1/pedagogy/results/class?class_id={h1}&column=P1").json()["results"] if p["name"].startswith("BAHATI"))
+    r = cell(titular, h1, other_course, "P1", stay["student_id"], "5")
+    check("mais une cote manquante d'un élève présent depuis le début reste à l'enseignant du cours", r.status_code == 403, r.status_code)
+    r = cell(titular, h1, other_course, "P1", kid, "6")
+    check("une cote de rattrapage donnée ne change plus (période clôturée)", r.status_code == 409, r.status_code)
+    a = as_(titular).get(f"/api/v1/pedagogy/results/missing?class_id={h1}")
+    entry = next((p for p in a.json().get("pupils", []) if p["student_id"] == kid), None) if a.status_code == 200 else None
+    check("l'analyse explique : arrivé le …, cotes à donner, non classé au 1er semestre, à l'année",
+          entry is not None and entry["arrived_on"] and "TOT_S1" in entry["blocks"] and "TG" in entry["blocks"]
+          and entry["sentence"].startswith("Arrivé le ") and any(g["can_enter"] for c in entry["courses"] for g in c["gaps"]), (a.status_code, a.text[:300]))
+    check("l'analyse n'est pas pour un autre enseignant", as_(with_role("ENSEIGNANT", A)).get(f"/api/v1/pedagogy/results/missing?class_id={h1}").status_code == 403)
+    h1b = school_class(A, "SECONDAIRE", "1re CG B", "H1", "CG")
+    as_(prefet).post("/api/v1/pedagogy/class-links/accept-suggestions")
+    before = one("SELECT count(*) FROM pedagogy_grades WHERE student_id=:s AND class_id=:c", s=kid, c=h1)[0]
+    from edusync.modules.pedagogy.application.class_change import follow
+    from three_roles_postgres_integration import ENGINE, text
+    with ENGINE.begin() as c:
+        c.execute(text("SELECT set_config('app.school_id', :s, true)"), {"s": str(A["id"])})
+        sql_moved = follow(c, A["id"], kid, h1, h1b)
+        c.execute(text("UPDATE enrollments SET class_id=:n WHERE student_id=:s"), {"n": str(h1b), "s": kid})
+    moved = one("SELECT count(*) FROM pedagogy_grades WHERE student_id=:s AND class_id=:c", s=kid, c=h1b)[0]
+    src = one("""SELECT h.source FROM pedagogy_grade_history h JOIN pedagogy_grades g ON g.id=h.grade_id WHERE g.student_id=:s
+        ORDER BY h.id DESC LIMIT 1""", s=kid)[0]
+    check("changement de classe : ses cotes suivent l'élève dans la nouvelle classe, tracées",
+          before >= 1 and sql_moved == before and moved == before and src == "CHGT_CLASSE", (before, sql_moved, moved, src))
 
 
 def school_identity(A: dict) -> None:

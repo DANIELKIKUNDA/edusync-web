@@ -146,7 +146,32 @@ def run() -> None:
     r = as_(t1).post("/api/v1/pedagogy/conduct/facts", json={"class_id": str(p1), "student_id": kids[1], "rule_code": "RETARD"})
     check("période clôturée : la conduite est figée", r.status_code == 409 and "figée" in r.text, r.text[:160])
     if period == cp:
-        check("période clôturée : la saisie des cotes aussi", cell(t1, p1, "NUMERATION", period, kids[2], "10").status_code == 409)
+        catch_up(p1, kids, t1, period)
+
+
+def catch_up(p1, kids, t1, period) -> None:
+    """Lot 4f (owner 2026-11-26): a closed period stays closed for a mark already given, but an EMPTY cell is still given
+    (« rattrapage »), automatically, traced with its origin."""
+    with H.ENGINE.connect() as c:
+        given = {str(r[0]) for r in c.execute(H.text("""SELECT student_id FROM pedagogy_grades WHERE class_id=:c
+            AND course_code='NUMERATION' AND period_code=:p AND status='NOTE'"""), {"c": str(p1), "p": period})}
+    done = next((k for k in kids if k in given), None)
+    sheet = as_(t1).get(f"/api/v1/pedagogy/grades/sheet?class_id={p1}&course_code=NUMERATION&period={period}").json()
+    empty = next((p["student_id"] for p in sheet["pupils"] if p["student_id"] not in given and not p["departed"]), None)
+    if done:
+        r = cell(t1, p1, "NUMERATION", period, done, "10")
+        check("période clôturée : une cote déjà donnée ne change plus", r.status_code == 409 and "ne change plus" in r.text, r.text[:160])
+    check("période clôturée : il reste un élève présent sans cote pour essayer le rattrapage", empty is not None)
+    if empty:
+        row = next(p for p in sheet["pupils"] if p["student_id"] == empty)
+        check("période clôturée : la fiche n'ouvre que les cases vides (rattrapage)",
+              sheet["catch_up"] and row["catch_up"] and not any(p["catch_up"] for p in sheet["pupils"] if p["student_id"] in given), sheet.get("catch_up"))
+        r = cell(t1, p1, "NUMERATION", period, empty, "7", row["version"])
+        src = one("""SELECT h.source FROM pedagogy_grade_history h JOIN pedagogy_grades g ON g.id=h.grade_id
+            WHERE g.class_id=:c AND g.student_id=:s AND g.course_code='NUMERATION' AND g.period_code=:p ORDER BY h.id DESC LIMIT 1""",
+            c=str(p1), s=empty, p=period)
+        src = src[0] if src else None
+        check("période clôturée : la case vide reçoit sa cote de rattrapage, tracée comme telle", r.status_code == 200 and src == "RATTRAPAGE", (r.status_code, src, r.text[:160]))
 
 
 def lifecycle(A, prefet, p1, h1, kids, teens, t1, t2, period, fp) -> None:
@@ -199,9 +224,12 @@ def lifecycle(A, prefet, p1, h1, kids, teens, t1, t2, period, fp) -> None:
     r = as_(staff).post(f"/api/v1/schooling/students/{teens[0]}/class-change", json={"class_id": str(h1b), "reason": "Essai CI changement de classe"},
                         headers={"Idempotency-Key": f"cc-{uuid.uuid4().hex}"})
     sh = as_(t2).get(f"/api/v1/pedagogy/grades/sheet?class_id={h1}&course_code=FRANCAIS&period={fp}").json()
-    kept = one("SELECT value FROM pedagogy_grades WHERE student_id=:s AND class_id=:c AND course_code='FRANCAIS'", s=teens[0], c=h1)
-    check("changement de classe : quitte la liste de 1re CG A, ses cotes de 1re CG A gardées",
-          r.status_code == 200 and teens[0] not in {p["student_id"] for p in sh["pupils"]} and kept and kept[0] == 32, (r.status_code, kept))
+    left = one("SELECT value FROM pedagogy_grades WHERE student_id=:s AND class_id=:c AND course_code='FRANCAIS'", s=teens[0], c=h1)
+    followed = one("SELECT value FROM pedagogy_grades WHERE student_id=:s AND class_id=:c AND course_code='FRANCAIS'", s=teens[0], c=h1b)
+    # owner 2026-11-26: « les cotes des cours qui se trouvent dans l'autre classe les suivent directement »
+    check("changement de classe : quitte la liste de 1re CG A, ses cotes le suivent en 1re CG B",
+          r.status_code == 200 and teens[0] not in {p["student_id"] for p in sh["pupils"]} and left is None and followed and followed[0] == 32,
+          (r.status_code, left, followed))
 
 
 def comfort(A, prefet, p1, kids, t1, period) -> None:

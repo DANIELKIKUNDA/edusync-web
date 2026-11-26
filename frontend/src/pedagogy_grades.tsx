@@ -22,7 +22,7 @@ const STATE_WHY: Record<string, string> = {CLOSED: 'La saisie de cette période 
   DRAFT: 'Le calendrier n’est pas encore validé par la direction.', ONGOING: '', OPEN: ''};
 const TIP_KEY = 'edusync.grades.tip.seen';
 
-export function GradeEntry({token, classId, course, onBack}: {token: string; classId: string; course: string; onBack: () => void}) {
+export function GradeEntry({token, classId, course, onBack, period: first, backLabel = 'Mes classes'}: {token: string; classId: string; course: string; onBack: () => void; period?: string; backLabel?: string}) {
   const [sheet, setSheet] = useState<GradeSheet | null>(null);
   const [rows, setRows] = useState<Record<string, Row>>({});
   const [error, setError] = useState('');
@@ -42,7 +42,7 @@ export function GradeEntry({token, classId, course, onBack}: {token: string; cla
   // what is typed also refreshes the copy kept on the phone (reopened offline, the sheet shows it)
   useEffect(() => { if (!sheet || copyOf) return;
     rememberSheet(classId, course, {...sheet, pupils: sheet.pupils.map(p => { const r = rows[p.student_id]; return r ? {...p, ...r.saved} : p; })}); }, [rows]);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { load(first); }, [load, first]);
   const max = sheet?.period.max ?? 0;
   const present = useMemo(() => sheet ? sheet.pupils.filter(p => !p.departed) : [], [sheet]);
   const progress = useMemo(() => present.filter(p => { const r = rows[p.student_id]; return r && (r.saved.status || (r.state === 'queued' && r.text)); }).length, [rows, present]);
@@ -80,10 +80,12 @@ export function GradeEntry({token, classId, course, onBack}: {token: string; cla
     if (out && !('conflict' in out) && !out.offline_queued) setRows(x => ({...x, [p.student_id]: {text: shown(out), saved: {status: out.status, value: out.value, version: out.version}, state: 'saved'}}));
   }
 
-  if (error) return <div className="pgr"><button type="button" className="pgr-back" onClick={onBack}><NavGlyph g="chevronLeft" size={18}/>Mes classes</button>
+  if (error) return <div className="pgr"><button type="button" className="pgr-back" onClick={onBack}><NavGlyph g="chevronLeft" size={18}/>{backLabel}</button>
     <div className="sc-error" role="alert"><NavGlyph g="alert" size={18}/><div><b>Fiche indisponible</b><small>{error}</small></div></div></div>;
   if (!sheet) return <Skeleton lines={8}/>;
-  const why = !sheet.can_enter ? (STATE_WHY[sheet.period.state] || 'Consultation seule : seul l’enseignant de ce cours saisit ses cotes.') : '';
+  const why = sheet.catch_up ? 'Période clôturée : seules les cotes qui manquent se donnent encore ici (rattrapage, sans rien demander). Les cotes déjà données ne changent plus.'
+    : !sheet.can_enter ? (STATE_WHY[sheet.period.state] || 'Consultation seule : seul l’enseignant de ce cours saisit ses cotes.') : '';
+  const editable = (p: GradePupil) => sheet.can_enter && (!sheet.catch_up || !!p.catch_up);
   const marks = present.map(p => rows[p.student_id]).filter(r => r && /^\d+$/.test(r.text)).map(r => Number(r!.text));
   const avg = marks.length ? marks.reduce((a, b) => a + b, 0) / marks.length : null;
   const failing = marks.filter(v => v * 2 < max).length;
@@ -93,7 +95,7 @@ export function GradeEntry({token, classId, course, onBack}: {token: string; cla
   const file = `fiche-des-points-${sheet.class.label}-${sheet.course.label}.pdf`.replace(/\s+/g, '-');
   return <div className="pgr">
     <header className="pgr-head">
-      <button type="button" className="pgr-back" onClick={onBack}><NavGlyph g="chevronLeft" size={18}/>Mes classes</button>
+      <button type="button" className="pgr-back" onClick={onBack}><NavGlyph g="chevronLeft" size={18}/>{backLabel}</button>
       <div className="pgr-title"><b>{sheet.course.label}</b><small>{sheet.class.label}</small></div>
       <div className="pgr-periods" role="tablist" aria-label="Période">{sheet.periods.map(c => <button key={c.code} type="button" role="tab" aria-selected={c.code === sheet.period.code}
         className={c.code === sheet.period.code ? 'on' : ''} onClick={() => load(c.code)}>{c.code}<small>{c.allowed ? 'ouverte' : c.state === 'CLOSED' ? 'clôturée' : c.state === 'UPCOMING' ? 'à venir' : '—'}</small></button>)}</div>
@@ -122,8 +124,8 @@ export function GradeEntry({token, classId, course, onBack}: {token: string; cla
       </li>;
       return <li key={p.student_id} className={`pgr-row pgr-${r.state}`}>
         <span className="pgr-n" aria-hidden="true">{i + 1}</span>
-        <span className="pgr-name">{p.name}{p.pupil_status === 'SUSPENDED' && <em className="pgr-susp">Suspendu</em>}{r.message && <small role={r.state === 'error' ? 'alert' : undefined}>{r.message}</small>}</span>
-        {sheet.can_enter ? <>
+        <span className="pgr-name">{p.name}{p.pupil_status === 'SUSPENDED' && <em className="pgr-susp">Suspendu</em>}{p.late && <em className="pgr-susp">Arrivé après la période</em>}{r.message && <small role={r.state === 'error' ? 'alert' : undefined}>{r.message}</small>}</span>
+        {editable(p) ? <>
           <input ref={el => { inputs.current[i] = el; }} className={failing ? 'pgr-fail' : ''} value={r.text} inputMode="numeric" enterKeyHint={i === sheet.pupils.length - 1 ? 'done' : 'next'}
             autoComplete="off" maxLength={3} aria-label={`Cote de ${p.name} sur ${max}`}
             onChange={e => setRows(x => ({...x, [p.student_id]: {...r, text: e.target.value.replace(/[^0-9aAdD]/g, '').slice(0, 3), state: r.state === 'error' ? 'idle' : r.state}}))}
@@ -144,7 +146,7 @@ export function GradeEntry({token, classId, course, onBack}: {token: string; cla
       <div className={empty ? 'warn' : ''}><b>{empty}</b><small>sans cote</small></div>
     </div>}
     <div className="pgr-foot">
-      {sheet.can_enter && <Button icon="doc" onClick={() => setPaste(true)}>Coller une liste de cotes</Button>}
+      {sheet.can_enter && !sheet.catch_up && <Button icon="doc" onClick={() => setPaste(true)}>Coller une liste de cotes</Button>}
       <Button icon="print" onClick={() => void downloadGradeSheetPdf(token, classId, course, sheet.period.code, false, file).catch(e => toast.error(friendlyError(e)))}>Fiche des points vierge</Button>
       <Button icon="print" onClick={() => void downloadGradeSheetPdf(token, classId, course, sheet.period.code, true, file).catch(e => toast.error(friendlyError(e)))}>Fiche des points remplie</Button>
     </div>
