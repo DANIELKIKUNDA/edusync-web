@@ -29,8 +29,8 @@ def _tx(services: AppServices, actor: ActorContext):
     return services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id)
 
 
-def _conduct(conn, school_id, year_id, class_id, periods: list[str]) -> dict[str, dict[str, str]]:
-    """Mention of the computed conduct (points licence, lot 3a) per pupil and simple period."""
+def _conduct(conn, school_id, year_id, class_id, periods: list[str]) -> dict[str, dict[str, int]]:
+    """Points of the computed conduct (points licence, lot 3a) per pupil and simple period (pupils with a fact or an adjustment)."""
     s = conn.execute(text("SELECT late_rule_code,late_threshold,late_penalty,alert_below FROM pedagogy_conduct_settings WHERE school_id=:s"),
                      {"s": str(school_id)}).mappings().first()
     settings = dict(s) if s else dict(cd.DEFAULT_SETTINGS)
@@ -46,7 +46,7 @@ def _conduct(conn, school_id, year_id, class_id, periods: list[str]) -> dict[str
     sids = {k[0] for k in facts} | {k[0] for k in adjust}
     for sid in sids:
         for p in periods:
-            out.setdefault(sid, {})[p] = cd.compute(facts.get((sid, p), []), adjustment=adjust.get((sid, p), 0), **settings)["mention"]
+            out.setdefault(sid, {})[p] = cd.compute(facts.get((sid, p), []), adjustment=adjust.get((sid, p), 0), **settings)["points"]
     return out
 
 
@@ -67,6 +67,16 @@ def _official(conn, ref: str | None) -> dict[str, tuple[list[int], bool]]:
                                bool(r["has_exam"]))
             for r in conn.execute(text("""SELECT course_code,has_exam,max_p1,max_p2,max_ex1,max_p3,max_p4,max_ex2,max_p5,max_p6,max_ex3
                 FROM ref_programme_lines WHERE class_code=:c AND version_code=:v"""), {"c": ref or "", "v": CURRENT_VERSION}).mappings()}
+
+
+def _column_conduct(structure: str, printable: tuple[str, ...], points: dict[str, int]) -> dict[str, str]:
+    """The conduct written under each printable column; a period without any fact is worth 100 points (E)."""
+    out = {}
+    for col in printable:
+        periods = rs.conduct_periods(structure, col)
+        if periods and all(p in printable for p in periods):
+            out[col] = cd.average([points.get(p, cd.START) for p in periods])
+    return out
 
 
 @router.get("/bulletins/availability")
@@ -126,8 +136,7 @@ def class_bulletins(class_id: UUID, student_id: UUID | None = Query(default=None
             birth_date=born.strftime("%d/%m/%Y") if born else "", class_label=cls["label"], national_id=who.get("mineduc_id") or "",
             permanent_number=who.get("permanent_number") or "", marks=data["marks"].get(p["student_id"], {}),
             column_results={col: res[p["student_id"]] for col, res in results.items() if p["student_id"] in res},
-            participants=participants, conduct={k: v for k, v in conduct.get(p["student_id"], {}).items()} or
-            {k: "E" for k in periods if k in printable},   # no fact reported: 100 points (E)
+            participants=participants, conduct=_column_conduct(structure, printable, conduct.get(p["student_id"], {})),
             printable_columns=printable))
     try:
         pdf = bp.bulletins_pdf(cls["ref_class_code"] or "", data["lines"], school, pupils, year["label"], official)

@@ -8,6 +8,7 @@ indiscipline, a serious fact alerts the discipline director, under a threshold t
 from __future__ import annotations
 
 from dataclasses import dataclass
+from decimal import ROUND_HALF_UP, Decimal
 
 START = 100
 MENTIONS = (("E", 80, "Élite"), ("TB", 70, "Très bien"), ("B", 60, "Bien"), ("AB", 50, "Assez bien"), ("ME", 40, "Médiocre"), ("MA", 0, "Mauvais"))
@@ -64,6 +65,11 @@ def check_settings(late_threshold: int, late_penalty: int, alert_below: int) -> 
         raise ConductError("Pénalité des retards répétés : de 0 à 50 points")
     if not 0 <= alert_below <= 100:
         raise ConductError("Seuil d’alerte : de 0 à 100")
+
+
+def average(points: list[int]) -> str:
+    """The conduct of several periods (an exam, a trimester, the year): the mention of the mean of their points, half up."""
+    return mention(int((Decimal(sum(points)) / len(points)).quantize(Decimal(1), rounding=ROUND_HALF_UP)))[0]
 
 
 def compute(facts: list[dict], *, late_rule_code: str, late_threshold: int, late_penalty: int, alert_below: int,

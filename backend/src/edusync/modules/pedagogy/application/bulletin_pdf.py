@@ -115,6 +115,7 @@ def _overlay(layout: dict, ref_class: str, lines: list[rs.Line], school: SchoolH
         font = YEAR_FONT.get(zone["font"], "Times-Bold")
         c.setFillColor(colors.black); c.setFont(font, zone["size"])
         c.drawString(zone["x0"] + 1.2, H - zone["baseline"], year_text(year_label))
+    _correct_printed_maxima(c, H, layout, ref_class, lines)
 
     def put(x: float, y: float, text: str, size: float = 8.5, color=INK, align: str = "center", font: str = VALUE_FONT) -> None:
         if not text:
@@ -202,6 +203,38 @@ def _overlay(layout: dict, ref_class: str, lines: list[rs.Line], school: SchoolH
     return buf.getvalue()
 
 
+def expected_maxima(layout: dict, ref_class: str, lines: list[rs.Line]) -> list[tuple[dict, int]]:
+    """Each maximum the State prints on a course or sous-total row (domain pages) with the maximum of the programme:
+    a printed maximum that differs is a misprint of the model (owner 2026-11-26, 3SC: « l'examen est toujours le double
+    de la période »)."""
+    by_code = {line.course_code: line for line in lines}
+    out = []
+
+    def maximum(members: list[rs.Line], cell: str) -> int:
+        return sum(rs.course_cell(m, "SEMESTRIEL", DOMAIN_MAX[cell], {})[1] for m in members)
+    for row, code in zip(layout["rows"], layout["courses"].get(ref_class, [])):
+        if code in by_code:
+            out += [(p, maximum([by_code[code]], p["cell"])) for p in row.get("printed", []) if p["cell"] in DOMAIN_MAX]
+    for sub in layout.get("subtotals", []):
+        members = [by_code[c] for c in sub["courses"] if c in by_code]
+        if members:
+            out += [(p, maximum(members, p["cell"])) for p in sub.get("printed", []) if p["cell"] in DOMAIN_MAX]
+    return out
+
+
+def _correct_printed_maxima(c, H: float, layout: dict, ref_class: str, lines: list[rs.Line]) -> None:
+    """Cover a wrong printed maximum with the colour around it and write the right one, same place, same height."""
+    for printed, right in expected_maxima(layout, ref_class, lines):
+        if printed["n"] == right:
+            continue
+        x0, y0, x1, y1 = printed["box"]
+        c.setFillColorRGB(*[v / 255 for v in printed["bg"]])
+        c.rect(x0 - .8, H - y1 - .8, x1 - x0 + 1.6, y1 - y0 + 1.6, stroke=0, fill=1)
+        bold = printed.get("ink", 0) >= 2.75                     # stroke width measured on the page: the State's bold maxima
+        c.setFillColor(colors.black); c.setFont("Times-Bold" if bold else "Times-Roman", round((y1 - y0) / .662, 1))
+        c.drawCentredString((x0 + x1) / 2, H - y1, str(right))
+
+
 def _subtotals(layout: dict, lines: list[rs.Line], pupil: PupilBulletin, put, structure: str, columns: tuple[str, ...], size: float) -> None:
     """The « Sous-total » rows of the official page: the sum of the courses of the group, only when every mark is there."""
     by_code = {line.course_code: line for line in lines}
@@ -249,9 +282,9 @@ def _primary_values(layout: dict, ref_class: str, lines: list[rs.Line], pupil: P
             put(x, s["PLACE"] - .3, "N.C.", 7, RED)
         if r.status != "ABANDON":
             put(x, s["NBRE"] - .3, str(pupil.participants), 7.5)
-        if col in ("P1", "P2", "P3", "P4", "P5", "P6"):
-            put(x, s["APPLICATION"] - .3, rs.application(r, col), 7.5)
-            put(x, s["CONDUITE"] - .3, pupil.conduct.get(col, ""), 7.5)
+        # owner 2026-11-26: on the primary page application and conduct exist under every column
+        put(x, s["APPLICATION"] - .3, rs.application(r, col, every_column=True), 7.5)
+        put(x, s["CONDUITE"] - .3, pupil.conduct.get(col, ""), 7.5)
 
 
 # ---------------------------------------------------------------- lot 4c: the State's new model, the table rebuilt

@@ -107,9 +107,31 @@ def run() -> None:
         pass
 
 
+def school_identity(A: dict) -> None:
+    """Lot 4d (owner 2026-11-26): the code, commune and province éducationnelle are entered once for the whole school by its
+    system administrator, editable, and every bulletin uses them."""
+    admin = with_role("ADMIN_SYSTEME_ECOLE", A)
+    def patch(body: dict):
+        ov = as_(admin).get("/api/v1/settings/overview").json()["school"]
+        return as_(admin).patch("/api/v1/settings/identity", json={"name": ov["name"], **body},
+                                headers={"Idempotency-Key": str(uuid.uuid4()), "If-Match": str(ov["version"])})
+    r = patch({"mineduc_code": "123 456-789", "commune": " Kampemba ", "educational_province": "haut-katanga  1"})
+    sch = as_(admin).get("/api/v1/settings/overview").json()["school"]
+    check("identité du bulletin saisie une fois : code nettoyé, province éducationnelle en majuscules",
+          r.status_code == 200 and (sch["mineduc_code"], sch["commune"], sch["educational_province"]) == ("123456789", "Kampemba", "HAUT-KATANGA 1"), (r.status_code, r.text[:200]))
+    r = patch({})
+    sch = as_(admin).get("/api/v1/settings/overview").json()["school"]
+    check("un écran qui ne les envoie pas les garde", r.status_code == 200 and sch["mineduc_code"] == "123456789" and sch["commune"] == "Kampemba", r.status_code)
+    r = patch({"mineduc_code": "12/34"})
+    check("un code avec d'autres signes que chiffres et lettres : refusé avec un message clair", r.status_code == 409 and "code de l’école" in r.text, r.text[:200])
+    r = as_(with_role("ENSEIGNANT", A)).patch("/api/v1/settings/identity", json={"name": "Autre nom", "mineduc_code": "1"},
+                                              headers={"Idempotency-Key": str(uuid.uuid4()), "If-Match": "1"})
+    check("un enseignant ne modifie pas l'identité de l'école", r.status_code == 403, (r.status_code, r.text[:200]))
+
+
 def official_bulletins(A: dict, prefet, titular, other, h1, names: dict) -> None:
     """Lot 4b: the real MINEDUC page of the class, filled — one page per pupil, the transferred pupil excluded."""
-    sql("UPDATE schools SET mineduc_code='123456789', commune='Kampemba', educational_province='HAUT-KATANGA 1' WHERE id=:s", s=A["id"])
+    school_identity(A)
     sql("UPDATE students SET mineduc_id='00011122233344455566677', permanent_number='1234567890123', birth_place='Lubumbashi', birth_date='2009-03-12' WHERE id=:s",
         s=names["AMANI"])
     av = as_(prefet).get(f"/api/v1/pedagogy/bulletins/availability?class_id={h1}").json()

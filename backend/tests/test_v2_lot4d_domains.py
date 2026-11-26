@@ -61,3 +61,16 @@ def test_a_complete_pupil_of_3sc_gets_totals_place_and_the_birth_date_in_its_gap
     assert "HUMANITES SCIENTIFIQUES" in text.replace("É", "E")
     assert str(res["TG"].total) in text.split() and rs.show_percent(res["TG"].percent) in text and "TB" in text
     assert {"21", "01", "2013"} <= set(text.split()) and "21/01/2013" not in text            # never over the State's slashes
+
+
+def test_the_misprinted_3sc_maxima_are_covered_and_rewritten_exam_double_of_the_period():
+    """Owner 2026-11-26: « l'examen est toujours le double de la période » — the 3SC page prints 20 / 40 / 80 for two courses."""
+    lay, lines = bp.layout_for("3SC"), _lines("3SC")
+    wrong = [(p["cell"], p["n"], right) for p, right in bp.expected_maxima(lay, "3SC", lines) if p["n"] != right]
+    assert sorted(wrong) == sorted([(c, n, r) for c, n, r in (("MAX_EX1", 20, 40), ("MAX_S1", 40, 80), ("MAX_EX2", 20, 40), ("MAX_S2", 40, 80),
+                                                                ("MAX_TG", 80, 160))] * 2
+                                   + [("MAX_EX1", 80, 120), ("MAX_S1", 160, 240), ("MAX_EX2", 80, 120), ("MAX_S2", 160, 240), ("MAX_TG", 320, 480)])
+    words = _written("3SC", bp.PupilBulletin(name="A")).extract_text().split()
+    assert words.count("480") == 1 and words.count("240") == 2 and words.count("160") == 2   # sous-total S1, S2, TG; TG of both courses
+    for cls in ("7EB", "8EB", "1SC", "2SC"):                                                 # the other pages are right: nothing covered
+        assert all(p["n"] == r for p, r in bp.expected_maxima(bp.layout_for(cls), cls, _lines(cls))), cls

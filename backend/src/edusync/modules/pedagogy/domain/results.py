@@ -153,11 +153,20 @@ def class_results(lines: list[Line], structure: str, column: str, pupils: list[d
     return sorted(out, key=lambda r: (order[r.status], rank.get(id(r), 0)))
 
 
-def application(result: PupilResult, column: str) -> str:
-    """Parent: application exists on simple periods only — the mention of the period's percentage."""
-    if column not in SIMPLE or column.startswith("EX") or result.percent is None:
+def application(result: PupilResult, column: str, every_column: bool = False) -> str:
+    """Parent: application exists on simple periods only — the mention of the period's percentage. The primary page has an
+    application cell under every column (owner 2026-11-26): there, the mention of that column's percentage."""
+    if result.percent is None or (not every_column and (column not in SIMPLE or column.startswith("EX"))):
         return ""
     return mention(int(result.percent))[0]
+
+
+def conduct_periods(structure: str, column: str) -> tuple[str, ...]:
+    """The periods whose conduct makes the conduct of a column: a period itself; an exam or a trimester/semester total the
+    periods of its trimester/semester; the general total every period."""
+    if column.startswith("EX"):
+        column = next(code for code, src in STRUCTURES[structure] if column in src and len(src) == 3)
+    return tuple(p for p in sources(structure, column) if not p.startswith("EX"))
 
 
 def statistics(results: list[PupilResult]) -> dict:
