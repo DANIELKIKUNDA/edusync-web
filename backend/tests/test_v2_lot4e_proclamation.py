@@ -32,7 +32,7 @@ def test_the_class_list_ranks_lists_the_non_classes_and_keeps_the_abandon_out():
     assert "LISTE DE PROCLAMATION DES RÉSULTATS DE LA 1ère PÉRIODE" in text and "COMPLEXE LES BÂTISSEURS" in text and "VILLE DE LUBUMBASHI" in text
     assert "MUKENDI Jean" in text and "2026-2027" in text and "Fait à Lubumbashi" in text
     assert text.index("AMANI Grâce") < text.index("BAHATI Paul") < text.index("NON CLASSÉS") < text.index("CIZA Jean")
-    assert "85,0 %" in text and "35,0 %" in text and "Réussite" in text and "Échec" in text and "Mathématiques" in text   # NC motive
+    assert "85,0 %" in text and "35,0 %" in text and "Excellent" in text and "Échec" in text and "Mathématiques" in text   # NC motive
     assert "DUNIA" not in text                                                                   # an abandon: counted, never listed
     assert stats["inscrits"]["T"] == 4 and stats["abandons"]["T"] == 1 and stats["non_classes"]["T"] == 1
 
@@ -57,3 +57,10 @@ def test_the_archived_list_gives_back_the_same_document():
     first = pp.proclamation_pdf(school, doc, "DE LA 1ère PÉRIODE", "2026-2027", date(2026, 11, 26))
     snap = json.loads(json.dumps(pp.to_snapshot(doc, "DE LA 1ère PÉRIODE", "2026-2027", school, date(2026, 11, 26))))   # through JSON, as stored
     assert _text(pp.from_snapshot(snap)) == _text(first) and all(r["name"] != "DUNIA Ruth" for r in snap["results"])
+
+
+def test_the_observation_is_the_mention_of_the_percentage():
+    """Owner 2026-11-26 (option 2): the scale of the bulletin's « Application »; under 50 %: Échec."""
+    from decimal import Decimal
+    marks = {"80": "Excellent", "79.9": "Très bien", "70": "Très bien", "60": "Bien", "50": "Assez bien", "49.9": "Échec", "0": "Échec"}
+    assert all(pp.observation(Decimal(k)) == v for k, v in marks.items()) and pp.observation(None) == ""

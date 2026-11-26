@@ -63,6 +63,17 @@ def column_title(column: str, structure: str) -> str:
     return f"DE L'EXAMEN DU {ORD[n]} {'TRIMESTRE' if structure == 'TRIMESTRIEL' else 'SEMESTRE'}"
 
 
+def observation(percent) -> str:
+    """The « OBSERVATION » of the list (owner 2026-11-26, option 2): the mention of the percentage, the scale of the bulletin's
+    « Application » — Excellent from 80 %, Très bien 70 %, Bien 60 %, Assez bien 50 %, under 50 % « Échec » (in red)."""
+    if percent is None:
+        return ""
+    for floor, label in ((80, "Excellent"), (70, "Très bien"), (60, "Bien"), (50, "Assez bien")):
+        if percent >= floor:
+            return label
+    return "Échec"
+
+
 def place_text(place: int | None) -> tuple[str, str]:
     """« 1 » + « ère », « 2 » + « ème » — the place as the paper model writes it (number, small raised suffix)."""
     if place is None:
@@ -179,7 +190,7 @@ def proclamation_pdf(school: Letterhead, data: ClassProclamation, title: str, ye
             d.c.showPage(); y = head(60)
         x = x0
         number, suffix = place_text(r.place)
-        values = ["", r.name, r.sex or "", str(r.maximum), str(r.total), f"{rs.show_percent(r.percent)} %", "Réussite" if r.success else "Échec"]
+        values = ["", r.name, r.sex or "", str(r.maximum), str(r.total), f"{rs.show_percent(r.percent)} %", observation(r.percent)]
         for i, ((_, w), v) in enumerate(zip(cols, values)):
             d.rect(x, y, w, rh)
             if i == 0:
