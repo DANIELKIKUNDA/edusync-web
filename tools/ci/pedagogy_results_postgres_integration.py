@@ -148,6 +148,20 @@ def proclaim_flow(A: dict, prefet, titular, other, h1, lines) -> None:
           r.status_code == 200 and as_(titular).post("/api/v1/pedagogy/proclamations/proclaim", json={**body, "accept_non_classes": True}).status_code == 200, r.text[:160])
     check("un semestre pas fini ne se proclame pas", as_(titular).post("/api/v1/pedagogy/proclamations/proclaim",
                                                                          json={"class_id": str(h1), "column": "TOT_S1", "accept_non_classes": True}).status_code == 409)
+    # the assistant warns by itself (periodic pass): 1re CG B (the pupil who changed class) is over and not proclaimed
+    from edusync.modules.pedagogy.application.assistant import run as assistant_pass
+    from three_roles_postgres_integration import ENGINE, text
+    ends = one("""SELECT p.ends_on FROM pedagogy_calendar_periods p JOIN pedagogy_calendars c ON c.id=p.calendar_id
+        WHERE c.school_id=:s AND c.structure='SEMESTRIEL' AND p.code='P1'""", s=A["id"])[0]
+    with ENGINE.begin() as c:
+        c.execute(text("SELECT set_config('app.school_id', :s, true), set_config('app.current_school_id', :s, true)"), {"s": str(A["id"])})
+        first = assistant_pass(c, A["id"], today=ends + timedelta(days=10))
+        again = assistant_pass(c, A["id"], today=ends + timedelta(days=10))
+    told = one("""SELECT count(*) FROM notifications WHERE user_id=:u AND title LIKE '%pas encore proclamés%'""", u=prefet.user_id)[0]
+    check("l'assistant prévient de lui-même : la direction apprend qu'une classe n'est pas proclamée, jamais deux fois",
+          first >= 1 and told >= 1 and again == 0, (first, told, again))
+    proclaimed_class = one("""SELECT count(*) FROM notifications WHERE user_id=:u AND body LIKE :b""", u=prefet.user_id, b="%1re CG A —%")[0]
+    check("une classe déjà proclamée n'est pas signalée", proclaimed_class == 0, proclaimed_class)
 
 
 def late_pupil(A: dict, prefet, titular, h1, lines) -> None:

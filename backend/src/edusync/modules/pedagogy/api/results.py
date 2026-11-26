@@ -31,6 +31,20 @@ def class_data(conn, actor: ActorContext, class_id: UUID) -> dict:
     """Everything a class's results need: its programme lines (official order), its pupils (register order, sex,
     departure) and every mark entered this year. Raises 403 unless the reader is the direction or the titular."""
     year = active_year(conn, actor)
+    data = load_class(conn, actor.school_id, year, class_id, actor.membership_id)
+    c = data["class"]
+    scopes = actor.scopes_for(READ)
+    sections = None if not scopes or any(t == "SCHOOL" for t, _ in scopes) else {str(v).upper() for t, v in scopes if t == "SECTION" and v}
+    direction = READ in actor.permissions and (sections is None or str(c["section_code"]).upper() in sections)
+    if not (direction or c["is_titular"]):
+        raise HTTPException(403, "Seuls la direction et le titulaire de la classe consultent ses résultats")
+    if not c["programme_id"]:
+        raise HTTPException(409, "Le programme de cette classe n’est pas encore en service.")
+    return data
+
+
+def load_class(conn, school_id, year: dict, class_id, membership_id=None, *, need_programme: bool = True) -> dict:
+    """The class, its programme lines, pupils and marks — no permission check (the assistant's periodic pass, lot 4g)."""
     c = conn.execute(text("""SELECT c.id,c.label,s.code AS section_code,s.label AS section_label,rc.structure,rc.section_code AS ref_section,
           rc.code AS ref_class_code,rc.label AS ref_class_label,rc.cycle,
           (SELECT p.id FROM pedagogy_programmes p WHERE p.school_id=c.school_id AND p.academic_year_id=c.academic_year_id
@@ -39,16 +53,11 @@ def class_data(conn, actor: ActorContext, class_id: UUID) -> dict:
         FROM school_classes c JOIN school_sections s ON s.id=c.section_id
         LEFT JOIN pedagogy_class_links l ON l.class_id=c.id LEFT JOIN ref_classes rc ON rc.code=l.ref_class_code
         WHERE c.id=:c AND c.school_id=:s AND c.academic_year_id=:y"""),
-        {"c": str(class_id), "s": str(actor.school_id), "y": str(year["id"]), "m": str(actor.membership_id)}).mappings().first()
+        {"c": str(class_id), "s": str(school_id), "y": str(year["id"]), "m": str(membership_id) if membership_id else None}).mappings().first()
     if c is None:
         raise HTTPException(404, "Classe introuvable")
-    scopes = actor.scopes_for(READ)
-    sections = None if not scopes or any(t == "SCHOOL" for t, _ in scopes) else {str(v).upper() for t, v in scopes if t == "SECTION" and v}
-    direction = READ in actor.permissions and (sections is None or str(c["section_code"]).upper() in sections)
-    if not (direction or c["is_titular"]):
-        raise HTTPException(403, "Seuls la direction et le titulaire de la classe consultent ses résultats")
     if not c["programme_id"]:
-        raise HTTPException(409, "Le programme de cette classe n’est pas encore en service.")
+        return {"year": year, "class": dict(c), "lines": [], "line_meta": {}, "pupils": [], "marks": {}, "absent": {}}
     lines = conn.execute(text("""SELECT l.course_code,k.label,l.sort_order,l.calculable,l.has_exam,l.domain,l.subdomain,
           l.max_p1,l.max_p2,l.max_ex1,l.max_p3,l.max_p4,l.max_ex2,l.max_p5,l.max_p6,l.max_ex3
         FROM pedagogy_programme_lines l JOIN ref_courses k ON k.code=l.course_code WHERE l.programme_id=:p ORDER BY l.sort_order"""),
@@ -57,9 +66,9 @@ def class_data(conn, actor: ActorContext, class_id: UUID) -> dict:
         FROM enrollments e JOIN students st ON st.id=e.student_id
         WHERE e.school_id=:s AND e.class_id=:c AND e.academic_year_id=:y AND e.status IN ('VALIDATED','COMPLETED')
         ORDER BY st.last_name, st.middle_name NULLS FIRST, st.first_name"""),
-        {"s": str(actor.school_id), "c": str(class_id), "y": str(year["id"])}).mappings().all()
+        {"s": str(school_id), "c": str(class_id), "y": str(year["id"])}).mappings().all()
     grades = conn.execute(text("""SELECT student_id,course_code,period_code,status,value FROM pedagogy_grades
-        WHERE school_id=:s AND class_id=:c AND academic_year_id=:y"""), {"s": str(actor.school_id), "c": str(class_id), "y": str(year["id"])}).mappings()
+        WHERE school_id=:s AND class_id=:c AND academic_year_id=:y"""), {"s": str(school_id), "c": str(class_id), "y": str(year["id"])}).mappings()
     marks: dict[str, dict[str, dict[str, int]]] = {}
     absent: dict[str, dict[str, set[str]]] = {}
     for g in grades:

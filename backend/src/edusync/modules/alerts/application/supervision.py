@@ -220,6 +220,10 @@ def evaluate_all(services) -> dict:
                         from edusync.modules.pedagogy.application.followup import automatic_reminders
                         with services.tenant_db.tenant_transaction(school_id=sid) as conn:
                             out["pedagogy_reminders"] = out.get("pedagogy_reminders", 0) + automatic_reminders(conn, sid)
+                        # V2 lot 4g: the assistant warns by itself (class ready, catch-up marks, lists not proclaimed)
+                        from edusync.modules.pedagogy.application.assistant import run as assistant_pass
+                        with services.tenant_db.tenant_transaction(school_id=sid) as conn:
+                            out["pedagogy_assistant"] = out.get("pedagogy_assistant", 0) + assistant_pass(conn, sid)
                 except Exception:
                     log.exception("Pedagogy reminders failed school=%s", sid)
             return out
