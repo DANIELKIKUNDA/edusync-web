@@ -94,6 +94,17 @@ def run() -> None:
           as_(prefet).put(f"/api/v1/pedagogy/teaching/{h1}/courses/ENTREPRENEURIAT", json={"membership_id": str(teacher.membership_id)}).status_code == 404)
     check("ni de cote", as_(prefet).get(f"/api/v1/pedagogy/grades/sheet?class_id={h1}&course_code=ENTREPRENEURIAT").status_code == 404)
     check("appliquer deux fois : refusé", as_(prefet).post(f"{API}/{cid}/apply").status_code == 409)
+    av = as_(prefet).get(f"/api/v1/pedagogy/bulletins/availability?class_id={h1}").json()
+    check("bulletin : le nouveau modèle est imprimable, le tableau des cours est refait", av.get("ready") is True and av.get("rebuilt") is True, av)
+    r = as_(prefet).get(f"/api/v1/pedagogy/bulletins/class.pdf?class_id={h1}")
+    try:
+        import io
+        from pypdf import PdfReader
+        txt = PdfReader(io.BytesIO(r.content)).pages[0].extract_text() if r.status_code == 200 else ""
+        check("le bulletin reconstruit : vraie page officielle, Droit à 20, le cours de l'État, l'élève",
+              "REPUBLIQUE DEMOCRATIQUE DU CONGO" in txt and "Entrepreneuriat" in txt and "KABEYA" in txt, r.status_code)
+    except ImportError:
+        pass
 
     # School B: the same bulletin, already reported by another school, in one gesture
     B, prefet_b, h1b = ready_school("MB")

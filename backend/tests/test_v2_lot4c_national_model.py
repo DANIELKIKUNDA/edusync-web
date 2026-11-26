@@ -44,3 +44,34 @@ def test_a_class_with_an_official_programme_follows_the_national_model():
     assert "change=False" in api and '"national_model": bool(official)' in api              # an old draft can be discarded
     screen = (ROOT / "frontend/src/pedagogy_programmes.tsx").read_text(encoding="utf-8")
     assert "Modèle national du bulletin" in screen and "Ajuster avant" not in screen
+
+
+def _official(cls):
+    return {l["course"]: (l["max"], l["exam"]) for l in PROG[cls]}
+
+
+def test_an_unchanged_programme_prints_the_official_page_as_it_is_for_every_class():
+    for key, page in bp.layouts()["pages"].items():
+        for cls in page["classes"]:
+            assert bp.same_as_page(bp.layout_for(cls), cls, _lines(cls), _official(cls)), (key, cls)
+    ready = [k for k, p in bp.layouts()["pages"].items() if bp.grid_ready(p)]
+    assert len(ready) >= 102, len(ready)                              # 4SOC and Coupe-couture: grid drawn otherwise
+
+
+def test_a_new_state_model_rebuilds_only_the_course_table():
+    lines = _lines("1CG")
+    changed = [rs.Line(l.course_code, l.label, {**l.maxima, "P1": 20, "P2": 20, "EX1": 40, "P3": 20, "P4": 20, "EX2": 40}, has_exam=True)
+               if l.course_code == "DROIT" else l for l in lines]
+    changed.append(rs.Line("ENTREPRENEURIAT", "Entrepreneuriat", {k: v for k, v in zip(rs.SIMPLE, (20, 20, 40, 20, 20, 40, 0, 0, 0))}))
+    assert not bp.same_as_page(bp.layout_for("1CG"), "1CG", changed, _official("1CG"))
+    table, derived = bp.rebuild_table(bp.layout_for("1CG"), "1CG", changed)
+    assert len(derived["rows"]) == len(changed) and derived["courses"]["1CG"][-1] == "ENTREPRENEURIAT"
+    assert all(a["y"] < b["y"] for a, b in zip(derived["rows"], derived["rows"][1:]))
+    pdf = bp.bulletins_pdf("1CG", changed, bp.SchoolHeader(name="E"), [bp.PupilBulletin(name="X")], "2026-2027", _official("1CG"))
+    text = PdfReader(io.BytesIO(pdf)).pages[0].extract_text()
+    assert "Entrepreneuriat" in text and "REPUBLIQUE DEMOCRATIQUE DU CONGO" in text and "2026 - 2027" in text
+    try:
+        bp.bulletins_pdf("1TCC", _lines("1TCC")[:-1], bp.SchoolHeader(), [bp.PupilBulletin(name="X")], "2026-2027", _official("1TCC"))
+        raise AssertionError("a page without measured grid must refuse a rebuilt bulletin")
+    except bp.BulletinError as exc:
+        assert "mesurée" in str(exc)

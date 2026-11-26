@@ -60,27 +60,40 @@ def _identity(conn, school_id, class_id, year_id) -> tuple[bp.SchoolHeader, dict
     return school, pupils
 
 
+def _official(conn, ref: str | None) -> dict[str, tuple[list[int], bool]]:
+    """What the official page prints for the class: the maxima P1 … EX3 and the exam of each course (current version)."""
+    from edusync.modules.pedagogy.domain.referential import CURRENT_VERSION
+    return {r["course_code"]: ([int(r[k]) for k in ("max_p1", "max_p2", "max_ex1", "max_p3", "max_p4", "max_ex2", "max_p5", "max_p6", "max_ex3")],
+                               bool(r["has_exam"]))
+            for r in conn.execute(text("""SELECT course_code,has_exam,max_p1,max_p2,max_ex1,max_p3,max_p4,max_ex2,max_p5,max_p6,max_ex3
+                FROM ref_programme_lines WHERE class_code=:c AND version_code=:v"""), {"c": ref or "", "v": CURRENT_VERSION}).mappings()}
+
+
 @router.get("/bulletins/availability")
 def availability(class_id: UUID, actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services),
                  _module: ActorContext = Depends(require_pedagogy)):
     with _tx(services, actor) as conn:
         data = class_data(conn, actor, class_id)
         ref = data["class"]["ref_class_code"]
-        official = {r["course_code"]: [int(r[k]) for k in ("max_p1", "max_p2", "max_ex1", "max_p3", "max_p4", "max_ex2")]
-                    for r in conn.execute(text("""SELECT l.course_code,l.max_p1,l.max_p2,l.max_ex1,l.max_p3,l.max_p4,l.max_ex2
-                        FROM ref_programme_lines l JOIN ref_programme_versions v ON v.code=l.version_code
-                        WHERE l.class_code=:c ORDER BY v.published_on DESC"""), {"c": ref or ""}).mappings()}
+        official = _official(conn, ref)
     lay = bp.layout_for(ref) if ref else None
-    ready = bool(lay and lay["family"] == "SEM_MAXIMA")
+    supported = bool(lay and lay["family"] == "SEM_MAXIMA")
+    # lot 4c: the class follows a new model of the State (applied by the direction) → the course table is rebuilt
+    rebuilt = bool(supported and not bp.same_as_page(lay, ref, data["lines"], official))
+    ready = supported and (not rebuilt or bp.grid_ready(lay))
     missing = [l.label for l in data["lines"] if lay and l.course_code not in lay["courses"].get(ref, [])]
-    # a school may change its programme; the official page keeps the MINEDUC maxima: the director must know
-    changed = [f"{l.label} : {l.maxima['P1']} au lieu de {official[l.course_code][0]}" for l in data["lines"]
-               if l.course_code in official and [l.maxima[k] for k in ("P1", "P2", "EX1", "P3", "P4", "EX2")] != official[l.course_code]]
-    return {"class_id": str(class_id), "ref_class_code": ref, "official_model": bool(lay), "ready": ready,
+    changed = [f"{l.label} : {l.maxima['P1']} au lieu de {official[l.course_code][0][0]}" for l in data["lines"]
+               if l.course_code in official and [l.maxima[k] for k in rs.SIMPLE] != official[l.course_code][0]]
+    message = None
+    if not lay:
+        message = "Le bulletin officiel de cette classe n’est pas encore disponible."
+    elif not supported:
+        message = "Le bulletin officiel de cette classe arrive bientôt."
+    elif rebuilt and not ready:
+        message = "Le nouveau modèle de l’État pour cette classe ne peut pas encore être imprimé : sa page officielle doit d’abord être mesurée."
+    return {"class_id": str(class_id), "ref_class_code": ref, "official_model": bool(lay), "ready": ready, "rebuilt": rebuilt,
             "source": {"file": lay["file"], "page": lay["page"]} if lay else None,
-            "courses_not_on_official_page": missing, "maxima_changed": changed,
-            "message": None if ready else ("Le bulletin officiel de cette classe arrive bientôt." if lay else
-                                           "Le bulletin officiel de cette classe n’est pas encore disponible.")}
+            "courses_not_on_official_page": missing, "maxima_changed": changed, "message": message}
 
 
 @router.get("/bulletins/class.pdf")
@@ -95,6 +108,7 @@ def class_bulletins(class_id: UUID, student_id: UUID | None = Query(default=None
         printable = tuple(c for c in bp.SEMESTER_COLUMNS if set(rs.sources("SEMESTRIEL", c)) <= entered)
         conduct = _conduct(conn, actor.school_id, year["id"], class_id, [p for p in ("P1", "P2", "P3", "P4") if p in printable])
         school, ident = _identity(conn, actor.school_id, class_id, year["id"])
+        official = _official(conn, cls["ref_class_code"])
     results = {col: {r.student_id: r for r in rs.class_results(data["lines"], "SEMESTRIEL", col, data["pupils"], data["marks"])}
                for col in printable}
     present = [p for p in data["pupils"] if p.get("left") != "TRANSFERRED"]
@@ -115,7 +129,7 @@ def class_bulletins(class_id: UUID, student_id: UUID | None = Query(default=None
             {k: "E" for k in ("P1", "P2", "P3", "P4") if k in printable},   # no fact reported: 100 points (E)
             printable_columns=printable))
     try:
-        pdf = bp.bulletins_pdf(cls["ref_class_code"] or "", data["lines"], school, pupils, year["label"])
+        pdf = bp.bulletins_pdf(cls["ref_class_code"] or "", data["lines"], school, pupils, year["label"], official)
     except bp.BulletinError as exc:
         raise HTTPException(409, str(exc)) from exc
     name = f"bulletins-{cls['label']}" + (f"-{wanted[0]['name']}" if student_id else "")

@@ -179,19 +179,151 @@ def _overlay(layout: dict, ref_class: str, lines: list[rs.Line], school: SchoolH
     return buf.getvalue()
 
 
-def bulletins_pdf(ref_class: str, lines: list[rs.Line], school: SchoolHeader, pupils: list[PupilBulletin], year_label: str = "") -> bytes:
-    """One official page per pupil, filled; the pages share the official page's images (one copy in the file)."""
+# ---------------------------------------------------------------- lot 4c: the State's new model, the table rebuilt
+def grid_ready(layout: dict) -> bool:
+    g = layout.get("grid") or {}
+    if any(g.get(k) is None for k in ("top", "bottom", "left", "right", "pitch")):
+        return False
+    return len(g.get("vlines", [])) >= 9 and g["bottom"] > g["top"]
+
+
+def same_as_page(layout: dict, ref_class: str, lines: list[rs.Line], official: dict[str, tuple[list[int], bool]]) -> bool:
+    """The class programme is the one printed on the page (same courses, order, maxima, exam): the page is used as it is."""
+    if [line.course_code for line in lines] != layout["courses"].get(ref_class, []):
+        return False
+    return all(official.get(line.course_code) == ([line.maxima[k] for k in rs.SIMPLE], line.has_exam) for line in lines)
+
+
+def _watermark(layout: dict):
+    """The watermark of the page (the opaque image under the table), to put it back under the rebuilt rows."""
+    box = (layout.get("grid") or {}).get("watermark")
+    if not box:
+        return None
+    w, h = box[2] - box[0], box[3] - box[1]
+    best = None
+    for im in _reader(layout["file"]).pages[layout["page"] - 1].images:
+        try:
+            pil = im.image
+        except Exception:                                   # noqa: BLE001 — an unreadable image is simply not used
+            continue
+        if pil is None or pil.size[0] < 200:
+            continue
+        score = abs(pil.size[0] / pil.size[1] - w / h)
+        if best is None or score < best[0]:
+            best = (score, pil)
+    return best[1] if best and best[0] < .05 else None
+
+
+def rebuild_table(layout: dict, ref_class: str, lines: list[rs.Line]) -> tuple[bytes, dict]:
+    """Owner 2026-11-26: the State changed the bulletin (weighting, order, a course added) — EduSync keeps the whole
+    official frame of the page it knows and redraws ONLY the course table, in the same style (columns, MAXIMA rows,
+    hatched exam cells of a course without exam, black repêchage cells, watermark); the values are then written as usual.
+    Returns the table overlay and the layout of the new rows."""
+    from reportlab.lib.utils import ImageReader
+    g = layout["grid"]
+    W, H = layout["size"]
+
+    def Y(y: float) -> float:
+        return H - y
+
+    printed = dict(zip(layout["courses"].get(ref_class, []), [r["label"] for r in layout["rows"]]))
+    rows: list[tuple[str, rs.Line]] = []
+    previous = None
+    for line in lines:                                     # a MAXIMA row before each group, as on every model
+        key = (tuple(line.maxima[k] for k in rs.SIMPLE), line.has_exam)
+        if key != previous:
+            rows.append(("MAXIMA", line))
+            previous = key
+        rows.append(("COURSE", line))
+    top, bottom = g["top"], g["bottom"]
+    pitch = min(g["pitch"], (bottom - top) / len(rows))
+    if pitch < 7:
+        raise BulletinError("Trop de cours pour la page de ce modèle : le bulletin reconstruit n’est pas possible.")
+    size = round(min(9.2, pitch * .76), 2)
+    buf = BytesIO()
+    c = canvas.Canvas(buf, pagesize=(W, H))
+    left, right = g["left"], g["right"]
+    c.setFillColor(colors.white)
+    c.rect(left, Y(bottom), right - left, bottom - top, stroke=0, fill=1)
+    rp = g.get("rep")
+    if rp:
+        c.rect(rp["x0"], Y(bottom), rp["x1"] - rp["x0"], bottom - top, stroke=0, fill=1)
+    mark = _watermark(layout)
+    if mark is not None and g.get("watermark"):
+        wx0, wy0, wx1, wy1 = g["watermark"]
+        c.saveState()
+        clip = c.beginPath(); clip.rect(left, Y(bottom), right - left, bottom - top); c.clipPath(clip, stroke=0, fill=0)
+        c.drawImage(ImageReader(mark), wx0, Y(wy1), wx1 - wx0, wy1 - wy0)
+        c.restoreState()
+    c.setStrokeColor(colors.black); c.setLineWidth(.75)
+    cols = layout["columns"]
+    vlines = g["vlines"]
+    new_rows = []
+    for k, (kind, line) in enumerate(rows):
+        y0, y1 = top + k * pitch, top + (k + 1) * pitch
+        base = y1 - max(2.0, pitch * .22)
+        c.line(left, Y(y1), right, Y(y1))
+        c.setFillColor(colors.black)
+        if kind == "MAXIMA":
+            c.setFont("Times-Bold", size); c.drawString(left + 6, Y(base), "MAXIMA")
+            for code, x in cols.items():
+                _, maximum = rs.course_cell(line, "SEMESTRIEL", code, {})
+                if code.startswith("EX") and not line.has_exam:
+                    xl = max((v for v in vlines if v < x), default=x - 15)
+                    xr = min((v for v in vlines if v > x), default=x + 15)
+                    c.saveState()
+                    q = c.beginPath(); q.rect(xl + 3, Y(y1) + 1, xr - xl - 6, pitch - 2); c.clipPath(q, stroke=0, fill=0)
+                    c.setLineWidth(.9)
+                    xx = xl
+                    while xx < xr:
+                        c.line(xx, Y(y1), xx, Y(y0)); xx += 2.2
+                    c.restoreState(); c.setLineWidth(.75)
+                    continue
+                if maximum:
+                    c.setFont("Times-Bold", size); c.drawCentredString(x, Y(base), str(maximum))
+            if rp:
+                c.rect(rp["x0"], Y(y1), rp["x1"] - rp["x0"], pitch, stroke=0, fill=1)
+        else:
+            label = printed.get(line.course_code) or line.label
+            c.setFont("Times-Roman", _fit(c, label, "Times-Roman", size, vlines[0] - left - 8))
+            c.drawString(left + 6, Y(base), label)
+            new_rows.append({"y": round(base, 1), "label": label})
+            if rp:
+                c.line(rp["x0"], Y(y1), rp["x1"], Y(y1))
+                for x in rp.get("inner", []):
+                    c.line(x, Y(y1), x, Y(y0))
+    for x in vlines:
+        c.line(x, Y(bottom), x, Y(top))
+    if rp:
+        c.line(rp["x0"], Y(bottom), rp["x0"], Y(top))
+    c.showPage(); c.save()
+    derived = {**layout, "rows": new_rows, "courses": {ref_class: [line.course_code for kind, line in rows if kind == "COURSE"]}}
+    return buf.getvalue(), derived
+
+
+def bulletins_pdf(ref_class: str, lines: list[rs.Line], school: SchoolHeader, pupils: list[PupilBulletin], year_label: str = "",
+                  official: dict[str, tuple[list[int], bool]] | None = None) -> bytes:
+    """One official page per pupil, filled; the pages share the official page's images (one copy in the file). When the
+    class follows a new model of the State (official = the maxima printed on the page, by course), the table is rebuilt."""
     layout = layout_for(ref_class)
     if layout is None:
         raise BulletinError("Le bulletin officiel de cette classe n’est pas encore disponible.")
     if layout["family"] != "SEM_MAXIMA":
         raise BulletinError("Ce modèle de bulletin officiel arrive bientôt.")
+    table = None
+    if official is not None and not same_as_page(layout, ref_class, lines, official):
+        if not grid_ready(layout):
+            raise BulletinError("Le nouveau modèle de l’État pour cette classe ne peut pas encore être imprimé : "
+                                "la grille de sa page officielle n’est pas mesurée.")
+        table, layout = rebuild_table(layout, ref_class, lines)
     source = _reader(layout["file"]).pages[layout["page"] - 1]
     writer = PdfWriter()
     for pupil in pupils:
         # a NEW page per pupil (adding the same source page twice would return one shared page: values piled up)
         page = writer.add_blank_page(width=float(source.mediabox.width), height=float(source.mediabox.height))
         page.merge_page(source)
+        if table is not None:
+            page.merge_page(PdfReader(BytesIO(table)).pages[0])
         page.merge_page(PdfReader(BytesIO(_overlay(layout, ref_class, lines, school, pupil, year_label))).pages[0])
     writer.add_metadata({"/Title": f"Bulletins {ref_class} — modèle officiel MINEDUC 2024-2025", "/Producer": "EduSync"})
     writer.compress_identical_objects(remove_duplicates=True, remove_unreferenced=True)

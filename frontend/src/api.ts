@@ -747,7 +747,7 @@ export type ClassResults={class:{id:string;label:string;structure:string};year:{
   reussite:StatRow;echec:StatRow;sexe_manquant:string[]}};
 export async function getClassResults(token:string,classId:string,column:string){const q=new URLSearchParams({class_id:classId,column});
   return json<ClassResults>(await fetch(`${API}/pedagogy/results/class?${q}`,{headers:auth(token)}),'Résultats indisponibles')}
-export type BulletinAvailability={class_id:string;ref_class_code:string|null;official_model:boolean;ready:boolean;
+export type BulletinAvailability={class_id:string;ref_class_code:string|null;official_model:boolean;ready:boolean;rebuilt?:boolean;
   source:{file:string;page:number}|null;courses_not_on_official_page:string[];maxima_changed:string[];message:string|null};
 export async function getBulletinAvailability(token:string,classId:string){
   return json<BulletinAvailability>(await fetch(`${API}/pedagogy/bulletins/availability?class_id=${encodeURIComponent(classId)}`,{headers:auth(token)}),'Bulletins indisponibles')}

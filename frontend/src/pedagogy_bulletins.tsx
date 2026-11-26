@@ -68,10 +68,11 @@ function ClassBulletins({token, item, canChangeModel, onBack}: {token: string; i
     <div className="pgb-print">
       <Button variant="primary" icon="print" disabled={!ready || !!busy} onClick={() => void print()}>
         {busy === 'all' ? 'Préparation…' : `Bulletins officiels de la classe (${ranked.length + nc.length + gone.length})`}</Button>
-      <small>{ready ? 'Modèle officiel MINEDUC 2024-2025 de cette classe, une page par élève.' : (avail?.message ?? 'Vérification du modèle officiel…')}</small>
+      <small>{ready ? (avail?.rebuilt ? 'Nouveau modèle de l’État appliqué : le tableau des cours est refait sur la page officielle, une page par élève.'
+        : 'Modèle officiel MINEDUC de cette classe, une page par élève.') : (avail?.message ?? 'Vérification du modèle officiel…')}</small>
       {canChangeModel && avail?.ref_class_code && avail.official_model && <Button icon="refresh" disabled={!!busy} onClick={() => setChanging(true)}>
         Le bulletin de cette année est arrivé</Button>}
-      {avail && (avail.courses_not_on_official_page.length > 0 || avail.maxima_changed.length > 0) && <div className="pgb-warn" role="note">
+      {avail && !avail.rebuilt && (avail.courses_not_on_official_page.length > 0 || avail.maxima_changed.length > 0) && <div className="pgb-warn" role="note">
         <b>Le programme de l’école diffère du bulletin officiel</b>
         {avail.maxima_changed.length > 0 && <small>Maxima changés par l’école (la page officielle garde ceux du MINEDUC) : {avail.maxima_changed.join(' · ')}</small>}
         {avail.courses_not_on_official_page.length > 0 && <small>Cours de l’école absents de la page officielle (non imprimés) : {avail.courses_not_on_official_page.join(', ')}</small>}
