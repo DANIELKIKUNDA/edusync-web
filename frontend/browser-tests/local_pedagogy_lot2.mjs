@@ -1,6 +1,6 @@
 // V2 lot 2 — the whole journey as a user would do it, local stack + local test administrator only (never staging or
 // production). 1280: Étapes → Calendrier (save + validate both, close entry of P1) → Programmes (one click official,
-// open 1CG, new version, change Droit, add a course, validate) → Étapes (all done). Then every size: screenshots +
+// open 1CG: national model, locked — owner 2026-11-26) → Étapes (all done). Then every size: screenshots +
 // measures of Étapes, Calendrier, Programmes and the editor (overflow, elements outside the screen, targets < 40 px).
 //     cd frontend && node browser-tests/local_pedagogy_lot2.mjs
 import {chromium} from '@playwright/test';
@@ -60,20 +60,11 @@ try {
   await p.screenshot({path: `${OUT}/5_programmes_after.png`, fullPage: true});
   await p.locator('.pp-list li').filter({hasText: '1CG'}).getByRole('button', {name: 'Voir'}).click(); await p.waitForTimeout(2000);
   await p.screenshot({path: `${OUT}/6_editor_in_use.png`});
-  await p.getByRole('button', {name: 'Créer une nouvelle version'}).click(); await p.waitForTimeout(2000);
-  const droit = p.locator('.pp-lines li').filter({hasText: 'Droit'}).first();
-  await droit.locator('input[type=number]').first().fill('20'); await p.waitForTimeout(300);
-  await p.screenshot({path: `${OUT}/7_editor_editing.png`});
-  await droit.getByRole('button', {name: 'Enregistrer'}).click(); await p.waitForTimeout(1500);
-  step('Droit : 20 points → examen 40, marqué « Modifié »', (await droit.innerText()).includes('Modifié'));
-  await p.getByPlaceholder(/Ajouter un cours/).fill('Infor'); await p.waitForTimeout(1200);
-  const pick = p.locator('.pp-results button').first(); const picked = await pick.innerText().catch(() => '');
-  await pick.click(); await p.waitForTimeout(400);
-  await p.getByRole('button', {name: 'Ajouter ce cours'}).click(); await p.waitForTimeout(1500);
-  step('ajouter un cours par la recherche', picked && (await p.locator('.pp-lines li').last().innerText()).includes('Ajout de l’école'), picked);
-  await p.screenshot({path: `${OUT}/8_editor_added.png`, fullPage: false});
-  await p.getByRole('button', {name: 'Valider ce programme'}).click(); await p.waitForTimeout(2000);
-  step('valider la nouvelle version', (await toast(p)).includes('validé'), await toast(p));
+  // owner 2026-11-26: the bulletin model is national — an official class's programme is locked (no « nouvelle version »);
+  // a change of the State's model goes through « Le bulletin de cette année est arrivé » in Bulletins (lot 4c)
+  const dialog = p.locator('[role=dialog]');
+  step('programme officiel verrouillé : « Modèle national du bulletin », pas de nouvelle version',
+    (await dialog.innerText()).includes('Modèle national du bulletin') && await p.getByRole('button', {name: 'Créer une nouvelle version'}).count() === 0);
   await p.keyboard.press('Escape'); await p.waitForTimeout(800);
   await tab(p, 'Étapes'); await p.screenshot({path: `${OUT}/9_steps_done.png`, fullPage: true});
   const step3 = await p.locator('.ps-steps li').nth(2).innerText();     // 3 maternelle classes: no official programme
@@ -86,9 +77,8 @@ try {
       await tab(p, name); R[k][file] = await measure(p); await p.screenshot({path: `${OUT}/${file}_${k}.png`, fullPage: W < 800});
     }
     await p.locator('.pp-list li').filter({hasText: '1CG'}).getByRole('button', {name: 'Voir'}).click(); await p.waitForTimeout(2000);
-    await p.getByRole('button', {name: 'Créer une nouvelle version'}).click(); await p.waitForTimeout(2000);
     R[k].editor = await measure(p, '[role=dialog]'); await p.screenshot({path: `${OUT}/editor_${k}.png`});
-    await p.getByRole('button', {name: 'Abandonner le brouillon'}).click(); await p.getByRole('button', {name: 'Oui, abandonner'}).click(); await p.waitForTimeout(1500);
+    await p.keyboard.press('Escape'); await p.waitForTimeout(800);
     await ctx.close();
   }
 } finally { await b.close(); }
