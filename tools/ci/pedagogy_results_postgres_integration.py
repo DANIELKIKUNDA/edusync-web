@@ -90,7 +90,8 @@ def run() -> None:
     check("1er semestre : sans P2 ni examen, personne n'est classé", r.status_code == 200 and all(x["status"] != "CLASSE" for x in r.json()["results"]))
 
     official_bulletins(A, prefet, titular, other, h1, {"AMANI": amani, "BAHATI": bahati})
-    primary_bulletins(A, prefet)
+    primary_bulletins(A, prefet, "PRIMAIRE", "1re A", "P1", "1PR", "ILUNGA", "DEGRE ELEMENTAIRE")
+    primary_bulletins(A, prefet, "SECONDAIRE", "7e A", "S7", "7EB", "MUKENDI", "CYCLE TERMINAL")
     sheet = as_(titular).get(f"/api/v1/pedagogy/grades/sheet?class_id={h1}&course_code=FRANCAIS").json()
     r = cell(titular, h1, "FRANCAIS", sheet["period"]["code"], amani, "d")
     check("« d » (dispensé) n'existe plus : refusé avec un message clair", r.status_code == 422 and "absent" in r.text, r.text[:160])
@@ -126,7 +127,7 @@ def official_bulletins(A: dict, prefet, titular, other, h1, names: dict) -> None
         check("c'est la vraie page officielle : République, ministère, 1re année Commerciale & Gestion",
               "REPUBLIQUE DEMOCRATIQUE DU CONGO" in amani and "COMMERCIALE" in amani and "Correspondance" in amani, amani[:160])
         check("identité écrite : province éducationnelle, commune, lieu et date de naissance",
-              "HAUT-KATANGA 1" in amani and "Kampemba" in amani and "12/03/2009" in amani, amani[:300])
+              "HAUT-KATANGA 1" in amani and "Kampemba" in amani and {"12", "03", "2009"} <= set(amani.split()), amani[:300])
         bahati = next(x for x in texts if "BAHATI" in x)
         check("un élève non classé : « N.C. » à la place, pas de total", "N.C." in bahati)
     except ImportError:
@@ -137,28 +138,28 @@ def official_bulletins(A: dict, prefet, titular, other, h1, names: dict) -> None
     check("un autre enseignant ne les imprime pas", as_(other).get(f"/api/v1/pedagogy/bulletins/class.pdf?class_id={h1}").status_code == 403)
 
 
-def primary_bulletins(A: dict, prefet) -> None:
-    """Lot 4d: a primary class (trimesters) — the real page « degré élémentaire », filled through the server."""
-    p1 = school_class(A, "PRIMAIRE", "1re A", "P1")
+def primary_bulletins(A: dict, prefet, section: str, label: str, level: str, ref: str, last: str, title: str) -> None:
+    """Lot 4d: a primary class (trimesters) and a CTEB class (page by domains) — the real page, filled through the server."""
+    p1 = school_class(A, section, label, level)
     as_(prefet).post("/api/v1/pedagogy/class-links/accept-suggestions")
     as_(prefet).post("/api/v1/pedagogy/programmes/adopt-official", json={})
-    kid = pupil(A, p1, "ILUNGA", "F")
+    kid = pupil(A, p1, last, "F")
     from three_roles_postgres_integration import ENGINE, text
     with ENGINE.begin() as c:
         lines = c.execute(text("""SELECT l.course_code,l.max_p1 FROM pedagogy_programme_lines l JOIN pedagogy_programmes p ON p.id=l.programme_id
-            WHERE p.school_id=:s AND p.ref_class_code='1PR' AND p.status='VALIDATED' AND l.max_p1>0"""), {"s": str(A["id"])}).all()
+            WHERE p.school_id=:s AND p.ref_class_code=:r AND p.status='VALIDATED' AND l.max_p1>0"""), {"s": str(A["id"]), "r": ref}).all()
     for code, mx in lines:
         sql("""INSERT INTO pedagogy_grades(school_id,academic_year_id,class_id,student_id,course_code,period_code,status,value,max_value)
             VALUES(:s,:y,:c,:st,:k,'P1','NOTE',:v,:mx)""", s=A["id"], y=A["year"], c=p1, st=kid, k=code, v=int(mx) * 3 // 4, mx=mx)
     av = as_(prefet).get(f"/api/v1/pedagogy/bulletins/availability?class_id={p1}").json()
-    check("primaire (1re) : la page officielle « degré élémentaire » est disponible", av.get("ready") is True and av.get("rebuilt") is False, av)
+    check(f"{ref} : la page officielle est disponible, telle quelle", av.get("ready") is True and av.get("rebuilt") is False and av.get("ref_class_code") == ref, av)
     r = as_(prefet).get(f"/api/v1/pedagogy/bulletins/class.pdf?class_id={p1}")
     try:
         from pypdf import PdfReader
         txt = PdfReader(io.BytesIO(r.content)).pages[0].extract_text().replace("’", "'") if r.status_code == 200 else ""
         res = as_(prefet).get(f"/api/v1/pedagogy/results/class?class_id={p1}&column=P1").json()["results"][0]
-        check("primaire : bulletin rempli (élève, 1re période, total et pourcentage du résultat)",
-              "DEGRE ELEMENTAIRE" in txt and "ILUNGA" in txt and str(res["total"]) in txt.split() and res["percent"] in txt, (r.status_code, res.get("total")))
+        check(f"{ref} : bulletin rempli (élève, 1re période, total et pourcentage du résultat)",
+              title in txt and last in txt and str(res["total"]) in txt.split() and res["percent"] in txt, (r.status_code, res.get("total")))
     except ImportError:
         pass
 

@@ -1,0 +1,63 @@
+"""V2 lot 4d — the bulletins by domains (CTEB 7e-8e, humanités scientifiques 1re-3e): the real MINEDUC pages, sous-totals per
+sub-domain, the general maxima in red in the MAX columns (owner 2026-11-26: « MAXIMA GÉNÉRAUX toujours en rouge »)."""
+import io
+
+from pypdf import PdfReader
+
+from edusync.modules.pedagogy.application import bulletin_pdf as bp
+from edusync.modules.pedagogy.domain import results as rs
+from edusync.modules.pedagogy.domain.referential import load
+
+REF = load()
+PROG = {p["class"]: sorted(p["lines"], key=lambda l: l["order"]) for p in REF.programmes}
+LABEL = {c["code"]: c["label"] for c in REF.courses}
+DOMAIN_CLASSES = ("7EB", "8EB", "1SC", "2SC", "3SC")
+
+
+def _lines(cls):
+    return [rs.Line(l["course"], LABEL[l["course"]], dict(zip(rs.SIMPLE, l["max"])), calculable=l["calculable"], has_exam=l["exam"]) for l in PROG[cls]]
+
+
+def _written(cls, pupil):
+    """Only what EduSync writes (the State prints the maxima of each course)."""
+    return PdfReader(io.BytesIO(bp._overlay(bp.layout_for(cls), cls, _lines(cls), bp.SchoolHeader(), pupil, "2026-2027"))).pages[0]
+
+
+def test_every_domain_class_has_its_official_page_mapped_course_by_course():
+    for cls in DOMAIN_CLASSES:
+        lay = bp.layout_for(cls)
+        assert lay and lay["family"] == "SEM_DOMAINS", cls
+        assert list(lay["columns"]) == list(bp.SEMESTER_COLUMNS) and set(lay["max_columns"]) == set(bp.DOMAIN_MAX)
+        assert lay["courses"][cls] == [l["course"] for l in PROG[cls]] and len(lay["rows"]) == len(PROG[cls]), cls
+        assert set(lay["summary"]) == {"MAXIMA_GENERAUX", "TOTAUX", "POURCENTAGE", "PLACE", "APPLICATION", "CONDUITE"}, cls
+        assert lay["subtotals"] and all(set(s["courses"]) <= set(lay["courses"][cls]) for s in lay["subtotals"]), cls
+        xs = sorted(list(lay["columns"].values()) + list(lay["max_columns"].values()))
+        assert len(set(xs)) == 16 and xs[-1] < lay["size"][0], cls                       # 16 distinct cells, inside the page
+        assert len(lay["fields"]["ne_le"]["slashes"]) == 2, cls
+
+
+def test_general_maxima_in_red_in_the_max_columns_and_a_sous_total_only_when_complete():
+    lines = _lines("7EB")
+    lay = bp.layout_for("7EB")
+    first = lay["subtotals"][0]["courses"]                                               # Sous-domaine des mathématiques
+    marks = {c: {"P1": 3} for c in first}
+    page = _written("7EB", bp.PupilBulletin(name="A", marks=marks, printable_columns=("P1",)))
+    words = page.extract_text().split()
+    general = rs.pupil_column(lines, "SEMESTRIEL", "TG", {})[1]
+    assert str(general) in words and str(3 * len(first)) in words                         # 3 200 written, sous-total 12
+    stream = page.get_contents().get_data().decode("latin-1")
+    assert ".752941 0 0 rg" in stream                                                     # red (maxima; marks under half)
+    gap = dict(marks); gap.pop(first[0])
+    assert str(3 * (len(first) - 1)) not in _written("7EB", bp.PupilBulletin(name="A", marks=gap, printable_columns=("P1",))).extract_text().split()
+
+
+def test_a_complete_pupil_of_3sc_gets_totals_place_and_the_birth_date_in_its_gaps():
+    lines = _lines("3SC")
+    marks = {l.course_code: {k: v // 2 + 1 for k, v in l.maxima.items() if v} for l in lines}
+    res = {col: rs.class_results(lines, "SEMESTRIEL", col, [{"student_id": "x", "name": "X"}], {"x": marks})[0] for col in bp.SEMESTER_COLUMNS}
+    pdf = bp.bulletins_pdf("3SC", lines, bp.SchoolHeader(), [bp.PupilBulletin(name="X", birth_date="21/01/2013", marks=marks, column_results=res,
+                           participants=44, conduct={"P1": "TB"}, printable_columns=bp.SEMESTER_COLUMNS)], "2026-2027")
+    text = PdfReader(io.BytesIO(pdf)).pages[0].extract_text()
+    assert "HUMANITES SCIENTIFIQUES" in text.replace("É", "E")
+    assert str(res["TG"].total) in text.split() and rs.show_percent(res["TG"].percent) in text and "TB" in text
+    assert {"21", "01", "2013"} <= set(text.split()) and "21/01/2013" not in text            # never over the State's slashes

@@ -32,7 +32,8 @@ RED = colors.HexColor("#C00000")
 VALUE_FONT, NAME_FONT = "Times-Bold", "Times-Bold"
 SEMESTER_COLUMNS = ("P1", "P2", "EX1", "TOT_S1", "P3", "P4", "EX2", "TOT_S2", "TG")
 TRIMESTER_COLUMNS = ("P1", "P2", "EX1", "TOT_T1", "P3", "P4", "EX2", "TOT_T2", "P5", "P6", "EX3", "TOT_T3", "TG")
-FAMILIES = {"SEM_MAXIMA": "SEMESTRIEL", "PRI_TRIM": "TRIMESTRIEL"}
+FAMILIES = {"SEM_MAXIMA": "SEMESTRIEL", "PRI_TRIM": "TRIMESTRIEL", "SEM_DOMAINS": "SEMESTRIEL"}
+DOMAIN_MAX = {"MAX_P1": "P1", "MAX_EX1": "EX1", "MAX_S1": "TOT_S1", "MAX_P3": "P3", "MAX_EX2": "EX2", "MAX_S2": "TOT_S2", "MAX_TG": "TG"}
 TOTALS = ("TOT_S1", "TOT_S2", "TOT_T1", "TOT_T2", "TOT_T3", "TG")
 
 
@@ -130,7 +131,15 @@ def _overlay(layout: dict, ref_class: str, lines: list[rs.Line], school: SchoolH
         born = pupil.birth_place if "ne_le" in f else ", le ".join(x for x in (pupil.birth_place, pupil.birth_date) if x)
         put(f["ne_a"]["x"] + 1.5, f["ne_a"]["y"] - .4, born, _fit(c, born, NAME_FONT, 9, 150), align="left", font=NAME_FONT)
     if "ne_le" in f:
-        put(f["ne_le"]["x"] + 1, f["ne_le"]["y"] - .4, pupil.birth_date, 8.5, align="left")
+        parts, slashes = pupil.birth_date.split("/"), f["ne_le"].get("slashes")
+        if slashes and len(parts) == 3:
+            # the State prints « LE …/…/… »: day, month and year each in their own gap, never over the slashes
+            y = f["ne_le"]["y"] - .4
+            put((f["ne_le"]["x"] + slashes[0]) / 2 + 1, y, parts[0], 8.5)
+            put(sum(slashes) / 2, y, parts[1], 8.5)
+            put(slashes[1] + 2.5, y, parts[2], 8.5, align="left")
+        else:
+            put(f["ne_le"]["x"] + 1, f["ne_le"]["y"] - .4, pupil.birth_date, 8.5, align="left")
     for key, value in (("id", pupil.national_id), ("perm", pupil.permanent_number), ("code", school.code)):
         box = layout["boxes"].get(key)
         if box and box.get("y") and value:
@@ -141,6 +150,8 @@ def _overlay(layout: dict, ref_class: str, lines: list[rs.Line], school: SchoolH
         _primary_values(layout, ref_class, lines, pupil, put)
         c.showPage(); c.save()
         return buf.getvalue()
+    if layout["family"] == "SEM_DOMAINS":
+        _subtotals(layout, lines, pupil, put, "SEMESTRIEL", SEMESTER_COLUMNS, 8.5)
 
     cols = layout["columns"]
     order = layout["courses"][ref_class]
@@ -158,11 +169,16 @@ def _overlay(layout: dict, ref_class: str, lines: list[rs.Line], school: SchoolH
                 put(cols[col], row["y"] - .3, str(value), 8.5, RED if rs.is_red(value, maximum) else INK)
 
     s = layout["summary"]
+    if layout["family"] == "SEM_DOMAINS":
+        for max_col, col in DOMAIN_MAX.items():
+            _, general_max, _ = rs.pupil_column(lines, "SEMESTRIEL", col, {})
+            put(layout["max_columns"][max_col], s["MAXIMA_GENERAUX"] - .3, str(general_max) if general_max else "", 8.5, RED)
     for col in SEMESTER_COLUMNS:
         x = cols[col]
         _, general_max, _ = rs.pupil_column(lines, "SEMESTRIEL", col, {})
         # owner 2026-11-26: « le maximum général, on l'écrit toujours en rouge »
-        put(x, s["MAXIMA_GENERAUX"] - .3, str(general_max) if general_max else "", 8.5, RED)
+        if layout["family"] == "SEM_MAXIMA":
+            put(x, s["MAXIMA_GENERAUX"] - .3, str(general_max) if general_max else "", 8.5, RED)
         if col not in pupil.printable_columns:
             continue
         r = pupil.column_results.get(col)
@@ -186,6 +202,22 @@ def _overlay(layout: dict, ref_class: str, lines: list[rs.Line], school: SchoolH
     return buf.getvalue()
 
 
+def _subtotals(layout: dict, lines: list[rs.Line], pupil: PupilBulletin, put, structure: str, columns: tuple[str, ...], size: float) -> None:
+    """The « Sous-total » rows of the official page: the sum of the courses of the group, only when every mark is there."""
+    by_code = {line.course_code: line for line in lines}
+    cols = layout["columns"]
+    for sub in layout.get("subtotals", []):
+        members = [by_code[c] for c in sub["courses"] if c in by_code]
+        for col in columns:
+            if col not in pupil.printable_columns:
+                continue
+            cells = [rs.course_cell(m, structure, col, pupil.marks.get(m.course_code, {})) for m in members]
+            cells = [cell for cell in cells if cell[1] > 0]
+            if cells and all(v is not None for v, _ in cells):
+                total, maximum = sum(v for v, _ in cells), sum(m for _, m in cells)
+                put(cols[col], sub["y"] - .3, str(total), size, RED if rs.is_red(total, maximum) else INK)
+
+
 def _primary_values(layout: dict, ref_class: str, lines: list[rs.Line], pupil: PupilBulletin, put) -> None:
     """Primary bulletin (degré élémentaire, moyen, terminal — lot 4d): three trimesters, the State prints every maximum;
     EduSync writes the points of each period, exam, trimester and year, the sous-totals of each group of courses, the
@@ -203,14 +235,7 @@ def _primary_values(layout: dict, ref_class: str, lines: list[rs.Line], pupil: P
             value, maximum = rs.course_cell(line, "TRIMESTRIEL", col, mk)
             if value is not None:
                 put(cols[col], row["y"] - .3, str(value), 8, RED if rs.is_red(value, maximum) else INK)
-    for sub in layout.get("subtotals", []):
-        members = [by_code[c] for c in sub["courses"] if c in by_code]
-        for col in printable:
-            cells = [rs.course_cell(m, "TRIMESTRIEL", col, pupil.marks.get(m.course_code, {})) for m in members]
-            cells = [cell for cell in cells if cell[1] > 0]
-            if cells and all(v is not None for v, _ in cells):
-                total, maximum = sum(v for v, _ in cells), sum(m for _, m in cells)
-                put(cols[col], sub["y"] - .3, str(total), 8, RED if rs.is_red(total, maximum) else INK)
+    _subtotals(layout, lines, pupil, put, "TRIMESTRIEL", TRIMESTER_COLUMNS, 8)
     for col in printable:
         x = cols[col]
         r = pupil.column_results.get(col)
