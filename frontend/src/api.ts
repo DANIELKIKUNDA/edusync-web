@@ -663,7 +663,7 @@ export type ProgrammeItem={ref_class_code:string;label:string;structure:Structur
   in_use:ProgrammeRef|null;draft:ProgrammeRef|null;can_manage:boolean};
 export type ProgrammeList={year:{id:string;label:string};items:ProgrammeItem[];summary:{classes:number;in_use:number;drafts:number;adoptable:number;without_official:number}};
 export type ProgLine=ProgrammeLine&{source:'OFFICIEL'|'ECOLE';term_points:number[];modified:boolean};
-export type ProgrammeView={id:string;ref_class_code:string;label:string;structure:Structure;status:'DRAFT'|'VALIDATED'|'ARCHIVED';validated_at:string|null;
+export type ProgrammeView={id:string;ref_class_code:string;label:string;structure:Structure;status:'DRAFT'|'VALIDATED'|'ARCHIVED';validated_at:string|null;national_model?:boolean;
   has_official:boolean;can_manage:boolean;lines:ProgLine[];totals:Record<MaxKey,number>;removed_official:{course_code:string;label:string}[];terms:number};
 export async function getProgrammes(token:string):Promise<ProgrammeList>{return json<ProgrammeList>(await fetch(`${API}/pedagogy/programmes`,{headers:auth(token)}),'Programmes indisponibles')}
 export async function adoptOfficialProgrammes(token:string,codes?:string[]){return json<{adopted:number}>(await fetch(`${API}/pedagogy/programmes/adopt-official`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify({ref_class_codes:codes??null})}),'Programmes non adoptés')}

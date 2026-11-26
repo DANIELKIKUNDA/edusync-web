@@ -115,7 +115,7 @@ def class_bulletins(class_id: UUID, student_id: UUID | None = Query(default=None
             {k: "E" for k in ("P1", "P2", "P3", "P4") if k in printable},   # no fact reported: 100 points (E)
             printable_columns=printable))
     try:
-        pdf = bp.bulletins_pdf(cls["ref_class_code"] or "", data["lines"], school, pupils)
+        pdf = bp.bulletins_pdf(cls["ref_class_code"] or "", data["lines"], school, pupils, year["label"])
     except bp.BulletinError as exc:
         raise HTTPException(409, str(exc)) from exc
     name = f"bulletins-{cls['label']}" + (f"-{wanted[0]['name']}" if student_id else "")

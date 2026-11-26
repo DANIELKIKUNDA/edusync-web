@@ -90,45 +90,63 @@ def run() -> None:
     r = as_(prefet).put(f"/api/v1/pedagogy/programmes/{cg['in_use']['id']}/lines/DROIT", json={"term_points": [20, 20]})
     check("un programme en service ne se modifie pas directement", r.status_code == 409, r.status_code)
 
+    # lot 4c (owner 2026-11-26): « les bulletins sont de même modèle pour tout le pays, une école n'a pas son modèle propre »
     r = as_(prefet).post("/api/v1/pedagogy/programmes", json={"ref_class_code": "1CG"})
-    draft = r.json() if r.status_code == 200 else {}
-    check("nouvelle version : brouillon copié du programme en service", draft.get("status") == "DRAFT" and len(draft.get("lines", [])) == 18, r.text[:160])
-    did = draft.get("id")
-    r = as_(prefet).put(f"/api/v1/pedagogy/programmes/{did}/lines/DROIT", json={"term_points": [20, 30], "has_exam": True})
-    droit = next((l for l in r.json()["lines"] if l["course_code"] == "DROIT"), {}) if r.status_code == 200 else {}
-    check("un nombre par semestre : 20 et 30 → examens 40 et 60, cours marqué « modifié »",
-          [droit.get(k) for k in ("max_p1", "max_p2", "max_ex1", "max_p3", "max_p4", "max_ex2")] == [20, 20, 40, 30, 30, 60] and droit.get("modified"), droit)
-    r = as_(prefet).put(f"/api/v1/pedagogy/programmes/{did}/lines/ASTRONOMIE", json={"term_points": [10, 10]})
-    check("ajouter un cours qui n'existe pas au référentiel : refusé", r.status_code == 404)
-    extra = one("SELECT code FROM ref_courses WHERE code NOT IN (SELECT course_code FROM ref_programme_lines WHERE class_code='1CG') ORDER BY code LIMIT 1")[0]
-    r = as_(prefet).put(f"/api/v1/pedagogy/programmes/{did}/lines/{extra}", json={"term_points": [10, 10], "has_exam": False, "mandatory": False})
-    added = next((l for l in r.json()["lines"] if l["course_code"] == extra), {}) if r.status_code == 200 else {}
-    check("ajouter un cours de l'école (sans examen) : en fin de liste, marqué « ajout de l'école »",
-          added.get("source") == "ECOLE" and added.get("max_ex1") == 0 and r.json()["lines"][-1]["course_code"] == extra, r.text[:160])
-    check("retirer un cours obligatoire du programme officiel : refusé",
-          as_(prefet).delete(f"/api/v1/pedagogy/programmes/{did}/lines/FRANCAIS").status_code == 409)
-    check("retirer la religion (facultative) : accepté", as_(prefet).delete(f"/api/v1/pedagogy/programmes/{did}/lines/RELIGION").status_code == 200)
-    r = as_(prefet).post(f"/api/v1/pedagogy/programmes/{did}/move", json={"course_code": extra, "direction": "up"})
-    check("changer l'ordre : le cours remonte d'un rang", r.status_code == 200 and r.json()["lines"][-2]["course_code"] == extra)
-    try:
-        with H.ENGINE.begin() as c:
-            c.execute(H.text("UPDATE pedagogy_programme_lines SET max_ex1=max_p1 WHERE programme_id=:p AND course_code='DROIT'"), {"p": did})
-        refused = False
-    except IntegrityError:
-        refused = True
-    check("la base refuse un examen qui n'est pas le double de la période (programme de l'école)", refused)
-    r = as_(prefet).post(f"/api/v1/pedagogy/programmes/{did}/validate")
-    check("valider la nouvelle version", r.status_code == 200 and r.json()["status"] == "VALIDATED", r.text[:160])
-    st = dict(sql("SELECT status,count(*) FROM pedagogy_programmes WHERE school_id=:s AND ref_class_code='1CG' GROUP BY 1", s=A["id"]).all())
-    check("l'ancienne version est archivée, une seule en service", st == {"VALIDATED": 1, "ARCHIVED": 1}, st)
+    check("1CG suit le modèle national : pas de nouvelle version modifiable par l'école", r.status_code == 409 and "modèle national" in r.text, r.text[:160])
+    old_draft = one("""INSERT INTO pedagogy_programmes(school_id,academic_year_id,ref_class_code,structure,based_on_version,created_by)
+        SELECT school_id,academic_year_id,ref_class_code,structure,based_on_version,created_by FROM pedagogy_programmes WHERE id=:p RETURNING id""",
+        p=cg["in_use"]["id"])[0]
+    sql("""INSERT INTO pedagogy_programme_lines(programme_id,school_id,course_code,sort_order,source,mandatory,has_exam,calculable,semester_structure,
+          max_p1,max_p2,max_ex1,max_p3,max_p4,max_ex2,max_p5,max_p6,max_ex3)
+        SELECT :d,school_id,course_code,sort_order,source,mandatory,has_exam,calculable,semester_structure,max_p1,max_p2,max_ex1,max_p3,max_p4,max_ex2,
+          max_p5,max_p6,max_ex3 FROM pedagogy_programme_lines WHERE programme_id=:p""", d=old_draft, p=cg["in_use"]["id"])
+    check("un ancien brouillon d'une classe nationale : on ne change plus ses maxima",
+          as_(prefet).put(f"/api/v1/pedagogy/programmes/{old_draft}/lines/DROIT", json={"term_points": [20, 30]}).status_code == 409)
+    check("… ni son ordre, ni sa validation",
+          as_(prefet).post(f"/api/v1/pedagogy/programmes/{old_draft}/move", json={"course_code": "DROIT", "direction": "up"}).status_code == 409
+          and as_(prefet).post(f"/api/v1/pedagogy/programmes/{old_draft}/validate").status_code == 409)
+    check("… mais on peut toujours l'abandonner", as_(prefet).delete(f"/api/v1/pedagogy/programmes/{old_draft}").status_code == 200)
+    v = as_(prefet).get(f"/api/v1/pedagogy/programmes/{cg['in_use']['id']}").json()
+    check("l'écran le dit : modèle national du bulletin", v.get("national_model") is True)
 
     nop = school_class(A, "MATERNELLE" if "MATERNELLE" in A["sections"] else "PRIMAIRE", "Classe sans programme", None)
     as_(prefet).put(f"/api/v1/pedagogy/class-links/{nop}", json={"ref_class_code": "3NOR"})
     r = as_(prefet).post("/api/v1/pedagogy/programmes/adopt-official", json={})
     check("classe sans programme officiel (3NOR) : rien n'est inventé à l'adoption", r.json()["adopted"] == 0)
     r = as_(prefet).post("/api/v1/pedagogy/programmes", json={"ref_class_code": "3NOR"})
-    check("3NOR : brouillon vide pour construire le programme de l'école", r.status_code == 200 and r.json()["lines"] == [] and not r.json()["has_official"], r.text[:120])
-    check("valider un programme vide : refusé", as_(prefet).post(f"/api/v1/pedagogy/programmes/{r.json()['id']}/validate").status_code == 409)
+    draft = r.json() if r.status_code == 200 else {}
+    check("3NOR : brouillon vide pour construire le programme de l'école", r.status_code == 200 and draft["lines"] == [] and not draft["has_official"]
+          and not draft.get("national_model"), r.text[:120])
+    did = draft.get("id")
+    check("valider un programme vide : refusé", as_(prefet).post(f"/api/v1/pedagogy/programmes/{did}/validate").status_code == 409)
+    r = as_(prefet).put(f"/api/v1/pedagogy/programmes/{did}/lines/FRANCAIS", json={"term_points": [20, 30], "has_exam": True})
+    fr = next((l for l in r.json()["lines"] if l["course_code"] == "FRANCAIS"), {}) if r.status_code == 200 else {}
+    check("un nombre par semestre : 20 et 30 → examens 40 et 60",
+          [fr.get(k) for k in ("max_p1", "max_p2", "max_ex1", "max_p3", "max_p4", "max_ex2")] == [20, 20, 40, 30, 30, 60], fr)
+    r = as_(prefet).put(f"/api/v1/pedagogy/programmes/{did}/lines/ASTRONOMIE", json={"term_points": [10, 10]})
+    check("ajouter un cours qui n'existe pas au référentiel : refusé", r.status_code == 404)
+    r = as_(prefet).put(f"/api/v1/pedagogy/programmes/{did}/lines/RELIGION", json={"term_points": [10, 10], "has_exam": False, "mandatory": False})
+    added = next((l for l in r.json()["lines"] if l["course_code"] == "RELIGION"), {}) if r.status_code == 200 else {}
+    check("ajouter un cours (sans examen) : en fin de liste, marqué « ajout de l'école »",
+          added.get("source") == "ECOLE" and added.get("max_ex1") == 0 and r.json()["lines"][-1]["course_code"] == "RELIGION", r.text[:160])
+    r = as_(prefet).post(f"/api/v1/pedagogy/programmes/{did}/move", json={"course_code": "RELIGION", "direction": "up"})
+    check("changer l'ordre : le cours remonte d'un rang", r.status_code == 200 and r.json()["lines"][0]["course_code"] == "RELIGION")
+    try:
+        with H.ENGINE.begin() as c:
+            c.execute(H.text("UPDATE pedagogy_programme_lines SET max_ex1=max_p1 WHERE programme_id=:p AND course_code='FRANCAIS'"), {"p": did})
+        refused = False
+    except IntegrityError:
+        refused = True
+    check("la base refuse un examen qui n'est pas le double de la période (programme de l'école)", refused)
+    check("retirer un cours ajouté par l'école : accepté", as_(prefet).delete(f"/api/v1/pedagogy/programmes/{did}/lines/RELIGION").status_code == 200)
+    r = as_(prefet).post(f"/api/v1/pedagogy/programmes/{did}/validate")
+    check("valider le programme de l'école", r.status_code == 200 and r.json()["status"] == "VALIDATED", r.text[:160])
+    r = as_(prefet).post("/api/v1/pedagogy/programmes", json={"ref_class_code": "3NOR"})
+    check("nouvelle version : brouillon copié du programme en service", r.status_code == 200 and len(r.json()["lines"]) == 1, r.text[:160])
+    as_(prefet).post(f"/api/v1/pedagogy/programmes/{r.json()['id']}/validate")
+    st = dict(sql("SELECT status,count(*) FROM pedagogy_programmes WHERE school_id=:s AND ref_class_code='3NOR' GROUP BY 1", s=A["id"]).all())
+    check("l'ancienne version est archivée, une seule en service", st == {"VALIDATED": 1, "ARCHIVED": 1}, st)
+    r = as_(prefet).post("/api/v1/pedagogy/programmes", json={"ref_class_code": "3NOR"})
     check("abandonner le brouillon", as_(prefet).delete(f"/api/v1/pedagogy/programmes/{r.json()['id']}").status_code == 200)
 
     ds = actor_for("DIRECTION_SECTION", A["id"], scope=("SECTION", "PRIMAIRE"))

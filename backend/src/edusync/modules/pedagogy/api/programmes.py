@@ -12,6 +12,12 @@ POST   /pedagogy/programmes/{id}/validate           the draft replaces the progr
 DELETE /pedagogy/programmes/{id}                    discard a draft
 GET    /pedagogy/courses?q=                         official courses to add (search)
 A section-scoped member (directeur de section) acts only on the classes of his section.
+
+Lot 4c (owner 2026-11-26: « les bulletins sont de même modèle pour tout le pays, une école n'a pas son modèle propre »):
+a class that HAS an official programme follows the national model — its programme is no longer edited here (no draft,
+no change of maxima, no added course). The national model changes only when the State's new bulletin arrives (Bulletins
+› « Le bulletin de cette année est arrivé », lot 4c point 2). Classes without official programme (maternelle…) are
+still built by the school. An old draft can always be discarded.
 """
 from __future__ import annotations
 
@@ -186,13 +192,23 @@ def _load(conn, actor: ActorContext, programme_id: UUID, *, for_update: bool = F
     return dict(row)
 
 
-def _editable(conn, actor: ActorContext, programme_id: UUID) -> dict:
+NATIONAL_MODEL = ("Cette classe suit le modèle national du bulletin : son programme ne se modifie pas ici. "
+                  "Quand l’État apporte le nouveau bulletin, la direction le signale dans « Bulletins ».")
+
+
+def _is_national(conn, ref_class: str) -> bool:
+    return conn.execute(text("SELECT 1 FROM ref_programme_lines WHERE class_code=:c LIMIT 1"), {"c": ref_class}).first() is not None
+
+
+def _editable(conn, actor: ActorContext, programme_id: UUID, *, change: bool = True) -> dict:
     _need(actor, MANAGE)
     p = _load(conn, actor, programme_id, for_update=True)
     if not _allowed(actor, MANAGE, p["section_code"]):
         raise HTTPException(404, "Programme introuvable dans votre périmètre")
     if p["status"] != "DRAFT":
         raise HTTPException(409, "Ce programme est en service : ouvrez une nouvelle version pour le modifier.")
+    if change and _is_national(conn, p["ref_class_code"]):
+        raise HTTPException(409, NATIONAL_MODEL)
     return p
 
 
@@ -210,6 +226,7 @@ def _view(conn, actor: ActorContext, programme_id: UUID) -> dict:
     return {"id": str(p["id"]), "ref_class_code": p["ref_class_code"], "label": p["label"], "structure": p["structure"], "status": p["status"],
             "validated_at": p["validated_at"].isoformat() if p["validated_at"] else None, "has_official": bool(official),
             "can_manage": MANAGE in actor.permissions and _allowed(actor, MANAGE, p["section_code"]),
+            "national_model": bool(official),
             "lines": lines, "totals": totals(lines), "removed_official": removed,
             "terms": 3 if p["structure"] == "TRIMESTRIEL" else 2}
 
@@ -224,6 +241,8 @@ def open_draft(body: DraftIn, actor: ActorContext = Depends(require_school_actor
         item = _linked_classes(conn, actor, year["id"]).get(code)
         if item is None or not _allowed(actor, MANAGE, item["section_code"]):
             raise HTTPException(404, "Aucune classe de l’école n’est reliée à cette classe officielle")
+        if item["has_official"]:
+            raise HTTPException(409, NATIONAL_MODEL)
         existing = _programme_rows(conn, actor, year["id"]).get(code, {})
         if existing.get("DRAFT"):
             return _view(conn, actor, UUID(existing["DRAFT"]["id"]))
@@ -342,7 +361,7 @@ def validate_programme(programme_id: UUID, actor: ActorContext = Depends(require
 def discard_draft(programme_id: UUID, actor: ActorContext = Depends(require_school_actor),
                   services: AppServices = Depends(get_services), _module: ActorContext = Depends(require_pedagogy)):
     with _tx(services, actor) as conn:
-        p = _editable(conn, actor, programme_id)
+        p = _editable(conn, actor, programme_id, change=False)              # an old draft can always be discarded
         conn.execute(text("DELETE FROM pedagogy_programmes WHERE id=:id AND status='DRAFT'"), {"id": str(programme_id)})
         _audit(conn, actor, "PEDAGOGY_PROGRAMME_DRAFT_DISCARDED", programme_id, old={"ref_class": p["ref_class_code"]})
     return {"discarded": True}

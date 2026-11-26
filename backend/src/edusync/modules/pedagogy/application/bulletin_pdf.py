@@ -20,6 +20,8 @@ from pathlib import Path
 
 from pypdf import PdfReader, PdfWriter
 from reportlab.lib import colors
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
 
 from edusync.modules.pedagogy.domain import results as rs
@@ -30,6 +32,18 @@ RED = colors.HexColor("#C00000")
 VALUE_FONT, NAME_FONT = "Times-Bold", "Times-Bold"
 SEMESTER_COLUMNS = ("P1", "P2", "EX1", "TOT_S1", "P3", "P4", "EX2", "TOT_S2", "TG")
 TOTALS = ("TOT_S1", "TOT_S2", "TOT_T1", "TOT_T2", "TOT_T3", "TG")
+
+
+_CARLITO = Path(__file__).resolve().parents[1] / "reference" / "fonts" / "Carlito-Bold.ttf"
+if "Carlito-Bold" not in pdfmetrics.getRegisteredFontNames():
+    pdfmetrics.registerFont(TTFont("Carlito-Bold", str(_CARLITO)))
+YEAR_FONT = {"TIMES": "Times-Bold", "CALIBRI": "Carlito-Bold"}      # the font of the model's title, metric twins
+
+
+def year_text(label: str) -> str:
+    """« 2026-2027 » → « 2026 - 2027 », the way the official title writes it."""
+    parts = [x.strip() for x in label.replace("–", "-").split("-") if x.strip()]
+    return " - ".join(parts) if len(parts) == 2 else label
 
 
 class BulletinError(ValueError):
@@ -86,10 +100,18 @@ def _fit(c: canvas.Canvas, text: str, font: str, size: float, width: float) -> f
     return size
 
 
-def _overlay(layout: dict, ref_class: str, lines: list[rs.Line], school: SchoolHeader, pupil: PupilBulletin) -> bytes:
+def _overlay(layout: dict, ref_class: str, lines: list[rs.Line], school: SchoolHeader, pupil: PupilBulletin, year_label: str = "") -> bytes:
     W, H = layout["size"]
     buf = BytesIO()
     c = canvas.Canvas(buf, pagesize=(W, H))
+    # the school year is the year in progress, never the year printed on the model (owner 2026-11-26)
+    zone = layout.get("year")
+    if zone and year_label:
+        c.setFillColorRGB(*[v / 255 for v in zone.get("bg", (255, 255, 255))])   # the band colour of the title (grey on some models)
+        c.rect(zone["x0"], H - zone["y1"], zone["x1"] - zone["x0"], zone["y1"] - zone["y0"], stroke=0, fill=1)
+        font = YEAR_FONT.get(zone["font"], "Times-Bold")
+        c.setFillColor(colors.black); c.setFont(font, zone["size"])
+        c.drawString(zone["x0"] + 1.2, H - zone["baseline"], year_text(year_label))
 
     def put(x: float, y: float, text: str, size: float = 8.5, color=INK, align: str = "center", font: str = VALUE_FONT) -> None:
         if not text:
@@ -132,7 +154,8 @@ def _overlay(layout: dict, ref_class: str, lines: list[rs.Line], school: SchoolH
     for col in SEMESTER_COLUMNS:
         x = cols[col]
         _, general_max, _ = rs.pupil_column(lines, "SEMESTRIEL", col, {})
-        put(x, s["MAXIMA_GENERAUX"] - .3, str(general_max) if general_max else "", 8.5)
+        # owner 2026-11-26: « le maximum général, on l'écrit toujours en rouge »
+        put(x, s["MAXIMA_GENERAUX"] - .3, str(general_max) if general_max else "", 8.5, RED)
         if col not in pupil.printable_columns:
             continue
         r = pupil.column_results.get(col)
@@ -156,7 +179,7 @@ def _overlay(layout: dict, ref_class: str, lines: list[rs.Line], school: SchoolH
     return buf.getvalue()
 
 
-def bulletins_pdf(ref_class: str, lines: list[rs.Line], school: SchoolHeader, pupils: list[PupilBulletin]) -> bytes:
+def bulletins_pdf(ref_class: str, lines: list[rs.Line], school: SchoolHeader, pupils: list[PupilBulletin], year_label: str = "") -> bytes:
     """One official page per pupil, filled; the pages share the official page's images (one copy in the file)."""
     layout = layout_for(ref_class)
     if layout is None:
@@ -169,7 +192,7 @@ def bulletins_pdf(ref_class: str, lines: list[rs.Line], school: SchoolHeader, pu
         # a NEW page per pupil (adding the same source page twice would return one shared page: values piled up)
         page = writer.add_blank_page(width=float(source.mediabox.width), height=float(source.mediabox.height))
         page.merge_page(source)
-        page.merge_page(PdfReader(BytesIO(_overlay(layout, ref_class, lines, school, pupil))).pages[0])
+        page.merge_page(PdfReader(BytesIO(_overlay(layout, ref_class, lines, school, pupil, year_label))).pages[0])
     writer.add_metadata({"/Title": f"Bulletins {ref_class} — modèle officiel MINEDUC 2024-2025", "/Producer": "EduSync"})
     writer.compress_identical_objects(remove_duplicates=True, remove_unreferenced=True)
     out = BytesIO(); writer.write(out)
