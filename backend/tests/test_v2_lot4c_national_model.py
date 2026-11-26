@@ -55,7 +55,7 @@ def test_an_unchanged_programme_prints_the_official_page_as_it_is_for_every_clas
         for cls in page["classes"]:
             assert bp.same_as_page(bp.layout_for(cls), cls, _lines(cls), _official(cls)), (key, cls)
     ready = [k for k, p in bp.layouts()["pages"].items() if bp.grid_ready(p)]
-    assert len(ready) >= 102, len(ready)                              # 4SOC and Coupe-couture: grid drawn otherwise
+    assert len(ready) >= 106, len(ready)                              # lot 4h: 4SOC and Coupe-couture measured too
 
 
 def test_a_new_state_model_rebuilds_only_the_course_table():
@@ -71,7 +71,7 @@ def test_a_new_state_model_rebuilds_only_the_course_table():
     text = PdfReader(io.BytesIO(pdf)).pages[0].extract_text()
     assert "Entrepreneuriat" in text and "REPUBLIQUE DEMOCRATIQUE DU CONGO" in text and "2026 - 2027" in text
     try:
-        bp.bulletins_pdf("1TCC", _lines("1TCC")[:-1], bp.SchoolHeader(), [bp.PupilBulletin(name="X")], "2026-2027", _official("1TCC"))
-        raise AssertionError("a page without measured grid must refuse a rebuilt bulletin")
+        bp.bulletins_pdf("7EB", _lines("7EB")[:-1], bp.SchoolHeader(), [bp.PupilBulletin(name="X")], "2026-2027", _official("7EB"))
+        raise AssertionError("a page that cannot be redrawn yet (domains, primary) must refuse a rebuilt bulletin")
     except bp.BulletinError as exc:
         assert "mesurée" in str(exc)

@@ -85,3 +85,31 @@ def test_the_number_after_the_place_counts_the_classified_pupils_only():
         pupil = bp.PupilBulletin(name="X", marks=marks, column_results={"P1": r}, participants=44, classified={"P1": 37}, printable_columns=("P1",))
         words = PdfReader(io.BytesIO(bp._overlay(bp.layout_for(cls), cls, lines, bp.SchoolHeader(), pupil, "2026-2027"))).pages[0].extract_text().split()
         assert "37" in words and "44" not in words, cls
+
+
+def test_the_humanities_misprints_are_covered_too_and_only_them():
+    """Lot 4h: every printed « MAXIMA » row of the 106 humanities pages read; exactly two misprints of the State — 2HYDRO
+    Français exam 10 for 100, Coupe-couture (1re-2e) Couture artisanale TG 40 for 400."""
+    wrong = {}
+    for p in REF.programmes:
+        lay = bp.layout_for(p["class"])
+        if lay and lay["family"] == "SEM_MAXIMA":
+            w = [(x["cell"], x["n"], r) for x, r in bp.expected_maxima(lay, p["class"], _lines(p["class"])) if x["n"] != r and r > 0]
+            if w:
+                wrong[p["class"]] = w
+    assert wrong == {"2HYDRO": [("EX1", 10, 100)], "1TCC": [("TG", 40, 400)], "2TCC": [("TG", 40, 400)]}
+    assert sum(len(bp.layout_for(c)["maxima_rows"]) for c in ("1CG", "4SOC", "1TCC")) >= 12
+
+
+def test_the_four_last_pages_have_their_grid_for_a_new_state_model():
+    """Lot 4h: 4SOC (two lines stop at the hatched cells) and Coupe-couture (lines drawn cell by cell) are measured."""
+    pages = [p for p in bp.layouts()["pages"].values() if p["family"] == "SEM_MAXIMA"]
+    assert all(bp.grid_ready(p) for p in pages), [p["classes"] for p in pages if not bp.grid_ready(p)]
+    lines = _lines("4SOC")
+    lines.insert(3, rs.Line("ENTREPRENEURIAT", "Entrepreneuriat", {"P1": 10, "P2": 10, "EX1": 20, "P3": 10, "P4": 10, "EX2": 20}))
+    official = {l["course"]: (l["max"], l["exam"]) for l in PROG["4SOC"]}
+    text = PdfReader(io.BytesIO(bp.bulletins_pdf("4SOC", lines, bp.SchoolHeader(), [bp.PupilBulletin(name="A", printable_columns=())],
+                                                 "2026-2027", official))).pages[0].extract_text()
+    assert "Entrepreneuriat" in text and "SOCIALE" in text
+    _, derived = bp.rebuild_table(bp.layout_for("4SOC"), "4SOC", lines)
+    assert derived["maxima_rows"] == []                       # the redrawn table prints the right maxima itself

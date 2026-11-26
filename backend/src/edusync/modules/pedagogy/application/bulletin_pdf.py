@@ -225,6 +225,12 @@ def expected_maxima(layout: dict, ref_class: str, lines: list[rs.Line]) -> list[
         members = [by_code[c] for c in sub["courses"] if c in by_code]
         if members:
             out += [(p, maximum(members, p["cell"])) for p in sub.get("printed", []) if p["cell"] in DOMAIN_MAX]
+    # humanities pages (lot 4h): the « MAXIMA » row of each group of courses — 2HYDRO prints an exam of 10 for 100, the
+    # Coupe-couture page a TG of 40 for 400
+    for row in layout.get("maxima_rows", []):
+        first = next((by_code[c] for c in row["courses"] if c in by_code), None)
+        if first is not None:
+            out += [(p, rs.course_cell(first, "SEMESTRIEL", p["cell"], {})[1]) for p in row["printed"] if p["cell"] in SEMESTER_COLUMNS]
     return out
 
 
@@ -305,7 +311,7 @@ def same_as_page(layout: dict, ref_class: str, lines: list[rs.Line], official: d
     """The class programme is the one printed on the page (same courses, order, maxima, exam): the page is used as it is."""
     if [line.course_code for line in lines] != layout["courses"].get(ref_class, []):
         return False
-    return all(official.get(line.course_code) == ([line.maxima[k] for k in rs.SIMPLE], line.has_exam) for line in lines)
+    return all(official.get(line.course_code) == ([line.maxima.get(k, 0) for k in rs.SIMPLE], line.has_exam) for line in lines)
 
 
 def _watermark(layout: dict):
@@ -344,7 +350,7 @@ def rebuild_table(layout: dict, ref_class: str, lines: list[rs.Line]) -> tuple[b
     rows: list[tuple[str, rs.Line]] = []
     previous = None
     for line in lines:                                     # a MAXIMA row before each group, as on every model
-        key = (tuple(line.maxima[k] for k in rs.SIMPLE), line.has_exam)
+        key = (tuple(line.maxima.get(k, 0) for k in rs.SIMPLE), line.has_exam)
         if key != previous:
             rows.append(("MAXIMA", line))
             previous = key
@@ -411,7 +417,8 @@ def rebuild_table(layout: dict, ref_class: str, lines: list[rs.Line]) -> tuple[b
     if rp:
         c.line(rp["x0"], Y(bottom), rp["x0"], Y(top))
     c.showPage(); c.save()
-    derived = {**layout, "rows": new_rows, "courses": {ref_class: [line.course_code for kind, line in rows if kind == "COURSE"]}}
+    derived = {**layout, "rows": new_rows, "courses": {ref_class: [line.course_code for kind, line in rows if kind == "COURSE"]},
+               "maxima_rows": []}                      # the redrawn table prints the programme's maxima: nothing to cover
     return buf.getvalue(), derived
 
 
