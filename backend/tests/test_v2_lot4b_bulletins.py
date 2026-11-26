@@ -26,6 +26,8 @@ def test_every_humanities_page_maps_each_official_row_to_one_course_of_the_progr
     assert set(humanities) <= covered | {"4SC"}, sorted(set(humanities) - covered)        # 4SC: page awaited (owner)
     for key, page in pages.items():
         assert (bp.ROOT / page["file"]).exists(), key
+        if page["family"] != "SEM_MAXIMA":
+            continue                                                                     # primary: test_v2_lot4d
         assert list(page["columns"]) == list(bp.SEMESTER_COLUMNS), key
         xs = list(page["columns"].values())
         assert xs == sorted(xs) and xs[0] > 120 and xs[-1] < page["size"][0], key            # left to right, inside the page

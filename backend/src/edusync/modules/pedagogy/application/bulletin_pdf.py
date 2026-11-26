@@ -31,6 +31,8 @@ INK = colors.HexColor("#14286E")             # dark blue: the written values sta
 RED = colors.HexColor("#C00000")
 VALUE_FONT, NAME_FONT = "Times-Bold", "Times-Bold"
 SEMESTER_COLUMNS = ("P1", "P2", "EX1", "TOT_S1", "P3", "P4", "EX2", "TOT_S2", "TG")
+TRIMESTER_COLUMNS = ("P1", "P2", "EX1", "TOT_T1", "P3", "P4", "EX2", "TOT_T2", "P5", "P6", "EX3", "TOT_T3", "TG")
+FAMILIES = {"SEM_MAXIMA": "SEMESTRIEL", "PRI_TRIM": "TRIMESTRIEL"}
 TOTALS = ("TOT_S1", "TOT_S2", "TOT_T1", "TOT_T2", "TOT_T3", "TG")
 
 
@@ -135,6 +137,11 @@ def _overlay(layout: dict, ref_class: str, lines: list[rs.Line], school: SchoolH
             for x, ch in zip(box["centers"], value.replace(" ", "")):
                 put(x, box["y"], ch, 9)
 
+    if layout["family"] == "PRI_TRIM":
+        _primary_values(layout, ref_class, lines, pupil, put)
+        c.showPage(); c.save()
+        return buf.getvalue()
+
     cols = layout["columns"]
     order = layout["courses"][ref_class]
     by_code = {line.course_code: line for line in lines}
@@ -177,6 +184,49 @@ def _overlay(layout: dict, ref_class: str, lines: list[rs.Line], school: SchoolH
             put(x, s["CONDUITE"] - .3, pupil.conduct.get(col, ""), 8.5)
     c.showPage(); c.save()
     return buf.getvalue()
+
+
+def _primary_values(layout: dict, ref_class: str, lines: list[rs.Line], pupil: PupilBulletin, put) -> None:
+    """Primary bulletin (degré élémentaire, moyen, terminal — lot 4d): three trimesters, the State prints every maximum;
+    EduSync writes the points of each period, exam, trimester and year, the sous-totals of each group of courses, the
+    pupil's totals on the « Maxima généraux » row (the model has no « TOTAUX » row), then percentage, place, number of
+    pupils, application and conduct. A total — course, sous-total or general — only when every mark of it is there."""
+    cols, s = layout["columns"], layout["summary"]
+    by_code = {line.course_code: line for line in lines}
+    printable = [c for c in TRIMESTER_COLUMNS if c in pupil.printable_columns]
+    for row, code in zip(layout["rows"], layout["courses"][ref_class]):
+        line = by_code.get(code)
+        if line is None:
+            continue
+        mk = pupil.marks.get(code, {})
+        for col in printable:
+            value, maximum = rs.course_cell(line, "TRIMESTRIEL", col, mk)
+            if value is not None:
+                put(cols[col], row["y"] - .3, str(value), 8, RED if rs.is_red(value, maximum) else INK)
+    for sub in layout.get("subtotals", []):
+        members = [by_code[c] for c in sub["courses"] if c in by_code]
+        for col in printable:
+            cells = [rs.course_cell(m, "TRIMESTRIEL", col, pupil.marks.get(m.course_code, {})) for m in members]
+            cells = [cell for cell in cells if cell[1] > 0]
+            if cells and all(v is not None for v, _ in cells):
+                total, maximum = sum(v for v, _ in cells), sum(m for _, m in cells)
+                put(cols[col], sub["y"] - .3, str(total), 8, RED if rs.is_red(total, maximum) else INK)
+    for col in printable:
+        x = cols[col]
+        r = pupil.column_results.get(col)
+        if r is None:
+            continue
+        if r.status == "CLASSE":
+            put(x, s["GENERAL"] - .3, str(r.total), 7.5, RED if rs.is_red(r.total, r.maximum) else INK)
+            put(x, s["POURCENTAGE"] - .3, rs.show_percent(r.percent), 7.2, INK if r.success else RED)
+            put(x, s["PLACE"] - .3, str(r.place), 7.5)
+        elif r.status == "NON_CLASSE":
+            put(x, s["PLACE"] - .3, "N.C.", 7, RED)
+        if r.status != "ABANDON":
+            put(x, s["NBRE"] - .3, str(pupil.participants), 7.5)
+        if col in ("P1", "P2", "P3", "P4", "P5", "P6"):
+            put(x, s["APPLICATION"] - .3, rs.application(r, col), 7.5)
+            put(x, s["CONDUITE"] - .3, pupil.conduct.get(col, ""), 7.5)
 
 
 # ---------------------------------------------------------------- lot 4c: the State's new model, the table rebuilt
@@ -308,11 +358,11 @@ def bulletins_pdf(ref_class: str, lines: list[rs.Line], school: SchoolHeader, pu
     layout = layout_for(ref_class)
     if layout is None:
         raise BulletinError("Le bulletin officiel de cette classe n’est pas encore disponible.")
-    if layout["family"] != "SEM_MAXIMA":
+    if layout["family"] not in FAMILIES:
         raise BulletinError("Ce modèle de bulletin officiel arrive bientôt.")
     table = None
     if official is not None and not same_as_page(layout, ref_class, lines, official):
-        if not grid_ready(layout):
+        if layout["family"] != "SEM_MAXIMA" or not grid_ready(layout):
             raise BulletinError("Le nouveau modèle de l’État pour cette classe ne peut pas encore être imprimé : "
                                 "la grille de sa page officielle n’est pas mesurée.")
         table, layout = rebuild_table(layout, ref_class, lines)

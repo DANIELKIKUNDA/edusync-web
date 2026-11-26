@@ -23,7 +23,7 @@ def _lines(cls):
 def test_every_official_page_knows_where_its_school_year_is_printed():
     for key, page in bp.layouts()["pages"].items():
         z = page["year"]
-        assert z["x0"] < z["x1"] < page["size"][0] and z["y0"] < z["baseline"] <= z["y1"] < page["summary"]["MAXIMA_GENERAUX"], key
+        assert z["x0"] < z["x1"] < page["size"][0] and z["y0"] < z["baseline"] <= z["y1"] < page["summary"].get("MAXIMA_GENERAUX", page["summary"].get("GENERAL")), key
         assert z["font"] in bp.YEAR_FONT and 9 <= z["size"] <= 13 and len(z["bg"]) == 3, key
 
 

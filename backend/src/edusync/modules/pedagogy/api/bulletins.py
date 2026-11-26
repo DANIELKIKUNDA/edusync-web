@@ -77,10 +77,10 @@ def availability(class_id: UUID, actor: ActorContext = Depends(require_school_ac
         ref = data["class"]["ref_class_code"]
         official = _official(conn, ref)
     lay = bp.layout_for(ref) if ref else None
-    supported = bool(lay and lay["family"] == "SEM_MAXIMA")
+    supported = bool(lay and lay["family"] in bp.FAMILIES)
     # lot 4c: the class follows a new model of the State (applied by the direction) → the course table is rebuilt
     rebuilt = bool(supported and not bp.same_as_page(lay, ref, data["lines"], official))
-    ready = supported and (not rebuilt or bp.grid_ready(lay))
+    ready = supported and (not rebuilt or (lay["family"] == "SEM_MAXIMA" and bp.grid_ready(lay)))
     missing = [l.label for l in data["lines"] if lay and l.course_code not in lay["courses"].get(ref, [])]
     changed = [f"{l.label} : {l.maxima['P1']} au lieu de {official[l.course_code][0][0]}" for l in data["lines"]
                if l.course_code in official and [l.maxima[k] for k in rs.SIMPLE] != official[l.course_code][0]]
@@ -102,14 +102,15 @@ def class_bulletins(class_id: UUID, student_id: UUID | None = Query(default=None
     with _tx(services, actor) as conn:
         data = class_data(conn, actor, class_id)
         cls, year = data["class"], data["year"]
-        if (cls["structure"] or "") != "SEMESTRIEL":
-            raise HTTPException(409, "Le bulletin officiel du primaire arrive bientôt.")
+        structure = cls["structure"] or "SEMESTRIEL"
+        columns = bp.TRIMESTER_COLUMNS if structure == "TRIMESTRIEL" else bp.SEMESTER_COLUMNS
+        periods = [p for p in ("P1", "P2", "P3", "P4", "P5", "P6") if p in columns]
         entered = {p for marks in data["marks"].values() for course in marks.values() for p in course}
-        printable = tuple(c for c in bp.SEMESTER_COLUMNS if set(rs.sources("SEMESTRIEL", c)) <= entered)
-        conduct = _conduct(conn, actor.school_id, year["id"], class_id, [p for p in ("P1", "P2", "P3", "P4") if p in printable])
+        printable = tuple(c for c in columns if set(rs.sources(structure, c)) <= entered)
+        conduct = _conduct(conn, actor.school_id, year["id"], class_id, [p for p in periods if p in printable])
         school, ident = _identity(conn, actor.school_id, class_id, year["id"])
         official = _official(conn, cls["ref_class_code"])
-    results = {col: {r.student_id: r for r in rs.class_results(data["lines"], "SEMESTRIEL", col, data["pupils"], data["marks"])}
+    results = {col: {r.student_id: r for r in rs.class_results(data["lines"], structure, col, data["pupils"], data["marks"])}
                for col in printable}
     present = [p for p in data["pupils"] if p.get("left") != "TRANSFERRED"]
     participants = sum(1 for p in present if p.get("left") != "ABANDON")
@@ -126,7 +127,7 @@ def class_bulletins(class_id: UUID, student_id: UUID | None = Query(default=None
             permanent_number=who.get("permanent_number") or "", marks=data["marks"].get(p["student_id"], {}),
             column_results={col: res[p["student_id"]] for col, res in results.items() if p["student_id"] in res},
             participants=participants, conduct={k: v for k, v in conduct.get(p["student_id"], {}).items()} or
-            {k: "E" for k in ("P1", "P2", "P3", "P4") if k in printable},   # no fact reported: 100 points (E)
+            {k: "E" for k in periods if k in printable},   # no fact reported: 100 points (E)
             printable_columns=printable))
     try:
         pdf = bp.bulletins_pdf(cls["ref_class_code"] or "", data["lines"], school, pupils, year["label"], official)
