@@ -131,6 +131,35 @@ def school_identity(A: dict) -> None:
     check("un enseignant ne modifie pas l'identité de l'école", r.status_code == 403, (r.status_code, r.text[:200]))
 
 
+def proclamation(prefet, titular, other, h1) -> None:
+    """Lot 4e (parent PROCL-TPL-01 / SYN-TPL-01): the class's list of one column and the section's synthesis."""
+    r = as_(titular).get(f"/api/v1/pedagogy/proclamations/class.pdf?class_id={h1}&column=P1")
+    check("liste de proclamation : un vrai PDF pour le titulaire", r.status_code == 200 and r.content[:5] == b"%PDF-", r.status_code)
+    try:
+        from pypdf import PdfReader
+        txt = "\n".join(p.extract_text() for p in PdfReader(io.BytesIO(r.content)).pages)
+        check("liste de proclamation : titre de la période, classement, non classés, élève muté et abandon absents",
+              "LISTE DE PROCLAMATION DES RÉSULTATS DE LA 1ère PÉRIODE" in txt and "NON CLASSÉS" in txt and "AMANI" in txt
+              and "MUTE" not in txt and "DEPART" not in txt and "Inscrits" in txt, txt[:300])
+    except ImportError:
+        pass
+    check("un autre enseignant n'imprime pas la liste", as_(other).get(f"/api/v1/pedagogy/proclamations/class.pdf?class_id={h1}&column=P1").status_code == 403)
+    check("colonne qui n'existe pas au secondaire (P5) : refusée",
+          as_(prefet).get(f"/api/v1/pedagogy/proclamations/class.pdf?class_id={h1}&column=P5").status_code == 422)
+    r = as_(prefet).get("/api/v1/pedagogy/proclamations/synthesis.pdf?section_code=SECONDAIRE&column=P1")
+    check("synthèse de la section : un vrai PDF pour le préfet", r.status_code == 200 and r.content[:5] == b"%PDF-", (r.status_code, r.text[:200]))
+    try:
+        from pypdf import PdfReader
+        txt = "\n".join(p.extract_text() for p in PdfReader(io.BytesIO(r.content)).pages)
+        check("synthèse : globale puis par classes, ligne TG, signée par le préfet",
+              "SYNTHÈSE DES RÉSULTATS DE LA 1ère PÉRIODE" in txt and "SYNTHÈSE PAR CLASSES" in txt and "1re CG A" in txt and "TG" in txt
+              and "Préfet des études" in txt, txt[:300])
+    except ImportError:
+        pass
+    check("le titulaire n'imprime pas la synthèse de la section",
+          as_(titular).get("/api/v1/pedagogy/proclamations/synthesis.pdf?section_code=SECONDAIRE&column=P1").status_code == 403)
+
+
 def official_bulletins(A: dict, prefet, titular, other, h1, names: dict) -> None:
     """Lot 4b: the real MINEDUC page of the class, filled — one page per pupil, the transferred pupil excluded."""
     school_identity(A)
@@ -156,6 +185,7 @@ def official_bulletins(A: dict, prefet, titular, other, h1, names: dict) -> None
         check("un élève non classé : « N.C. » à la place, pas de total", "N.C." in bahati)
     except ImportError:
         pass
+    proclamation(prefet, titular, other, h1)
     one_pupil = as_(prefet).get(f"/api/v1/pedagogy/bulletins/class.pdf?class_id={h1}&student_id={names['AMANI']}")
     check("le bulletin d'un seul élève", one_pupil.status_code == 200 and one_pupil.content[:5] == b"%PDF-")
     check("le titulaire imprime les bulletins de sa classe", as_(titular).get(f"/api/v1/pedagogy/bulletins/class.pdf?class_id={h1}").status_code == 200)

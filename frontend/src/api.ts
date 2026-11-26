@@ -713,7 +713,7 @@ export async function putGradeCell(token:string,body:{class_id:string;course_cod
   if(r.status===409){const b=await r.clone().json().catch(()=>null);if(b?.detail?.code==='GRADE_CONFLICT')return {conflict:true,current:b.detail.current}}
   return json<CellResult>(r,'Cote non enregistrée')}
 export async function pasteGrades(token:string,body:{class_id:string;course_code:string;period:string;text:string}){return json<GradeSheet&{pasted:{filled:number;kept:number;lines:number}}>(await fetch(`${API}/pedagogy/grades/paste`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify(body)}),'Liste non collée')}
-export type GradeProgress={year:{id:string;label:string};current:Record<string,string|null>;items:{class_id:string;label:string;section_label:string;period:string|null;pupils:number;courses:number;complete:number;started:number}[]};
+export type GradeProgress={year:{id:string;label:string};current:Record<string,string|null>;items:{class_id:string;label:string;section_label:string;section_code?:string;structure?:string|null;period:string|null;pupils:number;courses:number;complete:number;started:number}[]};
 export async function getGradeProgress(token:string){return json<GradeProgress>(await fetch(`${API}/pedagogy/grades/progress`,{headers:auth(token)}),'Suivi indisponible')}
 export type ConductFact={id:string;label:string;points:number;grave:boolean;note:string|null;occurred_on:string;can_cancel:boolean};
 export type ConductPupil={student_id:string;name:string;suspended?:boolean;points:number;mention:string;mention_label:string;facts:number;lates:number;repeated_late_penalties:number;to_follow:boolean;adjustment:number;recent:ConductFact[]};
@@ -752,6 +752,16 @@ export type BulletinAvailability={class_id:string;ref_class_code:string|null;off
 export async function getBulletinAvailability(token:string,classId:string){
   return json<BulletinAvailability>(await fetch(`${API}/pedagogy/bulletins/availability?class_id=${encodeURIComponent(classId)}`,{headers:auth(token)}),'Bulletins indisponibles')}
 /** The official MINEDUC bulletins of a class (or one pupil), filled: downloaded as a file (works on every phone). */
+/* V2 lot 4e — the class's « liste de proclamation » and the section's « synthèse des résultats » of one column. */
+async function downloadPdf(token:string,path:string,query:Record<string,string>,fileName:string,fallback:string){
+  const r=await fetch(`${API}${path}?${new URLSearchParams(query)}`,{headers:auth(token)});
+  if(!r.ok)throw new UserFacingError(await serverDetail(r,fallback));
+  const url=URL.createObjectURL(await r.blob());const a=document.createElement('a');a.href=url;a.download=fileName;a.click();
+  window.setTimeout(()=>URL.revokeObjectURL(url),2000)}
+export function downloadProclamation(token:string,classId:string,column:string,fileName:string){
+  return downloadPdf(token,'/pedagogy/proclamations/class.pdf',{class_id:classId,column},fileName,'Liste de proclamation indisponible')}
+export function downloadSynthesis(token:string,sectionCode:string,column:string,fileName:string){
+  return downloadPdf(token,'/pedagogy/proclamations/synthesis.pdf',{section_code:sectionCode,column},fileName,'Synthèse indisponible')}
 export async function downloadBulletins(token:string,classId:string,fileName:string,studentId?:string){
   const q=new URLSearchParams({class_id:classId});if(studentId)q.set('student_id',studentId);
   const r=await fetch(`${API}/pedagogy/bulletins/class.pdf?${q}`,{headers:auth(token)});

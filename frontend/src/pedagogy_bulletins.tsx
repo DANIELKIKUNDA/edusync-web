@@ -1,6 +1,6 @@
 import React, {useCallback, useEffect, useState} from 'react';
 import {toast} from 'sonner';
-import {downloadBulletins, getBulletinAvailability, getClassResults, getGradeProgress, getMyTeaching,
+import {downloadBulletins, downloadProclamation, downloadSynthesis, getBulletinAvailability, getClassResults, getGradeProgress, getMyTeaching,
   type BulletinAvailability, type ClassResults} from './api';
 import {friendlyError} from './platform/errors';
 import {useLive} from './platform/live';
@@ -13,14 +13,23 @@ import {ModelChangeDialog} from './pedagogy_model_change';
    print. The PDF is the real MINEDUC page of the class, filled by the server (the screen only shows and downloads).
    The direction sees the classes of its sections; a titular sees the classes he holds. */
 
-type ClassItem = {class_id: string; label: string; section_label: string};
+type ClassItem = {class_id: string; label: string; section_label: string; section_code?: string; structure?: string | null};
+/* the columns of a year, as the server names them (domain.results.STRUCTURES / LABELS) */
+const COLUMNS: Record<string, [string, string][]> = {
+  SEMESTRIEL: [['P1', '1re période'], ['P2', '2e période'], ['EX1', 'Examen 1'], ['TOT_S1', '1er semestre'], ['P3', '3e période'], ['P4', '4e période'],
+    ['EX2', 'Examen 2'], ['TOT_S2', '2e semestre'], ['TG', 'Année (total général)']],
+  TRIMESTRIEL: [['P1', '1re période'], ['P2', '2e période'], ['EX1', 'Examen 1'], ['TOT_T1', '1er trimestre'], ['P3', '3e période'], ['P4', '4e période'],
+    ['EX2', 'Examen 2'], ['TOT_T2', '2e trimestre'], ['P5', '5e période'], ['P6', '6e période'], ['EX3', 'Examen 3'], ['TOT_T3', '3e trimestre'],
+    ['TG', 'Année (total général)']],
+};
 const fileOf = (s: string) => s.normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^\w-]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
 
 export function BulletinsTab({token, direction, canChangeModel = false}: {token: string; direction: boolean; canChangeModel?: boolean}) {
   const [classes, setClasses] = useState<ClassItem[] | null>(null); const [error, setError] = useState('');
   const [open, setOpen] = useState<ClassItem | null>(null);
   useEffect(() => {
-    (direction ? getGradeProgress(token).then(r => r.items.map(i => ({class_id: i.class_id, label: i.label, section_label: i.section_label})))
+    (direction ? getGradeProgress(token).then(r => r.items.map(i => ({class_id: i.class_id, label: i.label, section_label: i.section_label,
+      section_code: i.section_code, structure: i.structure})))
                : getMyTeaching(token).then(r => r.titular_of.map(t => ({class_id: t.class_id, label: t.label, section_label: 'Mes classes'}))))
       .then(setClasses).catch(e => setError(friendlyError(e)));
   }, [token, direction]);
@@ -33,10 +42,30 @@ export function BulletinsTab({token, direction, canChangeModel = false}: {token:
     <p className="pc-intro">Le bulletin est la <b>vraie page officielle MINEDUC</b> de la classe, remplie par EduSync : chaque cote est à la place où
       l’enseignant la recopie sur le bulletin cartonné. Gardez-les comme archives de l’école.</p>
     {sections.map(sec => <section key={sec} className="pg-section"><h3>{sec}</h3>
+      {direction && <SectionSynthesis token={token} section={sec} classes={classes.filter(c => c.section_label === sec)}/>}
       <ul className="pgb-classes">{classes.filter(c => c.section_label === sec).map(c => <li key={c.class_id}>
         <button type="button" onClick={() => setOpen(c)}><b>{c.label}</b><span>Résultats et bulletins</span><NavGlyph g="chevronRight" size={16}/></button>
       </li>)}</ul></section>)}
   </>;
+}
+
+/* The section's « synthèse des résultats » (parent SYN-TPL-01): every class of the section, one column, for the direction. */
+function SectionSynthesis({token, section, classes}: {token: string; section: string; classes: ClassItem[]}) {
+  const code = classes.find(c => c.section_code)?.section_code;
+  const structure = classes.find(c => c.structure)?.structure ?? 'SEMESTRIEL';
+  const [column, setColumn] = useState('P1'); const [busy, setBusy] = useState(false);
+  if (!code) return null;
+  async function print() {
+    setBusy(true);
+    try { await downloadSynthesis(token, code!, column, `synthese-${fileOf(section)}-${column}.pdf`); }
+    catch (e) { toast.error(friendlyError(e)); } finally { setBusy(false); }
+  }
+  return <div className="pgb-synth">
+    <label className="pgb-col">Synthèse des résultats de
+      <select value={column} onChange={e => setColumn(e.target.value)}>
+        {(COLUMNS[structure] ?? COLUMNS.SEMESTRIEL).map(([c, l]) => <option key={c} value={c}>{l}</option>)}</select></label>
+    <Button icon="print" disabled={busy} onClick={() => void print()}>{busy ? 'Préparation…' : `Synthèse de la section (${classes.length} classes)`}</Button>
+  </div>;
 }
 
 function ClassBulletins({token, item, canChangeModel, onBack}: {token: string; item: ClassItem; canChangeModel: boolean; onBack: () => void}) {
@@ -50,6 +79,11 @@ function ClassBulletins({token, item, canChangeModel, onBack}: {token: string; i
   const loadAvail = useCallback(() => { getBulletinAvailability(token, item.class_id).then(setAvail).catch(() => undefined); }, [token, item.class_id]);
   useEffect(loadAvail, [loadAvail]);
   useLive(['pedagogy'], load);
+  async function proclaim() {
+    setBusy('procl');
+    try { await downloadProclamation(token, item.class_id, column, `proclamation-${fileOf(item.label)}-${column}.pdf`); }
+    catch (e) { toast.error(friendlyError(e)); } finally { setBusy(''); }
+  }
   async function print(studentId?: string, name?: string) {
     setBusy(studentId ?? 'all');
     try { await downloadBulletins(token, item.class_id, `bulletins-${fileOf(item.label)}${name ? '-' + fileOf(name) : ''}.pdf`, studentId); }
@@ -82,6 +116,11 @@ function ClassBulletins({token, item, canChangeModel, onBack}: {token: string; i
     <label className="pgb-col">Résultats de
       <select value={column} onChange={e => { setData(null); setColumn(e.target.value); }}>
         {data.columns.map(c => <option key={c.code} value={c.code}>{c.label}</option>)}</select></label>
+    <div className="pgb-synth">
+      <Button icon="print" disabled={!!busy || ranked.length + nc.length === 0} onClick={() => void proclaim()}>
+        {busy === 'procl' ? 'Préparation…' : `Liste de proclamation — ${data.column.label.toLowerCase()}`}</Button>
+      <small>Classement, statistiques filles / garçons et non classés, prêts à lire et à afficher.</small>
+    </div>
     <div className="pg-summary pgb-stats" aria-label="Statistiques de la classe">
       <div><b>{st.participants.T}</b><small>participants ({st.participants.F} F · {st.participants.G} G)</small></div>
       <div className={st.reussite.T ? 'pg-ok' : ''}><b>{st.reussite.T}</b><small>réussites{st.reussite.percent ? ` · ${st.reussite.percent} %` : ''}</small></div>

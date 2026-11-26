@@ -295,6 +295,7 @@ def progress(actor: ActorContext = Depends(require_school_actor), services: AppS
             continue
         period = current.get(r["structure"])
         item = classes.setdefault(str(r["id"]), {"class_id": str(r["id"]), "label": r["label"], "section_label": r["section_label"],
+                                                  "section_code": r["section_code"], "structure": r["structure"],
                                                   "period": period, "pupils": r["pupils"], "courses": 0, "complete": 0, "started": 0})
         item["courses"] += 1
         done = counts.get((str(r["id"]), r["course_code"], period), 0) if period else 0
