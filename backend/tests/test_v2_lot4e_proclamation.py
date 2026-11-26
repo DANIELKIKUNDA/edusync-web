@@ -45,3 +45,15 @@ def test_the_section_synthesis_adds_the_classes_and_recomputes_the_percentages()
                                   [("7e A", stats), ("8e A", stats)], total, "Préfet des études : KALUME Joseph"))
     assert "SYNTHÈSE DES RÉSULTATS DU 1er SEMESTRE" in text and "1.  SYNTHÈSE GLOBALE" in text and "2.  SYNTHÈSE PAR CLASSES" in text
     assert "7e A" in text and "8e A" in text and "TG" in text and "Préfet des études : KALUME Joseph" in text and "Année scolaire" in text
+
+
+def test_the_archived_list_gives_back_the_same_document():
+    """Lot 4g: « une fois la proclamation passée on n'y revient plus » — the archive, not today's marks, prints it again."""
+    import json
+    from datetime import date
+    res = rs.class_results(LINES, "SEMESTRIEL", "P1", PUPILS, MARKS)
+    doc = pp.ClassProclamation("1re CG A", "Secondaire", "MUKENDI Jean", res, rs.statistics(res))
+    school = pp.Letterhead(name="E", address="26, av.", city="Lubumbashi")
+    first = pp.proclamation_pdf(school, doc, "DE LA 1ère PÉRIODE", "2026-2027", date(2026, 11, 26))
+    snap = json.loads(json.dumps(pp.to_snapshot(doc, "DE LA 1ère PÉRIODE", "2026-2027", school, date(2026, 11, 26))))   # through JSON, as stored
+    assert _text(pp.from_snapshot(snap)) == _text(first) and all(r["name"] != "DUNIA Ruth" for r in snap["results"])

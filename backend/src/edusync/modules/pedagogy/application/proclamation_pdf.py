@@ -304,3 +304,34 @@ def sum_statistics(tables: list[dict]) -> dict:
         whole = out[over]["T"] if over else 0
         out[key]["percent"] = rs.percent(out[key]["T"], whole) if over and whole else None
     return out
+
+
+# ---------------------------------------------------------------------------------------------- lot 4g: the archived list
+def _stat_json(stats: dict) -> dict:
+    out = {}
+    for key, row in stats.items():
+        out[key] = {k: (str(v) if k == "percent" and v is not None else v) for k, v in row.items()} if isinstance(row, dict) else row
+    return out
+
+
+def to_snapshot(doc: ClassProclamation, title: str, year_label: str, school: Letterhead, proclaimed_on: date) -> dict:
+    """The list as it was read to the pupils (owner 2026-11-26: « une fois la proclamation passée on n'y revient plus »)."""
+    return {"version": 1, "title": title, "year": year_label, "date": proclaimed_on.isoformat(),
+            "school": {"name": school.name, "address": school.address, "city": school.city},
+            "class": doc.class_label, "section": doc.section_label, "titular": doc.titular, "statistics": _stat_json(doc.statistics),
+            "results": [{"student_id": r.student_id, "name": r.name, "sex": r.sex, "status": r.status, "total": r.total, "maximum": r.maximum,
+                         "percent": str(r.percent) if r.percent is not None else None, "place": r.place, "missing": r.missing, "success": r.success}
+                        for r in doc.results if r.status != "ABANDON"]}
+
+
+def from_snapshot(snap: dict, logo: Any = None) -> bytes:
+    """The same PDF again, from the archive — never from today's marks."""
+    from decimal import Decimal
+    stats = {k: ({kk: (Decimal(vv) if kk == "percent" and vv is not None else vv) for kk, vv in v.items()} if isinstance(v, dict) else v)
+             for k, v in snap["statistics"].items()}
+    results = [rs.PupilResult(r["student_id"], r["name"], r["sex"], r["status"], r["total"], r["maximum"],
+                              Decimal(r["percent"]) if r["percent"] is not None else None, r["place"], list(r["missing"]), r["success"])
+               for r in snap["results"]]
+    s = snap["school"]
+    return proclamation_pdf(Letterhead(s["name"], s["address"], s["city"], logo), ClassProclamation(snap["class"], snap["section"], snap["titular"], results, stats),
+                            snap["title"], snap["year"], date.fromisoformat(snap["date"]))

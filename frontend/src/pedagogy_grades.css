@@ -149,3 +149,10 @@ div.pgr-conflict .ui-btn{min-height:44px}
 .pgb-gap{display:inline-flex;flex-direction:column;padding:6px 10px;border-radius:10px;border:1px solid var(--es-line);font-size:12.5px;color:var(--es-ink)}
 .pgb-gap em{font-style:normal;color:var(--es-muted);font-size:11.5px}
 .pgb-ok{display:flex;align-items:center;gap:8px;margin:4px 0;color:var(--es-ok, var(--es-ink));font-weight:600}
+
+/* lot 4g — the assistant of the class */
+.pgb-agent{display:grid;gap:8px;padding:12px;border-radius:14px;border:1px solid var(--es-line);background:var(--es-surface)}
+.pgb-agent.ready{border-color:var(--es-brand);background:var(--es-brand-soft)}
+.pgb-agent p{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0;font-weight:600;color:var(--es-ink)}
+.pgb-agent .ui-btn{min-height:48px}.pgb-agent small{color:var(--es-muted)}
+.pgb-done{color:var(--es-ink)}

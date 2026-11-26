@@ -709,6 +709,18 @@ export type MissingPupil={student_id:string;name:string;arrived_on:string|null;m
 export type MissingMarks={class:{id:string;label:string};periods_done:string[];summary:string;pupils:MissingPupil[]};
 export async function getMissingMarks(token:string,classId:string){
   return json<MissingMarks>(await fetch(`${API}/pedagogy/results/missing?class_id=${encodeURIComponent(classId)}`,{headers:auth(token)}),'Analyse indisponible')}
+/* V2 lot 4g — « Proclamer »: the titular (or the direction) archives the list as read; the assistant says what to do now. */
+export type ProclamationColumn={code:string;label:string;over:boolean;classified:number;non_classified:number;ready:boolean;
+  proclaimed:{id:string;at:string;by:string;non_classified:number}|null};
+export type ProclamationState={class:{id:string;label:string};can_proclaim:boolean;columns:ProclamationColumn[];
+  next:{column:string;kind:'READY'|'WAITING';message:string}|null};
+export async function getProclamationState(token:string,classId:string){
+  return json<ProclamationState>(await fetch(`${API}/pedagogy/proclamations/state?class_id=${encodeURIComponent(classId)}`,{headers:auth(token)}),'Proclamation indisponible')}
+/** 409 NON_CLASSES comes back as data: the screen asks « proclamer quand même ? » with the names. */
+export async function proclaimColumn(token:string,body:{class_id:string;column:string;accept_non_classes?:boolean}):Promise<{id:string;by:string;classified:number;non_classified:number}|{confirm:true;message:string;names:string[]}>{
+  const r=await fetch(`${API}/pedagogy/proclamations/proclaim`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify(body)});
+  if(r.status===409){try{const b=await r.clone().json();if(b?.detail?.code==='NON_CLASSES')return {confirm:true,message:b.detail.message,names:b.detail.names??[]}}catch{/* non JSON */}}
+  return json(r,'Proclamation impossible')}
 export async function getGradeSheet(token:string,classId:string,course:string,period?:string){
   const q=new URLSearchParams({class_id:classId,course_code:course,...(period?{period}:{})});
   return json<GradeSheet>(await fetch(`${API}/pedagogy/grades/sheet?${q}`,{headers:auth(token)}),'Fiche de cotes indisponible')}

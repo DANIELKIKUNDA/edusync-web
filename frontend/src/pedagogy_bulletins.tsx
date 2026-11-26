@@ -1,7 +1,7 @@
 import React, {useCallback, useEffect, useState} from 'react';
 import {toast} from 'sonner';
-import {downloadBulletins, downloadProclamation, downloadSynthesis, getBulletinAvailability, getClassResults, getGradeProgress, getMissingMarks, getMyTeaching,
-  type BulletinAvailability, type ClassResults, type MissingMarks} from './api';
+import {downloadBulletins, downloadProclamation, downloadSynthesis, getBulletinAvailability, getClassResults, getGradeProgress, getMissingMarks, getMyTeaching, getProclamationState, proclaimColumn,
+  type BulletinAvailability, type ClassResults, type MissingMarks, type ProclamationState} from './api';
 import {GradeEntry} from './pedagogy_grades';
 import {friendlyError} from './platform/errors';
 import {useLive} from './platform/live';
@@ -93,14 +93,45 @@ function MissingPanel({data, onGive}: {data: MissingMarks; onGive: (course: stri
   </section>;
 }
 
+/* Lot 4g (owner 2026-11-26: « mon système doit être comme un agent IA ») — the assistant of the class: the one thing to do
+   now, and « Proclamer » for the titular (or the direction). With pupils still non classés it asks first, never blocks. */
+function ClassAssistant({token, state, column, onDone, onColumn}: {token: string; state: ProclamationState; column: string; onDone: () => void; onColumn: (c: string) => void}) {
+  const [busy, setBusy] = useState(false); const [ask, setAsk] = useState<{message: string; names: string[]} | null>(null);
+  const col = state.columns.find(c => c.code === column);
+  async function go(accept = false) {
+    setBusy(true);
+    try {
+      const out = await proclaimColumn(token, {class_id: state.class.id, column, accept_non_classes: accept});
+      if ('confirm' in out) { setAsk({message: out.message, names: out.names}); return; }
+      setAsk(null); toast.success(`Résultats proclamés : la liste est gardée telle qu’elle a été lue (${out.classified} classés${out.non_classified ? `, ${out.non_classified} non classés` : ''}).`);
+      onDone();
+    } catch (e) { toast.error(friendlyError(e)); } finally { setBusy(false); }
+  }
+  return <section className={`pgb-agent ${state.next?.kind === 'READY' ? 'ready' : ''}`} aria-label="Assistant de la classe">
+    {state.next && <p><NavGlyph g="sparkles" size={18}/><span>{state.next.message}</span>
+      {state.next.column !== column && <button type="button" className="pcd-follow" onClick={() => onColumn(state.next!.column)}>Voir</button>}</p>}
+    {col?.proclaimed ? <p className="pgb-done"><NavGlyph g="checkCircle" size={18}/><span>{col.label} proclamé le {new Date(col.proclaimed.at).toLocaleDateString('fr-FR')}
+      {col.proclaimed.by ? ` par ${col.proclaimed.by}` : ''} : la liste est gardée telle qu’elle a été lue.</span></p>
+      : col?.over && state.can_proclaim ? <Button variant={col.ready ? 'primary' : 'secondary'} icon="checkCircle" disabled={busy} onClick={() => void go()}>
+        {busy ? 'Proclamation…' : `Proclamer — ${col.label.toLowerCase()}`}</Button>
+      : col && !col.over ? <small>{col.label} : on proclame quand la période est finie.</small> : null}
+    {ask && <div className="pgb-warn" role="alertdialog" aria-label="Proclamer quand même ?">
+      <b>{ask.message}</b>{ask.names.length > 0 && <small>{ask.names.join(' · ')}</small>}
+      <div className="pgb-synth"><Button variant="primary" disabled={busy} onClick={() => void go(true)}>Proclamer quand même</Button>
+        <Button disabled={busy} onClick={() => setAsk(null)}>Attendre les cotes</Button></div></div>}
+  </section>;
+}
+
 function ClassBulletins({token, item, canChangeModel, onBack}: {token: string; item: ClassItem; canChangeModel: boolean; onBack: () => void}) {
   const [changing, setChanging] = useState(false);
   const [column, setColumn] = useState('P1'); const [data, setData] = useState<ClassResults | null>(null);
   const [avail, setAvail] = useState<BulletinAvailability | null>(null); const [error, setError] = useState(''); const [busy, setBusy] = useState('');
   const [missing, setMissing] = useState<MissingMarks | null>(null); const [giving, setGiving] = useState<{course: string; period: string} | null>(null);
+  const [procl, setProcl] = useState<ProclamationState | null>(null);
   const load = useCallback(() => {
     getClassResults(token, item.class_id, column).then(setData).catch(e => setError(friendlyError(e)));
     getMissingMarks(token, item.class_id).then(setMissing).catch(() => setMissing(null));
+    getProclamationState(token, item.class_id).then(setProcl).catch(() => setProcl(null));
   }, [token, item.class_id, column]);
   useEffect(load, [load]);
   const loadAvail = useCallback(() => { getBulletinAvailability(token, item.class_id).then(setAvail).catch(() => undefined); }, [token, item.class_id]);
@@ -142,6 +173,7 @@ function ClassBulletins({token, item, canChangeModel, onBack}: {token: string; i
         <small>Les totaux du bulletin suivent le programme de l’école : revoyez le programme dans « Programmes » pour qu’il redevienne l’officiel.</small>
       </div>}
     </div>
+    {procl && <ClassAssistant token={token} state={procl} column={column} onDone={load} onColumn={c => { setData(null); setColumn(c); }}/>}
     {missing && <MissingPanel data={missing} onGive={(course, period) => setGiving({course, period})}/>}
     <label className="pgb-col">Résultats de
       <select value={column} onChange={e => { setData(null); setColumn(e.target.value); }}>

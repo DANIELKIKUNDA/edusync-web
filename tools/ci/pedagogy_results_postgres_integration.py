@@ -107,6 +107,47 @@ def run() -> None:
     except ImportError:
         pass
     late_pupil(A, prefet, titular, h1, lines)
+    proclaim_flow(A, prefet, titular, other, h1, lines)
+
+
+def proclaim_flow(A: dict, prefet, titular, other, h1, lines) -> None:
+    """Lot 4g (owner 2026-11-26): the titular clicks « Proclamer »; with pupils still non classés the system asks first; the list
+    is archived as read (a later catch-up never changes it); the direction alone cancels, with a reason."""
+    from pypdf import PdfReader
+    st = as_(titular).get(f"/api/v1/pedagogy/proclamations/state?class_id={h1}")
+    p1 = next((c for c in st.json().get("columns", []) if c["code"] == "P1"), None) if st.status_code == 200 else None
+    check("l'assistant de la classe : le titulaire peut proclamer, la 1re période est finie et dit quoi faire",
+          p1 is not None and st.json()["can_proclaim"] and p1["over"] and st.json()["next"] is not None, (st.status_code, st.text[:300]))
+    body = {"class_id": str(h1), "column": "P1"}
+    check("un autre enseignant ne proclame pas", as_(other).post("/api/v1/pedagogy/proclamations/proclaim", json=body).status_code == 403)
+    r = as_(titular).post("/api/v1/pedagogy/proclamations/proclaim", json=body)
+    check("des élèves encore non classés : le système demande d'abord (jamais de blocage)",
+          r.status_code == 409 and r.json()["detail"]["code"] == "NON_CLASSES" and r.json()["detail"]["names"], r.text[:200])
+    r = as_(titular).post("/api/v1/pedagogy/proclamations/proclaim", json={**body, "accept_non_classes": True})
+    check("« Proclamer quand même » : liste gardée, avec qui et combien", r.status_code == 200 and r.json()["classified"] >= 1 and r.json()["non_classified"] >= 1,
+          r.text[:200])
+    pid = r.json().get("id") if r.status_code == 200 else None
+    check("deux fois la même proclamation : refusée", as_(titular).post("/api/v1/pedagogy/proclamations/proclaim", json={**body, "accept_non_classes": True}).status_code == 409)
+    before = "\n".join(p.extract_text() for p in PdfReader(io.BytesIO(as_(titular).get(f"/api/v1/pedagogy/proclamations/class.pdf?class_id={h1}&column=P1").content)).pages)
+    bahati = next(p for p in as_(prefet).get(f"/api/v1/pedagogy/results/class?class_id={h1}&column=P1").json()["results"] if p["name"].startswith("BAHATI"))
+    code, _, mx = lines[0]
+    sql("""INSERT INTO pedagogy_grades(school_id,academic_year_id,class_id,student_id,course_code,period_code,status,value,max_value)
+        VALUES(:s,:y,:c,:st,:k,'P1','NOTE',:v,:mx) ON CONFLICT (class_id,student_id,course_code,period_code) DO UPDATE SET status='NOTE',value=:v""",
+        s=A["id"], y=A["year"], c=h1, st=bahati["student_id"], k=code, v=mx // 2, mx=mx)          # his catch-up mark, after the proclamation
+    after = "\n".join(p.extract_text() for p in PdfReader(io.BytesIO(as_(titular).get(f"/api/v1/pedagogy/proclamations/class.pdf?class_id={h1}&column=P1").content)).pages)
+    live = next(p for p in as_(prefet).get(f"/api/v1/pedagogy/results/class?class_id={h1}&column=P1").json()["results"] if p["name"].startswith("BAHATI"))
+    check("une cote rattrapée après : la liste proclamée ne change pas, le calcul du bulletin oui",
+          before == after and "NON CLASSÉS" in after and live["status"] == "CLASSE", (live["status"], before == after))
+    arch = as_(titular).get(f"/api/v1/pedagogy/proclamations/archives/{pid}.pdf")
+    check("la liste archivée se réimprime à l'identique", arch.status_code == 200 and arch.content[:5] == b"%PDF-", arch.status_code)
+    st = as_(prefet).get(f"/api/v1/pedagogy/proclamations/state?class_id={h1}").json()
+    check("l'état montre la proclamation (date, auteur)", next(c for c in st["columns"] if c["code"] == "P1")["proclaimed"]["id"] == pid)
+    check("le titulaire n'annule pas une proclamation", as_(titular).post(f"/api/v1/pedagogy/proclamations/{pid}/cancel", json={"reason": "Erreur de liste"}).status_code == 403)
+    r = as_(prefet).post(f"/api/v1/pedagogy/proclamations/{pid}/cancel", json={"reason": "Liste lue par erreur"})
+    check("la direction annule avec un motif ; la classe peut proclamer de nouveau",
+          r.status_code == 200 and as_(titular).post("/api/v1/pedagogy/proclamations/proclaim", json={**body, "accept_non_classes": True}).status_code == 200, r.text[:160])
+    check("un semestre pas fini ne se proclame pas", as_(titular).post("/api/v1/pedagogy/proclamations/proclaim",
+                                                                         json={"class_id": str(h1), "column": "TOT_S1", "accept_non_classes": True}).status_code == 409)
 
 
 def late_pupil(A: dict, prefet, titular, h1, lines) -> None:
