@@ -89,8 +89,9 @@ def availability(class_id: UUID, actor: ActorContext = Depends(require_school_ac
     lay = bp.layout_for(ref) if ref else None
     supported = bool(lay and lay["family"] in bp.FAMILIES)
     # lot 4c: the class follows a new model of the State (applied by the direction) → the course table is rebuilt
-    rebuilt = bool(supported and not bp.same_as_page(lay, ref, data["lines"], official))
-    ready = supported and (not rebuilt or (lay["family"] == "SEM_MAXIMA" and bp.grid_ready(lay)))
+    how = bp.plan(lay, ref, data["lines"], official) if supported else "IMPOSSIBLE"
+    rebuilt = bool(supported and how != "AS_IS")
+    ready = supported and how != "IMPOSSIBLE"
     missing = [l.label for l in data["lines"] if lay and l.course_code not in lay["courses"].get(ref, [])]
     changed = [f"{l.label} : {l.maxima['P1']} au lieu de {official[l.course_code][0][0]}" for l in data["lines"]
                if l.course_code in official and [l.maxima[k] for k in rs.SIMPLE] != official[l.course_code][0]]

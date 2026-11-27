@@ -113,3 +113,50 @@ def test_the_four_last_pages_have_their_grid_for_a_new_state_model():
     assert "Entrepreneuriat" in text and "SOCIALE" in text
     _, derived = bp.rebuild_table(bp.layout_for("4SOC"), "4SOC", lines)
     assert derived["maxima_rows"] == []                       # the redrawn table prints the right maxima itself
+
+
+def _plines(cls):
+    from edusync.modules.pedagogy.domain.referential import load as _load
+    labels = {c["code"]: c["label"] for c in _load().courses}
+    return [rs.Line(l["course"], labels[l["course"]], dict(zip(rs.SIMPLE, l["max"])), calculable=l["calculable"], has_exam=l["exam"]) for l in PROG[cls]]
+
+
+def test_a_new_weighting_on_a_primary_page_is_written_over_its_maxima():
+    """Lot 4i: same courses, the State doubles Numération — the page is kept, its maxima rewritten (course, sous-total,
+    « Maxima généraux »)."""
+    import dataclasses
+    lines = [dataclasses.replace(l, maxima={k: v * 2 for k, v in l.maxima.items()}) if l.course_code == "NUMERATION" else l for l in _plines("1PR")]
+    official = {l["course"]: (l["max"], l["exam"]) for l in PROG["1PR"]}
+    lay = bp.layout_for("1PR")
+    assert bp.plan(lay, "1PR", lines, official) == "MAXIMA"
+    wrong = {(p["cell"], p["n"], r) for p, r in bp.expected_maxima(lay, "1PR", lines) if p["n"] != r}
+    assert ("MAX_P", 20, 40) in wrong and ("MAX_TG", 1320, 1560) in wrong and ("MAX_TG", 3360, 3600) in wrong   # course, sous-total, general
+    assert not [p for p, r in bp.expected_maxima(lay, "1PR", _plines("1PR")) if p["n"] != r]                      # the official programme: nothing
+
+
+def test_a_course_added_and_one_removed_redraw_the_domain_table_in_the_page_structure():
+    """Lot 4i: the State adds Entrepreneuriat after Géométrie and removes Musique (7EB): it joins the mathematics
+    sub-domain and its sous-total; Musique leaves; the titles stay."""
+    lines = [l for l in _plines("7EB") if l.course_code != "MUSIQUE"]
+    i = next(k for k, l in enumerate(lines) if l.course_code == "GEOMETRIE") + 1
+    lines.insert(i, rs.Line("ENTREPRENEURIAT", "Entrepreneuriat", dict(zip(rs.SIMPLE, (10, 10, 20, 10, 10, 20, 0, 0, 0)))))
+    official = {l["course"]: (l["max"], l["exam"]) for l in PROG["7EB"]}
+    lay = bp.layout_for("7EB")
+    assert bp.plan(lay, "7EB", lines, official) == "REBUILD"
+    _, derived = bp.rebuild_skeleton(lay, "7EB", lines)
+    codes = derived["courses"]["7EB"]
+    assert "MUSIQUE" not in codes and codes.index("ENTREPRENEURIAT") == codes.index("GEOMETRIE") + 1
+    assert "ENTREPRENEURIAT" in derived["subtotals"][0]["courses"] and len(derived["subtotals"]) == len(lay["subtotals"])
+    assert all(a["y"] < b["y"] for a, b in zip(derived["rows"], derived["rows"][1:]))
+    text = PdfReader(io.BytesIO(bp.bulletins_pdf("7EB", lines, bp.SchoolHeader(), [bp.PupilBulletin(name="A", printable_columns=())],
+                                                 "2026-2027", official))).pages[0].extract_text()
+    assert "Entrepreneuriat" in text and "DOMAINE DES SCIENCES" in text and all("Musique" not in r["label"] for r in derived["rows"])   # drawn rows
+
+
+def test_every_primary_and_domain_class_survives_a_new_state_model():
+    """Lot 4i: for each of the 11 classes, the State removes the last course and adds one — the bulletin prints."""
+    for cls in ("1PR", "2PR", "3PR", "4PR", "5PR", "6PR", "7EB", "8EB", "1SC", "2SC", "3SC"):
+        lines = _plines(cls)[:-1] + [rs.Line("ENTREPRENEURIAT", "Entrepreneuriat", dict(zip(rs.SIMPLE, (10, 10, 20, 10, 10, 20, 10, 10, 20))))]
+        official = {l["course"]: (l["max"], l["exam"]) for l in PROG[cls]}
+        pdf = bp.bulletins_pdf(cls, lines, bp.SchoolHeader(), [bp.PupilBulletin(name="A", printable_columns=())], "2026-2027", official)
+        assert "Entrepreneuriat" in PdfReader(io.BytesIO(pdf)).pages[0].extract_text(), cls

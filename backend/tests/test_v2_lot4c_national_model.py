@@ -70,8 +70,5 @@ def test_a_new_state_model_rebuilds_only_the_course_table():
     pdf = bp.bulletins_pdf("1CG", changed, bp.SchoolHeader(name="E"), [bp.PupilBulletin(name="X")], "2026-2027", _official("1CG"))
     text = PdfReader(io.BytesIO(pdf)).pages[0].extract_text()
     assert "Entrepreneuriat" in text and "REPUBLIQUE DEMOCRATIQUE DU CONGO" in text and "2026 - 2027" in text
-    try:
-        bp.bulletins_pdf("7EB", _lines("7EB")[:-1], bp.SchoolHeader(), [bp.PupilBulletin(name="X")], "2026-2027", _official("7EB"))
-        raise AssertionError("a page that cannot be redrawn yet (domains, primary) must refuse a rebuilt bulletin")
-    except bp.BulletinError as exc:
-        assert "mesurée" in str(exc)
+    # lot 4i: the primary and domain pages are redrawn too (no family left that refuses a new model of the State)
+    assert all(bp.plan(bp.layout_for(c), c, _lines(c)[:-1], _official(c)) == "REBUILD" for c in ("7EB", "1SC", "1PR", "6PR"))
