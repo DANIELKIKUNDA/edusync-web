@@ -777,6 +777,20 @@ async function downloadPdf(token:string,path:string,query:Record<string,string>,
   if(!r.ok)throw new UserFacingError(await serverDetail(r,fallback));
   const url=URL.createObjectURL(await r.blob());const a=document.createElement('a');a.href=url;a.download=fileName;a.click();
   window.setTimeout(()=>URL.revokeObjectURL(url),2000)}
+/* V2 — E13, the « points scolaires » of the 4e (owner 2026-11-27): the titular fixes each pupil's percentage of the year. */
+export type E13View={class:{id:string;label:string};maximum:number;can_apply:boolean;
+  pupils:{student_id:string;name:string;status:string|null;percent:string|null}[];
+  active:{id:string;applied_at:string;by:string;items:{student_id:string;name:string;percent:number;total:number}[]}|null};
+/** null when the class is not a 4e (the card is not shown). */
+export async function getE13(token:string,classId:string):Promise<E13View|null>{
+  const r=await fetch(`${API}/pedagogy/e13?class_id=${encodeURIComponent(classId)}`,{headers:auth(token)});
+  if(r.status===409)return null;return json<E13View>(r,'Points E13 indisponibles')}
+export async function applyE13(token:string,classId:string,items:{student_id:string;percent:number}[]){
+  return json<{id:string;items:{name:string;percent:number;total:number}[]}>(await fetch(`${API}/pedagogy/e13/apply`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify({class_id:classId,items})}),'Points E13 refusés')}
+export async function cancelE13(token:string,id:string){
+  return json<{status:string}>(await fetch(`${API}/pedagogy/e13/${encodeURIComponent(id)}/cancel`,{method:'POST',headers:mutationHeaders(token)}),'Annulation impossible')}
+export function downloadE13Sheet(token:string,classId:string,fileName:string){
+  return downloadPdf(token,'/pedagogy/e13/sheet.pdf',{class_id:classId},fileName,'Fiche E13 indisponible')}
 export function downloadProclamation(token:string,classId:string,column:string,fileName:string){
   return downloadPdf(token,'/pedagogy/proclamations/class.pdf',{class_id:classId,column},fileName,'Liste de proclamation indisponible')}
 export function downloadSynthesis(token:string,sectionCode:string,column:string,fileName:string){

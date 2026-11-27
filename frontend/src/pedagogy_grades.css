@@ -156,3 +156,15 @@ div.pgr-conflict .ui-btn{min-height:44px}
 .pgb-agent p{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0;font-weight:600;color:var(--es-ink)}
 .pgb-agent .ui-btn{min-height:48px}.pgb-agent small{color:var(--es-muted)}
 .pgb-done{color:var(--es-ink)}
+
+/* E13 — the 4e's points scolaires */
+.pgb-e13{display:grid;gap:8px;padding:12px;border-radius:14px;border:1px solid var(--es-brand);background:var(--es-surface)}
+.pgb-e13 h3{display:flex;align-items:center;gap:8px;margin:0;font-size:15px;color:var(--es-ink)}
+.pgb-e13 p{margin:0;color:var(--es-ink);font-size:14px;line-height:1.45}
+.pgb-e13 textarea{min-width:min(260px,100%);border-radius:10px;border:1px solid var(--es-line);padding:8px;font:inherit;background:var(--es-surface);color:var(--es-ink)}
+.pgb-e13-list{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.pgb-e13-list li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--es-line)}
+.pgb-e13-list li span{display:grid}.pgb-e13-list small{color:var(--es-muted);font-size:12.5px}
+.pgb-e13-list label{display:flex;align-items:center;gap:6px;font-weight:600}
+.pgb-e13-list input{width:64px;min-height:44px;text-align:center;border-radius:10px;border:1px solid var(--es-line);font:inherit;background:var(--es-surface);color:var(--es-ink)}
+.pgb-e13-list input[aria-invalid=true]{border-color:var(--es-warn)}

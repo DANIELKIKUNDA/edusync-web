@@ -1,7 +1,8 @@
 import React, {useCallback, useEffect, useState} from 'react';
 import {toast} from 'sonner';
-import {downloadBulletins, downloadProclamation, downloadSynthesis, getBulletinAvailability, getClassResults, getGradeProgress, getMissingMarks, getMyTeaching, getProclamationState, proclaimColumn,
-  type BulletinAvailability, type ClassResults, type MissingMarks, type ProclamationState} from './api';
+import {applyE13, cancelE13, downloadBulletins, downloadE13Sheet, downloadProclamation, downloadSynthesis, getBulletinAvailability, getClassResults, getE13,
+  getGradeProgress, getMissingMarks, getMyTeaching, getProclamationState, proclaimColumn,
+  type BulletinAvailability, type ClassResults, type E13View, type MissingMarks, type ProclamationState} from './api';
 import {GradeEntry} from './pedagogy_grades';
 import {friendlyError} from './platform/errors';
 import {useLive} from './platform/live';
@@ -122,6 +123,71 @@ function ClassAssistant({token, state, column, onDone, onColumn}: {token: string
   </section>;
 }
 
+/* E13 (owner 2026-11-27: « on pleure à cause de ce travail ») — for a 4e only: the titular types each pupil's percentage of
+   the year; every mark of the year is redone at once (the pupil's profile kept), the archive bulletins are ready to print,
+   the fiche E13 too. The marks before stay in the history; the decision can be cancelled. */
+function E13Panel({token, classId, label, onDone}: {token: string; classId: string; label: string; onDone: () => void}) {
+  const [view, setView] = useState<E13View | null | undefined>(undefined);
+  const [pct, setPct] = useState<Record<string, string>>({}); const [busy, setBusy] = useState(false); const [ask, setAsk] = useState<'apply' | 'cancel' | null>(null);
+  const [paste, setPaste] = useState(false); const [pasted, setPasted] = useState('');
+  const load = useCallback(() => {
+    getE13(token, classId).then(v => { setView(v); if (v) setPct(Object.fromEntries(v.pupils.map(p => [p.student_id, p.percent ? String(Math.round(Number(p.percent.replace(',', '.')))) : '']))); })
+      .catch(() => setView(null));
+  }, [token, classId]);
+  useEffect(load, [load]);
+  if (!view) return null;
+  const bad = view.pupils.filter(p => !/^\d{1,3}$/.test(pct[p.student_id] ?? '') || Number(pct[p.student_id]) > 100);
+  function fromPaste() {
+    const nums = pasted.split(/[\s;,]+/).map(x => x.trim()).filter(Boolean);
+    setPct(Object.fromEntries(view!.pupils.map((p, i) => [p.student_id, nums[i] ?? pct[p.student_id] ?? ''])));
+    setPaste(false); setPasted('');
+  }
+  async function apply() {
+    setBusy(true);
+    try { const out = await applyE13(token, classId, view!.pupils.map(p => ({student_id: p.student_id, percent: Number(pct[p.student_id])})));
+      toast.success(`Points E13 appliqués : les bulletins de ${out.items.length} élèves sont refaits.`); setAsk(null); load(); onDone(); }
+    catch (e) { toast.error(friendlyError(e)); } finally { setBusy(false); }
+  }
+  async function cancel() {
+    setBusy(true);
+    try { await cancelE13(token, view!.active!.id); toast.success('Points E13 annulés : les cotes d’avant sont revenues.'); setAsk(null); load(); onDone(); }
+    catch (e) { toast.error(friendlyError(e)); } finally { setBusy(false); }
+  }
+  return <section className="pgb-e13" aria-label="Points E13">
+    <h3><NavGlyph g="sparkles" size={18}/>Points E13 — {label}</h3>
+    {view.active ? <>
+      <p>Appliqués le {new Date(view.active.applied_at).toLocaleDateString('fr-FR')}{view.active.by ? ` par ${view.active.by}` : ''} : les bulletins archives
+        donnent exactement ces pourcentages. Maximum général : <b>{view.maximum}</b>.</p>
+      <div className="pgb-synth">
+        <Button variant="primary" icon="print" onClick={() => void downloadE13Sheet(token, classId, `fiche-E13-${label}.pdf`).catch(e => toast.error(friendlyError(e)))}>Fiche E13</Button>
+        {view.can_apply && <Button icon="sync" disabled={busy} onClick={() => setAsk('cancel')}>Annuler les points E13</Button>}
+      </div>
+      {ask === 'cancel' && <div className="pgb-warn" role="alertdialog" aria-label="Annuler les points E13"><b>Remettre les cotes d’avant l’E13 ?</b>
+        <small>Toutes les cotes de l’année reviennent comme avant. Vous pourrez fixer d’autres pourcentages ensuite.</small>
+        <div className="pgb-synth"><Button variant="primary" disabled={busy} onClick={() => void cancel()}>{busy ? 'Annulation…' : 'Oui, annuler'}</Button>
+          <Button disabled={busy} onClick={() => setAsk(null)}>Non</Button></div></div>}
+    </> : view.can_apply ? <>
+      <p>Tapez le <b>pourcentage de fin d’année</b> de chaque élève (un nombre entier). EduSync refait toutes les cotes de l’année pour l’obtenir,
+        en gardant le profil de chaque élève : fort là où il est fort, faible là où il est faible.</p>
+      <button type="button" className="pcd-follow" onClick={() => setPaste(x => !x)}>Coller une colonne de pourcentages</button>
+      {paste && <div className="pgb-synth"><textarea value={pasted} onChange={e => setPasted(e.target.value)} rows={4} placeholder={'69\n64\n52…'} aria-label="Pourcentages collés, un par ligne"/>
+        <Button size="sm" onClick={fromPaste}>Remplir dans l’ordre de la liste</Button></div>}
+      <ol className="pgb-e13-list">{view.pupils.map(p => <li key={p.student_id}>
+        <span>{p.name}<small>{p.percent ? `aujourd’hui ${p.percent} %` : 'pas encore classé'}</small></span>
+        <label><span className="sr-only">Pourcentage E13 de {p.name}</span>
+          <input inputMode="numeric" maxLength={3} value={pct[p.student_id] ?? ''} aria-invalid={bad.some(b => b.student_id === p.student_id)}
+            onChange={e => setPct(x => ({...x, [p.student_id]: e.target.value.replace(/\D/g, '').slice(0, 3)}))}/> %</label>
+      </li>)}</ol>
+      <div className="pgb-synth"><Button variant="primary" icon="checkCircle" disabled={busy || bad.length > 0} onClick={() => setAsk('apply')}>
+        {bad.length ? `Encore ${bad.length} pourcentage${bad.length > 1 ? 's' : ''} à taper` : 'Refaire les bulletins avec ces pourcentages'}</Button></div>
+      {ask === 'apply' && <div className="pgb-warn" role="alertdialog" aria-label="Refaire les bulletins"><b>Refaire toutes les cotes de l’année de {view.pupils.length} élèves ?</b>
+        <small>Les cotes actuelles restent dans l’historique ; vous pourrez annuler l’E13.</small>
+        <div className="pgb-synth"><Button variant="primary" disabled={busy} onClick={() => void apply()}>{busy ? 'Calcul…' : 'Oui, refaire les bulletins'}</Button>
+          <Button disabled={busy} onClick={() => setAsk(null)}>Non</Button></div></div>}
+    </> : <p>Le titulaire de la classe (ou la direction) fixe les points E13.</p>}
+  </section>;
+}
+
 function ClassBulletins({token, item, canChangeModel, onBack}: {token: string; item: ClassItem; canChangeModel: boolean; onBack: () => void}) {
   const [changing, setChanging] = useState(false);
   const [column, setColumn] = useState('P1'); const [data, setData] = useState<ClassResults | null>(null);
@@ -174,6 +240,7 @@ function ClassBulletins({token, item, canChangeModel, onBack}: {token: string; i
       </div>}
     </div>
     {procl && <ClassAssistant token={token} state={procl} column={column} onDone={load} onColumn={c => { setData(null); setColumn(c); }}/>}
+    <E13Panel token={token} classId={item.class_id} label={item.label} onDone={load}/>
     {missing && <MissingPanel data={missing} onGive={(course, period) => setGiving({course, period})}/>}
     <label className="pgb-col">Résultats de
       <select value={column} onChange={e => { setData(null); setColumn(e.target.value); }}>

@@ -108,6 +108,48 @@ def run() -> None:
         pass
     late_pupil(A, prefet, titular, h1, lines)
     proclaim_flow(A, prefet, titular, other, h1, lines)
+    e13_flow(A, prefet, titular, other, h1)
+
+
+def e13_flow(A: dict, prefet, titular, other, h1) -> None:
+    """E13 (owner 2026-11-27): the titular of a 4e fixes each pupil's percentage of the year; every mark of the year is redone
+    to give it (profile kept); the fiche E13; the marks before come back when cancelled."""
+    from pypdf import PdfReader
+    c4 = school_class(A, "SECONDAIRE", "4e CG", "H4", "CG")
+    as_(prefet).post("/api/v1/pedagogy/class-links/accept-suggestions")
+    as_(prefet).post("/api/v1/pedagogy/programmes/adopt-official", json={})
+    as_(prefet).put(f"/api/v1/pedagogy/teaching/{c4}/titular", json={"membership_id": str(titular.membership_id)})
+    kids = [pupil(A, c4, n, g) for n, g in (("KASONGO", "M"), ("KALENGA", "F"), ("MWAMBA", "F"))]
+    code, _, mx = sql_all(A, c4)[0]
+    sql("""INSERT INTO pedagogy_grades(school_id,academic_year_id,class_id,student_id,course_code,period_code,status,value,max_value)
+        VALUES(:s,:y,:c,:st,:k,'P1','NOTE',:v,:mx)""", s=A["id"], y=A["year"], c=c4, st=kids[0], k=code, v=mx // 2, mx=mx)
+    before = one("SELECT count(*), coalesce(sum(value),0) FROM pedagogy_grades WHERE class_id=:c AND status='NOTE'", c=c4)
+    v = as_(titular).get(f"/api/v1/pedagogy/e13?class_id={c4}")
+    check("E13 : la 4e montre ses élèves et son maximum général ; le titulaire peut fixer", v.status_code == 200 and v.json()["can_apply"]
+          and v.json()["maximum"] > 0 and len(v.json()["pupils"]) == 3, (v.status_code, v.text[:200]))
+    check("E13 : pas pour une classe qui n'est pas une 4e", as_(prefet).get(f"/api/v1/pedagogy/e13?class_id={h1}").status_code == 409)
+    goal = {kids[0]: 69, kids[1]: 64, kids[2]: 52}
+    body = {"class_id": str(c4), "items": [{"student_id": k, "percent": p} for k, p in goal.items()]}
+    check("un autre enseignant ne fixe pas les points E13", as_(other).post("/api/v1/pedagogy/e13/apply", json=body).status_code == 403)
+    r = as_(titular).post("/api/v1/pedagogy/e13/apply", json=body)
+    check("E13 appliqués : toutes les cotes de l'année refaites", r.status_code == 200 and len(r.json()["items"]) == 3, (r.status_code, r.text[:200]))
+    tg = {x["student_id"]: x for x in as_(prefet).get(f"/api/v1/pedagogy/results/class?class_id={c4}&column=TG").json()["results"]}
+    check("chaque élève a exactement son pourcentage E13 (le % du bulletin s'arrondit au même nombre) et est classé",
+          all(tg[k]["status"] == "CLASSE" and round(float(tg[k]["percent"].replace(",", ".")) + 1e-9) == p for k, p in goal.items()),
+          {k[:8]: tg[k]["percent"] for k in goal})
+    check("l'ordre des places suit les pourcentages", tg[kids[0]]["place"] == 1 and tg[kids[2]]["place"] == 3)
+    check("deux fois de suite : refusé (annuler d'abord)", as_(titular).post("/api/v1/pedagogy/e13/apply", json=body).status_code == 409)
+    s = as_(prefet).get(f"/api/v1/pedagogy/e13/sheet.pdf?class_id={c4}")
+    txt = " ".join(p_.extract_text() for p_ in PdfReader(io.BytesIO(s.content)).pages) if s.status_code == 200 else ""
+    check("fiche E13 : maximum général une fois, puis élèves dans l'ordre avec total et pourcentage entier",
+          "FICHE E13" in txt and "MAXIMUM GÉNÉRAL" in txt and txt.index("KASONGO") < txt.index("KALENGA") < txt.index("MWAMBA") and "69" in txt, txt[:200])
+    src = one("SELECT count(*) FROM pedagogy_grade_history h JOIN pedagogy_grades g ON g.id=h.grade_id WHERE g.class_id=:c AND h.source='E13'", c=c4)[0]
+    check("chaque cote changée est tracée (origine E13)", src > 0, src)
+    eid = r.json().get("id")
+    r = as_(titular).post(f"/api/v1/pedagogy/e13/{eid}/cancel")
+    after = one("SELECT count(*), coalesce(sum(value),0) FROM pedagogy_grades WHERE class_id=:c AND status='NOTE'", c=c4)
+    check("annuler l'E13 : les cotes d'avant reviennent exactement (rien n'est supprimé)", r.status_code == 200 and tuple(after) == tuple(before),
+          (r.status_code, tuple(before), tuple(after)))
 
 
 def proclaim_flow(A: dict, prefet, titular, other, h1, lines) -> None:
