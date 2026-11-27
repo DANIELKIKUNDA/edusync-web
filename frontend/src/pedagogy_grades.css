@@ -168,3 +168,36 @@ div.pgr-conflict .ui-btn{min-height:44px}
 .pgb-e13-list label{display:flex;align-items:center;gap:6px;font-weight:600}
 .pgb-e13-list input{width:64px;min-height:44px;text-align:center;border-radius:10px;border:1px solid var(--es-line);font:inherit;background:var(--es-surface);color:var(--es-ink)}
 .pgb-e13-list input[aria-invalid=true]{border-color:var(--es-warn)}
+
+/* deliberation — preview, counts, pupil by pupil (owner 2026-11-27) */
+.pgb-delib{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px;border-radius:14px;border:1px solid var(--es-line);background:var(--es-surface)}
+.pgb-delib div{display:grid;gap:2px}.pgb-delib small{color:var(--es-muted);font-size:13px}.pgb-delib .ui-btn{min-height:44px}
+.pdl{display:grid;gap:12px}
+.pdl-card{display:grid;gap:10px;padding:12px;border-radius:14px;border:1px solid var(--es-line);background:var(--es-surface)}
+.pdl-card header{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--es-ink)}
+.pdl-crit{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+.pdl-crit li{display:grid;gap:2px;padding:8px 10px;border-radius:10px;background:var(--es-brand-soft)}.pdl-crit b{font-size:18px;color:var(--es-ink)}
+.pdl-crit small,.pdl-field small{color:var(--es-muted);font-size:12.5px}
+.pdl-edit{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.pdl-field{display:grid;gap:4px;font-size:13.5px;color:var(--es-ink)}
+.pdl-field input,.pdl-field select{min-height:44px;padding:0 10px;border-radius:10px;border:1px solid var(--es-line);background:var(--es-surface);color:var(--es-ink);font:inherit}
+.pdl-actions,.pdl-tools{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end}
+.pdl-summary{display:flex;flex-wrap:wrap;gap:8px}
+.pdl-sum{display:grid;gap:0;min-width:92px;padding:8px 12px;border-radius:12px;border:1px solid var(--es-line);background:var(--es-surface);color:var(--es-ink);text-align:left;font:inherit;cursor:pointer}
+.pdl-sum b{font-size:20px}.pdl-sum small{color:var(--es-muted);font-size:12px}.pdl-sum.on{border-color:var(--es-brand);box-shadow:0 0 0 2px var(--es-brand-soft)}
+.pdl-sum.ok b{color:var(--es-ok,#067647)}.pdl-sum.warn b{color:var(--es-warn,#b54708)}.pdl-sum.bad b{color:var(--es-bad,#b42318)}.pdl-sum.info{cursor:default}
+.pdl-list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.pdl-pupil{border-radius:12px;border:1px solid var(--es-line);background:var(--es-surface)}
+.pdl-head{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;padding:8px 12px;border:0;background:none;color:var(--es-ink);font:inherit;text-align:left;cursor:pointer}
+.pdl-name{flex:1;display:grid}.pdl-name small{color:var(--es-muted);font-size:13px}
+.pdl-chip{font-style:normal;font-size:12.5px;font-weight:600;padding:3px 9px;border-radius:999px;background:var(--es-brand-soft);color:var(--es-ink)}
+.pdl-chip.ok{background:#ecfdf3;color:#067647}.pdl-chip.warn{background:#fffaeb;color:#b54708}.pdl-chip.bad{background:#fef3f2;color:#b42318}
+.pdl-body{display:grid;gap:8px;padding:0 12px 12px}.pdl-body p{margin:0;font-size:14px;color:var(--es-ink)}
+.pdl-moves{width:100%;border-collapse:collapse;font-size:13.5px}.pdl-moves th,.pdl-moves td{padding:6px 8px;border-bottom:1px solid var(--es-line);text-align:left}
+.pdl-moves tr.up td:nth-child(4){color:#067647}.pdl-moves tr.down td:nth-child(4){color:#b54708}
+.pdl-check{display:flex;align-items:center;gap:8px;min-height:44px;font-size:14px}
+.pdl-foot{position:sticky;bottom:0;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 12px;border-radius:14px;border:1px solid var(--es-brand);background:var(--es-surface);box-shadow:0 -4px 14px rgba(16,24,40,.06)}
+.pdl-foot .ui-btn{min-height:48px}.pdl-foot small{color:var(--es-muted)}
+.pdl-done{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px;border-radius:12px;border:1px solid #abefc6;background:#ecfdf3;color:#067647}
+.pdl-done span{flex:1}
+@media (max-width:600px){.pdl-moves th:nth-child(5),.pdl-moves td:nth-child(5){display:none}}

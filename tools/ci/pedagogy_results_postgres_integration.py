@@ -109,6 +109,63 @@ def run() -> None:
     late_pupil(A, prefet, titular, h1, lines)
     proclaim_flow(A, prefet, titular, other, h1, lines)
     e13_flow(A, prefet, titular, other, h1)
+    deliberation_flow(A, prefet, titular, other)
+
+
+def deliberation_flow(A: dict, prefet, titular, other) -> None:
+    """First deliberation (owner 2026-11-27): criteria of the school / class, a side-effect free preview, validation (marks
+    moved, traced), never above those who had succeeded, cancellation."""
+    c2 = school_class(A, "SECONDAIRE", "2e CG", "H2", "CG")
+    as_(prefet).post("/api/v1/pedagogy/class-links/accept-suggestions")
+    as_(prefet).post("/api/v1/pedagogy/programmes/adopt-official", json={})
+    as_(prefet).put(f"/api/v1/pedagogy/teaching/{c2}/titular", json={"membership_id": str(titular.membership_id)})
+    kids = {n: pupil(A, c2, n, g) for n, g in (("ATOU", "F"), ("BOLA", "M"), ("CIBU", "F"), ("DIKA", "M"))}
+    ratio = {"ATOU": .62, "BOLA": .48, "CIBU": .47, "DIKA": .30}
+    from three_roles_postgres_integration import ENGINE, text
+    with ENGINE.begin() as c:
+        lines = c.execute(text("""SELECT l.course_code,l.calculable,l.max_p1,l.max_p2,l.max_ex1,l.max_p3,l.max_p4,l.max_ex2 FROM pedagogy_programme_lines l
+            JOIN pedagogy_programmes p ON p.id=l.programme_id JOIN pedagogy_class_links lk ON lk.ref_class_code=p.ref_class_code AND lk.school_id=p.school_id
+            WHERE lk.class_id=:c AND p.status='VALIDATED' AND l.taught"""), {"c": str(c2)}).mappings().all()
+    for name, sid in kids.items():
+        for k, line in enumerate(lines):
+            r = ratio[name] - (.12 if k == 0 and name in ("BOLA", "CIBU") else 0)          # one weak course for the raised ones
+            for per, col in (("P1", "max_p1"), ("P2", "max_p2"), ("EX1", "max_ex1"), ("P3", "max_p3"), ("P4", "max_p4"), ("EX2", "max_ex2")):
+                if line[col]:
+                    sql("""INSERT INTO pedagogy_grades(school_id,academic_year_id,class_id,student_id,course_code,period_code,status,value,max_value)
+                        VALUES(:s,:y,:c,:st,:k,:p,'NOTE',:v,:mx)""", s=A["id"], y=A["year"], c=c2, st=sid, k=line["course_code"], p=per,
+                        v=min(int(line[col]), round(int(line[col]) * r)), mx=line[col])
+    crit = as_(titular).get(f"/api/v1/pedagogy/deliberations/criteria?class_id={c2}").json()
+    check("critères : par défaut 50 % tant que l'école n'a rien fixé ; repêchage possible en 2e", crit.get("source") == "DEFAULT" and crit.get("repechage") is True, crit)
+    body = {"class_id": str(c2), "scope": "CLASS", "deliberate_from": 45, "success": 50, "light_margin": 10}
+    check("un autre enseignant ne fixe pas les critères", as_(other).put("/api/v1/pedagogy/deliberations/criteria", json=body).status_code == 403)
+    check("le titulaire ne fixe pas ceux de toute l'école", as_(titular).put("/api/v1/pedagogy/deliberations/criteria", json={**body, "scope": "SCHOOL"}).status_code == 403)
+    check("le préfet fixe ceux de toute l'école", as_(prefet).put("/api/v1/pedagogy/deliberations/criteria", json={**body, "scope": "SCHOOL", "deliberate_from": 47}).status_code == 200)
+    r = as_(titular).put("/api/v1/pedagogy/deliberations/criteria", json=body)
+    check("le titulaire fixe ceux de sa classe (45 %) : la classe passe avant l'école", r.status_code == 200 and r.json()["source"] == "CLASS"
+          and r.json()["deliberate_from"] == 45, r.text[:200])
+    before = one("SELECT count(*), coalesce(sum(value),0) FROM pedagogy_grades WHERE class_id=:c", c=c2)
+    pv = as_(titular).get(f"/api/v1/pedagogy/deliberations/preview?class_id={c2}").json()
+    after_preview = one("SELECT count(*), coalesce(sum(value),0) FROM pedagogy_grades WHERE class_id=:c", c=c2)
+    props = {p["name"].split()[0]: p for p in pv.get("pupils", [])}
+    check("aperçu sans effet : rien n'est écrit", tuple(before) == tuple(after_preview))
+    check("aperçu : 2 relevés (47 et 48 %), le faible non délibéré, résumé chiffré",
+          pv["summary"]["releves"] == 2 and props["DIKA"]["decision"] == "NON_DELIBERE" and props["BOLA"]["moves"], pv.get("summary"))
+    r = as_(titular).post("/api/v1/pedagogy/deliberations/apply", json={"class_id": str(c2), "overrides": [
+        {"student_id": kids["DIKA"], "decision": "ECHEC", "motive": "Décision du conseil de classe"}]})
+    check("délibération validée par le titulaire, une décision changée avec motif", r.status_code == 200 and
+          next(p for p in r.json()["pupils"] if p["student_id"] == kids["DIKA"])["decision"] == "ECHEC", r.text[:200])
+    did = r.json().get("id")
+    tg = {x["student_id"]: x for x in as_(prefet).get(f"/api/v1/pedagogy/results/class?class_id={c2}&column=TG").json()["results"]}
+    pct = lambda k: float(tg[kids[k]]["percent"].replace(",", "."))
+    check("les relevés atteignent 50 % sans dépasser l'élève qui avait réussi, dans leur ordre",
+          pct("BOLA") >= 50 and pct("CIBU") >= 50 and tg[kids["BOLA"]]["total"] <= tg[kids["ATOU"]]["total"]
+          and tg[kids["BOLA"]]["total"] >= tg[kids["CIBU"]]["total"], {k: tg[v]["percent"] for k, v in kids.items()})
+    src = one("SELECT count(*) FROM pedagogy_grade_history h JOIN pedagogy_grades g ON g.id=h.grade_id WHERE g.class_id=:c AND h.source='DELIBERATION'", c=c2)[0]
+    check("chaque cote déplacée est tracée (origine DELIBERATION)", src > 0, src)
+    check("valider deux fois : refusé", as_(titular).post("/api/v1/pedagogy/deliberations/apply", json={"class_id": str(c2)}).status_code == 409)
+    r = as_(titular).post(f"/api/v1/pedagogy/deliberations/{did}/cancel")
+    restored = one("SELECT count(*), coalesce(sum(value),0) FROM pedagogy_grades WHERE class_id=:c", c=c2)
+    check("annuler : les cotes d'avant reviennent exactement", r.status_code == 200 and tuple(restored) == tuple(before), (tuple(before), tuple(restored)))
 
 
 def e13_flow(A: dict, prefet, titular, other, h1) -> None:

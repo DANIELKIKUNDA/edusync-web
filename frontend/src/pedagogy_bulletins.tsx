@@ -3,6 +3,7 @@ import {toast} from 'sonner';
 import {applyE13, cancelE13, downloadBulletins, downloadE13Sheet, downloadProclamation, downloadSynthesis, getBulletinAvailability, getClassResults, getE13,
   getGradeProgress, getMissingMarks, getMyTeaching, getProclamationState, proclaimColumn,
   type BulletinAvailability, type ClassResults, type E13View, type MissingMarks, type ProclamationState} from './api';
+import {DeliberationScreen} from './pedagogy_deliberation';
 import {GradeEntry} from './pedagogy_grades';
 import {friendlyError} from './platform/errors';
 import {useLive} from './platform/live';
@@ -193,7 +194,7 @@ function ClassBulletins({token, item, canChangeModel, onBack}: {token: string; i
   const [column, setColumn] = useState('P1'); const [data, setData] = useState<ClassResults | null>(null);
   const [avail, setAvail] = useState<BulletinAvailability | null>(null); const [error, setError] = useState(''); const [busy, setBusy] = useState('');
   const [missing, setMissing] = useState<MissingMarks | null>(null); const [giving, setGiving] = useState<{course: string; period: string} | null>(null);
-  const [procl, setProcl] = useState<ProclamationState | null>(null);
+  const [procl, setProcl] = useState<ProclamationState | null>(null); const [delib, setDelib] = useState(false);
   const load = useCallback(() => {
     getClassResults(token, item.class_id, column).then(setData).catch(e => setError(friendlyError(e)));
     getMissingMarks(token, item.class_id).then(setMissing).catch(() => setMissing(null));
@@ -216,6 +217,7 @@ function ClassBulletins({token, item, canChangeModel, onBack}: {token: string; i
   const head = <div className="pgb-head">
     <button type="button" className="pgr-back" onClick={onBack}><NavGlyph g="chevronLeft" size={18}/>Classes</button>
     <h3>{item.label}</h3></div>;
+  if (delib) return <DeliberationScreen token={token} classId={item.class_id} label={item.label} onBack={() => { setDelib(false); load(); }}/>;
   if (giving) return <GradeEntry token={token} classId={item.class_id} course={giving.course} period={giving.period} backLabel={item.label}
     onBack={() => { setGiving(null); load(); }}/>;
   if (error) return <>{head}<div className="sc-error" role="alert"><NavGlyph g="alert" size={18}/><div><b>Résultats indisponibles</b><small>{error}</small></div></div></>;
@@ -241,6 +243,9 @@ function ClassBulletins({token, item, canChangeModel, onBack}: {token: string; i
     </div>
     {procl && <ClassAssistant token={token} state={procl} column={column} onDone={load} onColumn={c => { setData(null); setColumn(c); }}/>}
     <E13Panel token={token} classId={item.class_id} label={item.label} onDone={load}/>
+    <section className="pgb-delib" aria-label="Délibération"><div><b>Fin d’année : délibération</b>
+      <small>Critères de l’école, relèvement, péréquation, repêchage — EduSync prépare, le conseil de classe décide.</small></div>
+      <Button icon="users" onClick={() => setDelib(true)}>Ouvrir la délibération</Button></section>
     {missing && <MissingPanel data={missing} onGive={(course, period) => setGiving({course, period})}/>}
     <label className="pgb-col">Résultats de
       <select value={column} onChange={e => { setData(null); setColumn(e.target.value); }}>
