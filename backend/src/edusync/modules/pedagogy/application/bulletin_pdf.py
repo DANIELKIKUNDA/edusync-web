@@ -111,6 +111,28 @@ class SchoolHeader:
     code: str = ""
 
 
+def _page_patch(c: canvas.Canvas, H: float, layout: dict) -> None:
+    """A page built from another official page of the same shape (owner 2026-11-28: the 4e scientifique, photo of the
+    State's bulletin, on the 3e's page): the parts that differ, drawn once over the page — fills, lines, boxes, words."""
+    for op in layout.get("page_patch") or []:
+        kind = op["op"]
+        if kind == "fill":
+            x0, y0, x1, y1 = op["box"]
+            c.setFillColorRGB(*[v / 255 for v in op.get("rgb", (255, 255, 255))])
+            c.rect(x0, H - y1, x1 - x0, y1 - y0, stroke=0, fill=1)
+        elif kind == "rect":
+            x0, y0, x1, y1 = op["box"]
+            c.setStrokeColor(colors.black); c.setLineWidth(op.get("w", .75))
+            c.rect(x0, H - y1, x1 - x0, y1 - y0, stroke=1, fill=0)
+        elif kind == "line":
+            c.setStrokeColor(colors.black); c.setLineWidth(op.get("w", .75))
+            c.line(op["from"][0], H - op["from"][1], op["to"][0], H - op["to"][1])
+        elif kind == "text":
+            c.setFillColor(colors.black); c.setFont(op.get("font", "Times-Roman"), op.get("size", 7.5))
+            draw = {"left": c.drawString, "center": c.drawCentredString, "right": c.drawRightString}[op.get("align", "left")]
+            draw(op["x"], H - op["y"], op["text"])
+
+
 def label_fixes(layout: dict) -> dict[str, str]:
     """Course names the State misprinted on a page (owner 2026-11-28: the 3e scientifique page repeats « Sociologie
     africaine » of the 2e — the course is « Esthétique »): course code → the right name."""
@@ -206,6 +228,7 @@ def _overlay(layout: dict, ref_class: str, lines: list[rs.Line], school: SchoolH
         font = YEAR_FONT.get(zone["font"], "Times-Bold")
         c.setFillColor(colors.black); c.setFont(font, zone["size"])
         c.drawString(zone["x0"] + 1.2, H - zone["baseline"], year_text(year_label))
+    _page_patch(c, H, layout)
     _correct_printed_maxima(c, H, layout, ref_class, lines)
     _fix_labels(c, H, layout, ref_class)
 

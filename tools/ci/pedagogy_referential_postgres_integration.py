@@ -1,7 +1,7 @@
 """V2 lot 1 — official MINEDUC referential + class links — real HTTP + real PostgreSQL (owner, 2026-11-22).
 
 Checks:
-1. the referential is loaded at provisioning: 51 options, 215 classes, 483 courses, 130 programmes, 2 653 lines (lot 4b corrections);
+1. the referential is loaded at provisioning: 51 options, 215 classes, 485 courses, 130 programmes, 2 653 lines (lot 4b corrections);
    loading again changes nothing;
 2. the owner's corrections are in place and THE DATABASE refuses an exam that is not twice the period, or P5/P6/EX3 in
    a semester class;
@@ -68,7 +68,7 @@ def run() -> None:
     print("\n== V2 lot 1 — référentiel officiel MINEDUC (22/11/2026)")
     counts = one("""SELECT (SELECT count(*) FROM ref_options),(SELECT count(*) FROM ref_classes),(SELECT count(*) FROM ref_courses),
         (SELECT count(DISTINCT class_code) FROM ref_programme_lines WHERE version_code=:v),(SELECT count(*) FROM ref_programme_lines WHERE version_code=:v)""", v=V)
-    check("référentiel chargé : 51 options, 215 classes, 483 cours, 130 programmes, 2 653 lignes", tuple(counts) == (51, 215, 483, 130, 2653), counts)
+    check("référentiel chargé : 51 options, 215 classes, 485 cours, 130 programmes, 2 653 lignes", tuple(counts) == (51, 215, 485, 130, 2653), counts)
     with H.ENGINE.begin() as c:
         msg = load_referential(c)
     check("chargement rejoué : rien ne change", "déjà à jour" in msg, msg)
