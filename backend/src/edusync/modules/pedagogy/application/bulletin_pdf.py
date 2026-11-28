@@ -137,7 +137,8 @@ def _decision(c: canvas.Canvas, H: float, layout: dict, pupil: "PupilBulletin") 
     went = bool(pupil.repechage_courses) and "rep_slots" in foot
     if went:
         text = ", ".join(pupil.repechage_courses)
-        for size in (8.5, 8, 7.5, 7, 6.5, 6, 5.5):          # smaller rather than a course left out
+        # owner 2026-11-28: « les cours doivent être mentionnés … totalement visibles en gras », séparés par une virgule
+        for size in (9.5, 9, 8.5, 8, 7.5, 7, 6.5, 6, 5.5):  # smaller rather than a course left out
             placed, words = [], text.split(" ")
             for x0, x1, base in foot["rep_slots"]:
                 line: list[str] = []
@@ -147,9 +148,11 @@ def _decision(c: canvas.Canvas, H: float, layout: dict, pupil: "PupilBulletin") 
                     placed.append((x0, base, " ".join(line)))
             if not words:
                 break
-        c.setFillColor(INK); c.setFont(NAME_FONT, size)
-        for x0, base, line_text in placed:
-            c.drawString(x0 + 2, H - base + 1.8, line_text)
+        for x0, base, line_text in placed:                  # a white band: the dots never run through the courses
+            c.setFillColor(colors.white)
+            c.rect(x0 + .5, H - base - .6, c.stringWidth(line_text, NAME_FONT, size) + 3, size + 1.2, stroke=0, fill=1)
+            c.setFillColor(INK); c.setFont(NAME_FONT, size)
+            c.drawString(x0 + 2, H - base + 1.2, line_text)
     else:
         strike("rep_line")
     if pupil.decision == "PASSE":
