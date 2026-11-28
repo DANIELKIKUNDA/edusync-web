@@ -201,3 +201,4 @@ div.pgr-conflict .ui-btn{min-height:44px}
 .pdl-done{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px;border-radius:12px;border:1px solid #abefc6;background:#ecfdf3;color:#067647}
 .pdl-done span{flex:1}
 @media (max-width:600px){.pdl-moves th:nth-child(5),.pdl-moves td:nth-child(5){display:none}}
+.pdl-fin{padding:8px 10px;border-radius:10px;background:#fffaeb;color:#7a2e0e}

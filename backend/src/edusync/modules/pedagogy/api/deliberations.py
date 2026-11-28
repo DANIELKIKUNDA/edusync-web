@@ -20,6 +20,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 
+from edusync.adapters.charge_balance import still_owed
 from edusync.bootstrap.dependencies import get_services, require_school_actor
 from edusync.bootstrap.services import AppServices
 from edusync.modules.pedagogy.api.proclamations import SQL_SECTION, _direction_of
@@ -30,13 +31,19 @@ from edusync.shared.application.context import ActorContext
 
 router = APIRouter(tags=["Pédagogie (V2) — délibérations"])
 DECISIONS = {"REUSSITE": "Réussite", "REPECHAGE": "Repêchage", "RATTRAPAGE": "Rattrapage", "ECHEC": "Échec", "NON_DELIBERE": "Non délibéré"}
-SQL_CRITERIA = """SELECT scope,scope_key,deliberate_from,success,light_margin,max_light,updated_at FROM pedagogy_deliberation_criteria
+# pupils of the class with fees overdue (owner 2026-11-28: the financial rule only needs « has debts », no amount is shown)
+SQL_DEBTORS = ("""SELECT DISTINCT e.student_id FROM finance_charges fc JOIN enrollments e ON e.id=fc.enrollment_id
+    WHERE e.school_id=:s AND e.class_id=:c AND e.academic_year_id=:y AND fc.school_id=e.school_id AND fc.status='ACTIVE' AND coalesce(fc.due_date, CURRENT_DATE)<=CURRENT_DATE AND """
+               + still_owed("fc") + " > 0")
+SQL_CRITERIA = """SELECT scope,scope_key,deliberate_from,success,light_margin,max_light,financial_courses,updated_at FROM pedagogy_deliberation_criteria
     WHERE school_id=:s AND academic_year_id=:y AND ((scope='SCHOOL' AND scope_key='') OR (scope='LEVEL' AND scope_key=:lvl)
       OR (scope='CLASS' AND scope_key=:c))"""
-SQL_SAVE_CRITERIA = """INSERT INTO pedagogy_deliberation_criteria(school_id,academic_year_id,scope,scope_key,deliberate_from,success,light_margin,max_light,updated_by)
-    VALUES(:s,:y,:scope,:key,:f,:sc,:lm,:ml,:m)
+SQL_SAVE_CRITERIA = """INSERT INTO pedagogy_deliberation_criteria(school_id,academic_year_id,scope,scope_key,deliberate_from,success,light_margin,max_light,
+      financial_courses,updated_by)
+    VALUES(:s,:y,:scope,:key,:f,:sc,:lm,:ml,:fc,:m)
     ON CONFLICT (school_id,academic_year_id,scope,scope_key) DO UPDATE SET deliberate_from=EXCLUDED.deliberate_from, success=EXCLUDED.success,
-      light_margin=EXCLUDED.light_margin, max_light=EXCLUDED.max_light, updated_by=EXCLUDED.updated_by, updated_at=now()"""
+      light_margin=EXCLUDED.light_margin, max_light=EXCLUDED.max_light, financial_courses=EXCLUDED.financial_courses,
+      updated_by=EXCLUDED.updated_by, updated_at=now()"""
 SQL_ACTIVE = """SELECT * FROM pedagogy_deliberations WHERE school_id=:s AND class_id=:c AND status='APPLIED' ORDER BY round"""
 SQL_ONE = """SELECT * FROM pedagogy_deliberations WHERE school_id=:s AND id=:i"""
 SQL_CELLS = """SELECT student_id,course_code,period_code,status,value,max_value FROM pedagogy_grades
@@ -78,7 +85,8 @@ def _criteria(conn, actor: ActorContext, year_id, class_id, level: str) -> tuple
     chosen = next((r for scope in ("CLASS", "LEVEL", "SCHOOL") for r in rows if r["scope"] == scope), None)
     if chosen is None:
         return dl.Criteria(), "DEFAULT", rows
-    return dl.Criteria(float(chosen["deliberate_from"]), float(chosen["success"]), float(chosen["light_margin"]), chosen["max_light"]), chosen["scope"], rows
+    return dl.Criteria(float(chosen["deliberate_from"]), float(chosen["success"]), float(chosen["light_margin"]), chosen["max_light"],
+                       financial_courses=int(chosen["financial_courses"] or 0)), chosen["scope"], rows
 
 
 def _context(conn, actor: ActorContext, class_id) -> dict:
@@ -88,33 +96,37 @@ def _context(conn, actor: ActorContext, class_id) -> dict:
         raise HTTPException(409, "Pas de délibération en maternelle.")
     level, label = level_of(cls["ref_class_code"] or "", cls["cycle"])
     crit, source, rows = _criteria(conn, actor, data["year"]["id"], class_id, level)
-    crit = dl.Criteria(crit.deliberate_from, crit.success, crit.light_margin, crit.max_light, repechage_allowed(cls["ref_class_code"] or "", cls["cycle"]))
+    crit = dl.Criteria(crit.deliberate_from, crit.success, crit.light_margin, crit.max_light, repechage_allowed(cls["ref_class_code"] or "", cls["cycle"]),
+                       crit.financial_courses)
+    debtors = {str(r[0]) for r in conn.execute(text(SQL_DEBTORS), {"s": str(actor.school_id), "c": str(class_id), "y": str(data["year"]["id"])})}
     section = conn.execute(text(SQL_SECTION), {"c": str(class_id)}).scalar_one_or_none()
     return {"data": data, "level": level, "level_label": label, "criteria": crit, "source": source, "rows": rows, "section": section,
-            "can_apply": bool(cls["is_titular"]) or _direction_of(actor, section), "direction": _direction_of(actor, section)}
+            "can_apply": bool(cls["is_titular"]) or _direction_of(actor, section), "direction": _direction_of(actor, section), "debtors": debtors}
 
 
 def _criteria_out(ctx: dict) -> dict:
     c = ctx["criteria"]
     return {"deliberate_from": c.deliberate_from, "success": c.success, "light_margin": c.light_margin, "max_light": c.max_light,
-            "repechage": c.repechage, "source": ctx["source"], "level": ctx["level"], "level_label": ctx["level_label"]}
+            "financial_courses": c.financial_courses, "repechage": c.repechage, "source": ctx["source"], "level": ctx["level"],
+            "level_label": ctx["level_label"]}
 
 
 def _proposals(ctx: dict) -> list[dl.Proposal]:
     d = ctx["data"]
-    return dl.deliberate(d["lines"], d["class"]["structure"] or "SEMESTRIEL", d["pupils"], d["marks"], ctx["criteria"])
+    return dl.deliberate(d["lines"], d["class"]["structure"] or "SEMESTRIEL", d["pupils"], d["marks"], ctx["criteria"], ctx["debtors"])
 
 
 def _out(p: dl.Proposal, labels: dict[str, str]) -> dict:
     return {"student_id": p.student_id, "name": p.name, "percent_before": p.percent_before, "percent_after": p.percent_after,
             "decision": p.decision, "decision_label": DECISIONS[p.decision], "repechage": p.repechage, "rattrapage": p.rattrapage,
+            "financial": p.financial,
             "moves": [{**asdict(m), "course_label": labels.get(m.course_code, m.course_code)} for m in p.moves]}
 
 
 def _summary(props: list[dict]) -> dict:
     count = lambda k: sum(1 for p in props if p["decision"] == k)
     return {"pupils": len(props), "reussite": count("REUSSITE"), "repechage": count("REPECHAGE"), "rattrapage": count("RATTRAPAGE"),
-            "echec": count("ECHEC"), "non_delibere": count("NON_DELIBERE"),
+            "echec": count("ECHEC"), "non_delibere": count("NON_DELIBERE"), "financial": sum(1 for p in props if p.get("financial")),
             "releves": sum(1 for p in props if any(m["reason"] == "RELEVEMENT" for m in p["moves"])),
             "perequations": sum(1 for p in props if any(m["reason"] == "PEREQUATION" for m in p["moves"]))}
 
@@ -126,6 +138,7 @@ class CriteriaIn(BaseModel):
     success: float = Field(ge=0, le=100)
     light_margin: float = Field(ge=0, le=50)
     max_light: int | None = Field(default=None, ge=0, le=30)
+    financial_courses: int = Field(default=0, ge=0, le=3)
 
 
 @router.get("/deliberations/criteria")
@@ -148,6 +161,7 @@ def put_criteria(body: CriteriaIn, actor: ActorContext = Depends(require_school_
         key = {"SCHOOL": "", "LEVEL": ctx["level"], "CLASS": str(body.class_id)}[body.scope]
         conn.execute(text(SQL_SAVE_CRITERIA), {"s": str(actor.school_id), "y": str(ctx["data"]["year"]["id"]), "scope": body.scope, "key": key,
                                                "f": body.deliberate_from, "sc": body.success, "lm": body.light_margin, "ml": body.max_light,
+                                               "fc": body.financial_courses,
                                                "m": str(actor.membership_id)})
         ctx = _context(conn, actor, body.class_id)
     return _criteria_out(ctx)

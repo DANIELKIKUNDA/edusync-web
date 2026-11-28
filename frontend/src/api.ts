@@ -792,18 +792,18 @@ export async function cancelE13(token:string,id:string){
 export function downloadE13Sheet(token:string,classId:string,fileName:string){
   return downloadPdf(token,'/pedagogy/e13/sheet.pdf',{class_id:classId},fileName,'Fiche E13 indisponible')}
 /* V2 — deliberations of the end of the year (owner 2026-11-27). */
-export type DeliberationCriteria={deliberate_from:number;success:number;light_margin:number;max_light:number|null;repechage:boolean;
+export type DeliberationCriteria={deliberate_from:number;success:number;light_margin:number;max_light:number|null;financial_courses:number;repechage:boolean;
   source:'DEFAULT'|'SCHOOL'|'LEVEL'|'CLASS';level:string;level_label:string;can_edit_class?:boolean;can_edit_school?:boolean};
 export type DeliberationMove={course_code:string;course_label:string;period:string;before:number;after:number;reason:'RELEVEMENT'|'PEREQUATION'};
 export type DeliberationPupil={student_id:string;name:string;percent_before:number|null;percent_after:number|null;decision:string;decision_label:string;
-  repechage:string[];rattrapage:string[];moves:DeliberationMove[];motive?:string};
+  repechage:string[];rattrapage:string[];moves:DeliberationMove[];motive?:string;financial?:boolean};
 export type DeliberationPreview={class:{id:string;label:string};criteria:DeliberationCriteria;can_apply:boolean;
   applied:{id:string;at:string;by:string;second_round:boolean}|null;
-  summary:{pupils:number;reussite:number;repechage:number;rattrapage:number;echec:number;non_delibere:number;releves:number;perequations:number};
+  summary:{pupils:number;reussite:number;repechage:number;rattrapage:number;echec:number;non_delibere:number;releves:number;perequations:number;financial?:number};
   pupils:DeliberationPupil[]};
 export async function getDeliberationCriteria(token:string,classId:string){
   return json<DeliberationCriteria>(await fetch(`${API}/pedagogy/deliberations/criteria?class_id=${encodeURIComponent(classId)}`,{headers:auth(token)}),'Critères indisponibles')}
-export async function putDeliberationCriteria(token:string,body:{class_id:string;scope:'SCHOOL'|'LEVEL'|'CLASS';deliberate_from:number;success:number;light_margin:number;max_light:number|null}){
+export async function putDeliberationCriteria(token:string,body:{class_id:string;scope:'SCHOOL'|'LEVEL'|'CLASS';deliberate_from:number;success:number;light_margin:number;max_light:number|null;financial_courses:number}){
   return json<DeliberationCriteria>(await fetch(`${API}/pedagogy/deliberations/criteria`,{method:'PUT',headers:mutationHeaders(token),body:JSON.stringify(body)}),'Critères refusés')}
 export async function getDeliberationPreview(token:string,classId:string){
   return json<DeliberationPreview>(await fetch(`${API}/pedagogy/deliberations/preview?class_id=${encodeURIComponent(classId)}`,{headers:auth(token)}),'Délibération indisponible')}

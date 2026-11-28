@@ -18,9 +18,10 @@ const pc = (v: number | null) => v === null || v === undefined ? '—' : `${v.to
 
 function CriteriaCard({token, classId, onSaved}: {token: string; classId: string; onSaved: () => void}) {
   const [c, setC] = useState<DeliberationCriteria | null>(null); const [edit, setEdit] = useState(false); const [busy, setBusy] = useState(false);
-  const [f, setF] = useState({deliberate_from: '50', success: '50', light_margin: '10', max_light: '', scope: 'CLASS'});
+  const [f, setF] = useState({deliberate_from: '50', success: '50', light_margin: '10', max_light: '', financial_courses: '0', scope: 'CLASS'});
   const load = useCallback(() => { getDeliberationCriteria(token, classId).then(x => { setC(x);
     setF({deliberate_from: String(x.deliberate_from), success: String(x.success), light_margin: String(x.light_margin), max_light: x.max_light === null ? '' : String(x.max_light),
+      financial_courses: String(x.financial_courses ?? 0),
       scope: x.can_edit_school && x.source !== 'CLASS' ? (x.source === 'LEVEL' ? 'LEVEL' : 'SCHOOL') : 'CLASS'}); }).catch(e => toast.error(friendlyError(e))); }, [token, classId]);
   useEffect(load, [load]);
   if (!c) return <Skeleton lines={2}/>;
@@ -28,7 +29,8 @@ function CriteriaCard({token, classId, onSaved}: {token: string; classId: string
   async function save() {
     setBusy(true);
     try { await putDeliberationCriteria(token, {class_id: classId, scope: f.scope as 'SCHOOL' | 'LEVEL' | 'CLASS', deliberate_from: Number(f.deliberate_from),
-      success: Number(f.success), light_margin: Number(f.light_margin), max_light: f.max_light === '' ? null : Number(f.max_light)});
+      success: Number(f.success), light_margin: Number(f.light_margin), max_light: f.max_light === '' ? null : Number(f.max_light),
+      financial_courses: Number(f.financial_courses || 0)});
       toast.success('Critères enregistrés : l’aperçu est recalculé.'); setEdit(false); load(); onSaved(); }
     catch (e) { toast.error(friendlyError(e)); } finally { setBusy(false); }
   }
@@ -42,11 +44,15 @@ function CriteriaCard({token, classId, onSaved}: {token: string; classId: string
       <li><b>{c.light_margin} %</b><small>marge d’un échec léger</small></li>
       <li><b>{c.max_light ?? 'sans limite'}</b><small>échecs légers effaçables</small></li>
       <li><b>{c.repechage ? 'Oui' : 'Non'}</b><small>repêchage dans cette classe</small></li>
+      <li><b>{c.financial_courses ? `${c.financial_courses} cours` : 'Non'}</b><small>règle financière</small></li>
     </ul> : <div className="pdl-edit">
       {field('deliberate_from', 'Délibéré à partir de (%)', 'ex. 47 : les élèves de 47 à 50 % sont relevés')}
       {field('success', 'Pour réussir (%)', 'la loi : 50')}
       {field('light_margin', 'Marge d’un échec léger (%)', 'ex. 10 : à moins de 10 % sous la moitié du cours')}
       {field('max_light', 'Échecs légers effaçables', 'vide = sans limite')}
+      <label className="pdl-field"><span>Règle financière</span><select value={f.financial_courses} onChange={e => setF(x => ({...x, financial_courses: e.target.value}))}>
+        <option value="0">Non appliquée</option><option value="1">1 grand cours</option><option value="2">2 grands cours</option><option value="3">3 grands cours</option></select>
+        <small>Un élève qui a réussi mais a des frais en retard sort au repêchage dans ces cours ; ses points de repêchage ne comptent pas.</small></label>
       <label className="pdl-field"><span>Pour</span><select value={f.scope} onChange={e => setF(x => ({...x, scope: e.target.value}))}>
         {c.can_edit_class && <option value="CLASS">Cette classe seulement</option>}
         {c.can_edit_school && <option value="LEVEL">Toutes les {c.level_label}</option>}
@@ -64,10 +70,13 @@ function PupilRow({p, applied, excluded, onExclude, override, onOverride}: {p: D
   return <li className={`pdl-pupil ${DECISION_TONE[decision] ?? ''}`}>
     <button type="button" className="pdl-head" aria-expanded={open} onClick={() => setOpen(x => !x)}>
       <span className="pdl-name">{p.name}<small>{pc(p.percent_before)}{p.moves.length && !excluded ? ` → ${pc(p.percent_after)}` : ''}</small></span>
+      {p.financial && !override && <em className="pdl-chip warn">Règle financière</em>}
       <em className={`pdl-chip ${DECISION_TONE[decision] ?? ''}`}>{override ? 'Changée : ' : ''}{{REUSSITE: 'Réussite', REPECHAGE: 'Repêchage', RATTRAPAGE: 'Rattrapage', ECHEC: 'Échec', NON_DELIBERE: 'Non délibéré'}[decision]}</em>
       <NavGlyph g={open ? 'chevronDown' : 'chevronRight'} size={16}/>
     </button>
     {open && <div className="pdl-body">
+      {p.financial && <p className="pdl-fin"><b>Règle financière de l’école :</b> l’élève a réussi mais a des frais en retard. Il sort au repêchage ; ses points
+        de repêchage ne comptent pas.</p>}
       {p.repechage.length > 0 && <p><b>Repêchage :</b> {p.repechage.join(', ')}</p>}
       {p.rattrapage.length > 0 && <p><b>Rattrapage (examen manqué) :</b> {p.rattrapage.join(', ')}</p>}
       {p.moves.length > 0 && <table className="pdl-moves"><thead><tr><th>Cours</th><th>Colonne</th><th>Avant</th><th>Après</th><th>Pourquoi</th></tr></thead>

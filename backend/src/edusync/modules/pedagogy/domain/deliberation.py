@@ -33,6 +33,7 @@ class Criteria:
     light_margin: float = 10.0
     max_light: int | None = None
     repechage: bool = True                      # 7e EB to 3e des humanités; never in 4e, nor at the primary
+    financial_courses: int = 0                  # owner 2026-11-28: a pupil who succeeded but owes fees → repêchage in N (≤ 3) main courses
 
 
 @dataclass
@@ -55,6 +56,7 @@ class Proposal:
     rattrapage: list[str] = field(default_factory=list)
     moves: list[Move] = field(default_factory=list)
     marks: dict[str, dict[str, int]] = field(default_factory=dict)
+    financial: bool = False                     # sent to the repêchage by the school's financial rule (his marks do not count)
 
 
 def _year_cells(line: rs.Line, structure: str) -> list[str]:
@@ -116,8 +118,16 @@ def _take(line: rs.Line, structure: str, marks: dict, points: int, moves: list[M
     return taken
 
 
-def deliberate(lines: list[rs.Line], structure: str, pupils: list[dict], marks: dict[str, dict[str, dict[str, int]]], c: Criteria) -> list[Proposal]:
-    """The proposals of the first deliberation for a class (abandons left out)."""
+def main_courses(lines: list[rs.Line], structure: str, n: int) -> list[str]:
+    """The N main courses of the class: the biggest maxima of the year (the programme's order between equals)."""
+    ranked = sorted((line for line in lines if line.calculable), key=lambda line: -_course(line, structure, {})[1])
+    return [line.label for line in ranked[:max(0, min(3, n))]]
+
+
+def deliberate(lines: list[rs.Line], structure: str, pupils: list[dict], marks: dict[str, dict[str, dict[str, int]]], c: Criteria,
+               debtors: frozenset[str] | set[str] = frozenset()) -> list[Proposal]:
+    """The proposals of the first deliberation for a class (abandons left out). `debtors`: pupils with fees overdue."""
+    financial = main_courses(lines, structure, c.financial_courses) if c.repechage and c.financial_courses else []
     results = {r.student_id: r for r in rs.class_results(lines, structure, "TG", pupils, marks)}
     maximum = sum(_course(line, structure, {})[1] for line in lines if line.calculable)
     success_total = math.ceil(c.success * maximum / 100)
@@ -179,5 +189,7 @@ def deliberate(lines: list[rs.Line], structure: str, pupils: list[dict], marks: 
             prop.decision, prop.repechage = "REPECHAGE", left
         else:
             prop.decision = "REUSSITE" if total >= success_total else "ECHEC"
+        if prop.decision == "REUSSITE" and financial and p["student_id"] in debtors:     # the school's financial rule
+            prop.decision, prop.repechage, prop.financial = "REPECHAGE", list(financial), True
         out.append(prop)
     return out

@@ -74,3 +74,16 @@ def test_primary_without_repechage_decides_on_the_percentage_alone():
     marks = {"k": scaled(.9, .3, .6)}
     prop = dl.deliberate(LINES, "SEMESTRIEL", pupils, marks, dl.Criteria(repechage=False, light_margin=0))[0]
     assert prop.decision == "REUSSITE" and not prop.repechage
+
+
+def test_the_financial_rule_sends_a_successful_debtor_to_repechage_in_the_main_courses():
+    """Owner 2026-11-28: if the school imposes it, a pupil who succeeded but owes fees goes to the repêchage (≤ 3 main courses)."""
+    pupils = [{"student_id": "r", "name": "R"}, {"student_id": "d", "name": "D"}]
+    marks = {"r": scaled(.7, .7, .7), "d": scaled(.7, .7, .7)}
+    props = {p.student_id: p for p in dl.deliberate(LINES, "SEMESTRIEL", pupils, marks, dl.Criteria(financial_courses=1), {"d"})}
+    assert props["r"].decision == "REUSSITE" and not props["r"].financial
+    assert props["d"].decision == "REPECHAGE" and props["d"].financial and props["d"].repechage == ["Français"]   # the biggest course
+    off = dl.deliberate(LINES, "SEMESTRIEL", pupils, marks, dl.Criteria(financial_courses=0), {"d"})
+    assert all(p.decision == "REUSSITE" for p in off)                                                         # not imposed: nothing
+    primary = dl.deliberate(LINES, "SEMESTRIEL", pupils, marks, dl.Criteria(financial_courses=2, repechage=False), {"d"})
+    assert all(p.decision == "REUSSITE" for p in primary)                                                     # no repêchage at all

@@ -166,6 +166,23 @@ def deliberation_flow(A: dict, prefet, titular, other) -> None:
     r = as_(titular).post(f"/api/v1/pedagogy/deliberations/{did}/cancel")
     restored = one("SELECT count(*), coalesce(sum(value),0) FROM pedagogy_grades WHERE class_id=:c", c=c2)
     check("annuler : les cotes d'avant reviennent exactement", r.status_code == 200 and tuple(restored) == tuple(before), (tuple(before), tuple(restored)))
+    # the school's financial rule (owner 2026-11-28): ATOU succeeded, but owes fees overdue → repêchage in 2 main courses
+    enr = one("SELECT id FROM enrollments WHERE student_id=:st AND class_id=:c", st=kids["ATOU"], c=c2)[0]
+    sql("""INSERT INTO finance_charges(id,school_id,enrollment_id,label,currency,net_amount,paid_amount,due_date)
+        VALUES(:i,:s,:e,'Minerval','CDF',50000,10000,CURRENT_DATE - 10)""", i=uuid.uuid4(), s=A["id"], e=enr)
+    props = {p["name"].split()[0]: p for p in as_(titular).get(f"/api/v1/pedagogy/deliberations/preview?class_id={c2}").json()["pupils"]}
+    check("règle non imposée par l'école : la dette ne change rien à la délibération", props["ATOU"]["decision"] == "REUSSITE", props["ATOU"]["decision"])
+    r = as_(titular).put("/api/v1/pedagogy/deliberations/criteria", json={**body, "financial_courses": 2})
+    check("le titulaire impose la règle financière (2 grands cours) ; 4 refusé", r.status_code == 200 and r.json()["financial_courses"] == 2
+          and as_(titular).put("/api/v1/pedagogy/deliberations/criteria", json={**body, "financial_courses": 4}).status_code == 422, r.text[:200])
+    pv = as_(titular).get(f"/api/v1/pedagogy/deliberations/preview?class_id={c2}").json()
+    props = {p["name"].split()[0]: p for p in pv["pupils"]}
+    check("règle financière : l'élève qui a réussi avec des frais en retard sort au repêchage dans 2 cours, sans montant affiché",
+          props["ATOU"]["decision"] == "REPECHAGE" and props["ATOU"]["financial"] and len(props["ATOU"]["repechage"]) == 2
+          and pv["summary"]["financial"] == 1 and "50000" not in str(pv), props["ATOU"])
+    sql("UPDATE finance_charges SET paid_amount=net_amount WHERE enrollment_id=:e", e=enr)
+    props = {p["name"].split()[0]: p for p in as_(titular).get(f"/api/v1/pedagogy/deliberations/preview?class_id={c2}").json()["pupils"]}
+    check("frais payés : il retrouve sa réussite", props["ATOU"]["decision"] == "REUSSITE" and not props["ATOU"]["financial"], props["ATOU"]["decision"])
 
 
 def e13_flow(A: dict, prefet, titular, other, h1) -> None:
