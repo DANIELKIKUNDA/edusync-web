@@ -44,3 +44,10 @@ def test_long_course_lists_continue_on_the_next_dotted_line():
     many = [f"Cours numéro {n}" for n in range(12)]
     text = _text("1AG", decision="REPECHAGE", repechage_courses=many)
     assert "Cours numéro 0" in text and "Cours numéro 11" in text
+
+
+def test_the_3e_scientifique_page_says_esthetique_not_the_sociologie_misprinted_by_the_state():
+    """Owner 2026-11-28: the State's 3SC page repeats « Sociologie africaine » of the 2e: the course is « Esthétique »."""
+    page = bp.layout_for("3SC")
+    assert bp.label_fixes(page) == {"ESTHETIQUE": "Esthétique"}
+    assert "Esthétique" in _text("3SC")

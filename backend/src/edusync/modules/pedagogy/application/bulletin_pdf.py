@@ -111,6 +111,31 @@ class SchoolHeader:
     code: str = ""
 
 
+def label_fixes(layout: dict) -> dict[str, str]:
+    """Course names the State misprinted on a page (owner 2026-11-28: the 3e scientifique page repeats « Sociologie
+    africaine » of the 2e — the course is « Esthétique »): course code → the right name."""
+    return dict(layout.get("label_fixes") or {})
+
+
+def _fix_labels(c: canvas.Canvas, H: float, layout: dict, ref_class: str) -> None:
+    """The misprinted name covered with the page's white and written right, in the page's style."""
+    fixes = label_fixes(layout)
+    if not fixes:
+        return
+    sk, g = layout.get("skeleton") or {}, layout.get("grid") or {}
+    left = sk.get("left", g.get("left"))
+    edge = (sk.get("bounds") or g.get("vlines") or [None])[0]
+    if left is None or edge is None:
+        return
+    for row, code in zip(layout["rows"], layout["courses"].get(ref_class, [])):
+        if code in fixes:
+            c.setFillColor(colors.white)
+            c.rect(left + 1.2, H - row["y"] - 2.4, edge - left - 2.4, 9.6, stroke=0, fill=1)
+            c.setFillColor(colors.black)
+            c.setFont("Times-Roman", _fit(c, fixes[code], "Times-Roman", 8.5, edge - left - 6))
+            c.drawString(left + 3, H - row["y"], fixes[code])
+
+
 def rep_percent_x(layout: dict) -> float | None:
     """The middle of the « % » cell of the repêchage column (None: the page has no repêchage column)."""
     rp = (layout.get("grid") or {}).get("rep")
@@ -182,6 +207,7 @@ def _overlay(layout: dict, ref_class: str, lines: list[rs.Line], school: SchoolH
         c.setFillColor(colors.black); c.setFont(font, zone["size"])
         c.drawString(zone["x0"] + 1.2, H - zone["baseline"], year_text(year_label))
     _correct_printed_maxima(c, H, layout, ref_class, lines)
+    _fix_labels(c, H, layout, ref_class)
 
     def put(x: float, y: float, text: str, size: float = 8.5, color=INK, align: str = "center", font: str = VALUE_FONT) -> None:
         if not text:
@@ -430,7 +456,7 @@ def rebuild_table(layout: dict, ref_class: str, lines: list[rs.Line]) -> tuple[b
     def Y(y: float) -> float:
         return H - y
 
-    printed = dict(zip(layout["courses"].get(ref_class, []), [r["label"] for r in layout["rows"]]))
+    printed = dict(zip(layout["courses"].get(ref_class, []), [r["label"] for r in layout["rows"]])) | label_fixes(layout)
     rows: list[tuple[str, rs.Line]] = []
     previous = None
     for line in lines:                                     # a MAXIMA row before each group, as on every model
@@ -501,7 +527,7 @@ def rebuild_table(layout: dict, ref_class: str, lines: list[rs.Line]) -> tuple[b
     if rp:
         c.line(rp["x0"], Y(bottom), rp["x0"], Y(top))
     c.showPage(); c.save()
-    derived = {**layout, "rows": new_rows, "courses": {ref_class: [line.course_code for kind, line in rows if kind == "COURSE"]},
+    derived = {**layout, "label_fixes": {}, "rows": new_rows, "courses": {ref_class: [line.course_code for kind, line in rows if kind == "COURSE"]},
                "maxima_rows": []}                      # the redrawn table prints the programme's maxima: nothing to cover
     return buf.getvalue(), derived
 
@@ -559,7 +585,7 @@ def rebuild_skeleton(layout: dict, ref_class: str, lines: list[rs.Line]) -> tupl
     W, H = layout["size"]
     primary = layout["family"] == "PRI_TRIM"
     cells, structure = (PRIMARY_MAX, "TRIMESTRIEL") if primary else (DOMAIN_MAX, "SEMESTRIEL")
-    printed = dict(zip(layout["courses"].get(ref_class, []), [r["label"] for r in sk["rows"] if r["kind"] == "COURSE"]))
+    printed = dict(zip(layout["courses"].get(ref_class, []), [r["label"] for r in sk["rows"] if r["kind"] == "COURSE"])) | label_fixes(layout)
     rows, subs = _arrange(layout, ref_class, lines)
     top, bottom, left, right = sk["top"], sk["bottom"], sk["left"], sk["right"]
     pitch = min(sk["pitch"], (bottom - top) / max(1, len(rows)))
@@ -645,7 +671,7 @@ def rebuild_skeleton(layout: dict, ref_class: str, lines: list[rs.Line]) -> tupl
             new_subs.append({"y": round(base, 1), "courses": codes, "printed": []})
     c.line(left, Y(bottom), left, Y(top)); c.line(right, Y(bottom), right, Y(top))
     c.showPage(); c.save()
-    derived = {**layout, "rows": new_rows, "subtotals": new_subs, "maxima_rows": [],
+    derived = {**layout, "rows": new_rows, "subtotals": new_subs, "maxima_rows": [], "label_fixes": {},
                "courses": {ref_class: [members[0].course_code for kind, _, members in rows if kind == "COURSE"]}}
     return buf.getvalue(), derived
 
