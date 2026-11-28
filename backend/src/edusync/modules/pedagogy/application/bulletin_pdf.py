@@ -91,6 +91,11 @@ class PupilBulletin:
     classified: dict[str, int] = field(default_factory=dict)
     conduct: dict[str, str] = field(default_factory=dict)
     printable_columns: tuple[str, ...] = SEMESTER_COLUMNS     # the columns already reached in the year
+    # end of the year (V2, owner 2026-11-28) — the State's page: « EXAMEN DE REPÊCHAGE  % | SIGN. PROF. », the line
+    # « L'élève ne pourra passer … un examen de repêchage en ……… », « passe / double » and « (1) Biffer la mention inutile »
+    repechage: dict[str, int] = field(default_factory=dict)  # course → % obtained at the repêchage (the professor signs by hand)
+    repechage_courses: list[str] = field(default_factory=list)  # written after « examen de repêchage en »
+    decision: str = ""                                        # "" nothing decided | REPECHAGE (waiting) | PASSE | DOUBLE
 
     def ranked(self, column: str) -> int:
         """The number after the place: the pupils CLASSÉS in that column (non classés and abandons not counted)."""
@@ -104,6 +109,55 @@ class SchoolHeader:
     commune: str = ""
     educational_province: str = ""
     code: str = ""
+
+
+def rep_percent_x(layout: dict) -> float | None:
+    """The middle of the « % » cell of the repêchage column (None: the page has no repêchage column)."""
+    rp = (layout.get("grid") or {}).get("rep")
+    if rp and rp.get("inner"):
+        return (rp["x0"] + rp["inner"][0]) / 2
+    rp = (layout.get("skeleton") or {}).get("rep")
+    if rp and len(rp.get("inner", [])) >= 2:
+        return sum(rp["inner"][:2]) / 2
+    return layout.get("rep_percent")                         # measured on the printed « % » (pages whose grid is not measured)
+
+
+def _decision(c: canvas.Canvas, H: float, layout: dict, pupil: "PupilBulletin") -> None:
+    """The end of the year on the page: the courses of the repêchage on the dotted line, the useless mentions struck
+    (« (1) Biffer la mention inutile »). Nothing on the 4e pages (Examen d'État) nor before the deliberation."""
+    foot = layout.get("footer") or {}
+    if layout.get("finalist") or not pupil.decision or not foot:
+        return
+    c.setStrokeColor(INK); c.setLineWidth(.9)
+
+    def strike(key: str) -> None:
+        if key in foot:
+            x0, x1, y = foot[key]
+            c.line(x0 - 1, H - y, x1 + 1, H - y)
+    went = bool(pupil.repechage_courses) and "rep_slots" in foot
+    if went:
+        text = ", ".join(pupil.repechage_courses)
+        for size in (8.5, 8, 7.5, 7, 6.5, 6, 5.5):          # smaller rather than a course left out
+            placed, words = [], text.split(" ")
+            for x0, x1, base in foot["rep_slots"]:
+                line: list[str] = []
+                while words and c.stringWidth(" ".join(line + words[:1]), NAME_FONT, size) <= x1 - x0 - 4:
+                    line.append(words.pop(0))
+                if line:
+                    placed.append((x0, base, " ".join(line)))
+            if not words:
+                break
+        c.setFillColor(INK); c.setFont(NAME_FONT, size)
+        for x0, base, line_text in placed:
+            c.drawString(x0 + 2, H - base + 1.8, line_text)
+    else:
+        strike("rep_line")
+    if pupil.decision == "PASSE":
+        strike("double_line"); strike("double_box")
+    elif pupil.decision == "DOUBLE":
+        strike("passe_line"); strike("passe_box")
+    elif pupil.decision == "REPECHAGE":                     # waiting for the 2nd deliberation: neither passe nor double yet
+        strike("passe_line"); strike("double_line")
 
 
 def _fit(c: canvas.Canvas, text: str, font: str, size: float, width: float) -> float:
@@ -158,6 +212,7 @@ def _overlay(layout: dict, ref_class: str, lines: list[rs.Line], school: SchoolH
 
     if layout["family"] == "PRI_TRIM":
         _primary_values(layout, ref_class, lines, pupil, put)
+        _decision(c, H, layout, pupil)
         c.showPage(); c.save()
         return buf.getvalue()
     if layout["family"] == "SEM_DOMAINS":
@@ -165,6 +220,7 @@ def _overlay(layout: dict, ref_class: str, lines: list[rs.Line], school: SchoolH
 
     cols = layout["columns"]
     order = layout["courses"][ref_class]
+    rep_x = rep_percent_x(layout)
     by_code = {line.course_code: line for line in lines}
     for row, code in zip(layout["rows"], order):
         line = by_code.get(code)
@@ -177,6 +233,8 @@ def _overlay(layout: dict, ref_class: str, lines: list[rs.Line], school: SchoolH
             value, maximum = rs.course_cell(line, "SEMESTRIEL", col, mk)
             if value is not None:
                 put(cols[col], row["y"] - .3, str(value), 8.5, RED if rs.is_red(value, maximum) else INK)
+        if code in pupil.repechage and rep_x is not None:   # by law: under 50 % at a repêchage, the pupil has failed
+            put(rep_x, row["y"] - .3, str(pupil.repechage[code]), 8.5, RED if pupil.repechage[code] < 50 else INK)
 
     s = layout["summary"]
     if layout["family"] == "SEM_DOMAINS":
@@ -208,6 +266,7 @@ def _overlay(layout: dict, ref_class: str, lines: list[rs.Line], school: SchoolH
         if col in ("P1", "P2", "P3", "P4"):
             put(x, s["APPLICATION"] - .3, rs.application(r, col), 8.5)
             put(x, s["CONDUITE"] - .3, pupil.conduct.get(col, ""), 8.5)
+    _decision(c, H, layout, pupil)
     c.showPage(); c.save()
     return buf.getvalue()
 
