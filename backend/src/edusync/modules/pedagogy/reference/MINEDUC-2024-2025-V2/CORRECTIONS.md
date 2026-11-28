@@ -95,7 +95,7 @@ la 3e Scientifique, qui a exactement la même forme (19 cours dans les mêmes gr
 
 | Groupe | Programme |
 |---|---|
-| Mathématiques | Algèbre, Stat. & Analyse 30 · Géométrie 20 · **Trigonométrie 10** (nouveau cours) · Dessin scientifique 10 |
+| Mathématiques | Algèbre, Stat. & Analyse 30 · Géométrie 20 · **Probabilités 10** (nouveau cours, à la place de la trigonométrie — décision du propriétaire) · Dessin scientifique 10 |
 | Sciences de la vie et de la terre | **Biologie générale 30** · **Écologie 20** · **Géologie / Évolution 10** (nouveau cours) |
 | Sciences physiques, technologie et TIC | Chimie 30 · Physique 30 · TIC 10 |
 | Langues | **Français 30** · **Anglais 30** |

@@ -14,7 +14,7 @@ REF = load()
 
 def test_counts_of_the_official_referential():
     assert REF.version == CURRENT_VERSION == "MINEDUC-2024-2025-V2"
-    assert (len(REF.sections), len(REF.options), len(REF.classes), len(REF.courses), len(REF.programmes), REF.line_count) == (3, 51, 215, 485, 130, 2653)   # 485: Trigonométrie, Géologie / Evolution (4SC, 28/11)
+    assert (len(REF.sections), len(REF.options), len(REF.classes), len(REF.courses), len(REF.programmes), REF.line_count) == (3, 51, 215, 485, 130, 2653)   # 485: Probabilités, Géologie / Evolution (4SC, 28/11)
     groups = {g: sum(1 for o in REF.options if o["group"] == g) for g in ("GENERAL", "GROUPE_1", "GROUPE_2")}
     assert groups == {"GENERAL": 9, "GROUPE_1": 13, "GROUPE_2": 29}
     assert {o["sigle"]: o["code"] for o in REF.options}["CG"] == 301          # Commerciale et Gestion: technical, group 1
