@@ -193,3 +193,59 @@ def deliberate(lines: list[rs.Line], structure: str, pupils: list[dict], marks: 
             prop.decision, prop.repechage, prop.financial = "REPECHAGE", list(financial), True
         out.append(prop)
     return out
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Second deliberation (owner 2026-11-27/28): after the repêchage, given in % by the teachers of the courses.
+# The law: under 50 % at a repêchage the pupil has failed (« reprend »), whatever his percentage of the year.
+# A pupil sent by the school's financial rule succeeds once he has sat it: his repêchage marks do not count.
+REPECHAGE_PASS = 50
+
+
+@dataclass
+class SecondDecision:
+    student_id: str
+    name: str
+    courses: list[dict]                         # [{code, label, percent}]
+    financial: bool
+    decision: str                               # A_REUSSI | A_ECHOUE | EN_ATTENTE (a % is still missing)
+    failed: list[str] = field(default_factory=list)
+
+
+def second_round(first: list[dict], percents: dict[tuple[str, str], int | None], code_of: dict[str, str]) -> list[SecondDecision]:
+    """The second deliberation, pupil by pupil, for the pupils the first one sent to the repêchage."""
+    out = []
+    for p in first:
+        if p.get("decision") != "REPECHAGE":
+            continue
+        courses = [{"code": code_of.get(label, label), "label": label, "percent": percents.get((p["student_id"], code_of.get(label, label)))}
+                   for label in p.get("repechage", [])]
+        financial = bool(p.get("financial"))
+        failed = [c["label"] for c in courses if c["percent"] is not None and c["percent"] < REPECHAGE_PASS]
+        if financial:
+            decision = "A_REUSSI"
+        elif any(c["percent"] is None for c in courses):
+            decision = "EN_ATTENTE"
+        else:
+            decision = "A_ECHOUE" if failed else "A_REUSSI"
+        out.append(SecondDecision(p["student_id"], p.get("name", ""), courses, financial, decision, [] if financial else failed))
+    return out
+
+
+def bulletin_decision(first: dict | None, second: dict | None) -> tuple[str, list[str], dict[str, int]]:
+    """What the bulletin says at the end of the year: (PASSE | DOUBLE | REPECHAGE | "", courses of the repêchage,
+    course code → % written in the repêchage column). A rattrapage is not decided yet: nothing is written."""
+    if not first:
+        return "", [], {}
+    d = first.get("decision")
+    if d == "REUSSITE":
+        return "PASSE", [], {}
+    if d in ("ECHEC", "NON_DELIBERE"):
+        return "DOUBLE", [], {}
+    if d != "REPECHAGE":
+        return "", [], {}
+    courses = list(first.get("repechage", []))
+    if not second:
+        return "REPECHAGE", courses, {}
+    shown = {} if second.get("financial") else {c["code"]: c["percent"] for c in second.get("courses", []) if c.get("percent") is not None}
+    return {"A_REUSSI": "PASSE", "A_ECHOUE": "DOUBLE"}.get(second.get("decision"), "REPECHAGE"), courses, shown

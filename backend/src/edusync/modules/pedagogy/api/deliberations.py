@@ -8,6 +8,11 @@ POST /pedagogy/deliberations/apply                   round 1 validated: the move
                                                      decisions kept; a pupil may be left out of the adjustments, a decision
                                                      changed with a motive
 POST /pedagogy/deliberations/{id}/cancel             the marks before come back (only while the second round is not applied)
+GET  /pedagogy/deliberations/repechage?class_id      after round 1: the pupils sent to the repêchage, course by course, in %
+PUT  /pedagogy/deliberations/repechage               a % given by the teacher of the course (or the titular, the direction)
+GET  /pedagogy/deliberations/repechage/mine          the teacher's repêchages still to give (his courses, every class)
+GET  /pedagogy/deliberations/second?class_id         round 2, side-effect free: « a réussi / a échoué » (law: < 50 % = échec)
+POST /pedagogy/deliberations/second/apply            round 2 validated (a decision may be changed with a motive)
 Readers: the direction and the titular (results.class_data). The marks before are kept; nothing is deleted."""
 from __future__ import annotations
 
@@ -24,7 +29,8 @@ from edusync.adapters.charge_balance import still_owed
 from edusync.bootstrap.dependencies import get_services, require_school_actor
 from edusync.bootstrap.services import AppServices
 from edusync.modules.pedagogy.api.proclamations import SQL_SECTION, _direction_of
-from edusync.modules.pedagogy.api.results import class_data
+from edusync.modules.pedagogy.api.calendar import active_year
+from edusync.modules.pedagogy.api.results import class_data, load_class
 from edusync.modules.pedagogy.domain import deliberation as dl
 from edusync.modules.school_modules.api.guard import require_pedagogy
 from edusync.shared.application.context import ActorContext
@@ -58,6 +64,18 @@ SQL_HISTORY = """INSERT INTO pedagogy_grade_history(school_id,grade_id,old_statu
     VALUES(:s,:g,:os,:ov,:ns,:nv,:m,'DELIBERATION')"""
 SQL_INSERT = """INSERT INTO pedagogy_deliberations(school_id,academic_year_id,class_id,round,criteria,proposals,previous,applied_by,applied_by_name)
     VALUES(:s,:y,:c,:r,CAST(:crit AS jsonb),CAST(:props AS jsonb),CAST(:prev AS jsonb),:m,:who) RETURNING id,applied_at"""
+SQL_REP_MARKS = """SELECT student_id,course_code,percent,entered_at FROM pedagogy_repechage_marks WHERE school_id=:s AND class_id=:c AND academic_year_id=:y"""
+SQL_REP_SAVE = """INSERT INTO pedagogy_repechage_marks(school_id,academic_year_id,class_id,student_id,course_code,percent,entered_by)
+    VALUES(:s,:y,:c,:st,:k,:pc,:m)
+    ON CONFLICT (class_id,student_id,course_code) DO UPDATE SET percent=EXCLUDED.percent, entered_by=EXCLUDED.entered_by,
+      entered_at=now(), version=pedagogy_repechage_marks.version+1"""
+SQL_MY_COURSES = """SELECT course_code FROM pedagogy_teaching_assignments WHERE school_id=:s AND class_id=:c AND membership_id=:m"""
+SQL_MY_REPECHAGES = """SELECT d.class_id, c.label AS class_label, d.proposals, a.course_code
+    FROM pedagogy_deliberations d JOIN school_classes c ON c.id=d.class_id
+    JOIN pedagogy_teaching_assignments a ON a.class_id=d.class_id AND a.membership_id=:m
+    WHERE d.school_id=:s AND d.academic_year_id=:y AND d.round=1 AND d.status='APPLIED'
+      AND NOT EXISTS (SELECT 1 FROM pedagogy_deliberations d2 WHERE d2.class_id=d.class_id AND d2.round=2 AND d2.status='APPLIED')"""
+ENTER = "pedagogy.grades.enter"
 SQL_CANCEL = """UPDATE pedagogy_deliberations SET status='CANCELLED',cancelled_by=:m,cancelled_at=now() WHERE id=:i AND school_id=:s AND status='APPLIED'"""
 
 
@@ -175,16 +193,17 @@ def preview(class_id: UUID, actor: ActorContext = Depends(require_school_actor),
         ctx = _context(conn, actor, class_id)
         active = [dict(r) for r in conn.execute(text(SQL_ACTIVE), {"s": str(actor.school_id), "c": str(class_id)}).mappings()]
     labels = {line.course_code: line.label for line in ctx["data"]["lines"]}
+    courses = [line.label for line in ctx["data"]["lines"] if line.calculable]      # for a repêchage chosen by the conseil
     applied = next((a for a in active if a["round"] == 1), None)
     if applied:
         props = applied["proposals"]
         return {"class": {"id": str(class_id), "label": ctx["data"]["class"]["label"]}, "criteria": applied["criteria"], "can_apply": ctx["can_apply"],
                 "applied": {"id": str(applied["id"]), "at": applied["applied_at"].isoformat(), "by": applied["applied_by_name"] or "",
                             "second_round": any(a["round"] == 2 for a in active)},
-                "summary": _summary(props), "pupils": props}
+                "summary": _summary(props), "pupils": props, "courses": courses}
     props = [_out(p, labels) for p in _proposals(ctx)]
     return {"class": {"id": str(class_id), "label": ctx["data"]["class"]["label"]}, "criteria": _criteria_out(ctx), "can_apply": ctx["can_apply"],
-            "applied": None, "summary": _summary(props), "pupils": props}
+            "applied": None, "summary": _summary(props), "pupils": props, "courses": courses}
 
 
 class Override(BaseModel):
@@ -227,12 +246,16 @@ def apply(body: ApplyIn, actor: ActorContext = Depends(require_school_actor), se
                     else:
                         p.decision, p.repechage = ("REUSSITE" if passed else "ECHEC"), []
         out = {p.student_id: _out(p, labels) for p in props}
+        counted = {line.label for line in d["lines"] if line.calculable}         # a repêchage only in a course that counts
         for o in body.overrides:
             row = out.get(str(o.student_id))
             if row is None:
                 raise HTTPException(422, "Un élève de la liste n’est pas dans cette classe")
-            row.update({"decision": o.decision, "decision_label": DECISIONS[o.decision], "motive": " ".join(o.motive.split()),
-                        "repechage": o.repechage if o.decision == "REPECHAGE" else []})
+            courses = [c for c in (o.repechage or row["repechage"]) if c in counted] if o.decision == "REPECHAGE" else []
+            if o.decision == "REPECHAGE" and (not ctx["criteria"].repechage or not courses):
+                raise HTTPException(422, "Pas de repêchage dans cette classe." if not ctx["criteria"].repechage
+                                    else "Choisissez au moins un cours de repêchage pour " + row["name"] + ".")
+            row.update({"decision": o.decision, "decision_label": DECISIONS[o.decision], "motive": " ".join(o.motive.split()), "repechage": courses})
         params = {"s": str(actor.school_id), "c": str(body.class_id), "y": str(d["year"]["id"])}
         now = {(str(r["student_id"]), r["course_code"], r["period_code"]): dict(r) for r in conn.execute(text(SQL_CELLS), params).mappings()}
         maxima = {line.course_code: line.maxima for line in d["lines"]}
@@ -283,3 +306,167 @@ def cancel(deliberation_id: UUID, actor: ActorContext = Depends(require_school_a
         if conn.execute(text(SQL_CANCEL), {"m": str(actor.membership_id), "i": str(deliberation_id), "s": str(actor.school_id)}).rowcount != 1:
             raise HTTPException(409, "Cette délibération est déjà annulée.")
     return {"id": str(deliberation_id), "status": "CANCELLED"}
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# The repêchage and the second deliberation (owner 2026-11-27/28)
+
+def _rep_context(conn, actor: ActorContext, class_id) -> dict:
+    """Round 1 of the class, the % given, and what the reader may do: the direction and the titular see and give every
+    course; a teacher sees and gives only the courses he teaches in the class."""
+    year = active_year(conn, actor)
+    data = load_class(conn, actor.school_id, year, class_id, actor.membership_id)
+    section = conn.execute(text(SQL_SECTION), {"c": str(class_id)}).scalar_one_or_none()
+    full = bool(data["class"]["is_titular"]) or _direction_of(actor, section)
+    mine = set()
+    if ENTER in actor.permissions:
+        mine = {r[0] for r in conn.execute(text(SQL_MY_COURSES), {"s": str(actor.school_id), "c": str(class_id), "m": str(actor.membership_id)})}
+    if not (full or mine):
+        raise HTTPException(403, "Seuls l’enseignant du cours, le titulaire et la direction encodent le repêchage")
+    active = {a["round"]: dict(a) for a in conn.execute(text(SQL_ACTIVE), {"s": str(actor.school_id), "c": str(class_id)}).mappings()}
+    params = {"s": str(actor.school_id), "c": str(class_id), "y": str(year["id"])}
+    percents = {(str(r["student_id"]), r["course_code"]): r["percent"] for r in conn.execute(text(SQL_REP_MARKS), params).mappings()}
+    code_of = {line.label: line.course_code for line in data["lines"]}
+    return {"year": year, "data": data, "full": full, "mine": mine, "first": active.get(1), "second": active.get(2), "percents": percents,
+            "code_of": code_of, "params": params}
+
+
+def _second_out(rc: dict) -> dict:
+    cls = {"id": str(rc["data"]["class"]["id"]), "label": rc["data"]["class"]["label"]}
+    first = rc["first"]
+    if not first:
+        return {"class": cls, "first": None, "pupils": [], "applied": None, "can_apply": rc["full"],
+                "summary": {"pupils": 0, "reussi": 0, "echoue": 0, "attente": 0, "missing": 0}}
+    pupils = []
+    for s in dl.second_round(first["proposals"], rc["percents"], rc["code_of"]):
+        courses = [{**c, "can_enter": rc["full"] or c["code"] in rc["mine"]} for c in s.courses]
+        if not rc["full"]:
+            courses = [c for c in courses if c["can_enter"]]             # a teacher sees only his courses' pupils
+            if not courses:
+                continue
+        pupils.append({**asdict(s), "courses": courses})
+    second = rc["second"]
+    applied = None
+    if second:                                                            # what was validated is what stays
+        applied = {"id": str(second["id"]), "at": second["applied_at"].isoformat(), "by": second["applied_by_name"] or ""}
+        kept = {p["student_id"]: p for p in second["proposals"]}
+        for p in pupils:
+            k = kept.get(p["student_id"])
+            if k:
+                p.update({"decision": k["decision"], "motive": k.get("motive")})
+    count = lambda k: sum(1 for p in pupils if p["decision"] == k)
+    return {"class": cls, "first": {"id": str(first["id"])}, "pupils": pupils, "applied": applied, "can_apply": rc["full"],
+            "summary": {"pupils": len(pupils), "reussi": count("A_REUSSI"), "echoue": count("A_ECHOUE"), "attente": count("EN_ATTENTE"),
+                        "missing": sum(1 for p in pupils for c in p["courses"] if c["percent"] is None)}}
+
+
+@router.get("/deliberations/repechage")
+def repechage_sheet(class_id: UUID, actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services),
+                    _module: ActorContext = Depends(require_pedagogy)):
+    with _tx(services, actor) as conn:
+        rc = _rep_context(conn, actor, class_id)
+    return _second_out(rc)
+
+
+class RepechageIn(BaseModel):
+    class_id: UUID
+    student_id: UUID
+    course_code: str = Field(min_length=1, max_length=96)
+    percent: int | None = Field(default=None, ge=0, le=100)
+
+
+@router.put("/deliberations/repechage")
+def put_repechage(body: RepechageIn, actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services),
+                  _module: ActorContext = Depends(require_pedagogy)):
+    with _tx(services, actor) as conn:
+        rc = _rep_context(conn, actor, body.class_id)
+        if not rc["first"]:
+            raise HTTPException(409, "La première délibération de cette classe n’est pas encore validée.")
+        if rc["second"]:
+            raise HTTPException(409, "La deuxième délibération est validée : annulez-la pour changer un repêchage.")
+        if not (rc["full"] or body.course_code in rc["mine"]):
+            raise HTTPException(403, "Seul l’enseignant de ce cours (ou le titulaire, la direction) encode ce repêchage")
+        sent = next((p for p in rc["first"]["proposals"] if p["student_id"] == str(body.student_id) and p.get("decision") == "REPECHAGE"), None)
+        if sent is None or body.course_code not in {rc["code_of"].get(label, label) for label in sent.get("repechage", [])}:
+            raise HTTPException(422, "Cet élève n’a pas de repêchage dans ce cours")
+        conn.execute(text(SQL_REP_SAVE), {**rc["params"], "st": str(body.student_id), "k": body.course_code, "pc": body.percent,
+                                           "m": str(actor.membership_id)})
+        rc = _rep_context(conn, actor, body.class_id)
+    return _second_out(rc)
+
+
+@router.get("/deliberations/repechage/mine")
+def my_repechages(actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services),
+                  _module: ActorContext = Depends(require_pedagogy)):
+    """The teacher's to-do: his courses with pupils at the repêchage, and how many % are still to give."""
+    with _tx(services, actor) as conn:
+        year = active_year(conn, actor)
+        rows = [dict(r) for r in conn.execute(text(SQL_MY_REPECHAGES), {"s": str(actor.school_id), "y": str(year["id"]),
+                                                                         "m": str(actor.membership_id)}).mappings()]
+        out = []
+        for r in rows:
+            data = load_class(conn, actor.school_id, year, r["class_id"], actor.membership_id)
+            label = next((line.label for line in data["lines"] if line.course_code == r["course_code"]), None)
+            pupils = [p["student_id"] for p in r["proposals"] if p.get("decision") == "REPECHAGE" and label in p.get("repechage", [])]
+            if not pupils:
+                continue
+            marks = conn.execute(text(SQL_REP_MARKS), {"s": str(actor.school_id), "c": str(r["class_id"]), "y": str(year["id"])}).mappings()
+            given = {str(x["student_id"]) for x in marks if x["course_code"] == r["course_code"] and x["percent"] is not None}
+            out.append({"class_id": str(r["class_id"]), "class_label": r["class_label"], "course_code": r["course_code"], "course_label": label,
+                        "pupils": len(pupils), "missing": sum(1 for s in pupils if s not in given)})
+    return {"items": sorted(out, key=lambda x: (x["class_label"], x["course_label"] or ""))}
+
+
+@router.get("/deliberations/second")
+def second_preview(class_id: UUID, actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services),
+                   _module: ActorContext = Depends(require_pedagogy)):
+    with _tx(services, actor) as conn:
+        rc = _rep_context(conn, actor, class_id)
+    if not rc["full"]:
+        raise HTTPException(403, "La deuxième délibération est encodée par le titulaire ou la direction")
+    return _second_out(rc)
+
+
+class SecondOverride(BaseModel):
+    student_id: UUID
+    decision: str = Field(pattern="^(A_REUSSI|A_ECHOUE)$")
+    motive: str = Field(min_length=5, max_length=500)
+
+
+class SecondIn(BaseModel):
+    class_id: UUID
+    overrides: list[SecondOverride] = Field(default_factory=list, max_length=400)
+
+
+@router.post("/deliberations/second/apply")
+def second_apply(body: SecondIn, actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services),
+                 _module: ActorContext = Depends(require_pedagogy)):
+    from edusync.modules.access.api.router import _user_cards
+    with _tx(services, actor) as conn:
+        rc = _rep_context(conn, actor, body.class_id)
+        if not rc["full"]:
+            raise HTTPException(403, "La deuxième délibération est validée par le titulaire ou la direction")
+        if not rc["first"]:
+            raise HTTPException(409, "La première délibération de cette classe n’est pas encore validée.")
+        if rc["second"]:
+            raise HTTPException(409, "La deuxième délibération de cette classe est déjà validée : annulez-la d’abord pour la refaire.")
+        rows = {p["student_id"]: p for p in _second_out(rc)["pupils"]}
+        for o in body.overrides:
+            row = rows.get(str(o.student_id))
+            if row is None:
+                raise HTTPException(422, "Un élève de la liste n’est pas au repêchage dans cette classe")
+            row.update({"decision": o.decision, "motive": " ".join(o.motive.split())})
+        waiting = [p["name"] for p in rows.values() if p["decision"] == "EN_ATTENTE"]
+        if waiting:
+            raise HTTPException(409, "Des pourcentages de repêchage manquent encore : " + ", ".join(waiting[:5]) + ("…" if len(waiting) > 5 else ""))
+        who = _user_cards(services, {str(actor.user_id)}).get(str(actor.user_id), {}).get("full_name", "")
+        kept = []
+        for p in rows.values():
+            item = {k: p[k] for k in ("student_id", "name", "courses", "financial", "decision", "failed")}
+            if p.get("motive"):
+                item["motive"] = p["motive"]
+            kept.append(item)
+        conn.execute(text(SQL_INSERT), {**rc["params"], "r": 2, "crit": json.dumps({"repechage_pass": dl.REPECHAGE_PASS}),
+                                         "props": json.dumps(kept, ensure_ascii=False), "prev": "[]", "m": str(actor.membership_id), "who": who or None})
+        rc = _rep_context(conn, actor, body.class_id)
+    return _second_out(rc)

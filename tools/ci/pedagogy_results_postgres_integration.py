@@ -183,6 +183,59 @@ def deliberation_flow(A: dict, prefet, titular, other) -> None:
     sql("UPDATE finance_charges SET paid_amount=net_amount WHERE enrollment_id=:e", e=enr)
     props = {p["name"].split()[0]: p for p in as_(titular).get(f"/api/v1/pedagogy/deliberations/preview?class_id={c2}").json()["pupils"]}
     check("frais payés : il retrouve sa réussite", props["ATOU"]["decision"] == "REUSSITE" and not props["ATOU"]["financial"], props["ATOU"]["decision"])
+    second_flow(A, prefet, titular, other, c2, kids, lines, enr)
+
+
+def second_flow(A: dict, prefet, titular, other, c2, kids: dict, lines, enr) -> None:
+    """Repêchage in % by the teacher of the course, then the second deliberation (law: < 50 % = échec; the financial rule:
+    the pupil succeeds, his marks do not count), then the bulletin: « repêchage en … », the %, passe / double struck."""
+    from pypdf import PdfReader
+    code0, code1 = [line["course_code"] for line in lines if line["calculable"]][:2]
+    label = {r[0]: r[1] for r in [one("SELECT code,label FROM ref_courses WHERE code=:k", k=k) for k in (code0, code1)]}
+    as_(prefet).put(f"/api/v1/pedagogy/teaching/{c2}/courses/{code0}", json={"membership_id": str(other.membership_id)})
+    sql("UPDATE finance_charges SET paid_amount=10000 WHERE enrollment_id=:e", e=enr)          # ATOU owes again: financial rule
+    check("repêchage : rien à encoder avant la 1re délibération",
+          as_(titular).put("/api/v1/pedagogy/deliberations/repechage", json={"class_id": str(c2), "student_id": kids["BOLA"], "course_code": code0,
+                                                                            "percent": 60}).status_code == 409)
+    r = as_(titular).post("/api/v1/pedagogy/deliberations/apply", json={"class_id": str(c2), "overrides": [
+        {"student_id": kids["BOLA"], "decision": "REPECHAGE", "repechage": [label[code0], label[code1]], "motive": "Conseil de classe : deux cours"},
+        {"student_id": kids["CIBU"], "decision": "REPECHAGE", "repechage": [label[code0]], "motive": "Conseil de classe : un cours"},
+        {"student_id": kids["DIKA"], "decision": "ECHEC", "motive": "Décision du conseil de classe"}]})
+    check("1re délibération : deux repêchages décidés, un repêchage par la règle financière", r.status_code == 200
+          and next(p for p in r.json()["pupils"] if p["student_id"] == kids["ATOU"])["financial"], r.text[:200])
+    mine = as_(other).get(f"/api/v1/pedagogy/deliberations/repechage?class_id={c2}").json()
+    names = {p["name"].split()[0]: p for p in mine["pupils"]}
+    check("l'enseignant du cours voit ses élèves au repêchage, seulement dans son cours",
+          {"BOLA", "CIBU"} <= set(names) and all(c["code"] == code0 for p in mine["pupils"] for c in p["courses"]), mine.get("pupils"))
+    put = lambda who, st, k, pc: as_(who).put("/api/v1/pedagogy/deliberations/repechage",
+                                               json={"class_id": str(c2), "student_id": kids[st], "course_code": k, "percent": pc})
+    check("il n'encode pas le repêchage d'un autre cours", put(other, "BOLA", code1, 80).status_code == 403)
+    check("ni un cours où l'élève n'a pas de repêchage", put(titular, "CIBU", code1, 80).status_code == 422)
+    check("ni plus de 100 %", put(other, "BOLA", code0, 101).status_code == 422)
+    check("l'enseignant encode ses % (70 et 49)", put(other, "BOLA", code0, 70).status_code == 200 and put(other, "CIBU", code0, 49).status_code == 200)
+    todo = as_(other).get("/api/v1/pedagogy/deliberations/repechage/mine").json()["items"]
+    check("sa liste « repêchages à encoder » montre la classe et ce qui manque", any(i["class_id"] == str(c2) and i["course_code"] == code0 for i in todo), todo)
+    check("la 2e délibération : réservée au titulaire et à la direction", as_(other).get(f"/api/v1/pedagogy/deliberations/second?class_id={c2}").status_code == 403)
+    sec = as_(titular).get(f"/api/v1/pedagogy/deliberations/second?class_id={c2}").json()
+    d = {p["name"].split()[0]: p["decision"] for p in sec["pupils"]}
+    check("2e délibération : un % manque encore → en attente", d.get("BOLA") == "EN_ATTENTE" and d.get("CIBU") == "A_ECHOUE" and d.get("ATOU") == "A_REUSSI", d)
+    check("valider avec un % manquant : refusé", as_(titular).post("/api/v1/pedagogy/deliberations/second/apply", json={"class_id": str(c2)}).status_code == 409)
+    put(titular, "BOLA", code1, 80)
+    r = as_(titular).post("/api/v1/pedagogy/deliberations/second/apply", json={"class_id": str(c2)})
+    d = {p["name"].split()[0]: p["decision"] for p in r.json().get("pupils", [])}
+    check("2e délibération validée : 70 et 80 → a réussi ; 49 → a échoué (la loi) ; la règle financière → a réussi",
+          r.status_code == 200 and d.get("BOLA") == "A_REUSSI" and d.get("CIBU") == "A_ECHOUE" and d.get("ATOU") == "A_REUSSI", r.text[:300])
+    check("après la 2e délibération, le % ne change plus", put(other, "BOLA", code0, 90).status_code == 409)
+    pdf = as_(titular).get(f"/api/v1/pedagogy/bulletins/class.pdf?class_id={c2}&student_id={kids['CIBU']}")
+    txt = " ".join(PdfReader(io.BytesIO(pdf.content)).pages[0].extract_text().split()) if pdf.status_code == 200 else ""   # a long label wraps
+    check("bulletin : « examen de repêchage en » le cours, et 49 dans la colonne du repêchage", pdf.status_code == 200 and label[code0] in txt
+          and "49" in txt, (label[code0], label[code0] in txt, "49" in txt, txt[txt.find("repêchage en") - 20:][:300]))
+    pdf = as_(titular).get(f"/api/v1/pedagogy/bulletins/class.pdf?class_id={c2}&student_id={kids['ATOU']}")
+    check("bulletin de l'élève de la règle financière : jamais bloqué pour l'enseignant", pdf.status_code == 200 and pdf.content[:5] == b"%PDF-", pdf.status_code)
+    rounds = {r[0]: r[1] for r in one_all("SELECT round,id FROM pedagogy_deliberations WHERE class_id=:c AND status='APPLIED'", c=c2)}
+    check("annuler la 1re avant la 2e : refusé", as_(titular).post(f"/api/v1/pedagogy/deliberations/{rounds[1]}/cancel").status_code == 409)
+    check("annuler la 2e puis la 1re", as_(titular).post(f"/api/v1/pedagogy/deliberations/{rounds[2]}/cancel").status_code == 200
+          and as_(titular).post(f"/api/v1/pedagogy/deliberations/{rounds[1]}/cancel").status_code == 200)
 
 
 def e13_flow(A: dict, prefet, titular, other, h1) -> None:

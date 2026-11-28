@@ -202,3 +202,24 @@ div.pgr-conflict .ui-btn{min-height:44px}
 .pdl-done span{flex:1}
 @media (max-width:600px){.pdl-moves th:nth-child(5),.pdl-moves td:nth-child(5){display:none}}
 .pdl-fin{padding:8px 10px;border-radius:10px;background:#fffaeb;color:#7a2e0e}
+
+/* repêchage in % and the second deliberation (owner 2026-11-28) */
+.prp{display:grid;gap:10px;padding-top:6px;border-top:2px solid var(--es-line)}.prp h4{margin:0;font-size:17px;color:var(--es-ink)}
+.prp-pupil{display:grid;gap:8px;padding:10px 12px;border-radius:12px;border:1px solid var(--es-line);background:var(--es-surface)}
+.prp-pupil.bad{border-color:#fda29b}.prp-pupil.ok{border-color:#abefc6}
+.prp-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:var(--es-ink)}.prp-head b{flex:1}
+.prp-courses{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px}
+.prp-course{display:grid;gap:3px;padding:8px;border-radius:10px;background:var(--es-brand-soft);color:var(--es-ink)}
+.prp-course.ok{background:#ecfdf3}.prp-course.bad{background:#fef3f2}
+.prp-label{font-size:13.5px;font-weight:600}
+.prp-input{display:flex;align-items:center;gap:6px}.prp-input input{width:80px;min-height:44px;padding:0 10px;border-radius:10px;border:1px solid var(--es-line);
+  background:var(--es-surface);color:var(--es-ink);font:inherit;font-size:18px;text-align:center}
+.prp-state{font-size:12.5px;color:var(--es-muted)}.prp-course.bad .prp-state{color:#b42318}.prp-course.ok .prp-state{color:#067647}
+.prp-law{margin:0;font-size:13.5px;color:#b42318}
+.prp-mine{display:grid;gap:8px;padding:12px;border-radius:14px;border:1px solid #fedf89;background:#fffaeb;margin-bottom:12px;color:var(--es-ink)}
+.prp-mine ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.prp-mine button{display:flex;align-items:center;gap:8px;width:100%;min-height:52px;padding:8px 12px;border-radius:12px;border:1px solid var(--es-line);
+  background:var(--es-surface);color:var(--es-ink);font:inherit;text-align:left;cursor:pointer}
+.prp-mine button span{flex:1;display:grid}.prp-mine small{color:var(--es-muted);font-size:13px}
+.pdl-pick{display:flex;flex-wrap:wrap;gap:4px 14px;margin:0;padding:8px 10px;border-radius:10px;border:1px solid var(--es-line)}
+.pdl-pick legend{font-size:13.5px;font-weight:600;color:var(--es-ink)}

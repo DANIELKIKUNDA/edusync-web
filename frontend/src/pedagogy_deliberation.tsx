@@ -5,6 +5,7 @@ import {applyDeliberation, cancelDeliberation, getDeliberationCriteria, getDelib
 import {friendlyError} from './platform/errors';
 import {NavGlyph} from './platform/nav_icons';
 import {Button, Skeleton} from './platform/ui';
+import {RepechagePanel} from './pedagogy_repechage';
 
 /* V2 — the first deliberation of the year (owner 2026-11-27, préfet des études: « la délibération se fait ensemble ; chaque
    école fixe ses critères »). One screen, in the order of the conseil de classe: the criteria → what EduSync proposes
@@ -63,8 +64,9 @@ function CriteriaCard({token, classId, onSaved}: {token: string; classId: string
   </section>;
 }
 
-function PupilRow({p, applied, excluded, onExclude, override, onOverride}: {p: DeliberationPupil; applied: boolean; excluded: boolean;
-  onExclude: (v: boolean) => void; override?: {decision: string; motive: string}; onOverride: (o?: {decision: string; motive: string}) => void}) {
+type Choice = {decision: string; motive: string; repechage?: string[]};
+function PupilRow({p, applied, excluded, onExclude, override, onOverride, courses}: {p: DeliberationPupil; applied: boolean; excluded: boolean;
+  onExclude: (v: boolean) => void; override?: Choice; onOverride: (o?: Choice) => void; courses: string[]}) {
   const [open, setOpen] = useState(false);
   const decision = override?.decision ?? p.decision;
   return <li className={`pdl-pupil ${DECISION_TONE[decision] ?? ''}`}>
@@ -92,20 +94,26 @@ function PupilRow({p, applied, excluded, onExclude, override, onOverride}: {p: D
         {override && <label className="pdl-field"><span>Motif (obligatoire)</span><input value={override.motive} placeholder="ex. décision du conseil de classe"
           onChange={e => onOverride({...override, motive: e.target.value})}/></label>}
       </div>}
+      {!applied && override?.decision === 'REPECHAGE' && <fieldset className="pdl-pick"><legend>Cours du repêchage</legend>
+        {courses.map(c => { const on = (override.repechage ?? p.repechage).includes(c);
+          return <label key={c} className="pdl-check"><input type="checkbox" checked={on} onChange={e => {
+            const now = new Set(override.repechage ?? p.repechage); if (e.target.checked) now.add(c); else now.delete(c);
+            onOverride({...override, repechage: courses.filter(x => now.has(x))}); }}/>{c}</label>; })}</fieldset>}
     </div>}
   </li>;
 }
 
 export function DeliberationScreen({token, classId, label, onBack}: {token: string; classId: string; label: string; onBack: () => void}) {
   const [data, setData] = useState<DeliberationPreview | null>(null); const [busy, setBusy] = useState(false); const [ask, setAsk] = useState<'apply' | 'cancel' | null>(null);
-  const [excluded, setExcluded] = useState<Set<string>>(new Set()); const [overrides, setOverrides] = useState<Record<string, {decision: string; motive: string}>>({});
+  const [excluded, setExcluded] = useState<Set<string>>(new Set()); const [overrides, setOverrides] = useState<Record<string, Choice>>({});
   const [filter, setFilter] = useState('ALL');
   const load = useCallback(() => { getDeliberationPreview(token, classId).then(setData).catch(e => toast.error(friendlyError(e))); }, [token, classId]);
   useEffect(load, [load]);
   const shown = useMemo(() => (data?.pupils ?? []).filter(p => filter === 'ALL' || (overrides[p.student_id]?.decision ?? p.decision) === filter), [data, filter, overrides]);
   if (!data) return <Skeleton lines={8}/>;
   const s = data.summary; const applied = !!data.applied;
-  const badOverride = Object.values(overrides).some(o => o.motive.trim().length < 5);
+  const badOverride = Object.entries(overrides).some(([sid, o]) => o.motive.trim().length < 5
+    || (o.decision === 'REPECHAGE' && !(o.repechage ?? data.pupils.find(p => p.student_id === sid)?.repechage ?? []).length));
   async function apply() {
     setBusy(true);
     try { await applyDeliberation(token, {class_id: classId, exclude: [...excluded], overrides: Object.entries(overrides).map(([student_id, o]) => ({student_id, ...o}))});
@@ -133,9 +141,11 @@ export function DeliberationScreen({token, classId, label, onBack}: {token: stri
       <div className="pdl-sum info"><b>{s.releves}</b><small>relevés</small></div><div className="pdl-sum info"><b>{s.perequations}</b><small>péréquations</small></div></div>
     <ol className="pdl-list">{shown.map(p => <PupilRow key={p.student_id} p={p} applied={applied} excluded={excluded.has(p.student_id)}
       onExclude={v => setExcluded(x => { const n = new Set(x); if (v) n.add(p.student_id); else n.delete(p.student_id); return n; })}
+      courses={data.courses ?? []}
       override={overrides[p.student_id]} onOverride={o => setOverrides(x => { const n = {...x}; if (o) n[p.student_id] = o; else delete n[p.student_id]; return n; })}/>)}</ol>
+    {applied && s.repechage > 0 && <RepechagePanel token={token} classId={classId} label={label} onDone={load}/>}
     {!applied && data.can_apply && <div className="pdl-foot"><Button variant="primary" icon="checkCircle" disabled={busy || badOverride} onClick={() => setAsk('apply')}>
-      {badOverride ? 'Écrivez le motif des décisions changées' : 'Valider la délibération'}</Button>
+      {badOverride ? 'Écrivez le motif (et les cours d’un repêchage)' : 'Valider la délibération'}</Button>
       <small>{s.releves} relevé{s.releves > 1 ? 's' : ''}{excluded.size ? ` (${excluded.size} retiré${excluded.size > 1 ? 's' : ''})` : ''} · {Object.keys(overrides).length} décision(s) changée(s)</small></div>}
     {ask === 'apply' && <div className="pgb-warn" role="alertdialog" aria-label="Valider la délibération"><b>Valider la délibération de {label} ?</b>
       <small>Les cotes ajustées s’écrivent sur les bulletins ; les anciennes restent dans l’historique et vous pourrez annuler.</small>

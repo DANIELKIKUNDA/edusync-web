@@ -18,6 +18,7 @@ from edusync.bootstrap.services import AppServices
 from edusync.modules.pedagogy.api.results import class_data
 from edusync.modules.pedagogy.application import bulletin_pdf as bp
 from edusync.modules.pedagogy.domain import conduct as cd
+from edusync.modules.pedagogy.domain import deliberation as dl
 from edusync.modules.pedagogy.domain import results as rs
 from edusync.modules.school_modules.api.guard import require_pedagogy
 from edusync.shared.application.context import ActorContext
@@ -107,6 +108,10 @@ def availability(class_id: UUID, actor: ActorContext = Depends(require_school_ac
             "courses_not_on_official_page": missing, "maxima_changed": changed, "message": message}
 
 
+# the deliberations validated for the class (owner 2026-11-28): the bulletin says passe / double / repêchage en …
+SQL_DELIBERATED = """SELECT round, proposals FROM pedagogy_deliberations WHERE school_id=:s AND class_id=:c AND status='APPLIED'"""
+
+
 @router.get("/bulletins/class.pdf")
 def class_bulletins(class_id: UUID, student_id: UUID | None = Query(default=None), actor: ActorContext = Depends(require_school_actor),
                     services: AppServices = Depends(get_services), _module: ActorContext = Depends(require_pedagogy)):
@@ -121,6 +126,8 @@ def class_bulletins(class_id: UUID, student_id: UUID | None = Query(default=None
         conduct = _conduct(conn, actor.school_id, year["id"], class_id, [p for p in periods if p in printable])
         school, ident = _identity(conn, actor.school_id, class_id, year["id"])
         official = _official(conn, cls["ref_class_code"])
+        rounds = {r["round"]: {p["student_id"]: p for p in r["proposals"]}
+                  for r in conn.execute(text(SQL_DELIBERATED), {"s": str(actor.school_id), "c": str(class_id)}).mappings()}
     results = {col: {r.student_id: r for r in rs.class_results(data["lines"], structure, col, data["pupils"], data["marks"])}
                for col in printable}
     classified = {col: sum(1 for r in res.values() if r.status == "CLASSE") for col, res in results.items()}
@@ -133,13 +140,14 @@ def class_bulletins(class_id: UUID, student_id: UUID | None = Query(default=None
     for p in wanted:
         who = ident.get(p["student_id"], {})
         born = who.get("birth_date")
+        decision, rep_courses, rep_percent = dl.bulletin_decision(rounds.get(1, {}).get(p["student_id"]), rounds.get(2, {}).get(p["student_id"]))
         pupils.append(bp.PupilBulletin(
             name=p["name"], sex=p.get("sex") or "", birth_place=who.get("birth_place") or "",
             birth_date=born.strftime("%d/%m/%Y") if born else "", class_label=cls["label"], national_id=who.get("mineduc_id") or "",
             permanent_number=who.get("permanent_number") or "", marks=data["marks"].get(p["student_id"], {}),
             column_results={col: res[p["student_id"]] for col, res in results.items() if p["student_id"] in res},
             participants=participants, classified=classified, conduct=_column_conduct(structure, printable, conduct.get(p["student_id"], {})),
-            printable_columns=printable))
+            printable_columns=printable, decision=decision, repechage_courses=rep_courses, repechage=rep_percent))
     try:
         pdf = bp.bulletins_pdf(cls["ref_class_code"] or "", data["lines"], school, pupils, year["label"], official)
     except bp.BulletinError as exc:

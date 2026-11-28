@@ -800,17 +800,31 @@ export type DeliberationPupil={student_id:string;name:string;percent_before:numb
 export type DeliberationPreview={class:{id:string;label:string};criteria:DeliberationCriteria;can_apply:boolean;
   applied:{id:string;at:string;by:string;second_round:boolean}|null;
   summary:{pupils:number;reussite:number;repechage:number;rattrapage:number;echec:number;non_delibere:number;releves:number;perequations:number;financial?:number};
-  pupils:DeliberationPupil[]};
+  pupils:DeliberationPupil[];courses?:string[]};
 export async function getDeliberationCriteria(token:string,classId:string){
   return json<DeliberationCriteria>(await fetch(`${API}/pedagogy/deliberations/criteria?class_id=${encodeURIComponent(classId)}`,{headers:auth(token)}),'Critères indisponibles')}
 export async function putDeliberationCriteria(token:string,body:{class_id:string;scope:'SCHOOL'|'LEVEL'|'CLASS';deliberate_from:number;success:number;light_margin:number;max_light:number|null;financial_courses:number}){
   return json<DeliberationCriteria>(await fetch(`${API}/pedagogy/deliberations/criteria`,{method:'PUT',headers:mutationHeaders(token),body:JSON.stringify(body)}),'Critères refusés')}
 export async function getDeliberationPreview(token:string,classId:string){
   return json<DeliberationPreview>(await fetch(`${API}/pedagogy/deliberations/preview?class_id=${encodeURIComponent(classId)}`,{headers:auth(token)}),'Délibération indisponible')}
-export async function applyDeliberation(token:string,body:{class_id:string;exclude:string[];overrides:{student_id:string;decision:string;motive:string}[]}){
+export async function applyDeliberation(token:string,body:{class_id:string;exclude:string[];overrides:{student_id:string;decision:string;motive:string;repechage?:string[]}[]}){
   return json<{id:string}>(await fetch(`${API}/pedagogy/deliberations/apply`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify(body)}),'Délibération refusée')}
 export async function cancelDeliberation(token:string,id:string){
   return json<{status:string}>(await fetch(`${API}/pedagogy/deliberations/${encodeURIComponent(id)}/cancel`,{method:'POST',headers:mutationHeaders(token)}),'Annulation impossible')}
+/* V2 — the repêchage in % and the second deliberation (owner 2026-11-28; law: under 50 % at a repêchage = échec). */
+export type RepechageCourse={code:string;label:string;percent:number|null;can_enter:boolean};
+export type SecondPupil={student_id:string;name:string;courses:RepechageCourse[];financial:boolean;decision:'A_REUSSI'|'A_ECHOUE'|'EN_ATTENTE';failed:string[];motive?:string};
+export type SecondRound={class:{id:string;label:string};first:{id:string}|null;pupils:SecondPupil[];applied:{id:string;at:string;by:string}|null;can_apply:boolean;
+  summary:{pupils:number;reussi:number;echoue:number;attente:number;missing:number}};
+export type MyRepechage={class_id:string;class_label:string;course_code:string;course_label:string|null;pupils:number;missing:number};
+export async function getRepechage(token:string,classId:string){
+  return json<SecondRound>(await fetch(`${API}/pedagogy/deliberations/repechage?class_id=${encodeURIComponent(classId)}`,{headers:auth(token)}),'Repêchage indisponible')}
+export async function putRepechage(token:string,body:{class_id:string;student_id:string;course_code:string;percent:number|null}){
+  return json<SecondRound>(await fetch(`${API}/pedagogy/deliberations/repechage`,{method:'PUT',headers:mutationHeaders(token),body:JSON.stringify(body)}),'Pourcentage refusé')}
+export async function getMyRepechages(token:string){
+  return json<{items:MyRepechage[]}>(await fetch(`${API}/pedagogy/deliberations/repechage/mine`,{headers:auth(token)}),'Repêchages indisponibles')}
+export async function applySecondDeliberation(token:string,body:{class_id:string;overrides:{student_id:string;decision:string;motive:string}[]}){
+  return json<SecondRound>(await fetch(`${API}/pedagogy/deliberations/second/apply`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify(body)}),'Deuxième délibération refusée')}
 export function downloadProclamation(token:string,classId:string,column:string,fileName:string){
   return downloadPdf(token,'/pedagogy/proclamations/class.pdf',{class_id:classId,column},fileName,'Liste de proclamation indisponible')}
 export function downloadSynthesis(token:string,sectionCode:string,column:string,fileName:string){

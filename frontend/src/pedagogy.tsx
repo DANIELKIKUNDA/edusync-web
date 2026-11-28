@@ -10,6 +10,7 @@ import {CalendarTab} from './pedagogy_calendar';
 import {ProgrammesTab} from './pedagogy_programmes';
 import {MyClassesTab, TeachersTab} from './pedagogy_teachers';
 import {GradeEntry, GradeProgressTab} from './pedagogy_grades';
+import {MyRepechages, RepechageScreen} from './pedagogy_repechage';
 import {BulletinsTab} from './pedagogy_bulletins';
 import {ConductArea} from './pedagogy_conduct';
 import './pedagogy_grades.css';
@@ -49,8 +50,9 @@ export default function PedagogyPage({token, permissions = []}: {token: string; 
   const [error, setError] = useState('');
   const [nonce, setNonce] = useState(0);
   const [entry, setEntry] = useState<null | {classId: string; course: string}>(null);
+  const [repechage, setRepechage] = useState<null | {classId: string; label: string}>(null);
   useEffect(() => { getReferential(token).then(setRef).catch(e => setError(friendlyError(e))); }, [token]);
-  const go = (t: Tab) => { setEntry(null); setTab(t); try { sessionStorage.setItem('edusync.pedagogy.tab', t); } catch { /* private mode */ } window.scrollTo({top: 0}); };
+  const go = (t: Tab) => { setEntry(null); setRepechage(null); setTab(t); try { sessionStorage.setItem('edusync.pedagogy.tab', t); } catch { /* private mode */ } window.scrollTo({top: 0}); };
   const changed = () => setNonce(n => n + 1);
   return <div className="ui-page pg">
     {/* while marking: focus mode — no header nor tabs, the pupils take the whole phone screen (« ← Mes classes » goes back) */}
@@ -62,7 +64,10 @@ export default function PedagogyPage({token, permissions = []}: {token: string; 
     {error && <div className="sc-error" role="alert"><NavGlyph g="alert" size={18}/><div><b>Pédagogie indisponible</b><small>{error}</small></div></div>}
     {!error && !ref && <Skeleton lines={6}/>}
     {ref && entry && <GradeEntry token={token} classId={entry.classId} course={entry.course} onBack={() => { setEntry(null); changed(); }}/>}
-    {ref && !entry && tab === 'mine' && <MyClassesTab key={nonce} token={token} onOpen={(classId, course) => { setEntry({classId, course}); window.scrollTo({top: 0}); }}/>}
+    {ref && !entry && tab === 'mine' && repechage && <RepechageScreen token={token} classId={repechage.classId} label={repechage.label}
+      onBack={() => { setRepechage(null); changed(); }}/>}
+    {ref && !entry && tab === 'mine' && !repechage && <MyRepechages key={`r${nonce}`} token={token} onOpen={(classId, label) => { setRepechage({classId, label}); window.scrollTo({top: 0}); }}/>}
+    {ref && !entry && tab === 'mine' && !repechage && <MyClassesTab key={nonce} token={token} onOpen={(classId, course) => { setEntry({classId, course}); window.scrollTo({top: 0}); }}/>}
     {ref && !entry && tab === 'follow' && <GradeProgressTab token={token}/>}
     {ref && !entry && tab === 'bulletins' && <BulletinsTab token={token} direction={has('pedagogy.grades.read')} canChangeModel={has('pedagogy.programmes.manage')}/>}
     {ref && !entry && tab === 'steps' && <StepsTab key={nonce} token={token} go={go} canTeach={has('pedagogy.teaching.manage')}/>}
