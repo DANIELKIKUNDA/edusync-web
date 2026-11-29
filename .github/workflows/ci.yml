@@ -178,6 +178,11 @@ jobs:
         env:
           CI: "true"
         run: python ../tools/ci/class_option_postgres_integration.py
+      - name: Import du personnel — statut ACTIF / INACTIF / SUSPENDU du modèle accepté (PostgreSQL réel)
+        working-directory: backend
+        env:
+          CI: "true"
+        run: python ../tools/ci/staff_import_status_postgres_integration.py
       - name: Mois du départ réglé par l'école — abandon et transfert à leur vraie date (PostgreSQL réel)
         working-directory: backend
         env:

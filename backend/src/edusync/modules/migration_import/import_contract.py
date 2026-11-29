@@ -1,6 +1,7 @@
 from __future__ import annotations
 from edusync.shared.infrastructure.xlsx_safety import neutralize_formulas
 import hashlib
+import unicodedata
 from io import BytesIO
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Protection, Side
@@ -20,6 +21,21 @@ CONTRACTS={
  'STAFF': {'id':'EDUSYNC-STAFF-v1','headers':['Matricule*','Nom*','Postnom','Prénom','Sexe','Catégorie*','Date naissance','Téléphone','E-mail','Adresse','Qualification','Spécialité','Date engagement','Statut','Observation']},
  'FINANCE_HISTORY': {'id':'EDUSYNC-FINANCE-HISTORY-v1','headers':['Année scolaire*','Matricule élève*','Frais*','Période','Montant*','Devise*','Date paiement*','Référence historique','Observation']},
 }
+
+# Staff status (bug 29/11/2026, reprise Riziki) : the template's drop-down offers the French words, the analysis must accept
+# exactly them. One list feeds both. English codes stay accepted (older files, CSV habits); case and accents are ignored.
+STAFF_STATUS_CHOICES=['ACTIF','INACTIF','SUSPENDU']
+STAFF_STATUS_ALIASES={'ACTIF':'ACTIVE','INACTIF':'INACTIVE','SUSPENDU':'SUSPENDED','ACTIVE':'ACTIVE','INACTIVE':'INACTIVE','SUSPENDED':'SUSPENDED'}
+STAFF_STATUS_ERROR='Statut attendu : ACTIF, INACTIF ou SUSPENDU (liste du modèle)'
+
+def _fold(v)->str:
+ s=unicodedata.normalize('NFKD',' '.join(str(v or '').split()))
+ return ''.join(ch for ch in s if not unicodedata.combining(ch)).upper()
+
+def normalize_staff_status(v)->str|None:
+ """Template value → stored StaffStatus code. Empty → ACTIVE. Unknown → None (the caller reports STAFF_STATUS_ERROR)."""
+ f=_fold(v)
+ return 'ACTIVE' if not f else STAFF_STATUS_ALIASES.get(f)
 
 def fingerprint(headers:list[str])->str:
  return hashlib.sha256('\x1f'.join(headers).encode()).hexdigest()
@@ -48,13 +64,13 @@ def build_template(kind:str, *, school_name:str='EduSync École', references:dic
  ins=wb.create_sheet(INSTRUCTIONS_SHEET);ins.column_dimensions['A'].width=115
  rules=['RÈGLES D’IMPORT EDUSYNC',f'Contrat : {c["id"]} — version {version}','1. Utilisez uniquement ce modèle téléchargé depuis EduSync.','2. Une ligne = un enregistrement. Les colonnes avec * sont obligatoires.','3. Ne renommez, ne déplacez, n’ajoutez ni ne supprimez les colonnes.','4. EduSync vérifie le contrat, sa version et l’empreinte des colonnes avant de lire les données.','5. Le fichier passe toujours par analyse, staging et prévisualisation avant écriture définitive.','6. Une erreur bloque le lot ; un avertissement exige une confirmation explicite.','7. Conservez le fichier source comme pièce de traçabilité.']
  if kind=='STUDENTS': rules += ['8. Sexe : F ou M. La classe doit exister dans l’année choisie.','9. Les foyers ne sont jamais fusionnés silencieusement.','10. Date inscription : la date réelle de l’inscription (JJ/MM/AAAA). Vide = date du jour de l’import.']
- elif kind=='STAFF': rules += ['8. Catégorie : ENSEIGNANT, ADMINISTRATIF, OUVRIER ou AUTRE.','9. Un matricule déjà existant bloque la ligne.']
+ elif kind=='STAFF': rules += ['8. Catégorie : ENSEIGNANT, ADMINISTRATIF, OUVRIER ou AUTRE.','9. Un matricule déjà existant bloque la ligne.','10. Statut : ACTIF, INACTIF ou SUSPENDU. Vide = ACTIF.']
  else: rules += ['8. La reprise financière est HORS CAISSE : aucun nouveau paiement, mouvement de caisse ou reçu EduSync.','9. Une référence historique est fortement recommandée et sert au contrôle anti-doublon.']
  for i,t in enumerate(rules,1):ins.cell(i,1,t);ins.cell(i,1).alignment=Alignment(wrap_text=True,vertical='top');ins.cell(i,1).font=Font(bold=i<=2,size=14 if i==1 else 11,color='123A8C' if i<=2 else '000000')
  ref=wb.create_sheet(REF_SHEET); ref.sheet_state='hidden'; col=1
  default_refs={}
  if kind=='STUDENTS':default_refs={'Sexe*':['F','M']}
- if kind=='STAFF':default_refs={'Sexe':['F','M'],'Catégorie*':['ENSEIGNANT','ADMINISTRATIF','OUVRIER','AUTRE'],'Statut':['ACTIF','INACTIF','SUSPENDU']}
+ if kind=='STAFF':default_refs={'Sexe':['F','M'],'Catégorie*':['ENSEIGNANT','ADMINISTRATIF','OUVRIER','AUTRE'],'Statut':STAFF_STATUS_CHOICES}
  if kind=='FINANCE_HISTORY':default_refs={'Devise*':['CDF','USD']}
  default_refs.update(refs)
  for label,values in default_refs.items():
