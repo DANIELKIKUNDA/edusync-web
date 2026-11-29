@@ -138,6 +138,11 @@ jobs:
         env:
           CI: "true"
         run: python ../tools/ci/cash_protections_postgres_integration.py
+      - name: Frais liés d'un même mois (minerval + pratique / connexes) — PostgreSQL réel
+        working-directory: backend
+        env:
+          CI: "true"
+        run: python ../tools/ci/linked_month_fees_postgres_integration.py
       - name: Isolation des sections — PostgreSQL réel (maternelle, primaire, secondaire, double affectation)
         working-directory: backend
         env:

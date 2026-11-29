@@ -52,13 +52,15 @@ class PostgresFinanceCheckoutRepository:
   rows=self.conn.execute(text('''SELECT id,label,currency,net_amount,paid_amount,periodicity,period_label,period_order,sequence_group,sequence_order FROM finance_charges WHERE school_id=:sid AND enrollment_id=:eid AND status='ACTIVE' ORDER BY currency,coalesce(period_order,0),due_date NULLS LAST,label'''),{'sid':str(school_id),'eid':str(enrollment_id)}).mappings().all()
   charges=self._cash_payable(school_id,rows); elig=sequential_eligibility(charges)
   enrollment_exceptions=self._enrollment_month_exceptions(school_id,enrollment_id)
-  from edusync.modules.finance_checkout.domain.models import predecessors
-  preds=predecessors(charges)
+  from edusync.modules.finance_checkout.domain.models import predecessors,month_siblings
+  preds=predecessors(charges); together=month_siblings(charges)
   # Settled charges (paid, exempted or regularized outside cash) still order the sequential chain but are not offered.
   # 'requires': unsettled earlier periods that must be selected with this one (Desktop: consecutive periods, one receipt).
   return [{**dict(r),'remaining':str(c.remaining),'eligible':True if c.id in enrollment_exceptions else elig[c.id][0],
            'lock_reason':None if c.id in enrollment_exceptions else elig[c.id][1],
-           'requires':[] if c.id in enrollment_exceptions else [str(x) for x in preds[c.id]]}
+           'requires':[] if c.id in enrollment_exceptions else [str(x) for x in preds[c.id]],
+           # the other fees of the same month: selected with this one, paid together (owner 2026-11-29)
+           'together':[str(x) for x in together[c.id]]}
           for r,c in zip(rows,charges) if c.remaining>0]
  def anticipation(self,school_id:UUID,enrollment_id:UUID,currency:str):
   # A plan is offered by the school; a parent does not need prior enrollment.
@@ -163,11 +165,11 @@ class PostgresFinanceCheckoutRepository:
   self.conn.execute(text('INSERT INTO finance_payments(id,school_id,enrollment_id,cash_session_id,actor_user_id,amount,currency,receipt_number,idempotency_key,payment_mode,payment_reference) VALUES(:id,:sid,:eid,:cs,:uid,:a,:cur,:r,:k,:mode,:ref)'),{'mode':mode,'ref':(reference or '').strip()[:80] or None,'id':str(pid),'sid':str(school_id),'eid':str(enrollment_id),'cs':str(session),'uid':str(user_id),'a':amount,'cur':currency,'r':receipt,'k':idempotency_key})
   left=normal; details=[]
   selected_set=set(charge_ids)
-  for c in sorted((x for x in charges if x.id in selected_set),key=lambda x:(x.chain or '',x.order,str(x.id))):
-   if left<=0:break
-   alloc=min(left,c.remaining)
+  from edusync.modules.finance_checkout.domain.models import allocate,month_siblings
+  linked=month_siblings(charges)
+  for c,alloc in allocate((x for x in charges if x.id in selected_set),left):
    if alloc>0:
-    aid=uuid4();self.conn.execute(text('INSERT INTO finance_payment_allocations(id,school_id,payment_id,charge_id,amount) VALUES(:id,:sid,:p,:c,:a)'),{'id':str(aid),'sid':str(school_id),'p':str(pid),'c':str(c.id),'a':alloc});self.conn.execute(text('UPDATE finance_charges SET paid_amount=paid_amount+:a,updated_at=now() WHERE id=:id'),{'a':alloc,'id':str(c.id)});left-=alloc;details.append({'label':c.period_label or c.label,'amount':str(alloc)})
+    aid=uuid4();self.conn.execute(text('INSERT INTO finance_payment_allocations(id,school_id,payment_id,charge_id,amount) VALUES(:id,:sid,:p,:c,:a)'),{'id':str(aid),'sid':str(school_id),'p':str(pid),'c':str(c.id),'a':alloc});self.conn.execute(text('UPDATE finance_charges SET paid_amount=paid_amount+:a,updated_at=now() WHERE id=:id'),{'a':alloc,'id':str(c.id)});left-=alloc;details.append({'label':c.label if linked.get(c.id) else (c.period_label or c.label),'amount':str(alloc)})
   advance_detail=None
   if advance>0:
    target=(plan.get('rules_json') or {}).get('target_summary') if isinstance(plan.get('rules_json'),dict) else None
@@ -352,7 +354,12 @@ class CheckoutGuidance:
      return {'ready':True,'kind':'INSCRIPTION','label':"Conditions d'inscription",'currency':cur,'allocations':ids,'total':str(sum(Decimal(x['amount']) for x in ids))}
    due=[r for r in rows if not r['is_future']]
    if due:
-    f=due[0];return {'ready':True,'kind':'ECHEANCE','label':f['label'],'currency':f['currency'],'allocations':[{'charge_id':f['id'],'amount':str(f['balance'])}],'total':str(f['balance'])}
+    f=due[0]
+    # the whole month: minerval and its linked fees of the same month (frais de pratique, frais connexes), paid together
+    from edusync.shared.domain.fee_codes import is_tuition_code
+    month=[r for r in due if r['currency']==f['currency'] and r['due_date']==f['due_date'] and is_tuition_code(r['fee_code']) and is_tuition_code(f['fee_code'])] or [f]
+    return {'ready':True,'kind':'ECHEANCE','label':f['label'],'currency':f['currency'],'allocations':[{'charge_id':r['id'],'amount':str(r['balance'])} for r in month],
+            'total':str(sum((r['balance'] for r in month),Decimal('0')))}
    f=rows[0]
    return {'ready':False,'reason':'Aucune échéance actuellement exigible. Le prochain frais est futur.','next':{'charge_id':f['id'],'label':f['label'],'balance':str(f['balance']),'currency':f['currency']},'allocations':[],'total':'0'}
   def suggest(self,school_id,enrollment_id,amount,currency,selected=None,include_future=False)->list[dict]:
