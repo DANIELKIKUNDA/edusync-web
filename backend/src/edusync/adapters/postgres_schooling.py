@@ -475,7 +475,7 @@ class PostgresSchoolingRepository:
           SELECT count(*) total_students,count(*) FILTER(WHERE status='ACTIVE') active_students,
             count(*) FILTER(WHERE status='ACTIVE' AND profile_completeness<80) profiles_to_complete,
             count(*) FILTER(WHERE status='ABANDON') abandoned,count(*) FILTER(WHERE status='TRANSFERRED') transferred,
-            (SELECT count(DISTINCT e.student_id) FROM enrollments e JOIN visible v ON v.id=e.student_id WHERE e.enrollment_kind='NEW' AND e.status<>'CANCELLED') new_enrollments,
+            (SELECT count(DISTINCT e.student_id) FROM enrollments e JOIN visible v ON v.id=e.student_id WHERE e.enrollment_kind IN ('NEW','TRANSFER_IN') AND e.status<>'CANCELLED') new_enrollments,
             (SELECT count(DISTINCT e.student_id) FROM enrollments e JOIN visible v ON v.id=e.student_id WHERE e.enrollment_kind='REENROLLMENT' AND e.status<>'CANCELLED') reenrollments,
             (SELECT count(DISTINCT v.family_id) FROM visible v) families,
             (SELECT count(DISTINCT f.id) FROM families f JOIN visible v ON v.family_id=f.id WHERE f.contact_status='TO_COMPLETE') families_to_complete,
