@@ -143,6 +143,11 @@ jobs:
         env:
           CI: "true"
         run: python ../tools/ci/linked_month_fees_postgres_integration.py
+      - name: Avantage pour un élève déjà inscrit (famille nombreuse, enfant d'agent) — PostgreSQL réel
+        working-directory: backend
+        env:
+          CI: "true"
+        run: python ../tools/ci/benefits_after_enrollment_postgres_integration.py
       - name: Isolation des sections — PostgreSQL réel (maternelle, primaire, secondaire, double affectation)
         working-directory: backend
         env:

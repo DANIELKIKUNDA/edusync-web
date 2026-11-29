@@ -644,3 +644,4 @@ button.personMetric.clickable:focus-visible{outline:2px solid #2563eb;outline-of
    them onto a new line (Accès & rôles in landscape 844×390 was 6 px too wide). */
 .personnelPage,.syncAdmin{grid-template-columns:minmax(0,1fr)}
 .personnelHero{flex-wrap:wrap}.personnelHero>*{min-width:0}.heroActions{flex-wrap:wrap}
+.studentBenefitNow,.studentBenefitChoices{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;border:1px solid #e0e7ff;background:#f8faff;border-radius:12px;padding:10px 12px}.studentBenefitNow>div{display:flex;flex-direction:column;gap:2px}.studentBenefitNow b{font-size:12px;color:#3730a3}.studentBenefitNow small,.studentBenefitChoices small{font-size:10px;color:#64748b}.studentBenefitChoices{justify-content:flex-start}
