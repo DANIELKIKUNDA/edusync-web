@@ -18,7 +18,7 @@ from edusync.modules.schooling.domain.models import Family,Guardian,Student,Enro
 from edusync.adapters.postgres_schooling import PostgresSchoolingRepository
 from edusync.modules.personnel.domain.models import StaffMember, StaffCategory, StaffStatus
 from edusync.adapters.postgres_personnel import PostgresPersonnelRepository
-from edusync.modules.migration_import.import_contract import build_template, read_official_xlsx, CONTRACTS, contract_version
+from edusync.modules.migration_import.import_contract import build_template, read_official_xlsx, CONTRACTS, contract_version, normalize_staff_status, STAFF_STATUS_ERROR
 
 MAX_IMPORT_BYTES=10*1024*1024
 MAX_IMPORT_ROWS=5000
@@ -191,8 +191,9 @@ def analyze_staff_row(conn,sid,row):
  if n['category']: n['category']=n['category'].upper().replace('É','E')
  aliases={'ENSEIGNANT':'ENSEIGNANT','ADMINISTRATIF':'ADMINISTRATIF','OUVRIER':'OUVRIER','AUTRE':'AUTRE'}; n['category']=aliases.get(n['category'],n['category'])
  if n['category'] not in aliases:issues.append({'level':'ERROR','code':'CATEGORY','field':'category','message':'Catégorie attendue : ENSEIGNANT, ADMINISTRATIF, OUVRIER ou AUTRE'})
- n['status']=(n['status'] or 'ACTIVE').upper()
- if n['status'] not in ('ACTIVE','SUSPENDED','INACTIVE'):issues.append({'level':'ERROR','code':'STATUS','field':'status','message':'Statut importable : ACTIVE, SUSPENDED ou INACTIVE'})
+ status=normalize_staff_status(n['status'])
+ if status is None:issues.append({'level':'ERROR','code':'STATUS','field':'status','message':f"{STAFF_STATUS_ERROR} — reçu : {n['status']}"})
+ else:n['status']=status
  for src,dst in [('Date naissance','birth_date'),('Date engagement','hire_date')]:
   try:n[dst]=parse_date(row.get(src)).isoformat() if row.get(src) else None
   except ValueError as e:n[dst]=None;issues.append({'level':'ERROR','code':'DATE','field':dst,'message':str(e)})
