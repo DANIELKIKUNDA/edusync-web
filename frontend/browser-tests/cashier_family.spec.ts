@@ -80,11 +80,13 @@ for(const vp of [{name:'desktop',width:1440,height:900},{name:'desktop-court',wi
     expect(box).not.toBeNull();
     expect(box!.y+box!.height).toBeLessThanOrEqual(vp.height);
     await button.click();
+    await page.getByRole('button',{name:/^Confirmer/}).click();   // 2026-11-30: summary sheet, then « Confirmer »
     await expect(aside.locator('.basketActionError')).toContainText('Aucune caisse ouverte pour cet utilisateur');
     expect(result.attempts()).toBe(1);
     await expect(aside.getByRole('button',{name:'Ouvrir la caisse'})).toBeVisible();
     await page.screenshot({path:testInfo.outputPath(`${vp.name}-error.png`),fullPage:false});
     await button.click();
+    await page.getByRole('button',{name:/^Confirmer/}).click();
     await expect(aside.getByText('Panier encaissé · 2 reçu(s)')).toBeVisible();
     expect(result.attempts()).toBe(2);expect(result.keys[0]).toBe(result.keys[1]);
     await page.screenshot({path:testInfo.outputPath(`${vp.name}-success.png`),fullPage:false});  });
