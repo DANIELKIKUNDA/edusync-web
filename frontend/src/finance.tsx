@@ -135,8 +135,8 @@ function QuickCheckout({token,can,onOpenCash}:{token:string;can:(p:string)=>bool
  async function nextMonth(){if(!active)return;try{const r=await checkoutRecommended(token,active.enrollment_id);if(!r.ready){setMsg(r.reason||'Aucune action conseillée');return}const ids=r.allocations.map(a=>a.charge_id);setSelected(ids);setAmount(r.total);setMsg(`Action conseillée : ${r.label} · ${money(r.total,r.currency||'CDF')}`)}catch(e){setMsg(friendlyError(e))}}const [bundle,setBundle]=useState<{ready:boolean;items:{id:string}[];totals:Record<string,string>}|null>(null);useEffect(()=>{setBundle(null);if(active)checkoutFeeBundle(token,active.enrollment_id).then(setBundle).catch(()=>setBundle(null))},[active?.enrollment_id,charges.length]);function selectBundle(){if(!bundle)return;const ids=bundle.items.map(i=>i.id);setSelected(ids);setAmount(String(charges.filter(c=>ids.includes(c.id)).reduce((a,c)=>a+Number(c.remaining),0)))}
 
  useEffect(()=>{paymentOptions(token).then(o=>{setPayOptions(o);if(o&&!o.accepted_modes.includes('CASH'))setPayMode(o.accepted_modes[0])}).catch(()=>setPayOptions(null))},[token]);
- function requestPay(){if(!active||!valid||busy||!can('finance.checkout.collect'))return;setTransactionOpen(false);setConfirmReq('single')}
- function requestBasket(){if(basketBusy||!basket.length||!canBasket||basketNeedsReview||basketMissing.length||Object.keys(basketTotals).length!==1){void collectBasket();return}setTransactionOpen(false);setConfirmReq('basket')}
+ function requestPay(){if(!active||!valid||busy||!can('finance.checkout.collect'))return;setConfirmReq('single')}
+ function requestBasket(){if(basketBusy||!basket.length||!canBasket||basketNeedsReview||basketMissing.length||Object.keys(basketTotals).length!==1){void collectBasket();return}setConfirmReq('basket')}
  async function pay(o?:{mode:string;ref:string}){
   if(!active||!valid||!can('finance.checkout.collect'))return;
   const useMode=o?.mode??payMode,useRef=o?.ref??payRef;

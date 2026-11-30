@@ -138,7 +138,6 @@ test('panier restauré avec période antérieure impayée : refus visible avant 
   await expect(aside.locator('.basketActionError')).toContainText('Octobre exige d’abord Septembre');
   await expect(aside.getByRole('button',{name:'Modifier'}).first()).toBeVisible();
   await aside.getByRole('button',{name:'Encaisser le panier'}).click();
-  await page.getByRole('button',{name:/^Confirmer/}).click();
   await expect(aside.locator('.basketActionError')).toContainText('Octobre exige d’abord Septembre');
   await aside.getByRole('button',{name:'Modifier'}).first().click();
   await page.getByText('À venir · obligations sous conditions').click();
