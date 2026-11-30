@@ -177,6 +177,15 @@ def cash_session_closed(conn, *, services=None, school_id: UUID, session: dict, 
     n = conn.execute(text("SELECT count(*) FROM finance_payments WHERE school_id=:s AND cash_session_id=:cs"),
                      {"s": str(school_id), "cs": str(session["id"])}).scalar_one()
     body = f"{cashier_name} a clôturé sa caisse : {', '.join(lines) or 'aucun encaissement'} · {n} reçu{'s' if n > 1 else ''}."
+    # Owner 2026-11-30: the leaders read the split by fee type (minerval, frais de pratique, frais connexes…) in the alert.
+    split = conn.execute(text("""SELECT p.currency, COALESCE(ft.label, fc.label) AS fee, sum(a.amount) AS amount
+          FROM finance_payments p JOIN finance_payment_allocations a ON a.payment_id=p.id JOIN finance_charges fc ON fc.id=a.charge_id
+          LEFT JOIN fee_types ft ON ft.id=fc.fee_type_id
+         WHERE p.school_id=:s AND p.cash_session_id=:cs AND NOT EXISTS (SELECT 1 FROM finance_payment_reversals r WHERE r.payment_id=p.id)
+         GROUP BY p.currency, COALESCE(ft.label, fc.label) ORDER BY p.currency, sum(a.amount) DESC LIMIT 6"""),
+        {"s": str(school_id), "cs": str(session["id"])}).mappings().all()
+    if split:
+        body += " Dont " + ", ".join(f"{r['fee']} {money_text(r['amount'], r['currency'])}" for r in split) + "."
     if variance:
         body += f" Écart au comptage : {', '.join(variance)}."
     return school_alert(conn, school_id=school_id, audience="FINANCE", severity="WARNING" if variance else "INFO",

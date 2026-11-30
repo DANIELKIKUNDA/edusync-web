@@ -15,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import three_roles_postgres_integration as H  # noqa: E402
 from three_roles_postgres_integration import actor_for, as_, check, key, one, school  # noqa: E402
 from linked_month_fees_postgres_integration import fixture  # noqa: E402
+from alerts_postgres_integration import assign  # noqa: E402
 
 
 def run(A: dict) -> None:
@@ -69,6 +70,13 @@ def run(A: dict) -> None:
     check("fiche élève : septembre (minerval) montre la date et le reçu du paiement", len(sep) == 1 and sep[0]["date"] == day
           and sep[0]["proof"] == receipt and sep[0]["kind"] == "CAISSE" and float(sep[0]["amount"]) == 31500 and not sep[0]["cancelled"], str(sep)[:200])
     check("fiche élève : octobre, pas encore payé, n'a aucun paiement", charges.get(str(f["m_oct"]), {}).get("settlements") == [], str(charges.get(str(f["m_oct"])))[:150])
+    # Alerte de clôture (30/11/2026) : les responsables (promoteur, gestionnaire, chargé des finances) lisent la répartition par frais
+    gest = assign(actor_for("GESTIONNAIRE", A["id"]), "GESTIONNAIRE", A["id"])   # a real role assignment: alerts read it
+    closed = as_(caisse).post("/api/v1/finance/cash/close", json={"counted_cdf": "41500", "counted_usd": "0"})
+    check("la caissière clôture sa caisse", closed.status_code == 200, f"{closed.status_code} {closed.text[:160]}")
+    body = one("SELECT body FROM notifications WHERE user_id=:u AND category='ALERT_FINANCE' ORDER BY created_at DESC LIMIT 1", u=gest.user_id)
+    check("alerte de clôture au gestionnaire : « Dont Minerval 31 500 FC, Frais de pratique 10 000 FC »", body is not None
+          and "Dont Minerval 31 500 FC" in body[0] and "Frais de pratique 10 000 FC" in body[0], str(body)[:300])
     r = as_(actor_for("ENSEIGNANT", A["id"])).get("/api/v1/finance/recovery/unpaid-summary")
     check("badge refusé à qui ne suit pas le recouvrement (403)", r.status_code == 403, f"{r.status_code}")
 
