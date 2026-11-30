@@ -1,6 +1,6 @@
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2]
-APP=(ROOT/'frontend/src/App.tsx').read_text()
+APP=(ROOT/'frontend/src/App.tsx').read_text()+(ROOT/'frontend/src/settings_page.tsx').read_text()  # 2026-11-30 (3G pass): the settings screens moved from App.tsx to settings_page.tsx, loaded on demand
 API=(ROOT/'frontend/src/api.ts').read_text()
 CSS=(ROOT/'frontend/src/styles.css').read_text()
 

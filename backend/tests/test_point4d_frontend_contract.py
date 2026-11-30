@@ -27,7 +27,7 @@ def test_kpis_actions_deposits_and_icons_exist():
 
 
 def test_navigation_enables_effectifs_module():
-    assert "import EffectifsPage from './effectifs'" in APP
+    assert "const EffectifsPage=lazyPage(()=>import('./effectifs'))" in APP   # 2026-11-30: loaded on demand (3G pass)
     assert "module==='headcounts'?<EffectifsPage" in APP
     assert "['settings','personnel','students','headcounts','home']" in APP
     assert 'POINT 4D' in APP
