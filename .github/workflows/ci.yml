@@ -158,6 +158,11 @@ jobs:
         env:
           CI: "true"
         run: python ../tools/ci/dashboard_by_fee_postgres_integration.py
+      - name: Modifier la fiche d'un élève (prénom puis profil) — PostgreSQL réel
+        working-directory: backend
+        env:
+          CI: "true"
+        run: python ../tools/ci/student_edit_postgres_integration.py
       - name: Isolation des sections — PostgreSQL réel (maternelle, primaire, secondaire, double affectation)
         working-directory: backend
         env:

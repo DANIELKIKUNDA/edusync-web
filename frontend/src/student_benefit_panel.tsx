@@ -21,7 +21,8 @@ export function StudentBenefitPanel({token,studentId,active,canManage,onChanged}
   useEffect(()=>{void load()},[token,studentId]);
   if(!view)return null;
   const current=view.items[0];
-  if(!current&&(!canManage||!active||!view.enabled.length))return null;
+  // Owner 2026-11-30: « les boutons, ils se trouvent où ? » — the section is always shown to the direction, with the way forward.
+  if(!current&&(!canManage||!active))return null;
   async function grant(kind:StudentBenefitKind){
     const reason=await promptText({title:`Accorder « ${LABEL[kind]} »`,label:'Motif',message:'Seuls les mois pas encore payés changent. Le motif est conservé dans l’historique.',placeholder:kind==='LARGE_FAMILY'?'Ex. famille de 5 enfants inscrits':'Ex. enfant de l’enseignant',confirmLabel:'Accorder',minLength:3});
     if(!reason)return;setBusy(true);
@@ -36,6 +37,7 @@ export function StudentBenefitPanel({token,studentId,active,canManage,onChanged}
     <h4 className="drawerSubtitle">Avantage de l’année</h4>
     {current?<div className="studentBenefitNow"><div><b>{LABEL[current.kind]} — {Number(current.configured_percent)>=100?'gratuit':`${Number(current.configured_percent)} % de remise`}</b>{current.notes&&<small>{current.notes}</small>}</div>
       {canManage&&<button type="button" className="softBtn" disabled={busy} onClick={()=>end(current.kind)}>Retirer</button>}</div>
+    :!view.enabled.length?<div className="studentBenefitChoices"><small>Aucun avantage n’est activé pour cette année. Activez d’abord « Famille nombreuse » ou « Enfant d’agent » dans <b>Paramètres › Avantages</b> ; les boutons apparaîtront ici.</small></div>
     :<div className="studentBenefitChoices"><small>Aucun avantage. Vous pouvez en accorder un :</small>{view.enabled.map(k=><button type="button" key={k} className="softBtn" disabled={busy} onClick={()=>grant(k)}>Accorder « {LABEL[k]} »</button>)}</div>}
   </section>
 }
