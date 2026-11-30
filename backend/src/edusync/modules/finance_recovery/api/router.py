@@ -296,6 +296,20 @@ def direction_report(year_id: UUID | None = None, fee_type_id: UUID | None = Non
     return {'academic_year': {'id': str(y['id']), 'label': y['label']}, **report}
 
 
+@router.get('/unpaid-summary')
+def unpaid_summary(currency: str = Query('CDF', pattern='^(CDF|USD)$'), actor: ActorContext = Depends(require_school_actor),
+                   services: AppServices = Depends(get_services)):
+    """Badge « Impayés » of the phone bar (owner, 2026-11-30): EXACTLY the list « Qui n'a pas payé ? » of today (every fee
+    already due, the reader's scope), so the number on the badge is the number of pupils the list shows."""
+    need(actor, 'finance.recovery.monthly.read')
+    try:
+        _, _, report = _direction_load(actor, services, None, currency, None, None, None)
+    except HTTPException as e:
+        if e.status_code == 409: return {'currency': currency, 'not_in_order': 0, 'remaining': '0'}
+        raise
+    t = report.get('total') or {}
+    return {'currency': currency, 'not_in_order': int(t.get('not_in_order') or 0), 'remaining': str(t.get('remaining') or 0)}
+
 @router.get('/direction-report.pdf')
 def direction_report_export(year_id: UUID | None = None, fee_type_id: UUID | None = None, period_order: int | None = Query(None, ge=1, le=99),
                             as_of: _date | None = None, currency: str = Query('CDF', pattern='^(CDF|USD)$'),

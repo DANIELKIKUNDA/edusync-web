@@ -54,6 +54,14 @@ def run(A: dict) -> None:
     check("septembre : l'élève non en ordre est listé, avec son reste (minerval + pratique)", len(unpaid) == 1
           and Decimal(str(unpaid[0].get("remaining", unpaid[0].get("unpaid", 0)))) == Decimal("41500"), str(unpaid)[:300])
     check("septembre : le titre nomme le mois", "Septembre" in str(body.get("title", "")), str(body.get("title")))
+    # Badge « Impayés » de la barre du bas (30/11/2026) : exactement le nombre d'élèves de la liste du jour
+    full = g.get("/api/v1/finance/recovery/direction-report", params={"currency": "CDF"})
+    badge = g.get("/api/v1/finance/recovery/unpaid-summary")
+    n_list = len(full.json().get("unpaid", [])) if full.status_code == 200 else -1
+    check("badge Impayés = nombre d'élèves de la liste « Qui n'a pas payé ? »", badge.status_code == 200 and badge.json().get("not_in_order") == n_list == 1,
+          f"{badge.status_code} {badge.text[:120]} liste={n_list}")
+    r = as_(actor_for("ENSEIGNANT", A["id"])).get("/api/v1/finance/recovery/unpaid-summary")
+    check("badge refusé à qui ne suit pas le recouvrement (403)", r.status_code == 403, f"{r.status_code}")
 
 
 def main() -> int:

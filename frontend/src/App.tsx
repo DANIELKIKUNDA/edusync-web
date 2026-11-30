@@ -3,7 +3,9 @@ import {clearAllCashierBaskets} from './platform/cashier_basket';
 import {lazyPage} from './platform/lazy_page';
 import {OutboxCenter,useEnrollmentReference,useSchoolOffline} from './offline/school_sync';
 import {setFinanceTarget} from './finance_nav';
-import {startLive} from './platform/live';
+import {startLive,useLive} from './platform/live';
+import {openUnpaid} from './unpaid_nav';
+import {installApp,useInstallPrompt} from './platform/install_prompt';
 import {clearPlatformContext, getPlatformAuthState, getSessionCheckState, knownContext, knownPlatform, OFFLINE_PLATFORM_TOKEN, OFFLINE_SCHOOL_TOKEN, rememberPlatformContext, rememberSchoolContext, restoreOfflineContext, setPlatformAuthState, setSessionCheckState, shouldRetryCachedSession, CACHED_SESSION_RETRY_MS, SESSION_CHECK_MS} from './platform/offline_session';
 import React,{Suspense,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {SecureLogin} from './login';
@@ -63,7 +65,7 @@ import {PdfPreviewHost} from './platform/pdf_viewer';
 import {installMobileBackCoordinator,installUnsavedFormGuard,pushMobileScreen,replaceMobileRoot} from './platform/mobile_back';
 import {confirmAction,promptText} from './platform/dialogs';
 import {formatDate,formatMoney,suggestNextYear} from './platform/format';
-import {getPolicy,listOptions,putOption,putPolicy,schoolLogoBlob,setClassStatus,updateClass,uploadSchoolLogo,type SchoolOption} from './api';
+import {getPolicy,listOptions,putOption,putPolicy,schoolLogoBlob,setClassStatus,updateClass,uploadSchoolLogo,unpaidSummary,type SchoolOption} from './api';
 import './settings.css';
 import {TariffsSettings,TARIFF_GROUPS} from './settings_tariffs';
 import {Structure} from './settings_structure';
@@ -328,6 +330,10 @@ const PLATFORM_SHORT:Record<string,string>={dashboard:'Pilotage',schools:'École
 function Shell({title,subtitle,onLogout,onSwitchSpace,nav,children,user,token,roleLabel,theme,onTheme,reducedMotion,onReducedMotion,photo}:{onSwitchSpace?:()=>void;title:string;subtitle:string;token:string;roleLabel?:string;theme:ThemePref;onTheme:(t:ThemePref)=>void;reducedMotion:boolean;onReducedMotion:(v:boolean)=>void;photo:{url?:string;upload:(f:File)=>Promise<void>;remove:()=>Promise<void>};onLogout:()=>void;nav:[string,string,boolean,(()=>void)?,string?][];children:React.ReactNode;user:PlatformUser}){const [dialog,setDialog]=useState<''|'profile'|'security'|'preferences'>('');const shellNav:ShellNavItem[]=nav.map(([icon,label,active,go,key],i)=>({key:key||label,label,icon,active,onSelect:()=>go?.(),primary:i<4,shortLabel:PLATFORM_SHORT[key||'']??label.split(' ')[0]}));const role=roleLabel||'Équipe plateforme';const context=`Plateforme EduSync · ${role}`;const account:ShellAccount={name:user.full_name||'Membre de l’équipe',email:user.email,context,role,avatarUrl:photo.url,items:[...(onSwitchSpace?[{key:'space',label:'Changer d’espace',icon:'layers',onSelect:onSwitchSpace}]:[]),{key:'profile',label:'Mon profil',icon:'user',onSelect:()=>setDialog('profile')},{key:'security',label:'Sécurité et appareils',icon:'shield',onSelect:()=>setDialog('security')},{key:'preferences',label:'Préférences',icon:'sliders',onSelect:()=>setDialog('preferences')},{key:'logout',label:'Se déconnecter',icon:'logout',onSelect:onLogout,danger:true}]};return <AppShell accountDock orgLabel="Plateforme" orgCode="Administration de la plateforme" mobileTitle="Plateforme EduSync" nav={shellNav} title={nav.find(n=>n[2])?.[1]||title} context={subtitle} tools={<>{token&&<NotificationBell token={token} canDismiss scope="platform"/>}<StatusChip/></>} account={account}>{children}{dialog==='profile'&&<ProfileDialog platform name={account.name} email={user.email} context={context} avatarUrl={photo.url} onPhotoUpload={photo.upload} onPhotoRemove={photo.remove} onClose={()=>setDialog('')}/>}{dialog==='security'&&token&&<SecurityDialog platform token={token} onClose={()=>setDialog('')} onPasswordChanged={onLogout}/>}{dialog==='preferences'&&<PreferencesDialog theme={theme} onTheme={onTheme} reducedMotion={reducedMotion} onReducedMotion={onReducedMotion} token={token} pushScope="platform" platform onClose={()=>setDialog('')}/>}</AppShell>}
 
 // POINT 4D frozen navigation contract: ['settings','personnel','students','headcounts','home']
+// Pupils not in order today, for the « Impayés » badge; refreshed by every payment (live finance events).
+function useUnpaidCount(token:string,enabled:boolean){const [n,setN]=useState<number|undefined>(undefined);
+  const load=()=>{if(!enabled)return;unpaidSummary(token).then(r=>setN(r.not_in_order)).catch(()=>{})};
+  useEffect(load,[token,enabled]);useLive(['finance'],load);return enabled?n:undefined}
 function SchoolApp({session,onLogout,onSwitchSpace}:{session:SavedSchoolSession;onLogout:()=>void;onSwitchSpace?:()=>void}){useSchoolOffline(session);useEnrollmentReference(session);const liveToken=useRef(session.token);liveToken.current=session.token;useEffect(()=>startLive(()=>liveToken.current),[session.school.id,session.user.id]);const [dialog,setDialog]=useState<''|'profile'|'security'|'preferences'>('');const [reducedMotion,setReducedMotion]=useReducedMotion(session.user.email,`school:${session.school.id}`);const pathModule=(path:string)=>{const k=path.split('?')[0].replace(/^\//,'').split('/')[0];return ['finance','students','supervision','communications','settings','personnel','headcounts','documents','stewardship','sync','access','subscription'].includes(k)?k:'home'};const [module,setModule]=useState('home');const goModule=(next:string)=>{if(next!==module)pushMobileScreen('school',next);setModule(next)};useEffect(()=>{replaceMobileRoot('school','home');let initial=window.location.pathname;try{initial=sessionStorage.getItem('edusync.pending.push')||initial;sessionStorage.removeItem('edusync.pending.push')}catch{};const first=pathModule(initial);if(first!=='home')setModule(first);const back=(e:Event)=>{const d=(e as CustomEvent).detail;if(d?.edusyncScope==='school'&&d.edusyncScreen)setModule(d.edusyncScreen)};const navigate=(e:Event)=>{const path=(e as CustomEvent).detail?.path;if(typeof path==='string'){const next=pathModule(path);setModule(next);history.replaceState(history.state,'',path);window.scrollTo(0,0)}};window.addEventListener('edusync:android-back',back);window.addEventListener('edusync:navigate',navigate);return()=>{window.removeEventListener('edusync:android-back',back);window.removeEventListener('edusync:navigate',navigate)}},[]);const [shellYears,setShellYears]=useState<AcademicYear[]>([]);const [selectedYearId,setSelectedYearId]=useState('');useEffect(()=>{let alive=true;listYearSelector(session.token).then(years=>{if(!alive)return;setShellYears(years);const saved=localStorage.getItem(`edusync.year.${session.school.id}`);const selected=(saved&&years.some(y=>y.id===saved)?saved:years.find(y=>y.status==='ACTIVE')?.id)||years[0]?.id||'';setSelectedYearId(selected)}).catch(()=>{if(alive)setShellYears([])});return()=>{alive=false}},[session.token,session.school.id]);function selectShellYear(id:string){setSelectedYearId(id);if(id)localStorage.setItem(`edusync.year.${session.school.id}`,id)}const selectedYear=shellYears.find(y=>y.id===selectedYearId);
   // Navigation, widgets and shortcuts come from the server (/access/me, owner decision 8): effective capabilities,
   // never a guess from prefixes or role names. Until it answers, only the home entry is shown.
@@ -353,20 +359,29 @@ function SchoolApp({session,onLogout,onSwitchSpace}:{session:SavedSchoolSession;
   // Whoever collects (the server grants the « Nouvel encaissement » shortcut) works at the desk: the finance entry of the
   // bar reads « Encaisser » and opens the checkout directly (owner, 2026-10-31); the other finance screens stay in its tabs.
   const collects=(me?.actions??[]).some(a=>a.id==='checkout.new');
-  const shellNav:ShellNavItem[]=nav.map(({icon,label,key})=>({key,label,icon:collects&&key==='finance'?'receipt':icon,active:module===key,
+  const shellNavBase:ShellNavItem[]=nav.map(({icon,label,key})=>({key,label,icon:collects&&key==='finance'?'receipt':icon,active:module===key,
     onSelect:collects&&key==='finance'?()=>{setFinanceTarget('checkout');goModule('finance')}:()=>goModule(key),primary:barRank.has(key),rank:barRank.get(key),
     shortLabel:collects&&key==='finance'?'Encaisser':shortLabels[key]}));
+  // « Qui n'a pas payé ? » in the phone bar (owner, 2026-11-30: « très important… préfet, directeur, caissier ») for whoever
+  // follows the recovery, right after Accueil, with the number of pupils not in order today (same list, same count).
+  const followsRecovery=session.permissions.includes('finance.recovery.monthly.read')&&canOpenModule('finance');
+  const unpaidCount=useUnpaidCount(session.token,followsRecovery);
+  const shellNav:ShellNavItem[]=followsRecovery?[...shellNavBase.map(x=>x.primary&&(x.rank??0)>=1?{...x,rank:(x.rank??0)+1}:x),
+    {key:'unpaid',label:'Qui n’a pas payé ?',shortLabel:'Impayés',icon:'alert',active:false,primary:true,rank:1,badge:unpaidCount,
+     onSelect:()=>{openUnpaid({});goModule('finance')}}]:shellNavBase;
   const yearLabel=selectedYear?.label;
   // Profile photo of the school account (owner request 2026-11-06), like the platform: private, object URL, initials as fallback.
   const [schoolAvatar,setSchoolAvatar]=useState<string|undefined>();
   async function loadSchoolAvatar(){try{const v=await schoolAvatarVersion(session.token);const b=v?await schoolAvatarBlob(session.token):null;setSchoolAvatar(prev=>{if(prev)URL.revokeObjectURL(prev);return b?URL.createObjectURL(b):undefined})}catch{setSchoolAvatar(undefined)}}
   useEffect(()=>{void loadSchoolAvatar()},[session.token]);
+  const installable=useInstallPrompt();   // owner 2026-11-30: EduSync on the home screen, in one tap
   const account:ShellAccount={name:session.user.full_name,email:session.user.email,avatarUrl:schoolAvatar,context:`${session.school.name} · ${session.school.code}`,detail:yearLabel?(/^ann[ée]e/i.test(yearLabel)?yearLabel:`Année ${yearLabel}`):undefined,items:[
     ...(onSwitchSpace?[{key:'space',label:'Changer d’espace',icon:'layers',onSelect:onSwitchSpace}]:[]),
     {key:'profile',label:'Mon profil',icon:'user',onSelect:()=>setDialog('profile')},
     ...(canOpenModule('settings')?[{key:'settings',label:'Paramètres de l’école',icon:'settings',onSelect:()=>goModule('settings')}]:[]),
     {key:'security',label:'Sécurité et appareils',icon:'shield',onSelect:()=>setDialog('security')},
     {key:'preferences',label:'Préférences',icon:'sliders',onSelect:()=>setDialog('preferences')},
+    ...(installable?[{key:'install',label:'Installer l’application',icon:'download',onSelect:()=>{void installApp()}}]:[]),
     {key:'logout',label:'Se déconnecter',icon:'logout',onSelect:onLogout,danger:true}]};
   const yearSelect=(where:string)=>shellYears.length>0&&<label className={`es-year es-year-${where}`} title="Année scolaire consultée"><NavGlyph g="calendar" size={15}/><span>Année</span><select aria-label="Année scolaire consultée" value={selectedYearId} onChange={e=>selectShellYear(e.target.value)}>{shellYears.map(y=><option key={y.id} value={y.id} title={y.status==='ACTIVE'?'Année en cours':y.status==='CLOSED'?'Année clôturée':undefined}>{y.code||y.label}</option>)}</select></label>;
   const tools=<>{yearSelect('top')}<StatusChip compact={false}/><OutboxCenter/>{session.permissions.includes('notifications.internal.read')&&<NotificationBell token={session.token} canDismiss={session.permissions.includes('notifications.internal.dismiss')}/>}</>;

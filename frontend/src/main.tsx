@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import {takeAccountLink} from './account_links';
 import './styles.css';
+import './mobile_readability.css';
 import '@fontsource-variable/inter';
 import './platform/modern.css';
 import './platform/mobile.css';

@@ -8,7 +8,9 @@ import './shell.css';
 import './theme.css';
 import {announceIfJustUpdated, applyUpdate, useUpdateNotice, versionLabel} from './updates';
 
-export type ShellNavItem = {key: string; label: string; icon: string; active: boolean; onSelect: () => void; primary?: boolean; shortLabel?: string; rank?: number};
+export type ShellNavItem = {key: string; label: string; icon: string; active: boolean; onSelect: () => void; primary?: boolean; shortLabel?: string; rank?: number;
+  /** Count shown on the icon (Material 3 badge), e.g. pupils not in order on « Impayés » (owner, 2026-11-30). */ badge?: number};
+const badgeText = (n?: number) => !n || n <= 0 ? '' : n > 99 ? '99+' : String(n);
 export type ShellMenuItem = {key: string; label: string; icon: string; onSelect: () => void; danger?: boolean};
 export type ShellAccount = {name: string; email?: string; context?: string; detail?: string; role?: string; avatarUrl?: string; items: ShellMenuItem[]};
 
@@ -222,7 +224,7 @@ export function AppShell({orgLabel, orgCode, nav, title, context, tools, drawerT
         {nav.map(n => <button key={n.key} className={n.active ? 'es-active' : ''} aria-current={n.active ? 'page' : undefined}
           aria-label={n.label} onClick={() => { n.onSelect(); setPeek(false); }}
           onMouseEnter={showTip(n.label)} onMouseLeave={() => setTip(null)} onFocus={showTip(n.label)} onBlur={() => setTip(null)}>
-          <NavGlyph g={n.icon} size={19}/><span className="es-nav-label">{n.label}</span>
+          <NavGlyph g={n.icon} size={19}/><span className="es-nav-label">{n.label}</span>{badgeText(n.badge) && <i className="es-badge es-badge-side">{badgeText(n.badge)}</i>}
         </button>)}
       </nav>
       {accountDock && <SideAccount account={account}/>}
@@ -241,8 +243,9 @@ export function AppShell({orgLabel, orgCode, nav, title, context, tools, drawerT
     {/* Phone navigation bar (2026-10-31, Material 3 / Apple HIG): the role's destinations with an active « pill » behind
         the icon, labels always shown, safe-area aware; « Plus » opens every module as a bottom sheet of tiles. */}
     <nav className="es-bottom" aria-label="Navigation rapide">
-      {primary.map(n => <button key={n.key} className={n.active ? 'es-active' : ''} aria-current={n.active ? 'page' : undefined} onClick={n.onSelect}>
-        <span className="es-bnav-ind" aria-hidden="true"><NavGlyph g={n.icon} size={22}/></span><small>{n.shortLabel || n.label}</small>
+      {primary.map(n => <button key={n.key} className={n.active ? 'es-active' : ''} aria-current={n.active ? 'page' : undefined} onClick={n.onSelect}
+        aria-label={badgeText(n.badge) ? `${n.label} : ${n.badge}` : undefined}>
+        <span className="es-bnav-ind" aria-hidden="true"><NavGlyph g={n.icon} size={22}/>{badgeText(n.badge) && <i className="es-badge">{badgeText(n.badge)}</i>}</span><small>{n.shortLabel || n.label}</small>
       </button>)}
       <button className={!primary.some(n => n.active) ? 'es-active' : ''} onClick={() => setDrawer(true)} aria-label="Tous les modules" aria-haspopup="dialog">
         <span className="es-bnav-ind" aria-hidden="true"><NavGlyph g="more" size={22}/></span><small>Plus</small></button>
