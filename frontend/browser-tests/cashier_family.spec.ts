@@ -96,6 +96,7 @@ test('panier partiellement payé : reprise après réponse perdue réutilise la 
   let aside=page.getByRole('complementary',{name:'Transaction active'});
   await aside.getByRole('textbox',{name:'Référence de transaction du panier'}).fill('MM-1234');
   await aside.getByRole('button',{name:'Encaisser le panier'}).click();
+  await page.getByRole('button',{name:/^Confirmer/}).click();
   await expect(aside.locator('.basketActionError')).toContainText('Réponse du serveur perdue');
   expect(result.attempts()).toBe(1);
   expect((await page.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith('edusync.cashier-basket.')))).length).toBe(2);
@@ -109,6 +110,7 @@ test('panier partiellement payé : reprise après réponse perdue réutilise la 
   await expect(aside.getByText('Panier familial · 2 ligne(s)')).toBeVisible();
   await aside.getByRole('textbox',{name:'Référence de transaction du panier'}).fill('MM-1234');
   await aside.getByRole('button',{name:'Encaisser le panier'}).click();
+  await page.getByRole('button',{name:/^Confirmer/}).click();
   await expect(aside.getByText('Panier encaissé · 2 reçu(s) (déjà enregistré)')).toBeVisible();
   expect(result.keys).toHaveLength(2);
   expect(result.keys[1]).toBe(result.keys[0]);
@@ -134,6 +136,7 @@ test('panier restauré avec période antérieure impayée : refus visible avant 
   await expect(aside.locator('.basketActionError')).toContainText('Octobre exige d’abord Septembre');
   await expect(aside.getByRole('button',{name:'Modifier'}).first()).toBeVisible();
   await aside.getByRole('button',{name:'Encaisser le panier'}).click();
+  await page.getByRole('button',{name:/^Confirmer/}).click();
   await expect(aside.locator('.basketActionError')).toContainText('Octobre exige d’abord Septembre');
   await aside.getByRole('button',{name:'Modifier'}).first().click();
   await page.getByText('À venir · obligations sous conditions').click();

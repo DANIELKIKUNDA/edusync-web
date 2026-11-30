@@ -43,6 +43,9 @@ test('caissier mobile : recherche, montant unique, paiement et confirmation sans
   const pay=dock.getByRole('button',{name:/Encaisser 50\s000\sFC/});
   const box=await pay.boundingBox();expect(box).not.toBeNull();expect(box!.y+box!.height).toBeLessThanOrEqual(812);
   await pay.click();
+  // 2026-11-30: the summary sheet, then « Confirmer » (nothing recorded before)
+  expect(collections).toBe(0);
+  await page.getByRole('button',{name:/^Confirmer/}).click();
   await expect(dock.getByText(/Reçu REC-001/)).toBeVisible();
   expect(collections).toBe(1);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
