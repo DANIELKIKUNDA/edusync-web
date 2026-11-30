@@ -56,6 +56,35 @@ class PostgresFinanceRecoveryRepository:
         with self.conn.cursor(row_factory=dict_row) as c:
             c.execute(sql,(school_id,year_id,currency,*scope_args));return [dict(r) for r in c.fetchall()]
 
+    def remaining_by_fee(self,school_id,year_id,currency='CDF',*,scopes=()):
+        """« Reste à recouvrer » split by fee type (owner, 2026-11-29: « bien répartir par type de frais », minerval / frais
+        de pratique / frais connexes). EXACTLY the charges of monthly() (same scope, same effective amounts), so the lines
+        add up to the card; 'overdue' = the part already due today (the rest is not yet due)."""
+        school_scope=any(t=='SCHOOL' for t,_ in scopes)
+        sections=[str(v).upper() for t,v in scopes if t in ('SECTION','CYCLE') and v]
+        classes=[str(v).upper() for t,v in scopes if t=='CLASS' and v]
+        scope_sql='TRUE' if school_scope else 'FALSE'; scope_args=[]
+        if not school_scope:
+            parts=[]
+            if sections: parts.append('upper(ss.code)=ANY(%s)'); scope_args.append(sections)
+            if classes: parts.append('upper(sc.code)=ANY(%s)'); scope_args.append(classes)
+            scope_sql='('+' OR '.join(parts)+')' if parts else 'FALSE'
+        sql=f"""SELECT ft.id fee_type_id,COALESCE(ft.label,fc.label) fee,sum(fc.effective_net_amount) expected,
+                 sum(fc.paid_amount+fc.outside_cash_amount) regularized,
+                 sum(greatest(fc.effective_net_amount-fc.paid_amount-fc.outside_cash_amount,0)) remaining,
+                 sum(greatest(fc.effective_net_amount-fc.paid_amount-fc.outside_cash_amount,0)) FILTER (WHERE fc.due_date IS NULL OR fc.due_date<=CURRENT_DATE) overdue,
+                 count(DISTINCT fc.enrollment_id) FILTER (WHERE fc.effective_net_amount>fc.paid_amount+fc.outside_cash_amount) debtors
+          FROM finance_charge_effective fc JOIN enrollments e ON e.id=fc.enrollment_id
+          JOIN school_classes sc ON sc.id=e.class_id AND sc.school_id=e.school_id
+          JOIN school_sections ss ON ss.id=sc.section_id AND ss.school_id=e.school_id
+          LEFT JOIN fee_types ft ON ft.id=fc.fee_type_id
+          WHERE fc.school_id=%s AND e.academic_year_id=%s AND fc.status='ACTIVE' AND fc.currency=%s
+            AND fc.effective_net_amount>0 AND {scope_sql}
+          GROUP BY ft.id,COALESCE(ft.label,fc.label) ORDER BY remaining DESC,fee"""
+        with self.conn.cursor(row_factory=dict_row) as c:
+            c.execute(sql,(school_id,year_id,currency,*scope_args))
+            return [{k:(str(v) if k not in ('fee','debtors') else v) for k,v in dict(r).items()} for r in c.fetchall() if (r['remaining'] or 0)>0]
+
     def classes(self,school_id,year_id):
         with self.conn.cursor(row_factory=dict_row) as c:
             c.execute("""SELECT DISTINCT sc.id,sc.label,sec.id section_id,sec.label section_label

@@ -846,3 +846,58 @@ def export_student_profile(student_id:UUID,actor:ActorContext=Depends(require_sc
         data=student_profile_pdf(school=_school_identity(conn,actor.school_id),student=student)
         archive_generated(conn,actor,data=data,fmt='PDF',required_capability='students.profile.print_pdf',document_code='students.profile',title='Fiche élève',file_name=f'fiche_eleve_{student_id}.pdf',academic_year_id=None)
     return StreamingResponse(BytesIO(data),media_type='application/pdf',headers={'Content-Disposition':'inline; filename="fiche_eleve.pdf"'})
+
+
+def _benefit_json(v:Any)->Any:
+    from decimal import Decimal
+    if isinstance(v,Decimal):return str(v)
+    if isinstance(v,dict):return {str(k):_benefit_json(x) for k,x in v.items()}
+    if isinstance(v,(list,tuple)):return [_benefit_json(x) for x in v]
+    return _jsonable(v)
+
+class StudentBenefitBody(BaseModel):
+    kind:Literal['LARGE_FAMILY','STAFF_CHILD']
+    reason:str=Field(min_length=3,max_length=700)
+
+class StudentBenefitEndBody(BaseModel):
+    reason:str=Field(min_length=3,max_length=700)
+
+@router.post('/students/{student_id}/benefits')
+def grant_student_benefit(student_id:UUID,body:StudentBenefitBody,idempotency_key:str|None=Header(None,alias='Idempotency-Key'),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
+    """Avantage (Famille nombreuse, Enfant d'agent) pour un élève DÉJÀ inscrit (propriétaire, 29/11/2026) : mêmes règles qu'à
+    l'inscription ; seules les échéances pas encore payées reçoivent la remise."""
+    from edusync.modules.schooling.application import benefits_after_enrollment as B
+    _need(actor,'finance.decisions.create');scopes=_scopes(actor,'finance.decisions.create');key=_key(idempotency_key)
+    try:
+        def action(conn,request_actor):
+            if not PostgresSchoolingRepository(conn).get_student(actor.school_id,student_id,scopes=scopes): raise LookupError('Élève introuvable dans votre périmètre')
+            payload=_benefit_json(B.grant(conn,actor.school_id,student_id,body.kind,body.reason))
+            _audit_outbox(conn,request_actor,action='STUDENT_BENEFIT_GRANTED',entity_type='Student',entity_id=student_id,new=payload,reason=body.reason);return 201,payload
+        return _mutate(services=services,actor=actor,key=key,operation='SCHOOLING_GRANT_BENEFIT',payload={**body.model_dump(mode='json'),'id':str(student_id)},action=action).body
+    except Exception as exc:_error(exc)
+
+@router.post('/students/{student_id}/benefits/{kind}/end')
+def end_student_benefit(student_id:UUID,kind:Literal['LARGE_FAMILY','STAFF_CHILD'],body:StudentBenefitEndBody,idempotency_key:str|None=Header(None,alias='Idempotency-Key'),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
+    """Retirer l'avantage : désactivé (jamais supprimé), les échéances pas encore payées reviennent au plein tarif."""
+    from edusync.modules.schooling.application import benefits_after_enrollment as B
+    _need(actor,'finance.decisions.create');scopes=_scopes(actor,'finance.decisions.create');key=_key(idempotency_key)
+    try:
+        def action(conn,request_actor):
+            if not PostgresSchoolingRepository(conn).get_student(actor.school_id,student_id,scopes=scopes): raise LookupError('Élève introuvable dans votre périmètre')
+            payload=_benefit_json(B.end(conn,actor.school_id,student_id,kind,body.reason))
+            _audit_outbox(conn,request_actor,action='STUDENT_BENEFIT_ENDED',entity_type='Student',entity_id=student_id,new=payload,reason=body.reason);return 200,payload
+        return _mutate(services=services,actor=actor,key=key,operation='SCHOOLING_END_BENEFIT',payload={**body.model_dump(mode='json'),'id':str(student_id),'kind':kind},action=action).body
+    except Exception as exc:_error(exc)
+
+@router.get('/students/{student_id}/benefits')
+def student_benefits(student_id:UUID,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
+    """Avantage de l'élève pour l'année en cours, et les avantages que l'école a activés (fiche élève)."""
+    _need(actor,'students.read');scopes=_scopes(actor,'students.read')
+    with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
+        if not PostgresSchoolingRepository(conn).get_student(actor.school_id,student_id,scopes=scopes): raise HTTPException(status_code=404,detail='Élève introuvable dans votre périmètre')
+        items=[dict(r) for r in conn.execute(text("""SELECT b.kind,b.configured_percent,b.notes,b.updated_at FROM student_benefits b
+            JOIN academic_years y ON y.id=b.academic_year_id AND y.status='ACTIVE' WHERE b.school_id=:s AND b.student_id=:st AND b.active ORDER BY b.kind"""),
+            {'s':actor.school_id,'st':student_id}).mappings().all()]
+        enabled=list(conn.execute(text("""SELECT p.benefit_type FROM school_benefit_policies p JOIN academic_years y ON y.id=p.academic_year_id AND y.status='ACTIVE'
+            WHERE p.school_id=:s AND p.enabled AND p.benefit_type IN ('LARGE_FAMILY','STAFF_CHILD') ORDER BY 1"""),{'s':actor.school_id}).scalars().all())
+    return _benefit_json({'items':items,'enabled':enabled})

@@ -68,3 +68,7 @@
 .ex-sheet .ex-pop-title{font-size:15px;margin-bottom:8px}
 .ex-sheet-actions{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:8px}
 .ex-sheet-close{all:unset;cursor:pointer;min-height:44px;line-height:44px;padding:0 6px;font-weight:700;color:var(--ui-muted,#64748b)}
+/* Reste à recouvrer par type de frais (owner, 2026-11-29) */
+.ex-pop-due th{font-size:10px;font-weight:700;color:#64748b;text-align:right;padding:0 0 4px 10px}.ex-pop-due th:first-child{text-align:left;padding-left:0}
+.ex-pop-due td small{display:block;font-size:10px;color:#64748b;font-weight:500}.ex-pop-due td:nth-child(3){color:#b45309}
+.ex-pop-unpaid{display:block;margin-top:8px;font-weight:700}

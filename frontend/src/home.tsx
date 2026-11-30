@@ -2,6 +2,7 @@ import React,{useEffect,useState} from 'react';
 import {NavGlyph} from './platform/nav_icons';
 import {ScreenBoundary,ScreenError} from './platform/screen_boundary';
 import {RecoveryChart} from './platform/recovery_chart';
+import {openUnpaid} from './unpaid_nav';
 import {DailyBriefing} from './home_briefing';
 import {ExecutiveHeadcounts,MoneyPilotage} from './exec_home';
 import {ALL_DOMAINS,useLive} from './platform/live';
@@ -9,7 +10,7 @@ import {setFinanceTarget,type FinanceTarget} from './finance_nav';
 import {auditActionLabel} from './platform/labels';
 import {displayTitle} from './platform/format';
 import {Button,Card,EmptyState,PageHeader,ProgressJourney,Section,Skeleton,StatusBadge,type JourneyStep} from './platform/ui';
-import {listStudents,type SchoolingStudent,cashCurrent,cashJournal,cashDaySummary,checkoutProducts,financeDecisions,generatedReports,documentHistory,getSchoolingSummary,getPersonnelSummary,feeTrackingOverview,getAccessDashboard,getEffectifsCounts,getEffectifsMovements,getSettingsOverview,recoveryMonthly,stewardshipCounts,stewardshipDashboard,
+import {listStudents,type SchoolingStudent,cashCurrent,cashJournal,cashSessionByFee,cashDaySummary,checkoutProducts,financeDecisions,generatedReports,documentHistory,getSchoolingSummary,getPersonnelSummary,feeTrackingOverview,getAccessDashboard,getEffectifsCounts,getEffectifsMovements,getSettingsOverview,recoveryMonthly,stewardshipCounts,stewardshipDashboard,
   type AccessMe,type AccessWidget,type EffectifsCounts,type SettingsOverview} from './api';
 
 /* School home driven by capabilities (owner decisions 9 of 2026-10-23 and the premium pass of 2026-10-24). The server
@@ -119,17 +120,22 @@ function CashSupervision({common,token}:{common:Common;token:string}){const s=us
       <p className="ui-card-hint">{n(closed)} clôturée(s) · Solde théorique global <b>{money(cdf.expected_cash)} FC</b>{Number(usd.expected_cash||0)?<> · <b>{money(usd.expected_cash)} USD</b></>:null}{gaps?<> · <b>{gaps} clôture{gaps>1?'s':''} avec écart</b></>:null}</p>
     </Card>}}</Async>;}
 
-function CashToday({common,token}:{common:Common;token:string}){const s=useData(()=>cashCurrent(token),[token]);
+// « Entrées du jour » par type de frais, toujours visibles (propriétaire, 29/11/2026 : « ça ne doit pas rester seulement global »).
+function FeeSplit({items}:{items:{currency:string;fee:string;amount:string}[]}){if(!items.length)return null;
+  return <ul className="ui-list ui-feeSplit" aria-label="Entrées par type de frais">{items.map(x=><li key={x.currency+x.fee}><b>{x.fee}</b><small>{money(x.amount)} {x.currency==='CDF'?'FC':x.currency}</small></li>)}</ul>}
+function CashToday({common,token}:{common:Common;token:string}){const s=useData(async()=>{const c=await cashCurrent(token);const session:any=c.session;
+    const split=session?await cashSessionByFee(token,session.id).then(r=>r.items).catch(()=>[]):[];return {session,split}},[token]);
   return <Card level="priority" {...common}><Async s={s}>{d=>{const c:any=d.session;return c?<><p className="ui-card-value">{money(c.cdf?.expected_cash)}<small>FC en caisse</small></p>
-    <p className="ui-card-hint"><StatusBadge tone={c.status==='OPEN'?'ok':'neutral'}>{c.status==='OPEN'?'Ouverte':'Fermée'}</StatusBadge> Entrées {money(c.cdf?.receipts)} FC · Solde théorique FC</p></>
+    <p className="ui-card-hint"><StatusBadge tone={c.status==='OPEN'?'ok':'neutral'}>{c.status==='OPEN'?'Ouverte':'Fermée'}</StatusBadge> Entrées {money(c.cdf?.receipts)} FC · Solde théorique FC</p><FeeSplit items={d.split}/></>
     :<p className="ui-card-hint"><b>Ouvrez votre caisse</b> pour commencer à encaisser.</p>}}</Async></Card>}
 // Desk cards (each role its own home, owner 2026-10-24): what the cashier-secretary needs at the counter.
 function CashReceipts({common,token}:{common:Common;token:string}){
-  const s=useData(async()=>{const c=await cashCurrent(token);const session:any=c.session;if(!session)return {session:null,items:[] as any[]};const j=await cashJournal(token,session.id);return {session,items:j.items}},[token]);
+  const s=useData(async()=>{const c=await cashCurrent(token);const session:any=c.session;if(!session)return {session:null,items:[] as any[],split:[] as {currency:string;fee:string;amount:string}[]};
+    const [j,split]=await Promise.all([cashJournal(token,session.id),cashSessionByFee(token,session.id).then(r=>r.items).catch(()=>[])]);return {session,items:j.items,split}},[token]);
   return <Card level="info" wide {...common}><Async s={s} lines={3}>{d=>{if(!d.session)return <p className="ui-card-hint"><b>Ouvrez votre caisse</b> : les encaissements du jour s’afficheront ici.</p>;
     const receipts=d.items.filter((i:any)=>i.kind==='RECEIPT');const sum=(cur:string)=>receipts.filter((i:any)=>i.currency===cur).reduce((a:number,i:any)=>a+Number(i.amount||0),0);
     return <><p className="ui-card-value">{n(receipts.length)}<small>{receipts.length>1?'reçus aujourd’hui':'reçu aujourd’hui'}</small></p>
-      <p className="ui-card-hint">{money(sum('CDF'))} FC{sum('USD')?` · ${money(sum('USD'))} USD`:''} encaissés{d.items.length>receipts.length?` · ${d.items.length-receipts.length} dépense(s)`:''}</p>
+      <p className="ui-card-hint">{money(sum('CDF'))} FC{sum('USD')?` · ${money(sum('USD'))} USD`:''} encaissés{d.items.length>receipts.length?` · ${d.items.length-receipts.length} dépense(s)`:''}</p><FeeSplit items={d.split}/>
       {receipts.length>0&&<ul className="ui-list">{[...receipts].reverse().slice(0,4).map((i:any,k:number)=><li key={k}><b>{i.reference}</b><small>{money(i.amount)} {i.currency==='CDF'?'FC':i.currency} · {new Date(i.created_at).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}</small></li>)}</ul>}</>}}</Async></Card>}
 function Enrollments({common,token}:{common:Common;token:string}){const s=useData(()=>getSchoolingSummary(token),[token]);
   return <Card level="info" {...common}><Async s={s}>{(d:any)=><><p className="ui-card-value">{n(d.new_enrollments??0)}<small>{(d.new_enrollments??0)>1?'nouvelles inscriptions':'nouvelle inscription'}</small></p>
@@ -156,7 +162,7 @@ function Movements({common,token,yearId}:{common:Common;token:string;yearId?:str
     :<p className="ui-card-hint">Aucun mouvement récent.</p>}</Async></Card>}
 // Real recovery chart (owner, 2026-10-24): rate and amounts per due period, aligned, one currency at a time.
 function Recovery({common,token,yearId}:{common:Common;token:string;yearId?:string}){
-  return <Card level="info" wide icon={common.icon} title={common.title} index={common.index}><RecoveryChart token={token} yearId={yearId} onOpen={common.onClick}/></Card>}
+  return <Card level="info" wide icon={common.icon} title={common.title} index={common.index}><RecoveryChart token={token} yearId={yearId} onOpen={common.onClick} onPeriod={(periodOrder,currency)=>{openUnpaid({periodOrder,currency});common.onClick()}}/></Card>}
 function ByFee({common,token,yearId}:{common:Common;token:string;yearId?:string}){const s=useData(()=>feeTrackingOverview(token,{yearId,currency:'CDF'}),[token,yearId]);
   return <Card level="secondary" {...common}><Async s={s}>{(d:any)=><ul className="ui-list">{(d?.items??[]).slice(0,5).map((x:any,i:number)=><li key={x.category_id??i}><b>{x.category_label??x.label}</b><small>reste {money(x.remaining)} FC</small></li>)}</ul>}</Async></Card>}
 function FinancialDecisions({common,token}:{common:Common;token:string}){const s=useData(()=>financeDecisions(token,'ACTIVE'),[token]);

@@ -251,6 +251,8 @@ def main() -> None:
             ("0125_pedagogy_calendar_programmes", "0125_pedagogy_calendar_programmes.sql"),
             ("0126_pedagogy_teachers_conduct_scale", "0126_pedagogy_teachers_conduct_scale.sql"),
             ("0127_pedagogy_grades_conduct_facts", "0127_pedagogy_grades_conduct_facts.sql"),
+            # 0128-0136: V2 pedagogy branch. Riziki takeover 2026-11-29: deferral of an enrollment obligation (June).
+            ("0137_finance_enrollment_deferrals", "0137_finance_enrollment_deferrals.sql"),
         ]
         # CI only (rbac-contract job): stop after a given migration to snapshot the state BEFORE a later one.
         until = os.environ.get("EDUSYNC_MIGRATE_UNTIL", "").strip()

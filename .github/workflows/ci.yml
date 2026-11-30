@@ -138,6 +138,26 @@ jobs:
         env:
           CI: "true"
         run: python ../tools/ci/cash_protections_postgres_integration.py
+      - name: Frais liés d'un même mois (minerval + pratique / connexes) — PostgreSQL réel
+        working-directory: backend
+        env:
+          CI: "true"
+        run: python ../tools/ci/linked_month_fees_postgres_integration.py
+      - name: Avantage pour un élève déjà inscrit (famille nombreuse, enfant d'agent) — PostgreSQL réel
+        working-directory: backend
+        env:
+          CI: "true"
+        run: python ../tools/ci/benefits_after_enrollment_postgres_integration.py
+      - name: Report de juin (obligation d'inscription) décidé par la direction — PostgreSQL réel
+        working-directory: backend
+        env:
+          CI: "true"
+        run: python ../tools/ci/enrollment_deferral_postgres_integration.py
+      - name: Cartes par type de frais (reste à recouvrer, entrées du jour) — PostgreSQL réel
+        working-directory: backend
+        env:
+          CI: "true"
+        run: python ../tools/ci/dashboard_by_fee_postgres_integration.py
       - name: Isolation des sections — PostgreSQL réel (maternelle, primaire, secondaire, double affectation)
         working-directory: backend
         env:
