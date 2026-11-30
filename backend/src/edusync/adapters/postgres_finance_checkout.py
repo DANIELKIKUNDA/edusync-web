@@ -88,7 +88,8 @@ class PostgresFinanceCheckoutRepository:
   due=due if due is not None else PostgresFeeScheduleRepository(self.conn).registration_bundle_due(school_id,enrollment_id)
   if not due['ready']:return set()
   codes={canonical_fee_code(i['fee_code']) for i in due['bundle'] if i['month'] and is_tuition_code(i['fee_code'])}
-  return {UUID(i['charge_id']) for i in due['items'] if canonical_fee_code(i['fee_code']) in codes and Decimal(i['balance'])>0}
+  # a deferred June stays payable whenever the family brings the money (never queued behind September…May)
+  return {UUID(i['charge_id']) for i in [*due['items'],*due.get('deferred',[])] if canonical_fee_code(i['fee_code']) in codes and Decimal(i['balance'])>0}
  def _registration_bundle_first(self,school_id,enrollment_id,charges,charge_ids,amount,due=None):
   # Desktop finance_checkout (parity lot L4): while the registration bundle is due, no unrelated fee may leapfrog it; one
   # checkout may settle the whole bundle plus other fees in one shot.
@@ -103,7 +104,7 @@ class PostgresFinanceCheckoutRepository:
   for c in sorted(selected,key=lambda x:(x.chain or '',x.order,str(x.id))):
    alloc=min(left,c.remaining);covered[str(c.id)]=alloc;left-=alloc
   if any(covered.get(i['charge_id'],Decimal('0'))<Decimal(i['balance']) for i in outstanding):
-   raise ValueError("Les obligations exigées à l'inscription doivent être soldées avant les autres frais")
+   raise ValueError("Les obligations exigées à l'inscription doivent être soldées avant les autres frais. Si la famille paiera plus tard, la direction peut les reporter depuis la fiche de l'élève.")
  def _apply_payment_policy(self,school_id,rows,charges,charge_ids,amount,mode,use_anticipation,enrollment_exceptions=()):
   # Desktop finance_checkout (parity lot L5): accepted modes, future months, partial payments and minimum deposit, advance.
   from edusync.adapters.postgres_settings import PostgresSettingsRepository

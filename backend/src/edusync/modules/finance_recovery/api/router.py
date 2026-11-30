@@ -250,7 +250,9 @@ def pilotage(year_id:UUID|None=None,actor:ActorContext=Depends(require_school_ac
         scopes=actor.scopes_for('finance.recovery.monthly.read');recovery={}
         for cur in ('CDF','USD'):
             items=repo.monthly(actor.school_id,y['id'],cur,scopes=scopes);t=monthly_total(items)
-            recovery[cur]={'expected':str(t['expected']),'regularized':str(t['regularized_total']),'remaining':str(t['remaining']),'rate':str(t['recovery_rate'])}
+            recovery[cur]={'expected':str(t['expected']),'regularized':str(t['regularized_total']),'remaining':str(t['remaining']),'rate':str(t['recovery_rate']),
+                           # owner 2026-11-29: the card split by fee type (minerval, frais de pratique, frais connexes…)
+                           'by_fee':repo.remaining_by_fee(actor.school_id,y['id'],cur,scopes=scopes)}
     return {'academic_year':{'id':str(y['id']),'label':y['label'],'start_date':str(y['start_date']),'period_start':str(start)},'today':str(today),
             'week_start':str(today.fromordinal(today.toordinal()-today.weekday())),'month_start':str(today.replace(day=1)),'cash':cash,'recovery':recovery}
 

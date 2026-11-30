@@ -108,6 +108,26 @@ def journal(session_id:UUID,actor:ActorContext=Depends(require_school_actor),ser
   return {'session':projection(c,r),'items':[dict(x) for x in items]}
 
 
+# « Entrées du jour » de la caisse, par type de frais (propriétaire, 29/11/2026 : « quand il amène la souris, ça montre la
+# répartition de ses frais ; ça ne doit pas rester seulement global »). EXACTLY the entries of the session card (receipts +
+# advance funds): each receipt through its allocations (minerval, frais de pratique, frais connexes…), the part not
+# allocated to a charge (product sales or advance), and the advance funds.
+@router.get('/{session_id}/by-fee')
+def session_by_fee(session_id:UUID,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
+ need(actor,'finance.cash.read')
+ with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as c:
+  r=one(c,'SELECT id,membership_id FROM finance_cash_sessions WHERE id=:id AND school_id=:sid',{'id':str(session_id),'sid':str(actor.school_id)})
+  if not r:raise HTTPException(404,'Caisse introuvable')
+  if str(r['membership_id'])!=str(actor.membership_id) and 'finance.cash.other.read' not in actor.permissions:raise HTTPException(403,'Cette caisse appartient à un autre caissier')
+  rows=c.execute(text("""WITH p AS (SELECT p.id,p.currency,p.amount,EXISTS(SELECT 1 FROM finance_product_sales ps WHERE ps.payment_id=p.id) sale,
+       COALESCE((SELECT sum(a.amount) FROM finance_payment_allocations a WHERE a.payment_id=p.id),0) allocated FROM finance_payments p WHERE p.cash_session_id=:id),
+     mv AS (SELECT p.currency,COALESCE(ft.label,fc.label) fee,a.amount FROM p JOIN finance_payment_allocations a ON a.payment_id=p.id
+              JOIN finance_charges fc ON fc.id=a.charge_id LEFT JOIN fee_types ft ON ft.id=fc.fee_type_id
+            UNION ALL SELECT p.currency,CASE WHEN p.sale THEN 'Ventes d’articles' ELSE 'Avance non encore affectée' END,p.amount-p.allocated FROM p WHERE p.amount<>p.allocated
+            UNION ALL SELECT f.currency,'Fonds anticipés',f.amount FROM finance_advance_funds f WHERE f.cash_session_id=:id)
+   SELECT currency,fee,sum(amount) amount FROM mv GROUP BY currency,fee HAVING sum(amount)<>0 ORDER BY currency,sum(amount) DESC,fee"""),{'id':str(session_id)}).mappings().all()
+ return {'items':[{'currency':x['currency'],'fee':x['fee'],'amount':str(x['amount'])} for x in rows]}
+
 # ---------------------------------------------------------------- N3-B (Desktop parity, owner decision 2026-10-15)
 import json as _json
 from datetime import date as _date

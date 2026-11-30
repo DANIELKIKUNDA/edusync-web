@@ -207,3 +207,73 @@ def group_decision(b: GroupDecisionBody, actor: ActorContext = Depends(require_s
   except ValueError as e:
    raise HTTPException(409, f"{p['student']} — {p['fee_label']} : {e}") from e
   return out
+
+# Report d'une obligation d'inscription (propriétaire, 29/11/2026, reprise Riziki : la famille Kasongo Kyamata paiera juin
+# plus tard). Décidé par la direction, avec motif et date limite ; le frais reste dû ; les autres mois s'encaissent ; annulable.
+class DeferralBody(BaseModel):
+ charge_id:UUID;until_date:date;reason:str=Field(min_length=3,max_length=700)
+class DeferralEndBody(BaseModel):reason:str=Field(min_length=3,max_length=700)
+def _deferrals(c,school_id,enrollment_id):
+ return rows(c,"""SELECT d.id,d.charge_id,fc.label,fc.currency,d.until_date,d.reason,d.created_at,d.ended_at,d.end_reason,
+   (d.ended_at IS NULL AND d.until_date>=CURRENT_DATE) active,(d.ended_at IS NULL AND d.until_date<CURRENT_DATE) expired,
+   greatest(0,fc.net_amount-fc.paid_amount) balance,u.full_name created_by_name
+   FROM finance_charge_deferrals d JOIN finance_charges fc ON fc.id=d.charge_id AND fc.school_id=d.school_id LEFT JOIN users u ON u.id=d.created_by
+   WHERE d.school_id=:s AND fc.enrollment_id=:e ORDER BY d.created_at DESC""",{'s':str(school_id),'e':str(enrollment_id)})
+@router.get('/enrollments/{enrollment_id}/deferrals')
+def list_deferrals(enrollment_id:UUID,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
+ need(actor,'finance.decisions.read')
+ from edusync.adapters.postgres_fee_schedules import PostgresFeeScheduleRepository
+ with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as c:
+  st=c.execute(text("SELECT student_id FROM enrollments WHERE school_id=:s AND id=:e"),{'s':str(actor.school_id),'e':str(enrollment_id)}).scalar()
+  if st is None:raise HTTPException(404,'Inscription introuvable')
+  guard_student(c,actor,'finance.decisions.read',student_id=st)
+  due=PostgresFeeScheduleRepository(c).registration_bundle_due(actor.school_id,enrollment_id)
+  return _plain({'items':_deferrals(c,actor.school_id,enrollment_id),
+                 'deferrable':[i for i in due['items'] if Decimal(i['balance'])>0]})
+@router.post('/enrollments/{enrollment_id}/deferrals')
+def create_deferral(enrollment_id:UUID,b:DeferralBody,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
+ need(actor,'finance.decisions.create')
+ from edusync.adapters.postgres_fee_schedules import PostgresFeeScheduleRepository
+ with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as c:
+  e=c.execute(text("""SELECT e.student_id,y.end_date FROM enrollments e JOIN academic_years y ON y.id=e.academic_year_id AND y.status='ACTIVE'
+    WHERE e.school_id=:s AND e.id=:e AND e.status='VALIDATED'"""),{'s':str(actor.school_id),'e':str(enrollment_id)}).mappings().first()
+  if e is None:raise HTTPException(404,"Cet élève n'a pas d'inscription validée dans l'année en cours")
+  guard_student(c,actor,'finance.decisions.create',student_id=e['student_id'])
+  if b.until_date<date.today():raise HTTPException(409,'La date limite du report doit être aujourd’hui ou plus tard')
+  if e['end_date'] and b.until_date>e['end_date']:raise HTTPException(409,f"La date limite ne peut pas dépasser la fin de l'année scolaire ({e['end_date']:%d/%m/%Y})")
+  due=PostgresFeeScheduleRepository(c).registration_bundle_due(actor.school_id,enrollment_id)
+  item=next((i for i in [*due['items'],*due.get('deferred',[])] if i['charge_id']==str(b.charge_id)),None)
+  if item is None:raise HTTPException(409,"Seul un frais exigé à l'inscription (par exemple juin) peut être reporté")
+  if Decimal(item['balance'])<=0:raise HTTPException(409,'Ce frais est déjà payé : rien à reporter')
+  if c.execute(text("SELECT 1 FROM finance_charge_deferrals WHERE school_id=:s AND charge_id=:c AND ended_at IS NULL AND until_date>=CURRENT_DATE"),
+               {'s':str(actor.school_id),'c':str(b.charge_id)}).first():raise HTTPException(409,'Ce frais est déjà reporté : annulez d’abord le report en cours')
+  # a past report that simply expired is closed, so the new one can open (one open report per charge)
+  c.execute(text("""UPDATE finance_charge_deferrals SET ended_at=now(),ended_by=:u,end_reason='Date limite dépassée' WHERE school_id=:s AND charge_id=:c
+    AND ended_at IS NULL AND until_date<CURRENT_DATE"""),{'s':str(actor.school_id),'c':str(b.charge_id),'u':str(actor.user_id)})
+  reason=' '.join(b.reason.split())
+  r=c.execute(text("""INSERT INTO finance_charge_deferrals(school_id,charge_id,until_date,reason,created_by) VALUES(:s,:c,:d,:r,:u) RETURNING id"""),
+              {'s':str(actor.school_id),'c':str(b.charge_id),'d':b.until_date,'r':reason,'u':str(actor.user_id)}).scalar_one()
+  out={'id':str(r),'charge_id':str(b.charge_id),'label':item['label'],'balance':item['balance'],'until_date':str(b.until_date)}
+  _audit(c,actor,'DEFER_ENROLLMENT_CHARGE','FinanceCharge',b.charge_id,None,out,reason=reason)
+  return _plain(out)
+@router.post('/deferrals/{deferral_id}/end')
+def end_deferral(deferral_id:UUID,b:DeferralEndBody,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
+ need(actor,'finance.decisions.cancel')
+ with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as c:
+  d=c.execute(text("SELECT charge_id FROM finance_charge_deferrals WHERE school_id=:s AND id=:i AND ended_at IS NULL"),{'s':str(actor.school_id),'i':str(deferral_id)}).scalar()
+  if d is None:raise HTTPException(404,'Report introuvable ou déjà terminé')
+  guard_student(c,actor,'finance.decisions.cancel',charge_id=d)
+  reason=' '.join(b.reason.split())
+  c.execute(text("UPDATE finance_charge_deferrals SET ended_at=now(),ended_by=:u,end_reason=:r WHERE school_id=:s AND id=:i"),
+            {'s':str(actor.school_id),'i':str(deferral_id),'u':str(actor.user_id),'r':reason})
+  _audit(c,actor,'END_ENROLLMENT_CHARGE_DEFERRAL','FinanceCharge',d,{'deferral_id':str(deferral_id),'active':True},{'active':False},reason=reason)
+  return {'id':str(deferral_id),'ended':True}
+@router.get('/students/{student_id}/deferrals')
+def student_deferrals(student_id:UUID,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
+ """Fiche élève : l'inscription de l'année en cours, ses reports et le frais d'inscription encore reportable."""
+ need(actor,'finance.decisions.read')
+ with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as c:
+  e=c.execute(text("""SELECT e.id FROM enrollments e JOIN academic_years y ON y.id=e.academic_year_id AND y.status='ACTIVE'
+    WHERE e.school_id=:s AND e.student_id=:st AND e.status='VALIDATED'"""),{'s':str(actor.school_id),'st':str(student_id)}).scalar()
+ if e is None:return {'enrollment_id':None,'items':[],'deferrable':[]}
+ return {'enrollment_id':str(e),**list_deferrals(e,actor,services)}

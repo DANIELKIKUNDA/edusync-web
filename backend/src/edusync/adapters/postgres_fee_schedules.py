@@ -287,10 +287,21 @@ class PostgresFeeScheduleRepository:
                 label = next((f._mapping["label"] for f in fee if canonical_fee_code(f._mapping["code"]) == canonical_fee_code(code)), None) \
                     or next((f._mapping["label"] for f in fee if same_fee(code, f._mapping["code"])), None) or code.title()
                 missing.append({"fee_code": code, "month": month, "label": f"{label} — {MONTH_LABELS.get(month or '', month)}" if month else label})
+        # Report décidé par la direction (owner 2026-11-29): the deferred obligation stays owed and payable, but no longer
+        # blocks the other months until its deadline (or until the direction ends the deferral).
+        deferred: list[dict[str, Any]] = []
+        if items:
+            open_ = {str(r._mapping["charge_id"]): r._mapping for r in self.connection.execute(text("""SELECT charge_id,until_date,reason
+                  FROM finance_charge_deferrals WHERE school_id=:sid AND ended_at IS NULL AND until_date>=CURRENT_DATE
+                   AND charge_id=ANY(CAST(:ids AS uuid[]))"""), {"sid": school_id, "ids": [i["charge_id"] for i in items]}).all()}
+            if open_:
+                deferred = [{**i, "deferred_until": str(open_[i["charge_id"]]["until_date"]), "deferral_reason": open_[i["charge_id"]]["reason"]}
+                            for i in items if i["charge_id"] in open_]
+                items = [i for i in items if i["charge_id"] not in open_]
         totals: dict[str, Decimal] = {}
         for i in items:
             totals[i["currency"]] = totals.get(i["currency"], Decimal("0")) + Decimal(i["balance"])
-        return {"bundle": [{"fee_code": c, "month": mo} for c, mo in bundle], "items": items, "missing": missing,
+        return {"bundle": [{"fee_code": c, "month": mo} for c, mo in bundle], "items": items, "missing": missing, "deferred": deferred,
                 "totals": {k: str(v) for k, v in totals.items()}, "ready": bool(bundle) and absent == 0}
 
     def list_schedules(self, school_id: UUID, academic_year_id: UUID) -> list[dict[str, Any]]:

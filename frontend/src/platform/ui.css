@@ -139,3 +139,5 @@ button.ui-step:active{transform:scale(.995)}
 /* the entry chevron always sits top-right of an actionable card, whatever wraps below */
 .ui-card-action .ui-card-top{padding-right:24px}
 .ui-card-action .ui-card-chevron{position:absolute;top:22px;right:14px}
+/* Entrées du jour par type de frais (owner, 2026-11-29) */
+.ui-list.ui-feeSplit{margin-top:6px}.ui-list.ui-feeSplit li{padding:6px 0}
