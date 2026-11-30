@@ -26,3 +26,10 @@
 .sf-empty{margin:0;padding:12px;color:#667085;font-size:13px}
 .sf-skel{display:grid;gap:8px}.sf-skel i{display:block;height:16px;border-radius:6px;background:linear-gradient(90deg,#f2f4f7 25%,#e4e7ec 50%,#f2f4f7 75%);background-size:200% 100%;animation:sf-sh 1.2s linear infinite}
 @keyframes sf-sh{to{background-position:-200% 0}}
+
+/* When each month was paid (owner, 2026-11-30): one line per settlement under the month — date, proof, amount. */
+.sf-settled{grid-column:1/-1;list-style:none;margin:2px 0 0;padding:6px 0 0;border-top:1px dashed #e4e7ec;display:grid;gap:4px}
+.sf-settled li{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;font-size:12.5px;color:#475467}
+.sf-settled li b{color:#067647}.sf-settled li>b:last-of-type{margin-left:auto}
+.sf-settled li.void{opacity:.6;text-decoration:line-through}
+.sf-settled .sf-link{min-height:32px}

@@ -13,7 +13,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import three_roles_postgres_integration as H  # noqa: E402
-from three_roles_postgres_integration import actor_for, as_, check, key, school  # noqa: E402
+from three_roles_postgres_integration import actor_for, as_, check, key, one, school  # noqa: E402
 from linked_month_fees_postgres_integration import fixture  # noqa: E402
 
 
@@ -60,6 +60,15 @@ def run(A: dict) -> None:
     n_list = len(full.json().get("unpaid", [])) if full.status_code == 200 else -1
     check("badge Impayés = nombre d'élèves de la liste « Qui n'a pas payé ? »", badge.status_code == 200 and badge.json().get("not_in_order") == n_list == 1,
           f"{badge.status_code} {badge.text[:120]} liste={n_list}")
+    # « Quand l'enfant a-t-il payé septembre ? » (30/11/2026) : chaque mois porte la date et le reçu de son paiement
+    receipt = one("SELECT p.receipt_number FROM finance_payments p WHERE p.enrollment_id=:e ORDER BY p.created_at DESC LIMIT 1", e=f["enrollment"])[0]
+    day = one("SELECT CAST(s.business_date AS text) FROM finance_payments p JOIN finance_cash_sessions s ON s.id=p.cash_session_id WHERE p.enrollment_id=:e LIMIT 1", e=f["enrollment"])[0]
+    acc = g.get(f"/api/v1/finance/reports/students/{A['pupils']['SECONDAIRE']}/account")
+    charges = {c["id"]: c for c in acc.json().get("charges", [])} if acc.status_code == 200 else {}
+    sep = charges.get(str(f["m_sep"]), {}).get("settlements", [])
+    check("fiche élève : septembre (minerval) montre la date et le reçu du paiement", len(sep) == 1 and sep[0]["date"] == day
+          and sep[0]["proof"] == receipt and sep[0]["kind"] == "CAISSE" and float(sep[0]["amount"]) == 31500 and not sep[0]["cancelled"], str(sep)[:200])
+    check("fiche élève : octobre, pas encore payé, n'a aucun paiement", charges.get(str(f["m_oct"]), {}).get("settlements") == [], str(charges.get(str(f["m_oct"])))[:150])
     r = as_(actor_for("ENSEIGNANT", A["id"])).get("/api/v1/finance/recovery/unpaid-summary")
     check("badge refusé à qui ne suit pas le recouvrement (403)", r.status_code == 403, f"{r.status_code}")
 

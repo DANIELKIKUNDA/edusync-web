@@ -13,6 +13,8 @@ const MODE: Record<string, string> = {CASH: 'Espèces', MOBILE_MONEY: 'Mobile Mo
 const PAY: Record<string, string> = {VALIDE: 'Validé', ANNULE: 'Annulé', REMBOURSE: 'Remboursé'};
 const dt = (v: string) => new Date(v).toLocaleString('fr-FR', {day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'});
 const day = (v?: string | null) => v ? new Date(`${v}T12:00:00`).toLocaleDateString('fr-FR', {day: '2-digit', month: 'short'}) : '—';
+const fullDay = (v?: string | null) => v ? new Date(`${v}T12:00:00`).toLocaleDateString('fr-FR', {day: 'numeric', month: 'short', year: 'numeric'}) : 'date inconnue';
+const KIND: Record<string, string> = {CAISSE: 'reçu', REPRISE: 'repris de l’ancien système', HORS_CAISSE: 'hors caisse', RETENUE: 'retenue sur salaire'};
 
 export function StudentFinancePanel({token, studentId, can}: {token: string; studentId: string; can: (p: string) => boolean}) {
   const [data, setData] = useState<StudentAccount | null>(null);
@@ -45,7 +47,12 @@ export function StudentFinancePanel({token, studentId, can}: {token: string; stu
         <div className="sf-row sf-th" role="row"><span>Frais</span><span>Échéance</span><span>Dû</span><span>Payé</span><span>Reste</span></div>
         {charges.map(c => { const bal = Number(c.balance), paid = Number(c.paid);
           return <div className="sf-row" role="row" key={c.id}><span><b>{c.label}</b><em className={`sf-chip ${bal <= 0 ? 'ok' : paid > 0 ? 'part' : 'due'}`}>{bal <= 0 ? 'Soldé' : paid > 0 ? 'Partiel' : 'Impayé'}</em></span>
-            <span>{day(c.due_date)}</span><span>{money(c.net_amount, c.currency)}</span><span>{money(c.paid, c.currency)}</span><span className={bal > 0 ? 'sf-due' : ''}>{money(c.balance, c.currency)}</span></div>; })}
+            <span>{day(c.due_date)}</span><span>{money(c.net_amount, c.currency)}</span><span>{money(c.paid, c.currency)}</span><span className={bal > 0 ? 'sf-due' : ''}>{money(c.balance, c.currency)}</span>
+            {/* « Quand a-t-il payé ce mois ? » (owner, 2026-11-30): the date and the proof of every settlement of this month */}
+            {!!c.settlements?.length && <ul className="sf-settled" aria-label={`Paiements de ${c.label}`}>{c.settlements.map((t, i) => <li key={i} className={t.cancelled ? 'void' : ''}>
+              <span>Payé le <b>{fullDay(t.date)}</b></span>
+              <span>{t.kind === 'CAISSE' && t.payment_id && can('finance.receipts.reprint') ? <button type="button" className="sf-link" onClick={() => void receipt(t.payment_id!, t.proof ?? '')}>reçu {t.proof}</button> : <>{KIND[t.kind] ?? t.kind}{t.kind === 'CAISSE' && t.proof ? ` ${t.proof}` : t.kind !== 'CAISSE' && t.proof ? ` · ${t.proof}` : ''}</>}</span>
+              <b>{money(t.amount, c.currency)}</b>{t.cancelled && <em className="sf-chip due">Annulé</em>}</li>)}</ul>}</div>; })}
         {charges.length === 0 && <p className="sf-empty">{onlyOpen ? 'Tout est soldé.' : 'Aucun frais.'}</p>}
       </div> : <div className="sf-table" role="table" aria-label="Paiements de l’élève">
         <div className="sf-row sf-pay sf-th" role="row"><span>Reçu</span><span>Date</span><span>Mode</span><span>Montant</span><span>Statut</span></div>
