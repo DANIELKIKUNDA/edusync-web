@@ -10,9 +10,11 @@ import './platform/mobile.css';
 import {installMobileEnhancements} from './platform/mobile_enhance';
 import { Toaster } from 'sonner';
 import { installResilientFetch } from './platform/connectivity';
+import {installActiveRoleHeader} from './platform/active_role';
 import { installChunkRecovery } from './platform/lazy_page';
 import { ErrorBoundary } from './platform/ErrorBoundary';
 installResilientFetch();
+installActiveRoleHeader();   // « Je travaille comme… » (2026-11-30)
 installChunkRecovery();
 installMobileEnhancements();
 

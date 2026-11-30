@@ -5,6 +5,7 @@ import {OutboxCenter,useEnrollmentReference,useSchoolOffline} from './offline/sc
 import {setFinanceTarget} from './finance_nav';
 import {startLive,useLive} from './platform/live';
 import {openUnpaid} from './unpaid_nav';
+import {activeRoleId,rememberActiveRole,setActiveMembership} from './platform/active_role';
 import {installApp,useInstallPrompt} from './platform/install_prompt';
 import {clearPlatformContext, getPlatformAuthState, getSessionCheckState, knownContext, knownPlatform, OFFLINE_PLATFORM_TOKEN, OFFLINE_SCHOOL_TOKEN, rememberPlatformContext, rememberSchoolContext, restoreOfflineContext, setPlatformAuthState, setSessionCheckState, shouldRetryCachedSession, CACHED_SESSION_RETRY_MS, SESSION_CHECK_MS} from './platform/offline_session';
 import React,{Suspense,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
@@ -60,7 +61,7 @@ import {Button as UIButton} from './platform/ui';
 import {PageTrail} from './platform/navigation';
 import {PdfPreviewHost} from './platform/pdf_viewer';
 import {installMobileBackCoordinator,installUnsavedFormGuard,pushMobileScreen,replaceMobileRoot} from './platform/mobile_back';
-import {getPolicy,listOptions,putOption,putPolicy,schoolLogoBlob,setClassStatus,updateClass,uploadSchoolLogo,unpaidSummary,type SchoolOption} from './api';
+import {getPolicy,listOptions,putOption,putPolicy,schoolLogoBlob,setClassStatus,updateClass,uploadSchoolLogo,unpaidSummary,switchActiveRole,type SchoolOption} from './api';
 import './settings.css';
 import {DateInput} from './platform/date_input';
 
@@ -159,6 +160,15 @@ function SchoolApp({session,onLogout,onSwitchSpace}:{session:SavedSchoolSession;
   // never a guess from prefixes or role names. Until it answers, only the home entry is shown.
   const [me,setMe]=useState<AccessMe|null>(null),[meError,setMeError]=useState<unknown>(null),[meAttempt,setMeAttempt]=useState(0);
   useEffect(()=>{let alive=true;getAccessMe(session.token).then(m=>{if(alive){setMe(m);setMeError(null)}}).catch(e=>{if(alive)setMeError(e)});return()=>{alive=false}},[session.token,meAttempt]);
+  // « Je travaille comme… » (owner, 2026-11-30): the role chosen by this member applies once we know who is signed in;
+  // the first answer was computed with all the roles, so it is asked again once with the chosen one.
+  const roleRefetched=useRef(false);
+  useEffect(()=>{if(!me)return;setActiveMembership(me.membership_id);if(activeRoleId()&&!roleRefetched.current){roleRefetched.current=true;setMeAttempt(x=>x+1)}},[me?.membership_id]);
+  useEffect(()=>()=>setActiveMembership(null),[]);
+  const heldRoles=me?.roles??[];const activeRole=heldRoles.find(r=>r.id===activeRoleId());
+  async function workAs(roleId:string|null){try{await switchActiveRole(session.token,roleId,activeRoleId());rememberActiveRole(roleId);
+    toast.success(roleId?`Vous travaillez comme ${heldRoles.find(r=>r.id===roleId)?.label??'ce rôle'}`:'Vous travaillez avec tous vos rôles');window.setTimeout(()=>window.location.reload(),400)}
+    catch(e){toast.error(friendlyError(e))}}
   const nav=me?.navigation??[{key:'home',label:'Accueil',icon:'home'}];
   const canOpenModule=(key:string)=>nav.some(x=>x.key===key);
   useEffect(()=>{if(me&&!canOpenModule(module))setModule('home')},[me]);
@@ -198,8 +208,10 @@ function SchoolApp({session,onLogout,onSwitchSpace}:{session:SavedSchoolSession;
   async function loadSchoolAvatar(){try{const v=await schoolAvatarVersion(session.token);const b=v?await schoolAvatarBlob(session.token):null;setSchoolAvatar(prev=>{if(prev)URL.revokeObjectURL(prev);return b?URL.createObjectURL(b):undefined})}catch{setSchoolAvatar(undefined)}}
   useEffect(()=>{void loadSchoolAvatar()},[session.token]);
   const installable=useInstallPrompt();   // owner 2026-11-30: EduSync on the home screen, in one tap
-  const account:ShellAccount={name:session.user.full_name,email:session.user.email,avatarUrl:schoolAvatar,context:`${session.school.name} · ${session.school.code}`,detail:yearLabel?(/^ann[ée]e/i.test(yearLabel)?yearLabel:`Année ${yearLabel}`):undefined,items:[
+  const account:ShellAccount={name:session.user.full_name,email:session.user.email,avatarUrl:schoolAvatar,context:`${session.school.name} · ${session.school.code}`,detail:yearLabel?(/^ann[ée]e/i.test(yearLabel)?yearLabel:`Année ${yearLabel}`):undefined,role:activeRole?`Je travaille comme : ${activeRole.label}`:undefined,items:[
     ...(onSwitchSpace?[{key:'space',label:'Changer d’espace',icon:'layers',onSelect:onSwitchSpace}]:[]),
+    ...(heldRoles.length>1?[...heldRoles.map(r=>({key:`role-${r.id}`,label:`Travailler comme : ${r.label}`,icon:activeRole?.id===r.id?'check':'user',onSelect:()=>{if(activeRole?.id!==r.id)void workAs(r.id)}})),
+      {key:'role-all',label:'Travailler avec tous mes rôles',icon:!activeRole?'check':'users',onSelect:()=>{if(activeRole)void workAs(null)}}]:[]),
     {key:'profile',label:'Mon profil',icon:'user',onSelect:()=>setDialog('profile')},
     ...(canOpenModule('settings')?[{key:'settings',label:'Paramètres de l’école',icon:'settings',onSelect:()=>goModule('settings')}]:[]),
     {key:'security',label:'Sécurité et appareils',icon:'shield',onSelect:()=>setDialog('security')},
