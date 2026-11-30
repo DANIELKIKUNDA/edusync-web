@@ -266,8 +266,6 @@ from edusync.modules.finance_recovery.application.direction_report_document impo
 
 
 def _direction_load(actor, services, year_id, currency, fee_type_id, period_order, as_of):
-    if period_order is not None and fee_type_id is None:
-        raise HTTPException(422, 'Choisissez d’abord le type de frais, puis la période')
     with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as conn:
         repo = PostgresFinanceRecoveryRepository(conn); y = repo.year(actor.school_id, year_id)
         if not y: raise HTTPException(409, 'Année scolaire introuvable')
@@ -275,6 +273,12 @@ def _direction_load(actor, services, year_id, currency, fee_type_id, period_orde
         if fee_type_id is not None:
             fee_label, period_label = repo.fee_label(actor.school_id, fee_type_id, period_order)
             if fee_label is None: raise HTTPException(404, 'Type de frais introuvable')
+        elif period_order is not None:
+            # owner 2026-11-29: « Septembre : 6 non en ordre » → those pupils, every fee of that month (minerval, pratique…)
+            with repo.conn.cursor() as c:
+                c.execute("SELECT period_label FROM finance_charges WHERE school_id=%s AND period_order=%s AND period_label IS NOT NULL LIMIT 1",(actor.school_id,period_order))
+                r = c.fetchone(); period_label = r[0] if r else None
+            fee_label = 'Tous les frais'
         when = as_of or _date.today()
         charges, exempt = repo.direction_report_rows(actor.school_id, y['id'], currency, as_of=when, fee_type_id=fee_type_id, period_order=period_order,
                                                      scopes=actor.scopes_for('finance.recovery.monthly.read'))

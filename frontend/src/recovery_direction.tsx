@@ -11,11 +11,12 @@ const money=(v:any,c:string)=>`${Number(v||0).toLocaleString('fr-FR')} ${c==='CD
 const pct=(v:any)=>`${Number(v||0).toLocaleString('fr-FR',{minimumFractionDigits:1,maximumFractionDigits:1})} %`;
 const revealMobileField=(el:HTMLElement)=>{if(!window.matchMedia?.('(max-width: 800px)').matches)return;window.setTimeout(()=>el.scrollIntoView({block:'center',behavior:'smooth'}),180)};
 
-export default function RecoveryDirection({token,can,yearId,currency,live}:{token:string;can:(p:string)=>boolean;yearId:string;currency:string;live:number}){
-  const [fees,setFees]=useState<any[]>([]),[feeTypeId,setFeeTypeId]=useState(''),[periodOrder,setPeriodOrder]=useState(''),[asOf,setAsOf]=useState(today());
+export default function RecoveryDirection({token,can,yearId,currency,live,initialPeriodOrder=null}:{token:string;can:(p:string)=>boolean;yearId:string;currency:string;live:number;initialPeriodOrder?:number|null}){
+  const [fees,setFees]=useState<any[]>([]),[feeTypeId,setFeeTypeId]=useState(''),[periodOrder,setPeriodOrder]=useState(initialPeriodOrder?String(initialPeriodOrder):''),[asOf,setAsOf]=useState(today());
   const [report,setReport]=useState<any>(null),[loading,setLoading]=useState(false),[msg,setMsg]=useState(''),[busy,setBusy]=useState(false);
   const [search,setSearch]=useState(''),[section,setSection]=useState(''),[classFilter,setClassFilter]=useState(''),[page,setPage]=useState(0);
-  const periods=fees.find(f=>f.id===feeTypeId)?.periods??[];
+  // without a fee chosen: the months of every fee (« Septembre » = minerval + frais de pratique + frais connexes)
+  const periods=feeTypeId?(fees.find(f=>f.id===feeTypeId)?.periods??[]):Array.from(new Map(fees.flatMap((f:any)=>f.periods??[]).map((p:any)=>[p.order,p])).values()).sort((a:any,b:any)=>a.order-b.order);
   const params={yearId:yearId||undefined,currency,feeTypeId:feeTypeId||undefined,periodOrder:periodOrder?Number(periodOrder):undefined,asOf:asOf||undefined};
 
   useEffect(()=>{if(!yearId)return;recoveryFees(token,yearId).then(x=>{setFees(x.items);setFeeTypeId(v=>x.items.some((f:any)=>f.id===v)?v:'')}).catch(e=>setMsg(friendlyError(e)))},[token,yearId]);
@@ -43,7 +44,7 @@ export default function RecoveryDirection({token,can,yearId,currency,live}:{toke
     <div className="dirBar">
       <label><span>Type de frais</span><select aria-label="Type de frais du rapport" value={feeTypeId} onChange={e=>{setFeeTypeId(e.target.value);setPeriodOrder('')}}>
         <option value="">Tous les frais échus</option>{fees.map(f=><option key={f.id} value={f.id}>{f.label}</option>)}</select></label>
-      <label><span>Période</span><select aria-label="Période du rapport" value={periodOrder} onChange={e=>setPeriodOrder(e.target.value)} disabled={!feeTypeId||periods.length===0}>
+      <label><span>Période</span><select aria-label="Période du rapport" value={periodOrder} onChange={e=>setPeriodOrder(e.target.value)} disabled={periods.length===0}>
         <option value="">Toutes les périodes échues</option>{periods.map((p:any)=><option key={p.order} value={p.order}>{p.label}</option>)}</select></label>
       <label><span>Situation au</span><input type="date" aria-label="Date de situation" value={asOf} max={today()} onChange={e=>setAsOf(e.target.value||today())}/></label>
       {can('finance.views.vf01.export')&&<button type="button" className="dirPdf" onClick={()=>void pdf()} disabled={busy||!t?.concerned}>{busy?'Préparation…':'Rapport PDF'}</button>}

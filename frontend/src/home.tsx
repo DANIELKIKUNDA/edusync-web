@@ -2,6 +2,7 @@ import React,{useEffect,useState} from 'react';
 import {NavGlyph} from './platform/nav_icons';
 import {ScreenBoundary,ScreenError} from './platform/screen_boundary';
 import {RecoveryChart} from './platform/recovery_chart';
+import {openUnpaid} from './unpaid_nav';
 import {DailyBriefing} from './home_briefing';
 import {ExecutiveHeadcounts,MoneyPilotage} from './exec_home';
 import {ALL_DOMAINS,useLive} from './platform/live';
@@ -161,7 +162,7 @@ function Movements({common,token,yearId}:{common:Common;token:string;yearId?:str
     :<p className="ui-card-hint">Aucun mouvement récent.</p>}</Async></Card>}
 // Real recovery chart (owner, 2026-10-24): rate and amounts per due period, aligned, one currency at a time.
 function Recovery({common,token,yearId}:{common:Common;token:string;yearId?:string}){
-  return <Card level="info" wide icon={common.icon} title={common.title} index={common.index}><RecoveryChart token={token} yearId={yearId} onOpen={common.onClick}/></Card>}
+  return <Card level="info" wide icon={common.icon} title={common.title} index={common.index}><RecoveryChart token={token} yearId={yearId} onOpen={common.onClick} onPeriod={(periodOrder,currency)=>{openUnpaid({periodOrder,currency});common.onClick()}}/></Card>}
 function ByFee({common,token,yearId}:{common:Common;token:string;yearId?:string}){const s=useData(()=>feeTrackingOverview(token,{yearId,currency:'CDF'}),[token,yearId]);
   return <Card level="secondary" {...common}><Async s={s}>{(d:any)=><ul className="ui-list">{(d?.items??[]).slice(0,5).map((x:any,i:number)=><li key={x.category_id??i}><b>{x.category_label??x.label}</b><small>reste {money(x.remaining)} FC</small></li>)}</ul>}</Async></Card>}
 function FinancialDecisions({common,token}:{common:Common;token:string}){const s=useData(()=>financeDecisions(token,'ACTIVE'),[token]);

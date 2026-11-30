@@ -46,6 +46,14 @@ def run(A: dict) -> None:
           f"{rec.get('remaining')}")
     check("reste à recouvrer : « déjà échu » ≤ reste, et un élève compté", all(Decimal(x["overdue"] or 0) <= Decimal(x["remaining"]) and x["debtors"] == 1 for x in rows.values()),
           str(rows)[:300])
+    # « Qui n'a pas payé ? » en un clic : « Septembre » du graphique → ses élèves, tous les frais du mois (sans choisir le frais)
+    r = g.get("/api/v1/finance/recovery/direction-report", params={"period_order": 1, "currency": "CDF"})
+    body = r.json() if r.status_code == 200 else {}
+    unpaid = body.get("unpaid", [])
+    check("septembre sans choisir le frais : la liste s'ouvre (plus d'erreur 422)", r.status_code == 200, f"{r.status_code} {r.text[:160]}")
+    check("septembre : l'élève non en ordre est listé, avec son reste (minerval + pratique)", len(unpaid) == 1
+          and Decimal(str(unpaid[0].get("remaining", unpaid[0].get("unpaid", 0)))) == Decimal("41500"), str(unpaid)[:300])
+    check("septembre : le titre nomme le mois", "Septembre" in str(body.get("title", "")), str(body.get("title")))
 
 
 def main() -> int:

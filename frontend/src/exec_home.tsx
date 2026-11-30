@@ -4,6 +4,7 @@ import {Card,Skeleton} from './platform/ui';
 import {ScreenError} from './platform/screen_boundary';
 import {ALL_DOMAINS,useLive} from './platform/live';
 import {financePilotage,getEffectifsCounts,type EffectifsCounts,type EffectifsRow,type FeeShare,type FinancePilotage,type RecoveryByFee} from './api';
+import {openUnpaid} from './unpaid_nav';
 import './exec_home.css';
 
 /* Executive home (owner, 2026-11-08) — promoteur, his assistant, gestionnaire, responsable financier.
@@ -37,7 +38,9 @@ export function MoneyPilotage({common,token,yearId,sectionCount=1}:{common:Commo
   const hover=typeof window!=='undefined'&&window.matchMedia?.('(hover: hover) and (pointer: fine)').matches;
   const [open,setOpen]=useState<string|null>(null);
   useEffect(()=>{if(!open)return;const k=(e:KeyboardEvent)=>{if(e.key==='Escape')setOpen(null)};window.addEventListener('keydown',k);return()=>window.removeEventListener('keydown',k)},[open]);
-  const tap=(k:string)=>{if(hover||open===k)common.onClick();else setOpen(k)};
+  // « Reste à recouvrer » opens the list of the pupils who have not paid (owner 2026-11-29), not a generic page.
+  const go=(k:string)=>{if(k==='due')openUnpaid({});common.onClick()};
+  const tap=(k:string)=>{if(hover||open===k)go(k);else setOpen(k)};
   // « Reste à recouvrer » : par type de frais, avec la part déjà échue — mêmes frais que la carte, donc le total concorde.
   const dueRows=(cur:'CDF'|'USD'):RecoveryByFee[]=>d?.recovery?.[cur]?.by_fee??[];
   const shares=(k:string,cur:'CDF'|'USD'):FeeShare[]=>k==='due'?dueRows(cur).map(x=>({fee:x.fee,amount:x.remaining})):((cash?.[cur] as any)?.by_fee?.[k]??[]);
@@ -49,7 +52,8 @@ export function MoneyPilotage({common,token,yearId,sectionCount=1}:{common:Commo
           <tr key={x.fee}><td>{x.fee}<small>{x.debtors} élève{x.debtors>1?'s':''}</small></td><td>{money(x.remaining)} {cur==='CDF'?'FC':'USD'}</td><td>{money(x.overdue??0)} {cur==='CDF'?'FC':'USD'}</td></tr>)}</tbody></table>)
       :rows.map(([cur,r])=>
         <table key={cur}><tbody>{r.map(x=><tr key={x.fee}><td>{x.fee}</td><td>{money(x.amount)} {cur==='CDF'?'FC':'USD'}</td></tr>)}</tbody></table>)}
-      {!hover&&<div className="ex-sheet-actions"><button type="button" className="ex-pop-open" onClick={common.onClick}>Ouvrir les finances ›</button>
+      {k==='due'&&<button type="button" className="ex-pop-open ex-pop-unpaid" onClick={()=>go('due')}>Voir les élèves qui n’ont pas payé ›</button>}
+      {!hover&&<div className="ex-sheet-actions">{k!=='due'&&<button type="button" className="ex-pop-open" onClick={common.onClick}>Ouvrir les finances ›</button>}
         <button type="button" className="ex-sheet-close" onClick={()=>setOpen(null)}>Fermer</button></div>}</div>;
     return hover?body:createPortal(<div className="ex-sheet-backdrop" onClick={e=>{if(e.target===e.currentTarget)setOpen(null)}}>{body}</div>,document.body)};
   const tile=(k:string,label:string,children:React.ReactNode,className='')=>

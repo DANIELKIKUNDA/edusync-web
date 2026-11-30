@@ -116,7 +116,8 @@ def test_wiring_rights_scope_and_screen():
     assert "scopes=actor.scopes_for('finance.recovery.monthly.read')" in router
     assert "fc.due_date<=%s" in repo and "finance_exigibility_assessments" in repo
     panel = (ROOT / "frontend/src/recovery_direction.tsx").read_text(encoding="utf-8")
-    assert "Rapport de direction" in screen and "<RecoveryDirection " in screen
+    # owner 2026-11-29: the tab answers the schools' question « Qui n'a pas payé ? » (it was « Rapport de direction »)
+    assert "Qui n’a pas payé ?" in screen and "<RecoveryDirection " in screen
     assert "recoveryDirectionReportPdf" in panel and "can('finance.views.vf01.export')" in panel
 
 
