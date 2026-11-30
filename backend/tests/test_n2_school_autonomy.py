@@ -84,7 +84,7 @@ def test_frontend_offers_member_management_and_first_sign_in_screen():
 
 
 def test_settings_centre_confirms_year_transitions_and_uploads_a_verified_logo():
-    app = (ROOT / "frontend/src/App.tsx").read_text(encoding="utf-8")
+    app = (ROOT / "frontend/src/App.tsx").read_text(encoding="utf-8") + (ROOT / "frontend/src/settings_page.tsx").read_text(encoding="utf-8")
     years = app[app.index("function Years("):app.index("function IdentitySettings(")]  # Fees moved to settings_fees.tsx (2026-11-08)
     assert "await confirmAction(confirmText[action](y))" in years and "Préparer une nouvelle année" in years
     assert "URL du logo" not in app and "<LogoField token={token}" in app and "uploadSchoolLogo(token,f)" in app
@@ -98,7 +98,7 @@ def test_amounts_are_formatted_from_strings_never_through_floats():
     fmt = (ROOT / "frontend/src/platform/format.ts").read_text(encoding="utf-8")
     body = fmt[fmt.index("export function formatMoney("):fmt.index("export function formatDate(")]
     assert "Number(" not in body and "parseFloat" not in body
-    app = (ROOT / "frontend/src/App.tsx").read_text(encoding="utf-8")
+    app = (ROOT / "frontend/src/App.tsx").read_text(encoding="utf-8") + (ROOT / "frontend/src/settings_page.tsx").read_text(encoding="utf-8")
     tariffs = (ROOT / "frontend/src/settings_tariffs.tsx").read_text(encoding="utf-8")
     products = (ROOT / "frontend/src/settings_products.tsx").read_text(encoding="utf-8")   # articles moved there (2026-10-24)
     assert "formatMoney(t.amount, t.currency)" in tariffs and "formatMoney(p.unit_price, p.currency)" in products
@@ -115,7 +115,7 @@ def test_sidebar_collapse_is_an_icon_button_with_rail_overlay_and_pin():
 
 
 def test_enrollment_rules_screen_matches_what_the_schooling_module_enforces():
-    app = (ROOT / "frontend/src/App.tsx").read_text(encoding="utf-8")
+    app = (ROOT / "frontend/src/App.tsx").read_text(encoding="utf-8") + (ROOT / "frontend/src/settings_page.tsx").read_text(encoding="utf-8")
     uc = (ROOT / "backend/src/edusync/modules/schooling/application/use_cases.py").read_text(encoding="utf-8")
     for field in ("birth_date", "birth_place", "nationality", "address", "previous_school"):
         assert f"'{field}'" in app and f'"{field}"' in uc, field  # only fields the server accepts as extra requirements
@@ -124,13 +124,13 @@ def test_enrollment_rules_screen_matches_what_the_schooling_module_enforces():
 
 
 def test_readiness_is_a_guided_path_to_the_sections_that_settle_each_item():
-    app = (ROOT / "frontend/src/App.tsx").read_text(encoding="utf-8")
+    app = (ROOT / "frontend/src/App.tsx").read_text(encoding="utf-8") + (ROOT / "frontend/src/settings_page.tsx").read_text(encoding="utf-8")
     assert "const READINESS_TARGET:Record<string,TabKey>={IDENTITY:'identity',ACADEMIC_YEAR:'years',STRUCTURE:'structure',FEE_TYPES:'fees',TARIFFS:'tariffs'}" in app
     assert "Prochaine étape" in app and "onOpen(READINESS_TARGET[next.code])" in app
 
 
 def test_section_options_are_managed_without_deletion():
-    app = (ROOT / "frontend/src/App.tsx").read_text(encoding="utf-8")
+    app = (ROOT / "frontend/src/App.tsx").read_text(encoding="utf-8") + (ROOT / "frontend/src/settings_page.tsx").read_text(encoding="utf-8")
     api = (ROOT / "frontend/src/api.ts").read_text(encoding="utf-8")
     assert "export async function putOption(" in api and "settings/options/${encodeURIComponent(input.code)}" in api
     structure = (ROOT / "frontend/src/settings_structure.tsx").read_text(encoding="utf-8")  # Structure moved there (2026-11-06)

@@ -1,0 +1,52 @@
+/* Confirmation de paiement (owner, 2026-11-30). Phone: a bottom sheet in the thumb zone; computer: a centred dialog.
+   Touch targets ≥ 48 px, the change to give back in large type, safe-area aware, reduced motion respected. */
+.pcBackdrop{position:fixed;inset:0;z-index:140;display:flex;align-items:flex-end;justify-content:center;background:rgba(16,24,40,.5);animation:pcFade .15s ease}
+.pcSheet{width:min(520px,100%);max-height:92vh;display:flex;flex-direction:column;overflow:auto;background:#fff;border-radius:22px 22px 0 0;box-shadow:0 -16px 48px rgba(16,24,40,.28);
+  padding:0 0 env(safe-area-inset-bottom);animation:pcUp .22s cubic-bezier(.2,.8,.2,1)}
+.pcHandle{width:42px;height:5px;margin:8px auto 0;border-radius:999px;background:#d0d5dd}
+.pcHead{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:10px 18px 12px}
+.pcHead h3{margin:2px 0 2px;font-size:19px;line-height:1.25;color:#101828}
+.pcHead small{color:#667085;font-size:13px}
+.pcEyebrow{font-size:11.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#1557d6}
+.pcClose{flex:0 0 auto;display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:12px;background:#f2f4f7;color:#344054;cursor:pointer}
+.pcLines{list-style:none;margin:0 18px;padding:0;border-top:1px solid #eaecf0}
+.pcLines li{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:10px 0;border-bottom:1px solid #f2f4f7;font-size:14.5px;color:#344054}
+.pcLines li span{display:grid;gap:2px}.pcLines li small{color:#667085;font-size:12.5px}
+.pcLines li b{white-space:nowrap;font-variant-numeric:tabular-nums;color:#101828}
+.pcLines li.pcAdvance b{color:#1557d6}
+.pcTotal{display:flex;justify-content:space-between;align-items:baseline;margin:12px 18px 4px;padding:12px 14px;border-radius:14px;background:#f5f8ff}
+.pcTotal span{font-weight:700;color:#344054}.pcTotal strong{font-size:26px;font-variant-numeric:tabular-nums;color:#101828}
+.pcModes{border:0;margin:10px 18px 0;padding:0}
+.pcModes legend{margin-bottom:6px;font-size:12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:#667085}
+.pcModes [role=radiogroup]{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px}
+.pcModes button{display:flex;align-items:center;justify-content:center;gap:7px;min-height:48px;border:1.5px solid #d0d5dd;border-radius:12px;background:#fff;font:inherit;font-size:14.5px;font-weight:700;color:#344054;cursor:pointer}
+.pcModes button.on{border-color:#1557d6;background:#eff4ff;color:#1849a9;box-shadow:0 0 0 3px rgba(21,87,214,.12)}
+.pcTender{display:grid;gap:8px;margin:14px 18px 0}
+.pcTender label{font-size:12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:#667085}
+.pcTenderRow{display:flex;align-items:center;gap:10px;min-height:56px;padding:0 14px;border:1.5px solid #d0d5dd;border-radius:14px;background:#fff}
+.pcTenderRow:focus-within,.pcTender>input:focus{border-color:#1557d6;box-shadow:0 0 0 4px rgba(21,87,214,.12)}
+.pcTenderRow input{flex:1;min-width:0;border:0;outline:0;background:transparent;font:inherit;font-size:24px;font-weight:700;font-variant-numeric:tabular-nums;color:#101828}
+.pcTenderRow b{color:#667085}
+.pcTender>input{min-height:52px;padding:0 14px;border:1.5px solid #d0d5dd;border-radius:14px;font:inherit;font-size:17px;outline:0}
+.pcTender>input[aria-invalid=true]{border-color:#fda29b}
+.pcQuick{display:flex;flex-wrap:wrap;gap:8px}
+.pcQuick button{min-height:42px;padding:0 14px;border:1px solid #d0d5dd;border-radius:999px;background:#fff;font:inherit;font-size:14px;font-weight:700;color:#344054;cursor:pointer;font-variant-numeric:tabular-nums}
+.pcChange{margin:2px 0 0;padding:12px 14px;border-radius:14px;background:#f2f4f7;color:#344054;font-size:15px}
+.pcChange b{font-size:22px;font-variant-numeric:tabular-nums}
+.pcChange.give{background:#ecfdf3;color:#067647}.pcChange.short{background:#fef3f2;color:#b42318}
+.pcHint{margin:0;color:#667085;font-size:13px}
+.pcFoot{position:sticky;bottom:0;display:grid;grid-template-columns:1fr 2fr;gap:10px;margin-top:16px;padding:12px 18px calc(12px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid #eaecf0}
+.pcFoot button{min-height:54px;border-radius:14px;font:inherit;font-size:16px;font-weight:800;cursor:pointer}
+.pcCancel{border:1px solid #d0d5dd;background:#fff;color:#344054}
+.pcConfirm{border:0;background:#067647;color:#fff;box-shadow:0 8px 20px -10px rgba(6,118,71,.8)}
+.pcConfirm:disabled{background:#98a2b3;box-shadow:none;cursor:not-allowed}
+.pcSheet button:focus-visible,.pcSheet input:focus-visible{outline:3px solid #84adff;outline-offset:2px}
+@media(min-width:761px){.pcBackdrop{align-items:center}.pcSheet{border-radius:20px;max-height:88vh}.pcHandle{display:none}}
+@keyframes pcUp{from{transform:translateY(100%)}to{transform:none}}
+@keyframes pcFade{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){.pcSheet,.pcBackdrop{animation:none}}
+
+/* Cashier on a phone: the search first — the hero and the explanation fold away while collecting (owner, 2026-11-30). */
+@media(max-width:760px){
+  .financePage.deskMode .checkoutWelcome p{display:none!important}
+}

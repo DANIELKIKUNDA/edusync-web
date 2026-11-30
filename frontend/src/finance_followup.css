@@ -46,4 +46,7 @@
   .ff-row>span{padding:0}.ff-row>span:first-child{grid-column:1/-1;padding-bottom:8px;border-bottom:1px solid #eef2f7;font-size:14px}.ff-row>span:nth-child(2){grid-column:1}.ff-row>span:nth-child(3){grid-column:2;grid-row:2;text-align:right}.ff-row>span:nth-child(4){grid-column:1/-1}
   .ff-row>span:nth-child(2)::before,.ff-row>span:nth-child(3)::before,.ff-row>span:nth-child(4)::before{display:block;margin-bottom:3px;font-size:9px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:#667085}.ff-row>span:nth-child(2)::before{content:'Situation'}.ff-row>span:nth-child(3)::before{content:'Reste dû'}.ff-row>span:nth-child(4)::before{content:'Périodes non réglées'}
 }
-@media(max-width:390px){.ff-filters{grid-template-columns:1fr}.ff-field.grow{grid-column:1}.ff-kpis{grid-template-columns:1fr}.ff-kpis button:last-child{grid-column:1}}
+@media(max-width:390px){.ff-filters{grid-template-columns:1fr}.ff-field.grow{grid-column:1}}
+/* Owner 2026-11-30 « le suivi financier n'est pas mobile first » : on a phone the three figures stay two per row and compact
+   (they were stacked: 308 px before the list). */
+@media(max-width:720px){.ff-kpis{gap:8px}.ff-kpis button{padding:10px 12px;border-radius:14px}.ff-kpis b{font-size:21px}.ff-kpis span{font-size:12.5px}.ff-kpis small{font-size:11px}}

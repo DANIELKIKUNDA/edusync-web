@@ -14,3 +14,8 @@
 span.dateInput,span.dateInput>span.dateInputBox{font-size:inherit!important;font-weight:inherit!important;color:inherit!important;
   text-transform:none!important;letter-spacing:normal!important;padding:0!important;margin:0;background:none!important;border:0!important}
 span.dateInput>span.dateInputBox{display:flex!important}
+/* Phone (owner 2026-11-30, mobile pass): the calendar button is a 40 px touch target, the text keeps room for it. */
+@media (pointer:coarse),(max-width:760px){
+  .dateInput .dateInputBox>button.dateInputCal{width:40px!important;height:40px!important;right:2px}
+  .dateInputBox>input[type=text]{padding-right:46px}
+}

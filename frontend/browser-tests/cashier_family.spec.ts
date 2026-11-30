@@ -80,11 +80,13 @@ for(const vp of [{name:'desktop',width:1440,height:900},{name:'desktop-court',wi
     expect(box).not.toBeNull();
     expect(box!.y+box!.height).toBeLessThanOrEqual(vp.height);
     await button.click();
+    await page.getByRole('button',{name:/^Confirmer/}).click();   // 2026-11-30: summary sheet, then « Confirmer »
     await expect(aside.locator('.basketActionError')).toContainText('Aucune caisse ouverte pour cet utilisateur');
     expect(result.attempts()).toBe(1);
     await expect(aside.getByRole('button',{name:'Ouvrir la caisse'})).toBeVisible();
     await page.screenshot({path:testInfo.outputPath(`${vp.name}-error.png`),fullPage:false});
     await button.click();
+    await page.getByRole('button',{name:/^Confirmer/}).click();
     await expect(aside.getByText('Panier encaissé · 2 reçu(s)')).toBeVisible();
     expect(result.attempts()).toBe(2);expect(result.keys[0]).toBe(result.keys[1]);
     await page.screenshot({path:testInfo.outputPath(`${vp.name}-success.png`),fullPage:false});  });
@@ -96,6 +98,7 @@ test('panier partiellement payé : reprise après réponse perdue réutilise la 
   let aside=page.getByRole('complementary',{name:'Transaction active'});
   await aside.getByRole('textbox',{name:'Référence de transaction du panier'}).fill('MM-1234');
   await aside.getByRole('button',{name:'Encaisser le panier'}).click();
+  await page.getByRole('button',{name:/^Confirmer/}).click();
   await expect(aside.locator('.basketActionError')).toContainText('Réponse du serveur perdue');
   expect(result.attempts()).toBe(1);
   expect((await page.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith('edusync.cashier-basket.')))).length).toBe(2);
@@ -109,6 +112,7 @@ test('panier partiellement payé : reprise après réponse perdue réutilise la 
   await expect(aside.getByText('Panier familial · 2 ligne(s)')).toBeVisible();
   await aside.getByRole('textbox',{name:'Référence de transaction du panier'}).fill('MM-1234');
   await aside.getByRole('button',{name:'Encaisser le panier'}).click();
+  await page.getByRole('button',{name:/^Confirmer/}).click();
   await expect(aside.getByText('Panier encaissé · 2 reçu(s) (déjà enregistré)')).toBeVisible();
   expect(result.keys).toHaveLength(2);
   expect(result.keys[1]).toBe(result.keys[0]);

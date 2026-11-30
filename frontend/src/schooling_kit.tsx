@@ -6,6 +6,7 @@
 //  * ReenrollWizard: a re-enrollment is NOT a new enrollment — find a known pupil, see the last class, the arrears and
 //    whether the pupil is already enrolled this year; the next class is proposed (promotion), the family is reused.
 import React, {useEffect, useMemo, useState} from 'react';
+import {MobileFilters, type FilterChip} from './platform/mobile_filters';
 import {toast} from 'sonner';
 import {
   SchoolClass, SchoolOption, SchoolingStudent, StudentFilters, enrollFamily, listOptionSelector, listStudents, listYearSelector, studentDirectoryPdf, studentDirectoryXlsx, enrollmentRegister,
@@ -36,6 +37,14 @@ export function StudentDirectoryPro({token, schoolName, classes, filters, setFil
   const classChoices = classes.filter(c => (!filters.section_id || c.section_id === filters.section_id) && (!filters.option_id || c.option_id === filters.option_id));
   const optionChoices=options.filter(o=>!filters.section_id||o.section_id===filters.section_id);
   const active = (['section_id', 'class_id', 'option_id', 'gender', 'status', 'academic_year_id'] as const).filter(k => filters[k]).length + (filters.all_years ? 1 : 0);
+  const yearLabel = filters.all_years ? 'Tout l’historique' : years.find(y => y.id === filters.academic_year_id)?.label;
+  const studentChips: FilterChip[] = [
+    ...(filters.section_id && secs.length > 1 ? [{label: secs.find(x => x.id === filters.section_id)?.label ?? 'Section', onClear: () => set({section_id: '', class_id: '', option_id: ''})}] : []),
+    ...(filters.option_id ? [{label: options.find(o => o.id === filters.option_id)?.label ?? 'Option', onClear: () => set({option_id: '', class_id: ''})}] : []),
+    ...(filters.class_id ? [{label: classes.find(c => c.id === filters.class_id)?.label ?? 'Classe', onClear: () => set({class_id: ''})}] : []),
+    ...(filters.gender ? [{label: filters.gender === 'F' ? 'Filles' : 'Garçons', onClear: () => set({gender: '' as StudentFilters['gender']})}] : []),
+    ...(filters.status ? [{label: `${STATUS_FR[filters.status as keyof typeof STATUS_FR] ?? filters.status}s`, onClear: () => set({status: ''})}] : []),
+    ...(yearLabel ? [{label: yearLabel, onClear: () => set({all_years: false, academic_year_id: ''})}] : [])];
   async function pdf() { try { previewPdf(await studentDirectoryPdf(token, filters)); } catch (e) { toast.error(friendlyError(e)); } }
   async function xlsx() { try { await exportManaged(await studentDirectoryXlsx(token, filters), {school: schoolName, module: 'Scolarité', category: 'Élèves', filename: 'annuaire_eleves.xlsx'}); } catch (e) { toast.error(friendlyError(e)); } }
   async function register(kind: 'pdf' | 'xlsx') { try { const blob = await enrollmentRegister(token, kind, filters); if (kind === 'pdf') previewPdf(blob); else await exportManaged(blob, {school: schoolName, module: 'Scolarité', category: 'Inscriptions', filename: 'registre_inscriptions.xlsx'}); } catch (e) { toast.error(friendlyError(e)); } }
@@ -45,7 +54,10 @@ export function StudentDirectoryPro({token, schoolName, classes, filters, setFil
       <div className="kp-exports">{can('students.directory.export') && <><button type="button" onClick={() => void pdf()}><NavGlyph g="doc" size={15}/>PDF</button><button type="button" onClick={() => void xlsx()}><NavGlyph g="sheet" size={15}/>Excel</button></>}
         {can('enrollments.export') && <span className="kp-register" role="group" aria-label="Registre des inscriptions"><small>Registre des inscriptions</small><button type="button" onClick={() => void register('pdf')} aria-label="Registre des inscriptions en PDF"><NavGlyph g="doc" size={15}/>PDF</button><button type="button" onClick={() => void register('xlsx')} aria-label="Registre des inscriptions en Excel"><NavGlyph g="sheet" size={15}/>Excel</button></span>}</div>
     </div>
-    <div className="kp-filters" role="group" aria-label="Filtres de l’annuaire">
+    {/* One filter pattern for every list (owner, 2026-11-30): inline on a computer, bottom sheet + chips on a phone */}
+    <MobileFilters title="Filtrer les élèves" inlineClassName="kp-filters" chips={studentChips} onClearAll={() => setFilters({q: filters.q})}
+      resultLabel={loading ? 'Voir les élèves' : `Voir ${students.length}${hasMore ? '+' : ''} élève${students.length > 1 ? 's' : ''}`}>
+
       <label><span>Section</span><select value={filters.section_id ?? ''} onChange={e => set({section_id: e.target.value, class_id: '', option_id: e.target.value && secs.find(s => s.id === e.target.value)?.code !== 'SECONDAIRE' ? '' : filters.option_id})}>
         {secs.length>1&&<option value="">Toutes les sections autorisées</option>}{secs.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}</select></label>
       {optionChoices.length > 0 && <label><span>Option</span><select value={filters.option_id ?? ''} onChange={e => set({option_id: e.target.value, class_id: ''})}><option value="">Toutes</option>{optionChoices.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}</select></label>}
@@ -54,8 +66,7 @@ export function StudentDirectoryPro({token, schoolName, classes, filters, setFil
       <label><span>Statut</span><select value={filters.status ?? ''} onChange={e => set({status: e.target.value})}><option value="">Tous</option>{Object.entries(STATUS_FR).slice(0, 4).map(([k, l]) => <option key={k} value={k}>{l}s</option>)}</select></label>
       <label><span>Année</span><select value={filters.all_years ? 'ALL' : filters.academic_year_id ?? ''} onChange={e => set(e.target.value === 'ALL' ? {all_years: true, academic_year_id: ''} : {all_years: false, academic_year_id: e.target.value})}>
         <option value="">Année en cours</option>{years.filter(y => y.status !== 'ACTIVE').map(y => <option key={y.id} value={y.id}>{y.label}</option>)}<option value="ALL">Tout l’historique</option></select></label>
-      {active > 0 && <button type="button" className="kp-reset" onClick={() => setFilters({q: filters.q})}>Réinitialiser ({active})</button>}
-    </div>
+        </MobileFilters>
     <div className="kp-table" role="table" aria-label="Élèves">
       <div className="kp-row kp-head" role="row"><span role="columnheader">Élève</span><span role="columnheader">Classe</span><span role="columnheader">Famille</span><span role="columnheader">Dossier</span><span role="columnheader">Statut</span><span aria-hidden="true"/></div>
       {loading && students.length === 0 ? [0, 1, 2, 3].map(i => <div key={i} className="kp-row kp-skel"><i/><i/><i/><i/><i/></div>)
