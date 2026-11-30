@@ -16,18 +16,18 @@ export function internationalDigits(phone?: string | null): string | null {
   return d.length >= 9 ? d : null;
 }
 
-export function reminderText(p: Pupil, amount: string): string {
+export function reminderText(p: Pupil, amount: string, school?: string): string {
   const who = (p.contact_name || '').trim();
   const periods = (p.missing ?? []).filter(Boolean).join(', ');
   return `Bonjour${who ? ' ' + who : ''}, ${p.student_name ?? 'votre enfant'}${p.class_label ? ` (${p.class_label})` : ''} n’est pas en ordre : `
-    + `${amount} restent dus${periods ? ` (${periods})` : ''}. Merci de passer régulariser à la caisse de l’école. — La direction`;
+    + `${amount} restent dus${periods ? ` (${periods})` : ''}. Merci de passer régulariser à la caisse de l’école. — ${school?.trim() ? `La direction, ${school.trim()}` : 'La direction'}`;
 }
 
 /** Liens prêts à toucher, ou null quand l'élève n'a aucun numéro enregistré. */
-export function relanceLinks(p: Pupil, amount: string): {tel: string; whatsapp: string; sms: string} | null {
+export function relanceLinks(p: Pupil, amount: string, school?: string): {tel: string; whatsapp: string; sms: string} | null {
   const intl = internationalDigits(p.contact_phone);
   if (!intl) return null;
-  const text = encodeURIComponent(reminderText(p, amount));
+  const text = encodeURIComponent(reminderText(p, amount, school));
   return {tel: `tel:+${intl}`, whatsapp: `https://wa.me/${intl}?text=${text}`, sms: `sms:+${intl}?body=${text}`};
 }
 

@@ -1,0 +1,29 @@
+/* One filter pattern for every list (owner, 2026-11-30). Touch targets ≥ 44 px; the sheet's fields inherit the host
+   screen's own field styles, laid out one per row and full width. */
+.mf-chips{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0 0}
+.mf-chips button{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 12px;border:1px solid #b2ccff;border-radius:999px;background:#eff4ff;color:#1849a9;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.mf-chips button span{font-size:17px;line-height:1}
+.mf-chips .mf-clear{border-color:transparent;background:none;color:#475467;text-decoration:underline}
+.mf-bar{display:grid;gap:8px;margin:4px 0}
+.mf-bar .mf-chips{margin:0;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+.mf-bar .mf-chips button{flex:0 0 auto;min-height:40px}
+.mf-btn{justify-self:start;display:inline-flex;align-items:center;gap:7px;min-height:46px;padding:0 16px;border:1px solid #d0d5dd;border-radius:12px;background:#fff;font:inherit;font-size:14.5px;font-weight:800;color:#344054;cursor:pointer}
+.mf-btn.on{border-color:#1557d6;color:#1557d6;background:#eff4ff}
+.mf-btn i{min-width:20px;height:20px;padding:0 6px;box-sizing:border-box;border-radius:999px;background:#1557d6;color:#fff;font-style:normal;font-size:12px;line-height:20px;text-align:center}
+.mf-backdrop{position:fixed;inset:0;z-index:130;display:flex;align-items:flex-end;justify-content:center;background:rgba(16,24,40,.45);animation:mfFade .15s ease}
+.mf-sheet{width:min(560px,100%);max-height:88vh;display:flex;flex-direction:column;border-radius:20px 20px 0 0;background:#fff;box-shadow:0 -12px 40px rgba(16,24,40,.25);animation:mfUp .22s cubic-bezier(.2,.8,.2,1);padding-bottom:env(safe-area-inset-bottom)}
+.mf-handle{width:40px;height:5px;margin:8px auto 2px;border-radius:999px;background:#d0d5dd}
+.mf-sheet header{display:flex;align-items:center;justify-content:space-between;padding:6px 16px 10px;border-bottom:1px solid #eaecf0}
+.mf-sheet header h4{margin:0;font-size:17px}
+.mf-sheet header button{display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:12px;background:#f2f4f7;cursor:pointer}
+.mf-body{display:grid!important;grid-template-columns:1fr!important;gap:14px!important;padding:16px!important;overflow:auto;margin:0!important;border:0!important;background:#fff!important;box-shadow:none!important}
+.mf-body>*{min-width:0;width:100%}
+.mf-body label{display:grid;gap:6px;min-width:0}
+.mf-body select,.mf-body input:not([type=checkbox]):not([type=radio]){width:100%;box-sizing:border-box;min-height:48px;font-size:15px}
+.mf-sheet footer{display:grid;grid-template-columns:1fr 1.6fr;gap:10px;padding:12px 16px;border-top:1px solid #eaecf0}
+.mf-sheet footer button{min-height:50px;border-radius:12px;font:inherit;font-size:15px;font-weight:800;cursor:pointer}
+.mf-ghost{border:1px solid #d0d5dd;background:#fff;color:#344054}
+.mf-primary{border:0;background:#1557d6;color:#fff}
+@keyframes mfUp{from{transform:translateY(100%)}to{transform:none}}
+@keyframes mfFade{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){.mf-sheet,.mf-backdrop{animation:none}}
