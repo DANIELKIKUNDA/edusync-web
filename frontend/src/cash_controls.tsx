@@ -74,7 +74,8 @@ export function useReversal(token: string, onDone: () => Promise<void> | void): 
 }
 
 async function openPdf(token: string, kind: 'journal' | 'report', day: string) {
-  try { const b = await cashDayPdf(token, kind, day); previewPdf(b); }
+  try { const b = await cashDayPdf(token, kind, day, kind === 'report');
+    previewPdf(b, kind === 'report' ? 'Aperçu du rapport financier journalier' : 'Journal de caisse'); }
   catch (e) { toast.error(friendlyError(e)); }
 }
 
@@ -146,7 +147,7 @@ export function SchoolDayPanel({token, can, day}: {token: string; can: (p: strin
       })}</ul></details>}
     <div className="dayActions">
       {can('finance.cash.journal.export') && <button className="softBtn" onClick={() => void openPdf(token, 'journal', d.day)}>Journal de caisse (PDF)</button>}
-      {can('finance.reports.daily.generate') && <button className="softBtn" onClick={() => void openPdf(token, 'report', d.day)}>Rapport journalier (PDF)</button>}
+      {can('finance.reports.daily.generate') && <button className="softBtn" onClick={() => void openPdf(token, 'report', d.day)}>Aperçu du rapport journalier</button>}
       {can('finance.cash.day.close') && !d.closed && d.day === today && <button className="collectBtn" disabled={busy} onClick={() => void close()}>Clôturer la journée</button>}
       {can('finance.cash.reopen') && d.closed && d.day === today && <button className="softBtn" disabled={busy} onClick={() => void reopen()}>Rouvrir la journée</button>}
     </div>
