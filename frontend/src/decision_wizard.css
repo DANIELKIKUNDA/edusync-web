@@ -1,0 +1,71 @@
+/* « Nouvelle décision » pas à pas (propriétaire, 01/12/2026). Ordinateur : fenêtre centrée de 600 px. Téléphone : panneau
+   qui monte du bas, pleine largeur ; cibles ≥ 44 px ; une question par écran. */
+.dw-backdrop{position:fixed;inset:0;z-index:140;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(16,24,40,.5);animation:dwFade .15s ease}
+.dw-sheet{width:min(600px,100%);max-height:92vh;display:flex;flex-direction:column;border-radius:18px;background:#fff;box-shadow:0 24px 60px rgba(16,24,40,.3);overflow:hidden;animation:dwUp .22s cubic-bezier(.2,.8,.2,1)}
+.dw-head{display:grid;grid-template-columns:44px 1fr 44px;align-items:center;gap:8px;padding:12px 12px 8px}
+.dw-head>div{text-align:center;min-width:0}
+.dw-head small{display:block;color:#475467;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dw-head h4{margin:2px 0 0;font-size:17px}
+.dw-icon{display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:12px;background:#f2f4f7;cursor:pointer;color:#344054}
+.dw-back{font-size:28px;line-height:1;font-weight:700;margin-top:-3px}
+.dw-steps{display:flex;gap:6px;margin:0;padding:0 16px 10px;list-style:none}
+.dw-steps li{flex:1;height:5px;border-radius:999px;background:#eaecf0}
+.dw-steps li.done{background:#84adff}.dw-steps li.on{background:#1557d6}
+.dw-body{padding:8px 16px 16px;overflow:auto;display:grid;gap:12px}
+.dw-body section{display:grid;gap:12px;min-width:0}
+.dw-body h5{margin:4px 0 0;font-size:19px;line-height:1.3;color:#101828}
+.dw-hint{margin:-4px 0 0;color:#475467;font-size:14px}
+.dw-cards{display:grid;gap:10px}
+.dw-card{display:grid;grid-template-columns:48px 1fr;gap:12px;align-items:center;min-height:72px;padding:12px 14px;border:1.5px solid #d0d5dd;border-radius:14px;background:#fff;text-align:left;font:inherit;cursor:pointer}
+.dw-card:hover{border-color:#84adff;background:#f5f8ff}
+.dw-card.on{border-color:#1557d6;background:#eff4ff;box-shadow:0 0 0 3px rgba(21,87,214,.12)}
+.dw-card b{display:block;font-size:16px;color:#101828}.dw-card small{display:block;margin-top:2px;color:#475467;font-size:13.5px;line-height:1.35}
+.dw-ico{display:grid;place-items:center;width:48px;height:48px;border-radius:12px;background:#eff4ff;color:#1557d6}
+.dw-link{justify-self:start;min-height:44px;padding:0 4px;border:0;background:none;color:#1557d6;font:inherit;font-size:14.5px;font-weight:700;cursor:pointer;text-decoration:underline}
+.dw-fee{display:grid;gap:8px;padding:12px;border:1px solid #eaecf0;border-radius:14px;background:#fcfcfd}
+.dw-fee-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.dw-fee-head b{font-size:15.5px}
+.dw-months{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:8px}
+.dw-month{display:grid;gap:2px;min-height:58px;padding:8px 10px;border:1.5px solid #d0d5dd;border-radius:12px;background:#fff;text-align:left;font:inherit;cursor:pointer}
+.dw-month b{font-size:14.5px}.dw-month small{font-size:12px;color:#475467}
+.dw-month.on{border-color:#1557d6;background:#1557d6;color:#fff}.dw-month.on small{color:#dbe7ff}
+.dw-month:disabled{cursor:default;opacity:.55}
+.dw-month.st-SOLDEE:not(.on) small{color:#067647}
+.dw-chip{display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border:1.5px solid #d0d5dd;border-radius:999px;background:#fff;font:inherit;font-size:14px;font-weight:700;color:#344054;cursor:pointer}
+.dw-chip.on{border-color:#1557d6;background:#1557d6;color:#fff}
+.dw-chip.all{justify-self:start;min-height:46px}
+.dw-quick{display:flex;flex-wrap:wrap;gap:8px}
+.dw-count{margin:0;padding:10px 12px;border-radius:12px;background:#eff4ff;color:#1849a9;font-weight:700;font-size:14px}
+.dw-seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:12px;background:#f2f4f7}
+.dw-seg button{min-height:44px;border:0;border-radius:9px;background:none;font:inherit;font-weight:700;color:#475467;cursor:pointer}
+.dw-seg button.on{background:#fff;color:#101828;box-shadow:0 1px 3px rgba(16,24,40,.15)}
+.dw-field{display:grid;gap:6px;font-weight:700;font-size:14px;color:#344054;min-width:0}
+.dw-field small{font-weight:400;color:#475467}
+.dw-field input,.dw-field textarea{width:100%;box-sizing:border-box;min-height:48px;padding:10px 12px;border:1.5px solid #d0d5dd;border-radius:12px;font:inherit;font-size:16px;font-weight:400}
+.dw-input{display:flex;align-items:center;border:1.5px solid #d0d5dd;border-radius:12px;overflow:hidden}
+.dw-input input{border:0;border-radius:0;font-size:22px;font-weight:800}
+.dw-input i{padding:0 14px;font-style:normal;font-weight:800;color:#475467}
+.dw-check{display:flex;align-items:center;gap:10px;min-height:44px;font-size:14px}
+.dw-check input{width:20px;height:20px}
+.dw-advanced{display:grid;gap:12px;padding:12px;border-radius:14px;background:#f9fafb}
+.dw-recap{display:grid;gap:12px;padding:14px;border:1px solid #eaecf0;border-radius:14px;background:#fcfcfd}
+.dw-recap>p{margin:0;font-size:16px;line-height:1.5}
+.dw-recap dl{display:grid;gap:8px;margin:0}
+.dw-recap dl div{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-top:8px;border-top:1px solid #eaecf0}
+.dw-recap dt{color:#475467}.dw-recap dd{margin:0;font-weight:700;text-align:right}
+.dw-warn{display:flex;gap:8px;margin:0;padding:10px 12px;border-radius:12px;background:#fffaeb;color:#93370d;font-size:14px}
+.dw-error{margin:0;padding:10px 12px;border-radius:12px;background:#fef3f2;color:#b42318;font-weight:700;font-size:14px}
+.dw-empty{margin:0;color:#475467}
+.dw-foot{display:grid;grid-template-columns:1fr 1.6fr;gap:10px;padding:12px 16px;border-top:1px solid #eaecf0;padding-bottom:max(12px,env(safe-area-inset-bottom))}
+.dw-foot button{min-height:50px;border-radius:12px;font:inherit;font-size:15.5px;font-weight:800;cursor:pointer}
+.dw-ghost{border:1px solid #d0d5dd;background:#fff;color:#344054}
+.dw-primary{border:0;background:#1557d6;color:#fff}.dw-primary:disabled{opacity:.6}
+@media(max-width:760px){
+  .dw-backdrop{align-items:flex-end;padding:0}
+  .dw-sheet{width:100%;max-height:94vh;border-radius:20px 20px 0 0}
+  .dw-months{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(max-width:360px){.dw-months{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@keyframes dwUp{from{transform:translateY(24px);opacity:0}to{transform:none;opacity:1}}
+@keyframes dwFade{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){.dw-sheet,.dw-backdrop{animation:none}}
