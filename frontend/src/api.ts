@@ -460,7 +460,9 @@ export async function printReceipt(token:string,paymentId:string,format?:Receipt
 export async function printBasketReceipts(token:string,basketId:string,format?:ReceiptFormat):Promise<Blob>{const r=await fetch(`${API}/finance/checkout/family-baskets/${basketId}/receipts/print${format?qp({format}):''}`,{method:'POST',headers:mutationHeaders(token)});if(!r.ok)throw new UserFacingError(await serverDetail(r,'Impression impossible'));return r.blob()}
 export type ReceiptQueueStatus='PENDING'|'SUBMITTED'|'PRINTED'|'FAILED';
 export type ReceiptQueueItem={payment_id:string;status:ReceiptQueueStatus;queued_at:string;printed_at:string|null;failed_at:string|null;failure_reason:string|null;attempts:number;receipt_number:string;amount:string;currency:string;actor_user_id:string;student:string};
-export type ReceiptQueueData={counts:Record<ReceiptQueueStatus,number>;items:ReceiptQueueItem[];has_more:boolean};
+export type ReceiptQueueData={counts:Record<ReceiptQueueStatus,number>;items:ReceiptQueueItem[];has_more:boolean;older_pending?:number};
+/** Owner 2026-12-01: the receipts of previous days still « À imprimer » move to « Envoyés » in one tap (audited). */
+export async function receiptQueueClearOlder(token:string){return json<{moved:number}>(await fetch(`${API}/finance/checkout/receipt-queue/clear-older`,{method:'POST',headers:mutationHeaders(token)}),'Classement des reçus impossible')}
 export async function receiptQueue(token:string,status:ReceiptQueueStatus|'ALL'='PENDING',q='',offset=0):Promise<ReceiptQueueData>{return json<ReceiptQueueData>(await fetch(`${API}/finance/checkout/receipt-queue${qp({status,limit:50,q,offset})}`,{headers:auth(token)}),'File des reçus indisponible')}
 export async function receiptQueueStatus(token:string,id:string,status:'PENDING'|'PRINTED'|'FAILED',reason?:string){return json<{payment_id:string;status:string}>(await fetch(`${API}/finance/checkout/receipt-queue/${id}/status`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify({status,reason})}),'Mise à jour du reçu impossible')}
 export async function receiptQueueBatchStatus(token:string,ids:string[],status:'SUBMITTED'|'PRINTED'){

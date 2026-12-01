@@ -83,7 +83,9 @@ export async function pairReceiptPrinter(): Promise<{key: string; printer: strin
   return {key: data.key, printer: data.printer};
 }
 
-export function browserReceiptPrint(blob: Blob, onError: () => void) {
+/** `onSent` runs once the browser accepted the print order (with the « EduSync Caisse » shortcut the ticket leaves at once).
+ *  Owner, 2026-12-01: without it a receipt printed through the browser stayed « À imprimer » for ever. */
+export function browserReceiptPrint(blob: Blob, onError: () => void, onSent?: () => void) {
   const url = URL.createObjectURL(blob);
   const frame = document.createElement('iframe');
   frame.title = 'Reçu à imprimer';
@@ -104,7 +106,8 @@ export function browserReceiptPrint(blob: Blob, onError: () => void) {
       target.addEventListener('afterprint', cleanup, {once: true});
       target.focus();
       target.print();
-    } catch { fail(); }
+    } catch { fail(); return; }
+    try { onSent?.(); } catch { /* the receipt left: a status error must never trigger a second print */ }
   };
   frame.onerror = fail;
   frame.src = url;
@@ -120,11 +123,12 @@ async function prepareReceiptPdf(loadPdf: (format?: ReceiptFormat) => Promise<Bl
 export async function printReceiptOnWorkstation(
   loadPdf: (format?: ReceiptFormat) => Promise<Blob>,
   onBrowserError: () => void,
+  onBrowserSent?: () => void,
 ): Promise<string | null> {
   const key = receiptPrintKey();
   const format = receiptWorkstationFormat();
   if (!key) {
-    browserReceiptPrint(await prepareReceiptPdf(loadPdf, format), onBrowserError);
+    browserReceiptPrint(await prepareReceiptPdf(loadPdf, format), onBrowserError, onBrowserSent);
     return null;
   }
   if (submitting) throw new Error('Une impression est déjà en cours sur ce poste.');

@@ -168,6 +168,11 @@ jobs:
         env:
           CI: "true"
         run: python ../tools/ci/history_line_cancel_postgres_integration.py
+      - name: File des reçus (« Envoyés », reçus des jours passés classés) — PostgreSQL réel
+        working-directory: backend
+        env:
+          CI: "true"
+        run: python ../tools/ci/receipt_queue_postgres_integration.py
       - name: Bascule de rôle « Je travaille comme… » (droits réduits au rôle, audit) — PostgreSQL réel
         working-directory: backend
         env:

@@ -302,8 +302,28 @@ class ReceiptQueueStatusBody(BaseModel):
  status:str=Field(pattern='^(PENDING|SUBMITTED|PRINTED|FAILED)$')
  reason:str|None=Field(default=None,max_length=240)
 
+_TODAY_START="(date_trunc('day', now() AT TIME ZONE 'Africa/Lubumbashi') AT TIME ZONE 'Africa/Lubumbashi')"
+
+@router.post('/receipt-queue/clear-older')
+def receipt_queue_clear_older(actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
+ """Owner, 2026-12-01 (« la file d'attente ne diminue pas même lorsqu'on imprime ») : receipts printed through the browser
+ never left « À imprimer », so the count only grew. The receipts of previous days still waiting move, in one tap, to
+ « Envoyés » — never « Imprimés » (no copy is recorded; a missing ticket is still printed from « Envoyés »). Only the
+ actor's own receipts, unless he sees every cash desk. Audited."""
+ need(actor,'finance.receipts.print')
+ own='' if 'finance.cash.other.read' in actor.permissions else ' AND p.actor_user_id=:uid'
+ with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
+  n=conn.execute(text("UPDATE finance_receipt_print_jobs j SET status='SUBMITTED',updated_at=now() FROM finance_payments p "
+    "WHERE p.id=j.payment_id AND j.school_id=:sid AND j.status='PENDING' AND j.queued_at < "+_TODAY_START+own),
+    {'sid':str(actor.school_id),'uid':str(actor.user_id)}).rowcount
+  if n:
+   conn.execute(text("""INSERT INTO audit_events(school_id,actor_user_id,membership_id,action,entity_type,entity_id,source,new_json)
+    VALUES(:sid,:uid,:mid,'FINANCE_RECEIPT_QUEUE_CLEARED','FinanceReceiptQueue',:sid,'WEB',jsonb_build_object('moved_to_submitted',CAST(:n AS int)))"""),
+    {'sid':str(actor.school_id),'uid':str(actor.user_id),'mid':str(actor.membership_id),'n':n})
+  return {'moved':int(n)}
+
 @router.get('/receipt-queue')
-def receipt_queue(status:str=Query('PENDING',pattern='^(PENDING|PRINTED|FAILED|ALL)$'),limit:int=Query(50,ge=1,le=200),
+def receipt_queue(status:str=Query('PENDING',pattern='^(PENDING|SUBMITTED|PRINTED|FAILED|ALL)$'),limit:int=Query(50,ge=1,le=200),
                   offset:int=Query(0,ge=0),q:str=Query('',max_length=120),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
  need(actor,'finance.receipts.read')
  own='' if 'finance.cash.other.read' in actor.permissions else ' AND p.actor_user_id=:uid'
@@ -316,8 +336,9 @@ def receipt_queue(status:str=Query('PENDING',pattern='^(PENDING|PRINTED|FAILED|A
   search+=f" AND strpos(lower(concat_ws(' ',p.receipt_number,s.last_name,s.middle_name,s.first_name)),:{name})>0"
  with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
   counts=conn.execute(text('SELECT j.status,count(*) total '+base+' GROUP BY j.status'),params).all()
+  older=conn.execute(text("SELECT count(*) "+base+" AND j.status='PENDING' AND j.queued_at < "+_TODAY_START),params).scalar_one()
   rows=conn.execute(text("SELECT j.payment_id,j.status,j.queued_at,j.printed_at,j.failed_at,j.failure_reason,j.attempts,p.receipt_number,p.amount,p.currency,p.actor_user_id,concat_ws(' ',s.last_name,s.middle_name,s.first_name) student "+base+search+" AND (:status='ALL' OR j.status=:status) ORDER BY j.queued_at DESC,j.payment_id LIMIT :limit OFFSET :offset"),params).mappings().all()
- return {'counts':{key:next((int(n) for state,n in counts if state==key),0) for key in ('PENDING','SUBMITTED','PRINTED','FAILED')},'items':[_jsonable_any(dict(row)) for row in rows[:limit]],'has_more':len(rows)>limit}
+ return {'older_pending':int(older),'counts':{key:next((int(n) for state,n in counts if state==key),0) for key in ('PENDING','SUBMITTED','PRINTED','FAILED')},'items':[_jsonable_any(dict(row)) for row in rows[:limit]],'has_more':len(rows)>limit}
 
 @router.post('/receipt-queue/{payment_id}/status')
 def receipt_queue_status(payment_id:UUID,body:ReceiptQueueStatusBody,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):

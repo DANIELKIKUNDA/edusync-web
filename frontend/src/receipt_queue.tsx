@@ -1,7 +1,8 @@
 import {printReceiptOnWorkstation, receiptWorkstationFormat} from './platform/receipt_print';
 import React,{useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
-import {receiptQueue,receiptQueuePdf,receiptQueueStatus,receiptQueueBatchStatus,type ReceiptQueueData,type ReceiptQueueItem,type ReceiptQueueStatus} from './api';
+import {confirmAction} from './platform/dialogs';
+import {receiptQueue,receiptQueuePdf,receiptQueueStatus,receiptQueueBatchStatus,receiptQueueClearOlder,type ReceiptQueueData,type ReceiptQueueItem,type ReceiptQueueStatus} from './api';
 import {friendlyError} from './platform/errors';
 import {formatDate,formatMoney} from './platform/format';
 import './checkout.css';
@@ -33,18 +34,24 @@ export default function ReceiptQueue({token,canPrint}:{token:string;canPrint:boo
   if(!idsToPrint.length)return;
   try{
    setBusy(true);setError('');setNotice('');
+   // Owner 2026-12-01: printed through the browser too, the receipts leave « À imprimer » (→ « Envoyés »); a failed status
+   // update only shows a message — it never prints a second time.
+   const sent=async()=>{try{await receiptQueueBatchStatus(token,idsToPrint,'SUBMITTED');setSelected([]);await load();}
+    catch{setError('Reçus envoyés à l’imprimante. La file n’a pas été mise à jour. Vérifiez les tickets avant de réimprimer.');}};
    const notice=await printReceiptOnWorkstation(format=>receiptQueuePdf(token,idsToPrint,format),()=>{
     setNotice('');setError('Le dialogue d’impression ne s’est pas ouvert. Utilisez « Ouvrir » pour imprimer.');
-   });
-   if(notice){
-    try{await receiptQueueBatchStatus(token,idsToPrint,'SUBMITTED');setSelected([]);await load();}
-    catch{setError('Reçus envoyés à l’imprimante. La file n’a pas été mise à jour. Vérifiez les tickets avant de réimprimer.');}
-   }
-   setNotice(notice ?? 'Après la sortie papier, confirmez les reçus en lot.');
+   },()=>void sent());
+   if(notice)await sent();
+   setNotice(notice ?? 'Reçus envoyés à l’impression. Un ticket n’est pas sorti ? Ouvrez « Envoyés » pour le réimprimer.');
   }catch(e){setError(friendlyError(e))}finally{setBusy(false)}
  }
  async function openItem(item:ReceiptQueueItem){try{setBusy(true);const pdf=await receiptQueuePdf(token,[item.payment_id],receiptWorkstationFormat());setPreview({url:URL.createObjectURL(pdf),title:`Reçu ${item.receipt_number}`})}catch(e){setError(friendlyError(e))}finally{setBusy(false)}}
  async function change(item:ReceiptQueueItem,status:'PENDING'|'PRINTED'|'FAILED'){try{setBusy(true);await receiptQueueStatus(token,item.payment_id,status,status==='FAILED'?'Imprimante indisponible ou impression interrompue':undefined);setSelected(ids=>ids.filter(id=>id!==item.payment_id));await load();setNotice(status==='PRINTED'?'Sortie papier confirmée par le caissier.':status==='FAILED'?'Échec conservé pour reprise.':'Reçu remis en attente.')}catch(e){setError(friendlyError(e))}finally{setBusy(false)}}
+ async function clearOlder(n:number){
+  if(!await confirmAction({title:'Classer les reçus des jours passés',message:`${n} reçu${n>1?'s':''} d’avant aujourd’hui quitte${n>1?'nt':''} « À imprimer » et passe${n>1?'nt':''} dans « Envoyés ». Un ticket manquant se réimprime depuis « Envoyés ». Les paiements ne changent pas.`,confirmLabel:'Classer'}))return;
+  try{setBusy(true);setError('');const r=await receiptQueueClearOlder(token);await load();setNotice(`${r.moved} reçu${r.moved>1?'s':''} classé${r.moved>1?'s':''} dans « Envoyés ».`);}
+  catch(e){setError(friendlyError(e))}finally{setBusy(false)}
+ }
  async function confirmSelected(idsToConfirm:string[]){
   try{setBusy(true);await receiptQueueBatchStatus(token,idsToConfirm,'PRINTED');setSelected([]);await load();setNotice('Sortie papier confirmée pour la sélection.');}
   catch(e){setError(friendlyError(e))}finally{setBusy(false)}
@@ -60,8 +67,10 @@ export default function ReceiptQueue({token,canPrint}:{token:string;canPrint:boo
  </form>
  <nav aria-label="État des reçus">{(['PENDING','SUBMITTED','PRINTED','FAILED','ALL'] as const).map(state=><button key={state} type="button" className={filter===state?'active':''} onClick={()=>{setFilter(state);setSelected([]);setPage(0)}}>{({PENDING:'À imprimer',SUBMITTED:'Envoyés',PRINTED:'Imprimés',FAILED:'Échecs',ALL:'Tous'} as const)[state]}{state!=='ALL'&&` · ${data.counts[state]}`}</button>)}</nav>
  {error&&<p className="receiptQueueError" role="alert">{error}</p>}{notice&&<p className="receiptQueueNotice" role="status">{notice}</p>}
+ {canPrint&&(data.older_pending??0)>0&&<div className="receiptQueueOlder" role="status"><span><b>{data.older_pending} reçu{(data.older_pending??0)>1?'s':''} des jours passés</b> attend{(data.older_pending??0)>1?'ent':''} encore. Déjà remis aux parents ?</span>
+  <button type="button" disabled={busy} onClick={()=>void clearOlder(data.older_pending??0)}>Les classer dans « Envoyés »</button></div>}
  {canPrint&&<div className="receiptQueueActions"><button type="button" disabled={busy||!ids.length} onClick={()=>void print(ids)}>Imprimer la sélection</button><button type="button" disabled={busy||!printable.length} onClick={()=>void print(printable.map(item=>item.payment_id))}>Imprimer les reçus affichés</button><button type="button" disabled={busy||!confirmable.length} onClick={()=>void confirmSelected(confirmable)}>Confirmer la sélection imprimée</button>{filter==='SUBMITTED'&&<button type="button" disabled={busy||!data.items.length} onClick={()=>void confirmSelected(data.items.filter(item=>item.status==='SUBMITTED').map(item=>item.payment_id))}>Confirmer la page imprimée</button>}{filter==='FAILED'&&<button type="button" disabled={busy||!data.items.length} onClick={()=>void retry()}>Réessayer les échecs</button>}</div>}
- <div className="receiptQueueList">{data.items.length===0?<p>{loadedView===viewKey?'Aucun reçu dans cette vue.':'Chargement des reçus…'}</p>:data.items.map(item=><article key={item.payment_id}><input type="checkbox" aria-label={`Sélectionner ${item.receipt_number}`} checked={selected.includes(item.payment_id)} onChange={e=>setSelected(current=>e.target.checked?[...current,item.payment_id]:current.filter(id=>id!==item.payment_id))}/><div><b>{item.receipt_number}</b><small>{item.student||'Élève'} · {formatDate(item.queued_at)} · {formatMoney(item.amount,item.currency)}</small><small>{item.status==='PENDING'?'En attente de sortie papier':item.status==='PRINTED'?'Sortie papier confirmée':item.status==='SUBMITTED'?'Envoyé à l’imprimante':'Échec à reprendre'}</small></div><div className="receiptQueueRowActions"><button type="button" disabled={busy} onClick={()=>void openItem(item)}>Ouvrir</button>{canPrint&&item.status!=='PRINTED'&&<>{item.status!=='SUBMITTED'&&<button type="button" disabled={busy} onClick={()=>void print([item.payment_id])}>Imprimer</button>}<button type="button" disabled={busy} onClick={()=>void change(item,'PRINTED')}>Confirmer imprimé</button>{item.status!=='FAILED'&&<button type="button" disabled={busy} onClick={()=>void change(item,'FAILED')}>Échec</button>}</>}</div></article>)}</div>
+ <div className="receiptQueueList">{data.items.length===0?<p>{loadedView===viewKey?'Aucun reçu dans cette vue.':'Chargement des reçus…'}</p>:data.items.map(item=><article key={item.payment_id}><input type="checkbox" aria-label={`Sélectionner ${item.receipt_number}`} checked={selected.includes(item.payment_id)} onChange={e=>setSelected(current=>e.target.checked?[...current,item.payment_id]:current.filter(id=>id!==item.payment_id))}/><div><b>{item.receipt_number}</b><small>{item.student||'Élève'} · {formatDate(item.queued_at)} · {formatMoney(item.amount,item.currency)}</small><small>{item.status==='PENDING'?'En attente de sortie papier':item.status==='PRINTED'?'Sortie papier confirmée':item.status==='SUBMITTED'?'Envoyé à l’imprimante':'Échec à reprendre'}</small></div><div className="receiptQueueRowActions"><button type="button" disabled={busy} onClick={()=>void openItem(item)}>Ouvrir</button>{canPrint&&item.status!=='PRINTED'&&<><button type="button" disabled={busy} onClick={()=>void print([item.payment_id])}>{item.status==='SUBMITTED'?'Réimprimer':'Imprimer'}</button><button type="button" disabled={busy} onClick={()=>void change(item,'PRINTED')}>Confirmer imprimé</button>{item.status!=='FAILED'&&<button type="button" disabled={busy} onClick={()=>void change(item,'FAILED')}>Échec</button>}</>}</div></article>)}</div>
  {(page>0||data.has_more)&&<nav aria-label="Pagination des reçus"><button type="button" disabled={busy||page===0} onClick={()=>{setSelected([]);setPage(page-1)}}>Précédent</button><span>Page {page+1}</span><button type="button" disabled={busy||!data.has_more} onClick={()=>{setSelected([]);setPage(page+1)}}>Suivant</button></nav>}
  {preview&&<div className="receiptQueuePreview"><div><b>{preview.title}</b><button type="button" onClick={()=>setPreview(null)}>← Retour</button>{canPrint&&<button type="button" onClick={()=>frame.current?.contentWindow?.print()}>Imprimer</button>}<a href={preview.url} download={`${preview.title}.pdf`}>Télécharger</a></div><iframe ref={frame} src={preview.url} title={preview.title}/></div>}
  </section></div>,document.body)}</div>

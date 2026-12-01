@@ -82,7 +82,8 @@ function QuickCheckout({token,can,onOpenCash}:{token:string;can:(p:string)=>bool
  async function showBasketReceipts(r:BasketResult){try{const b=await printBasketReceipts(token,r.basket_id,receiptWorkstationFormat()??printCfg?.receipt_format);setPreview({url:URL.createObjectURL(b),title:'Reçus du panier familial',ids:r.lines.map(l=>l.payment_id)})}catch(e){setMsg(friendlyError(e))}}
  async function printNow(loadPdf:(format?:ReceiptFormat)=>Promise<Blob>,browserError:string,ids?:string[]){
    try{
-     const notice=await printReceiptOnWorkstation(loadPdf,()=>setMsg(browserError));
+     // Owner 2026-12-01: printed through the browser too, the receipt leaves « À imprimer » (the queue count goes down).
+     const notice=await printReceiptOnWorkstation(loadPdf,()=>setMsg(browserError),ids?()=>{void registerReceiptSubmission(token,ids,'')}:undefined);
      if(notice)setMsg(ids ? await registerReceiptSubmission(token,ids,notice) : notice);
    }catch(e){setMsg(friendlyError(e))}
  }
