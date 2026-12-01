@@ -19,7 +19,36 @@ export default function FinanceFollowup({token, can, yearId, schoolName}: {token
   const [currency, setCurrency] = useState<'CDF' | 'USD'>('CDF'); const [fee, setFee] = useState(''); const [column, setColumn] = useState(''); const [cumulative, setCumulative] = useState(true);
   const [res, setRes] = useState<(FollowupResponse & {cachedAt?: number}) | null>(null); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   const [view, setView] = useState<View>('NOT'); const [q, setQ] = useState('');
-  useEffect(() => { listClassSelector(token, yearId, 'finance.recovery.monthly.read').then(c => { setClasses(c); }).catch(e => setErr(friendlyError(e))); }, [token, yearId]);
+  useEffect(() => {
+    let active = true;
+    let loading = false;
+    setClasses([]);
+    setErr('');
+    async function prepareClasses() {
+      if (loading) return;
+      loading = true;
+      try {
+        const allowed = await listClassSelector(token, yearId, 'finance.recovery.monthly.read');
+        if (!active) return;
+        setClasses(previous => previous.length && JSON.stringify(previous) === JSON.stringify(allowed) ? previous : allowed);
+        // One class at a time leaves bandwidth for the operator's current request.
+        for (const schoolClass of allowed) {
+          if (!active || navigator.onLine === false) break;
+          try {
+            const snapshot = await fetchFollowup(token, {class_id: schoolClass.id, cumulative: true, currency: 'CDF', year_id: yearId});
+            if (snapshot.cachedAt) break;
+          } catch { break; }
+        }
+      } catch (error) {
+        if (active) setErr(previous => previous || friendlyError(error));
+      } finally {
+        loading = false;
+      }
+    }
+    void prepareClasses();
+    window.addEventListener('online', prepareClasses);
+    return () => { active = false; window.removeEventListener('online', prepareClasses); };
+  }, [token, yearId]);
   const sections = useMemo(() => [...new Map(classes.map(c => [c.section_id, c.section_label ?? 'Section'])).entries()], [classes]);
   useEffect(()=>{setSection(v=>sections.some(([id])=>id===v)?v:sections.length===1?sections[0][0]:'');setClassId('');setColumn('')},[classes]);
   const classChoices = classes.filter(c => !section || c.section_id === section);
