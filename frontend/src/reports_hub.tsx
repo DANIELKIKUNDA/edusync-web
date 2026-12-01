@@ -73,12 +73,26 @@ function DailyReport({token, official}: {token: string; official: boolean}) {
 function GeneratedList({token}: {token: string}) {
   const [items, setItems] = useState<GeneratedReport[] | null>(null); const [err, setErr] = useState(''); const [q, setQ] = useState('');
   useEffect(() => { generatedReports(token).then(setItems).catch(e => setErr(friendlyError(e))); }, [token]);
-  const rows = (items ?? []).filter(r => !q.trim() || `${r.report_label} ${r.profile_code}`.toLowerCase().includes(q.trim().toLowerCase()));
+  const [generatedDay, setGeneratedDay] = useState('');
+  const search = q.trim().toLocaleLowerCase('fr');
+  const schoolDate = new Intl.DateTimeFormat('sv-SE', {
+    timeZone: 'Africa/Lubumbashi', year: 'numeric', month: '2-digit', day: '2-digit',
+  });
+  const rows = (items ?? []).filter(report =>
+    (!generatedDay || schoolDate.format(new Date(report.generated_at)) === generatedDay) &&
+    (!search || `${report.report_label} ${report.profile_code}`.toLocaleLowerCase('fr').includes(search))
+  );
   return <article className="rh-card"><div className="rh-row spread"><div><h4>Rapports générés</h4><p>Les rapports officiels numérotés et les rapports archivés sont également classés dans « Documents ».</p></div>
     <label className="rh-search"><NavGlyph g="search" size={15}/><input value={q} onFocus={e=>revealMobileField(e.currentTarget)} onChange={e => setQ(e.target.value)} placeholder="Numéro, profil…" aria-label="Rechercher un rapport"/></label></div>
+    <div className="rh-row">
+      <label className="rh-field"><span>Date de génération</span>
+        <DateInput aria-label="Date de génération" value={generatedDay} onChange={e => setGeneratedDay(e.target.value)}/>
+      </label>
+      {(generatedDay || q) && <button type="button" className="softBtn" onClick={() => { setGeneratedDay(''); setQ(''); }}>Réinitialiser les filtres</button>}
+    </div>
     {err && <div className="error" role="alert">{err}</div>}
     <div className="rh-table" role="table" aria-label="Rapports générés"><div className="rh-tr rh-th" role="row"><span>N°</span><span>Profil</span><span>Période</span><span>Du</span><span>Au</span><span>Généré le</span></div>
-      {rows.map(r => <div className="rh-tr" role="row" key={r.id}><span data-label="N°"><b>{r.report_label}</b></span><span data-label="Profil">{r.profile_code}</span><span data-label="Période">{PERIOD[r.period_type] ?? r.period_type}</span><span data-label="Du">{frDay(r.start_date)}</span><span data-label="Au">{frDay(r.end_date)}</span><span data-label="Généré le">{new Date(r.generated_at).toLocaleString('fr-FR', {dateStyle: 'short', timeStyle: 'short'})}</span></div>)}
-      {items && rows.length === 0 && <p className="rh-empty">Aucun rapport officiel généré pour le moment.</p>}
+      {rows.map(r => <div className="rh-tr" role="row" key={r.id}><span data-label="N°"><b>{r.report_label}</b></span><span data-label="Profil">{r.profile_code}</span><span data-label="Période">{PERIOD[r.period_type] ?? r.period_type}</span><span data-label="Du">{frDay(r.start_date)}</span><span data-label="Au">{frDay(r.end_date)}</span><span data-label="Généré le">{new Date(r.generated_at).toLocaleString('fr-FR', {dateStyle: 'short', timeStyle: 'short', timeZone: 'Africa/Lubumbashi'})}</span></div>)}
+      {items && rows.length === 0 && <p className="rh-empty">{generatedDay || search ? 'Aucun rapport ne correspond aux filtres.' : 'Aucun rapport généré pour le moment.'}</p>}
       {!items && !err && <p className="rh-empty">Chargement…</p>}</div></article>;
 }
