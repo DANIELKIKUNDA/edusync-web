@@ -45,7 +45,7 @@ mv AS (
   SELECT l.historical_paid_on, l.currency, COALESCE(ft.label, fc.label), l.amount FROM financial_history_import_ledger l
     JOIN finance_charges fc ON fc.id=l.charge_id AND fc.school_id=l.school_id JOIN enrollments e ON e.id=fc.enrollment_id
     LEFT JOIN fee_types ft ON ft.id=fc.fee_type_id
-   WHERE l.school_id=%(sid)s AND e.academic_year_id=%(yid)s AND l.historical_paid_on >= (SELECT least(y, w) FROM b))
+   WHERE l.school_id=%(sid)s AND e.academic_year_id=%(yid)s AND l.historical_paid_on >= (SELECT least(y, w) FROM b) AND NOT EXISTS (SELECT 1 FROM financial_history_cancellations hx WHERE hx.ledger_id=l.id))
 SELECT mv.currency, mv.fee,
        COALESCE(sum(amount) FILTER (WHERE bday = b.d),0) AS today,
        COALESCE(sum(amount) FILTER (WHERE bday >= b.w AND bday <= b.d),0) AS week,

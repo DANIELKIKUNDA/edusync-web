@@ -3,8 +3,9 @@
 // USD never mixed), every obligation of the current enrollment with its balance, every payment with its receipt.
 import React, {useEffect, useMemo, useState} from 'react';
 import {toast} from 'sonner';
-import {getStudentAccount, printReceipt, studentAccountPdf, type StudentAccount} from './api';
+import {cancelHistoryLine, getStudentAccount, printReceipt, studentAccountPdf, type StudentAccount} from './api';
 import {friendlyError} from './platform/errors';
+import {promptText} from './platform/dialogs';
 import {previewPdf} from './document_io';
 import './student_finance.css';
 
@@ -21,9 +22,16 @@ export function StudentFinancePanel({token, studentId, can}: {token: string; stu
   const [err, setErr] = useState('');
   const [view, setView] = useState<'charges' | 'payments'>('charges');
   const [onlyOpen, setOnlyOpen] = useState(false);
+  const [reload, setReload] = useState(0);
   useEffect(() => { let alive = true; setData(null); setErr('');
     getStudentAccount(token, studentId).then(d => { if (alive) setData(d); }).catch(e => { if (alive) setErr(friendlyError(e)); });
-    return () => { alive = false; }; }, [token, studentId]);
+    return () => { alive = false; }; }, [token, studentId, reload]);
+  // Owner, 2026-12-01: a payment taken over on the wrong child is cancelled here, one line at a time, by a responsible person.
+  async function cancelTakeover(ledgerId: string, what: string) {
+    const reason = await promptText({title: 'Annuler cette ligne de reprise', label: `Motif (${what})`, placeholder: 'Ex. paiement inscrit sur le mauvais enfant', confirmLabel: 'Annuler la ligne', minLength: 3});
+    if (!reason) return;
+    try { await cancelHistoryLine(token, ledgerId, reason); toast.success('Ligne de reprise annulée : le mois redevient dû'); setReload(x => x + 1); } catch (e) { toast.error(friendlyError(e)); }
+  }
   const charges = useMemo(() => (data?.charges ?? []).filter(c => !onlyOpen || Number(c.balance) > 0), [data, onlyOpen]);
   async function statement() { try { previewPdf(await studentAccountPdf(token, studentId)); } catch (e) { toast.error(friendlyError(e)); } }
   async function receipt(id: string, no: string) { try { previewPdf(await printReceipt(token, id)); toast.success(`Reçu ${no} ouvert`); } catch (e) { toast.error(friendlyError(e)); } }
@@ -52,7 +60,8 @@ export function StudentFinancePanel({token, studentId, can}: {token: string; stu
             {!!c.settlements?.length && <ul className="sf-settled" aria-label={`Paiements de ${c.label}`}>{c.settlements.map((t, i) => <li key={i} className={t.cancelled ? 'void' : ''}>
               <span>Payé le <b>{fullDay(t.date)}</b></span>
               <span>{t.kind === 'CAISSE' && t.payment_id && can('finance.receipts.reprint') ? <button type="button" className="sf-link" onClick={() => void receipt(t.payment_id!, t.proof ?? '')}>reçu {t.proof}</button> : <>{KIND[t.kind] ?? t.kind}{t.kind === 'CAISSE' && t.proof ? ` ${t.proof}` : t.kind !== 'CAISSE' && t.proof ? ` · ${t.proof}` : ''}</>}</span>
-              <b>{money(t.amount, c.currency)}</b>{t.cancelled && <em className="sf-chip due">Annulé</em>}</li>)}</ul>}</div>; })}
+              <b>{money(t.amount, c.currency)}</b>{t.cancelled && <em className="sf-chip due">Annulé</em>}
+              {t.kind === 'REPRISE' && !t.cancelled && t.ledger_id && can('finance.payments.reverse.supervisor') && <button type="button" className="sf-link" onClick={() => void cancelTakeover(t.ledger_id!, `${c.label} · ${money(t.amount, c.currency)}`)}>Annuler</button>}</li>)}</ul>}</div>; })}
         {charges.length === 0 && <p className="sf-empty">{onlyOpen ? 'Tout est soldé.' : 'Aucun frais.'}</p>}
       </div> : <div className="sf-table" role="table" aria-label="Paiements de l’élève">
         <div className="sf-row sf-pay sf-th" role="row"><span>Reçu</span><span>Date</span><span>Mode</span><span>Montant</span><span>Statut</span></div>

@@ -253,6 +253,8 @@ def main() -> None:
             ("0127_pedagogy_grades_conduct_facts", "0127_pedagogy_grades_conduct_facts.sql"),
             # 0128-0136: V2 pedagogy branch. Riziki takeover 2026-11-29: deferral of an enrollment obligation (June).
             ("0137_finance_enrollment_deferrals", "0137_finance_enrollment_deferrals.sql"),
+            # 2026-12-01: cancel one line of an executed finance-history takeover (append-only counter-entry).
+            ("0138_finance_history_line_cancellations", "0138_finance_history_line_cancellations.sql"),
         ]
         # CI only (rbac-contract job): stop after a given migration to snapshot the state BEFORE a later one.
         until = os.environ.get("EDUSYNC_MIGRATE_UNTIL", "").strip()

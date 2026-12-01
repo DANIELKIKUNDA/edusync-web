@@ -368,12 +368,14 @@ class PostgresPeriodicReportsRepository:
                 JOIN finance_cash_sessions s ON s.id=p.cash_session_id LEFT JOIN finance_payment_reversals r ON r.payment_id=p.id
                WHERE a.school_id=:s AND a.charge_id=ANY(CAST(:ids AS uuid[]))
               UNION ALL
-              SELECT l.charge_id, l.historical_paid_on, coalesce(l.historical_reference, 'Reprise'), l.amount, 'REPRISE', NULL, false
+              SELECT l.charge_id, l.historical_paid_on, coalesce(l.historical_reference, 'Reprise'), l.amount, 'REPRISE', CAST(l.id AS text),
+                     EXISTS (SELECT 1 FROM financial_history_cancellations hx WHERE hx.ledger_id=l.id)
                 FROM financial_history_import_ledger l WHERE l.school_id=:s AND l.charge_id=ANY(CAST(:ids AS uuid[]))
               UNION ALL
               SELECT g.charge_id, CAST(g.created_at AS date), coalesce(g.reference, g.reason), g.amount, 'HORS_CAISSE', NULL, false
                 FROM finance_charge_regularizations g WHERE g.school_id=:s AND g.charge_id=ANY(CAST(:ids AS uuid[]))
                  AND NOT EXISTS (SELECT 1 FROM financial_history_import_ledger l WHERE l.regularization_id=g.id)
+                 AND g.reverses_id IS NULL AND NOT EXISTS (SELECT 1 FROM finance_charge_regularizations gx WHERE gx.reverses_id=g.id)
               UNION ALL
               SELECT n.charge_id, CAST(n.confirmed_at AS date), coalesce(n.reference, n.period_label, 'Retenue sur salaire'), n.amount, 'RETENUE', NULL,
                      EXISTS (SELECT 1 FROM finance_noncash_cancellations x WHERE x.settlement_id=n.id)
@@ -381,7 +383,10 @@ class PostgresPeriodicReportsRepository:
               ORDER BY 2, 3"""), {"s": school_id, "ids": ids}).mappings().all()
             for r in rows:
                 settled.setdefault(str(r["charge_id"]), []).append({"date": str(r["on_date"]) if r["on_date"] else None, "proof": r["proof"],
-                    "amount": str(money(r["amount"])), "kind": r["kind"], "payment_id": r["payment_id"], "cancelled": bool(r["cancelled"])})
+                    "amount": str(money(r["amount"])), "kind": r["kind"], "cancelled": bool(r["cancelled"]),
+                    # REPRISE: the id is the takeover ledger line (« Annuler cette ligne de reprise »), never a cash payment
+                    "payment_id": None if r["kind"] == "REPRISE" else r["payment_id"],
+                    **({"ledger_id": r["payment_id"]} if r["kind"] == "REPRISE" else {})})
         summary: dict[str, dict[str, Decimal]] = {}
         for ch in charges:
             b = summary.setdefault(ch["currency"], {"net_expected": Decimal("0"), "paid": Decimal("0"), "balance": Decimal("0")})

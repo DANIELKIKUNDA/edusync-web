@@ -163,6 +163,11 @@ jobs:
         env:
           CI: "true"
         run: python ../tools/ci/student_edit_postgres_integration.py
+      - name: Annuler une ligne de reprise (contre-écriture, responsable, audit) — PostgreSQL réel
+        working-directory: backend
+        env:
+          CI: "true"
+        run: python ../tools/ci/history_line_cancel_postgres_integration.py
       - name: Bascule de rôle « Je travaille comme… » (droits réduits au rôle, audit) — PostgreSQL réel
         working-directory: backend
         env:
