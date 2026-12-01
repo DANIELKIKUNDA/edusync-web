@@ -72,7 +72,10 @@ class PostgresFinanceRecoveryRepository:
         sql=f"""SELECT ft.id fee_type_id,COALESCE(ft.label,fc.label) fee,sum(fc.effective_net_amount) expected,
                  sum(fc.paid_amount+fc.outside_cash_amount) regularized,
                  sum(greatest(fc.effective_net_amount-fc.paid_amount-fc.outside_cash_amount,0)) remaining,
-                 sum(greatest(fc.effective_net_amount-fc.paid_amount-fc.outside_cash_amount,0)) FILTER (WHERE fc.due_date IS NULL OR fc.due_date<=CURRENT_DATE) overdue,
+                 sum(greatest(fc.effective_net_amount-fc.paid_amount-fc.outside_cash_amount,0)) FILTER (WHERE
+                   (fc.periodicity='MONTHLY' AND fc.due_date IS NOT NULL
+                    AND date_trunc('month',fc.due_date)<date_trunc('month',CURRENT_DATE))
+                   OR (fc.periodicity<>'MONTHLY' AND (fc.due_date IS NULL OR fc.due_date<=CURRENT_DATE))) overdue,
                  count(DISTINCT fc.enrollment_id) FILTER (WHERE fc.effective_net_amount>fc.paid_amount+fc.outside_cash_amount) debtors
           FROM finance_charge_effective fc JOIN enrollments e ON e.id=fc.enrollment_id
           JOIN school_classes sc ON sc.id=e.class_id AND sc.school_id=e.school_id
@@ -283,7 +286,11 @@ class PostgresFinanceRecoveryRepository:
         f_charge,f_args=[],[]
         if fee_type_id is not None: f_charge.append('fc.fee_type_id=%s'); f_args.append(fee_type_id)
         if period_order is not None: f_charge.append('fc.period_order=%s'); f_args.append(period_order)
-        else: f_charge.append('(fc.due_date IS NULL OR fc.due_date<=%s)'); f_args.append(as_of)
+        else:
+            f_charge.append("""((fc.periodicity='MONTHLY' AND fc.due_date IS NOT NULL
+                              AND date_trunc('month',fc.due_date)<date_trunc('month',%s::date))
+                             OR (fc.periodicity<>'MONTHLY' AND (fc.due_date IS NULL OR fc.due_date<=%s)))""")
+            f_args.extend((as_of,as_of))
         charge_filter=' AND '.join(f_charge)
         common="""s.matricule,concat_ws(' ',s.last_name,s.middle_name,s.first_name) student_name,e.enrolled_on,
               sc.id class_id,sc.label class_label,ss.id section_id,ss.label section_label"""
@@ -310,7 +317,11 @@ class PostgresFinanceRecoveryRepository:
         f_sched,fs_args=[],[]
         if fee_type_id is not None: f_sched.append('fs.fee_type_id=%s'); fs_args.append(fee_type_id)
         if period_order is not None: f_sched.append('fs.period_order=%s'); fs_args.append(period_order)
-        else: f_sched.append('(fs.due_date IS NULL OR fs.due_date<=%s)'); fs_args.append(as_of)
+        else:
+            f_sched.append("""((ft.periodicity='MONTHLY' AND fs.due_date IS NOT NULL
+                             AND date_trunc('month',fs.due_date)<date_trunc('month',%s::date))
+                            OR (ft.periodicity<>'MONTHLY' AND (fs.due_date IS NULL OR fs.due_date<=%s)))""")
+            fs_args.extend((as_of,as_of))
         # Monthly periods the annual policy did not make due (arrival after the cut-off day): no charge exists for them.
         arrivals=f"""SELECT DISTINCT e.id enrollment_id,{common},coalesce(fs.period_label,ft.label) period_label,fs.period_order,'ARRIVAL' reason
             FROM finance_exigibility_assessments a JOIN fee_schedules fs ON fs.id=a.schedule_id AND fs.school_id=a.school_id

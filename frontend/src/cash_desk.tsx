@@ -238,14 +238,14 @@ function SessionDrawer({token, can, session: row, schoolName, onClose}: {token: 
 function Supervision({token, can}: {token: string; can: (p: string) => boolean}) {
   const [day, setDay] = useState(iso(new Date())); const [global, setGlobal] = useState<any>(null); const [err, setErr] = useState('');
   useEffect(() => { if (!can('finance.cash.other.read')) return; setErr(''); cashDaySummary(token, day).then(setGlobal).catch(e => setErr(friendlyError(e))); }, [token, day]);
-  const row = (currency: Cur, x: any) => <tr key={currency}><th>{currency === 'CDF' ? 'FC' : currency}</th><td>{money(x.opening, currency)}</td><td>{money(x.receipts, currency)}</td>
-    <td>{money(fromCents(cents(x.expenses) + cents(x.reversals) + cents(x.supervisor_reversals)), currency)}</td><td><b>{money(x.expected_cash, currency)}</b></td></tr>;
+  const row = (currency: Cur, x: any) => <tr key={currency}><th data-label="Devise">{currency === 'CDF' ? 'FC' : currency}</th><td data-label="Fonds initiaux">{money(x.opening, currency)}</td><td data-label="Entrées">{money(x.receipts, currency)}</td>
+    <td data-label="Sorties">{money(fromCents(cents(x.expenses) + cents(x.reversals) + cents(x.supervisor_reversals)), currency)}</td><td data-label="Solde théorique"><b>{money(x.expected_cash, currency)}</b></td></tr>;
   return <section className="cd-card cd-superCard">
     <header className="cd-cardHead"><div><h4>Supervision des caisses</h4><small>Contrôle autorisé : toutes les caisses de l’école pour la journée choisie.</small></div>
       <label className="cd-field inline"><span>Journée</span><DateInput value={day} max={iso(new Date())} onChange={e => setDay(e.target.value)}/></label></header>
     {err && <div className="error" role="alert">{err}</div>}
     {can('finance.cash.other.read') && global && <div className="cashGlobal"><b>Situation globale des caisses</b> <small>{global.open_count} ouverte(s) · {global.closed_count} clôturée(s)</small>
-      <div className="cashTableWrap"><table className="cashSummaryTable"><thead><tr><th>Devise</th><th>Fonds initiaux</th><th>Entrées</th><th>Sorties</th><th>Solde théorique global</th></tr></thead>
+      <div className="cashTableWrap mobileCards"><table className="cashSummaryTable"><thead><tr><th>Devise</th><th>Fonds initiaux</th><th>Entrées</th><th>Sorties</th><th>Solde théorique global</th></tr></thead>
         <tbody>{row('CDF', global.currencies.CDF)}{row('USD', global.currencies.USD)}</tbody></table></div></div>}
     <SchoolDayPanel token={token} can={can} day={day}/>
   </section>;
