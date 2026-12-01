@@ -101,12 +101,12 @@ export function SchoolDayPanel({token, can, day}: {token: string; can: (p: strin
     <div className="cashHistoryHead compact"><div><b>Journée de caisse de l’école</b><span>{d.closed ? 'Clôturée' : 'Ouverte'} · {d.sessions} caisse(s), dont {d.open_sessions} ouverte(s){d.reopen_reason ? ` · rouverte : ${d.reopen_reason}` : ''}</span></div>
       <span className={`cashState ${d.closed ? 'closed' : 'open'}`}><i/>{d.closed ? 'CLÔTURÉE' : 'OUVERTE'}</span></div>
     {error && <div className="error" role="alert">{error}</div>}
-    <div className="cashTableWrap"><table className="cashSummaryTable"><thead><tr><th>Devise</th><th>Entrées</th><th>Sorties</th><th>Net</th></tr></thead>
-      <tbody>{d.totals.map(t => <tr key={t.currency}><th>{t.currency === 'CDF' ? 'FC' : t.currency}</th><td>{money(t.entries, t.currency)}</td><td>{money(t.outflows, t.currency)}</td><td><b>{money(t.net, t.currency)}</b></td></tr>)}
+    <div className="cashTableWrap mobileCards"><table className="cashSummaryTable"><thead><tr><th>Devise</th><th>Entrées</th><th>Sorties</th><th>Net</th></tr></thead>
+      <tbody>{d.totals.map(t => <tr key={t.currency}><th data-label="Devise">{t.currency === 'CDF' ? 'FC' : t.currency}</th><td data-label="Entrées">{money(t.entries, t.currency)}</td><td data-label="Sorties">{money(t.outflows, t.currency)}</td><td data-label="Solde net"><b>{money(t.net, t.currency)}</b></td></tr>)}
         {d.totals.length === 0 && <tr><td colSpan={4}>Aucune opération ce jour.</td></tr>}</tbody></table></div>
     {!!d.by_fee?.length && <details className="dayFees" open><summary>Répartition par type de frais</summary>
-      <div className="cashTableWrap"><table className="cashSummaryTable"><thead><tr><th>Frais</th><th>Entrées</th><th>Sorties</th><th>Solde</th></tr></thead>
-        <tbody>{d.by_fee.map((x, i) => <tr key={i}><th>{x.fee}</th><td>{money(x.entries, x.currency)}</td><td>{money(x.outflows, x.currency)}</td><td><b>{money(x.balance, x.currency)}</b></td></tr>)}</tbody></table></div></details>}
+      <div className="cashTableWrap mobileCards"><table className="cashSummaryTable"><thead><tr><th>Frais</th><th>Entrées</th><th>Sorties</th><th>Solde</th></tr></thead>
+        <tbody>{d.by_fee.map((x, i) => <tr key={i}><th data-label="Frais">{x.fee}</th><td data-label="Entrées">{money(x.entries, x.currency)}</td><td data-label="Sorties">{money(x.outflows, x.currency)}</td><td data-label="Solde"><b>{money(x.balance, x.currency)}</b></td></tr>)}</tbody></table></div></details>}
     {d.details.length > 0 && <ul className="dayDetails">{d.details.map((x, i) => <li key={i}><span>{x.label} · {x.direction === 'ENTREE' ? 'entrée' : 'sortie'}</span><b>{money(x.amount, x.currency)}</b></li>)}</ul>}
     {canReverse && !!d.operations?.length && <details className="dayOps"><summary>Encaissements du jour (contre-opération supérieure)</summary>
       <ul>{d.operations.filter(o => o.payment_id).map(o => <li key={o.payment_id!}><span>{o.reference} · {o.user_name || '—'}</span><b>{money(o.amount, o.currency)}</b>
