@@ -208,7 +208,7 @@ def group_decision(b: GroupDecisionBody, actor: ActorContext = Depends(require_s
    raise HTTPException(409, f"{p['student']} — {p['fee_label']} : {e}") from e
   return out
 
-# Report d'une obligation d'inscription (propriétaire, 29/11/2026, reprise Riziki : la famille Kasongo Kyamata paiera juin
+# Report d'une obligation d'inscription (propriétaire, 29/11/2026, reprise Riziki : une famille paiera juin
 # plus tard). Décidé par la direction, avec motif et date limite ; le frais reste dû ; les autres mois s'encaissent ; annulable.
 class DeferralBody(BaseModel):
  charge_id:UUID;until_date:date;reason:str=Field(min_length=3,max_length=700)
