@@ -3,7 +3,7 @@
 // refused by the server (with its reason). The status chip shows what is waiting.
 import React, {useEffect, useRef, useState} from 'react';
 import {toast} from 'sonner';
-import {configureOutbox, savePack, subscribeOutbox, syncOutbox, type OutboxState} from './outbox';
+import {configureOutbox, savePack, subscribeOutbox, type OutboxState} from './outbox';
 import {DeviceOutbox} from './device_outbox';
 
 const PACK_EVERY_MS = 10 * 60_000;
@@ -25,14 +25,17 @@ export function useSchoolOffline(session: {token: string; school: {id: string}; 
   // Offline pack: downloaded in the background when online, refreshed every 10 minutes and after each synchronisation.
   useEffect(() => {
     if (!session.permissions.includes('finance.checkout.offline_cash')) return;
-    let stop = false;
-    const pull = async () => { if (stop || navigator.onLine === false) return;
-      try { const r = await fetch('/api/v1/finance/checkout/offline-pack', {headers: {Authorization: `Bearer ${tokenRef.current}`}});
-        if (r.ok && r.headers.get('X-EduSync-Offline') !== 'pack') { const j = await r.json(); await savePack({generatedAt: j.generated_at, people: j.people, balances: j.balances}); } }
-      catch { /* offline: keep the previous pack */ } };
-    const after = () => { void syncOutbox().then(pull); };
+    const controller = new AbortController();
+    let pulling = false;
+    const pull = async () => { if (controller.signal.aborted || pulling || navigator.onLine === false) return;
+      pulling = true;
+      try { const r = await fetch('/api/v1/finance/checkout/offline-pack', {signal: controller.signal, headers: {Authorization: `Bearer ${tokenRef.current}`}});
+        if (r.ok && r.headers.get('X-EduSync-Offline') !== 'pack') { const j = await r.json(); if (controller.signal.aborted) return; await savePack({generatedAt: j.generated_at, people: j.people, balances: j.balances}); } }
+      catch { /* offline: keep the previous pack */ } finally { pulling = false; } };
+    const after = () => { void pull(); };
+    window.addEventListener('online', after);
     void pull(); const t = setInterval(pull, PACK_EVERY_MS); window.addEventListener('edusync:outbox-synced', after);
-    return () => { stop = true; clearInterval(t); window.removeEventListener('edusync:outbox-synced', after); };
+    return () => { controller.abort(); window.removeEventListener('online', after); clearInterval(t); window.removeEventListener('edusync:outbox-synced', after); };
   }, [session.school.id, session.user.id, session.permissions.join(',')]);
 }
 
