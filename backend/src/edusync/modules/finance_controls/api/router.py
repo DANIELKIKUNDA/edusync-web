@@ -277,3 +277,37 @@ def student_deferrals(student_id:UUID,actor:ActorContext=Depends(require_school_
     WHERE e.school_id=:s AND e.student_id=:st AND e.status='VALIDATED'"""),{'s':str(actor.school_id),'st':str(student_id)}).scalar()
  if e is None:return {'enrollment_id':None,'items':[],'deferrable':[]}
  return {'enrollment_id':str(e),**list_deferrals(e,actor,services)}
+
+# Annuler UNE ligne de reprise (propriétaire, 01/12/2026, Riziki : l'octobre d'un enfant avait été repris sur
+# son frère). Même autorité que la contre-opération d'un encaissement d'une caisse clôturée (responsable). Rien n'est effacé :
+# une contre-écriture négative annule le règlement hors caisse, la ligne reste visible « annulée », tout est tracé.
+class HistoryCancelBody(BaseModel):reason:str=Field(min_length=3,max_length=500)
+@router.post('/history-lines/{ledger_id}/cancel')
+def cancel_history_line(ledger_id:UUID,b:HistoryCancelBody,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
+ need(actor,'finance.payments.reverse.supervisor')
+ reason=' '.join(b.reason.split())
+ from sqlalchemy.exc import IntegrityError
+ try:return _cancel_history_line(ledger_id,reason,actor,services)
+ except IntegrityError as e:raise HTTPException(409,'Cette ligne de reprise est déjà annulée') from e
+def _cancel_history_line(ledger_id,reason,actor,services):
+ with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as c:
+  l=c.execute(text("""SELECT l.id,l.charge_id,l.regularization_id,l.amount,l.currency,l.historical_paid_on,l.historical_reference,fc.label
+    FROM financial_history_import_ledger l JOIN finance_charges fc ON fc.id=l.charge_id AND fc.school_id=l.school_id
+    WHERE l.school_id=:s AND l.id=:i"""),{'s':str(actor.school_id),'i':str(ledger_id)}).mappings().first()
+  if l is None:raise HTTPException(404,'Ligne de reprise introuvable')
+  guard_student(c,actor,'finance.payments.reverse.supervisor',charge_id=l['charge_id'])
+  if c.execute(text("SELECT 1 FROM financial_history_cancellations WHERE school_id=:s AND ledger_id=:i"),{'s':str(actor.school_id),'i':str(ledger_id)}).first():
+   raise HTTPException(409,'Cette ligne de reprise est déjà annulée')
+  g=c.execute(text("SELECT amount,reference,created_at FROM finance_charge_regularizations WHERE school_id=:s AND id=:g"),
+              {'s':str(actor.school_id),'g':str(l['regularization_id'])}).mappings().first()
+  if g is None:raise HTTPException(409,'Règlement de reprise introuvable')
+  # même date que la ligne annulée : l'argent n'a jamais été reçu, les totaux de cette période sont corrigés, pas ceux d'aujourd'hui
+  rid=c.execute(text("""INSERT INTO finance_charge_regularizations(school_id,charge_id,amount,reason,reference,actor_user_id,created_at,reverses_id)
+    VALUES(:s,:c,:a,:r,:ref,:u,:dt,:g) RETURNING id"""),{'s':str(actor.school_id),'c':str(l['charge_id']),'a':-g['amount'],'r':('Annulation de reprise : '+reason)[:240],
+    'ref':g['reference'],'u':str(actor.user_id),'dt':g['created_at'],'g':str(l['regularization_id'])}).scalar_one()
+  cid=c.execute(text("""INSERT INTO financial_history_cancellations(school_id,ledger_id,reversal_regularization_id,reason,cancelled_by)
+    VALUES(:s,:l,:g,:r,:u) RETURNING id"""),{'s':str(actor.school_id),'l':str(ledger_id),'g':str(rid),'r':reason,'u':str(actor.user_id)}).scalar_one()
+  out={'id':str(cid),'ledger_id':str(ledger_id),'charge_id':str(l['charge_id']),'label':l['label'],'amount':str(l['amount']),'currency':l['currency'],
+       'paid_on':str(l['historical_paid_on']),'reference':l['historical_reference'],'cancelled':True}
+  _audit(c,actor,'CANCEL_FINANCE_HISTORY_LINE','FinanceHistoryLine',ledger_id,{'cancelled':False,'amount':str(l['amount'])},out,reason=reason)
+  return out
