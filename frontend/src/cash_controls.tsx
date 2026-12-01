@@ -108,9 +108,20 @@ export function SchoolDayPanel({token, can, day}: {token: string; can: (p: strin
       <div className="cashTableWrap"><table className="cashSummaryTable"><thead><tr><th>Frais</th><th>Entrées</th><th>Sorties</th><th>Solde</th></tr></thead>
         <tbody>{d.by_fee.map((x, i) => <tr key={i}><th>{x.fee}</th><td>{money(x.entries, x.currency)}</td><td>{money(x.outflows, x.currency)}</td><td><b>{money(x.balance, x.currency)}</b></td></tr>)}</tbody></table></div></details>}
     {d.details.length > 0 && <ul className="dayDetails">{d.details.map((x, i) => <li key={i}><span>{x.label} · {x.direction === 'ENTREE' ? 'entrée' : 'sortie'}</span><b>{money(x.amount, x.currency)}</b></li>)}</ul>}
-    {canReverse && !!d.operations?.length && <details className="dayOps"><summary>Encaissements du jour (contre-opération supérieure)</summary>
-      <ul>{d.operations.filter(o => o.payment_id).map(o => <li key={o.payment_id!}><span>{o.reference} · {o.user_name || '—'}</span><b>{money(o.amount, o.currency)}</b>
-        {o.reversed ? <small>Contre-opération faite</small> : !d.closed && <button className="ghost" onClick={() => askReversal(o.payment_id!, o.reference)}>Contre-opération</button>}</li>)}</ul></details>}
+    {!!d.operations?.length && <details className="dayOps"><summary>Opérations de la journée ({d.operations.length})</summary>
+      <ul>{d.operations.map((operation, index) => {
+        const entry = operation as typeof operation & {party?: string; allocation_detail?: string};
+        return <li key={entry.payment_id ?? index}>
+          <span><b>{entry.party || entry.reference || 'Mouvement de caisse'}</b><br/>
+            <small>{entry.direction === 'ENTREE' ? 'Entrée' : 'Sortie'} · {entry.reference} · {entry.user_name || '—'}</small>
+            {entry.reason && <><br/><small>{entry.reason}</small></>}
+            {entry.allocation_detail && <><br/><small>{entry.direction === 'SORTIE' && 'Compte : '}{entry.allocation_detail}</small></>}
+          </span>
+          <b>{money(entry.amount, entry.currency)}</b>
+          {entry.reversed ? <small>Contre-opération faite</small> : canReverse && entry.payment_id && !d.closed && d.day === today &&
+            <button type="button" className="ghost" onClick={() => askReversal(entry.payment_id!, [entry.party, money(entry.amount, entry.currency), entry.reference].filter(Boolean).join(' · '))}>Annuler le paiement</button>}
+        </li>;
+      })}</ul></details>}
     <div className="dayActions">
       {can('finance.cash.journal.export') && <button className="softBtn" onClick={() => void openPdf(token, 'journal', d.day)}>Journal de caisse (PDF)</button>}
       {can('finance.reports.daily.generate') && <button className="softBtn" onClick={() => void openPdf(token, 'report', d.day)}>Rapport journalier (PDF)</button>}
