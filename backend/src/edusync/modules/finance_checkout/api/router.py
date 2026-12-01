@@ -303,7 +303,7 @@ class ReceiptQueueStatusBody(BaseModel):
  reason:str|None=Field(default=None,max_length=240)
 
 @router.get('/receipt-queue')
-def receipt_queue(status:str=Query('PENDING',pattern='^(PENDING|PRINTED|FAILED|ALL)$'),limit:int=Query(50,ge=1,le=200),
+def receipt_queue(status:str=Query('PENDING',pattern='^(PENDING|SUBMITTED|PRINTED|FAILED|ALL)$'),limit:int=Query(50,ge=1,le=200),
                   offset:int=Query(0,ge=0),q:str=Query('',max_length=120),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
  need(actor,'finance.receipts.read')
  own='' if 'finance.cash.other.read' in actor.permissions else ' AND p.actor_user_id=:uid'
