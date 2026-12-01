@@ -16,7 +16,7 @@ import {DateInput} from './platform/date_input';
 
 type Key = 'daily' | 'periodic' | 'sales' | 'analyses' | 'templates' | 'history';
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const PERIOD: Record<string, string> = {JOURNALIER: 'Journalier', HEBDOMADAIRE: 'Hebdomadaire', MENSUEL: 'Mensuel', PERSONNALISE: 'Personnalisé'};
+const PERIOD: Record<string, string> = {JOURNALIER: 'Journalier', HEBDOMADAIRE: 'Hebdomadaire', MENSUEL: 'Mensuel', PERSONNALISE: 'Personnalisé', ARCHIVE: 'Document archivé'};
 const frDay=(v:string)=>{const [y,m,d]=v.split('-').map(Number);return y&&m&&d?new Date(y,m-1,d).toLocaleDateString('fr-FR') : v};
 const revealMobileField=(el:HTMLElement)=>{if(!window.matchMedia?.('(max-width: 800px)').matches)return;window.setTimeout(()=>el.scrollIntoView({block:'center',behavior:'smooth'}),180)};
 
@@ -74,7 +74,7 @@ function GeneratedList({token}: {token: string}) {
   const [items, setItems] = useState<GeneratedReport[] | null>(null); const [err, setErr] = useState(''); const [q, setQ] = useState('');
   useEffect(() => { generatedReports(token).then(setItems).catch(e => setErr(friendlyError(e))); }, [token]);
   const rows = (items ?? []).filter(r => !q.trim() || `${r.report_label} ${r.profile_code}`.toLowerCase().includes(q.trim().toLowerCase()));
-  return <article className="rh-card"><div className="rh-row spread"><div><h4>Rapports officiels générés</h4><p>Chaque rapport officiel reçoit un numéro unique ; le document est classé dans « Documents ».</p></div>
+  return <article className="rh-card"><div className="rh-row spread"><div><h4>Rapports générés</h4><p>Les rapports officiels numérotés et les rapports archivés sont également classés dans « Documents ».</p></div>
     <label className="rh-search"><NavGlyph g="search" size={15}/><input value={q} onFocus={e=>revealMobileField(e.currentTarget)} onChange={e => setQ(e.target.value)} placeholder="Numéro, profil…" aria-label="Rechercher un rapport"/></label></div>
     {err && <div className="error" role="alert">{err}</div>}
     <div className="rh-table" role="table" aria-label="Rapports générés"><div className="rh-tr rh-th" role="row"><span>N°</span><span>Profil</span><span>Période</span><span>Du</span><span>Au</span><span>Généré le</span></div>

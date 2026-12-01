@@ -38,7 +38,7 @@ export default function ReceiptQueue({token,canPrint}:{token:string;canPrint:boo
    });
    if(notice){
     try{await receiptQueueBatchStatus(token,idsToPrint,'SUBMITTED');setSelected([]);await load();}
-    catch{setError('Reçus envoyés à l’imprimante. La file n’a pas été mise à jour. Vérifiez les tickets avant de réimprimer.');}
+    catch{setError('Impression acceptée par Windows. La file n’a pas été mise à jour ; vérifiez le papier avant de réimprimer.');}
    }
    setNotice(notice ?? 'Après la sortie papier, confirmez les reçus en lot.');
   }catch(e){setError(friendlyError(e))}finally{setBusy(false)}

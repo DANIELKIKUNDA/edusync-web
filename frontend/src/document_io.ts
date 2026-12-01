@@ -26,7 +26,7 @@ export async function exportManaged(blob:Blob,loc:ExportLocation):Promise<'manag
 /** PDF stays inside EduSync by default. The viewer still offers Print, Download and « Open separately ». */
 export function previewPdf(blob:Blob,title='Document PDF'){
   const u=URL.createObjectURL(blob);
-  const accepted=window.dispatchEvent(new CustomEvent('edusync:pdf-preview',{detail:{url:u,title,revokeOnClose:true}}));
+  const accepted=window.dispatchEvent(new CustomEvent('edusync:pdf-preview',{detail:{url:u,blob,title,revokeOnClose:true}}));
   // dispatchEvent returning false only means preventDefault; the host is mounted in App for every authenticated space.
   if(!accepted)URL.revokeObjectURL(u);
 }
