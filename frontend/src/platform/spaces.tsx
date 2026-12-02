@@ -162,8 +162,8 @@ export function OfflineAdminBanner({school=false}:{school?:boolean}){
     // 2026-12-02 (phone shows mobile data but the server is silent): the date of the copy is shown here too, not only once
     // the loss is confirmed (≈ 45 s later) — the agent always knows how fresh what he reads is.
     const copy=readAt?<small>Données de cet appareil, mises à jour le {new Date(readAt).toLocaleString('fr-FR')}.</small>:null;
-    if(check==='interrupted')return <div className="es-alert sp-offline" role="status"><NavGlyph g="sync" size={16}/><span><b>Impossible de joindre le serveur pour le moment.</b> Les données disponibles sur cet appareil restent accessibles.{copy}</span><button type="button" className="es-btn es-btn-ghost" onClick={()=>window.dispatchEvent(new CustomEvent('edusync:session-retry'))}>Réessayer</button></div>;
-    if(check==='checking'&&(showChecking||readAt))return <div className="es-alert sp-offline" role="status"><NavGlyph g="sync" size={16}/><span><b>Connexion au serveur…</b> Les données disponibles sur cet appareil restent accessibles.{copy}</span></div>;
+    if(check==='interrupted')return <div className="es-alert sp-offline" role="status"><NavGlyph g="sync" size={16}/><span><b>Impossible de vérifier votre session pour le moment.</b> Les données disponibles sur cet appareil restent accessibles.{copy}</span><button type="button" className="es-btn es-btn-ghost" onClick={()=>window.dispatchEvent(new CustomEvent('edusync:session-retry'))}>Réessayer</button></div>;
+    if(check==='checking'&&(showChecking||readAt))return <div className="es-alert sp-offline" role="status"><NavGlyph g="sync" size={16}/><span><b>Vérification de votre session…</b> Les données disponibles sur cet appareil restent accessibles.{copy}</span></div>;
     if(readAt)return <div className="es-alert sp-offline" role="status"><NavGlyph g="sync" size={16}/><span><b>Le serveur ne répond pas encore.</b> Vous travaillez sur les données de cet appareil.{copy}</span></div>;
     return null;
   }

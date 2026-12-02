@@ -1,0 +1,40 @@
+// Owner mission 2026-12-02: the device keeps the daily screens at the EXACT address each screen asks.
+import {describe, expect, it} from 'vitest';
+import {dailyScreens, sectionScreens, unpaidScreens} from '../src/offline/screen_copies';
+
+const Y = '1410c757-8f23-41be-9b75-30c74a6c8257';
+const now = new Date(2026, 11, 2, 9, 0);
+
+describe('écrans du jour', () => {
+  it('le chargé financier : recouvrement de l’année, journée de caisse du jour, sessions du mois', () => {
+    const u = dailyScreens(['finance.recovery.monthly.read', 'finance.cash.other.read', 'finance.receipts.read'], Y, now);
+    expect(u).toContain(`/api/v1/finance/recovery/classes?year_id=${Y}`);
+    expect(u).toContain('/api/v1/finance/cash/day?day=2026-12-02');
+    expect(u).toContain('/api/v1/finance/cash/day-summary?day=2026-12-02');
+    expect(u).toContain('/api/v1/finance/cash/sessions?start=2026-12-01&end=2026-12-02&limit=20&offset=0');
+    expect(u).toContain('/api/v1/finance/checkout/receipt-queue?status=PENDING&limit=50&offset=0');
+  });
+  it('rien que le rôle ne peut pas lire', () => {
+    expect(dailyScreens(['students.read'], Y, now).some(x => x.includes('/finance/'))).toBe(false);
+  });
+  it('le préfet limité au secondaire : les effectifs de sa section', () => {
+    expect(sectionScreens({school_wide: false, sections: [{code: 'SECONDAIRE'}]}, Y)).toEqual([
+      `/api/v1/effectifs/overview?scope=SECONDAIRE&year_id=${Y}`, `/api/v1/effectifs/counts?group_by=class&scope=SECONDAIRE&year_id=${Y}`]);
+    expect(sectionScreens({school_wide: true, sections: [{code: 'SECONDAIRE'}]}, Y)).toEqual([]);
+  });
+});
+
+describe('« Qui n’a pas payé ? »', () => {
+  const months = ['Septembre', 'Octobre', 'Novembre', 'Décembre', 'Janvier'].map((label, i) => ({order: i + 1, label}));
+  const fees = [{id: 'f1', periods: months}, {id: 'f2', periods: months}];
+  const u = unpaidScreens(fees, Y, '2026-09-01', now);
+  it('même adresse que le panneau (année, devise, frais, période, date du jour)', () => {
+    expect(u[0]).toBe(`/api/v1/finance/recovery/direction-report?year_id=${Y}&currency=CDF&as_of=2026-12-02`);
+    expect(u).toContain(`/api/v1/finance/recovery/direction-report?year_id=${Y}&currency=CDF&fee_type_id=f1&period_order=3&as_of=2026-12-02`);
+  });
+  it('par frais, seulement les mois échus (septembre à novembre au 2 décembre) — économie de données', () => {
+    expect(u.filter(x => x.includes('fee_type_id=f1&period_order'))).toHaveLength(3);
+    expect(u.some(x => x.includes('fee_type_id=f1&period_order=4'))).toBe(false);
+    expect(u.filter(x => !x.includes('fee_type_id') && x.includes('period_order'))).toHaveLength(5);
+  });
+});

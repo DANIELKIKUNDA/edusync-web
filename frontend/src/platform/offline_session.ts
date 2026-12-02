@@ -13,7 +13,9 @@ export type OfflineContextKind='PLATFORM'|'SCHOOL';
    or a change of space erases it with every cached read. Offline, every write is refused before the network. */
 export const OFFLINE_POLICY:Record<OfflineContextKind,{ttlMs:number;storageKey:string;maxReads:number}>={
   PLATFORM:{ttlMs:24*3600_000,storageKey:'edusync.platform.readonly-context',maxReads:40},
-  SCHOOL:{ttlMs:7*24*3600_000,storageKey:'edusync.school.readonly-context',maxReads:120},
+  // 2026-12-02: 400 screens (was 120) — the daily screens of every role plus « Qui n'a pas payé ? » per month and fee no longer
+  // push each other out of the device copy (least recently written first).
+  SCHOOL:{ttlMs:7*24*3600_000,storageKey:'edusync.school.readonly-context',maxReads:400},
 };
 
 type KnownPlatform={kind:'PLATFORM';scope:string;me:PlatformMe;at:number};
@@ -109,15 +111,21 @@ export function cacheableSchoolPath(path:string){
     || /^\/api\/v1\/access\/(me|dashboard)$/.test(path))
     // "finance/recovery" is business recouvrement, not account recovery. Authentication routes are outside the
     // allow-list already; excluding the word recovery here accidentally disabled every finance recovery screen offline.
-    && !/\/(stream|avatar|sessions|mfa|import|imports|exports?|download|files?|pdf|branding)(?:[./]|$)|\.(pdf|csv|xlsx?|zip)$/.test(path);
+    && (!/\/(stream|avatar|sessions|mfa|import|imports|exports?|download|files?|pdf|branding)(?:[./]|$)|\.(pdf|csv|xlsx?|zip)$/.test(path)
+      // 2026-12-02: the CASH DESK sessions (« Caisses du mois ») are business data, not sign-in sessions — the word excluded
+      // them too, so « Caisse » showed « pas disponible hors connexion » to the finance officer.
+      || /^\/api\/v1\/finance\/cash\/sessions$/.test(path));
 }
+// Largest answers kept on the device: the class packs and « Qui n'a pas payé ? » of a whole school (every pupil not in
+// order, measured ≈ 300 KB for 480 pupils) — the default 256 KB dropped the latter silently (2026-12-02).
+const LARGE_READS=/\/(class-offline-pack|direction-report)$/;
 export function cacheablePath(path:string, kind:OfflineContextKind|undefined=known?.kind){
   return kind==='PLATFORM'?cacheablePlatformPath(path):kind==='SCHOOL'?cacheableSchoolPath(path):false;
 }
 export async function rememberPlatformRead(url:URL, response:Response, expectedScope:string|null=known?.scope||null){
   const context=known;
   if(!context || context.scope!==expectedScope || !response.ok || !cacheablePath(url.pathname,context.kind) || !response.headers.get('Content-Type')?.includes('application/json'))return;
-  try{const body=await response.clone().text();if(body.length>(url.pathname.endsWith('/class-offline-pack')?2_000_000:256_000)||known?.scope!==expectedScope)return;await platformSnapshot(context.scope,url.pathname+url.search,body,OFFLINE_POLICY[context.kind].maxReads)}catch{/* caching must not block a live read */}
+  try{const body=await response.clone().text();if(body.length>(LARGE_READS.test(url.pathname)?2_000_000:256_000)||known?.scope!==expectedScope)return;await platformSnapshot(context.scope,url.pathname+url.search,body,OFFLINE_POLICY[context.kind].maxReads)}catch{/* caching must not block a live read */}
 }
 export async function cachedPlatformRead(url:URL, expectedScope:string|null=known?.scope||null):Promise<Response|null>{
   const context=known;

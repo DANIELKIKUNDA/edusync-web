@@ -6,6 +6,54 @@ import {toast} from 'sonner';
 import {configureOutbox, savePack, subscribeOutbox, type OutboxState} from './outbox';
 import {listClassSelector} from '../api';
 import {DeviceOutbox} from './device_outbox';
+import {dailyScreens, sectionScreens, unpaidScreens} from './screen_copies';
+
+/** Daily screens kept on the device at the exact address each screen asks (owner mission 2026-12-02). Sequential, with
+ *  a pause between requests (a phone stays responsive); stops as soon as the server stops answering — the previous copy
+ *  stays usable. « Qui n'a pas payé ? » is refreshed every 30 minutes (mobile data), the rest every 10 minutes. */
+export function useScreenCopies(token: string, yearId: string, permissions: string[]) {
+  const perms = permissions.join(',');
+  useEffect(() => {
+    if (!yearId) return;
+    let active = true, busy = false, lastUnpaid = 0;
+    const UNREACHABLE = new Error('unreachable');
+    // An answer from the device copy (server silent) ends this round; the next round tries again.
+    const get = async (url: string) => {
+      if (!active || navigator.onLine === false) throw UNREACHABLE;
+      const r = await fetch(url, {headers: {Authorization: 'Bearer ' + token}}).catch(() => null);
+      if (!r || r.headers.has('X-EduSync-Cached-At') || r.headers.get('X-EduSync-Offline')) throw UNREACHABLE;
+      await new Promise(res => setTimeout(res, 80));
+      return r;
+    };
+    async function refresh() {
+      if (busy || !active || navigator.onLine === false) return;
+      busy = true;
+      try {
+        const p = perms.split(',');
+        for (const url of dailyScreens(p, yearId)) {
+          const r = await get(url); if (!active) return;
+          if (r?.ok && url.includes('/structure/selector') && url.includes('by_class')) {
+            for (const s of sectionScreens(await r.json().catch(() => null), yearId)) { await get(s); if (!active) return; }
+          } else void r?.body?.cancel().catch(() => undefined);
+        }
+        if (p.includes('finance.recovery.monthly.read') && Date.now() - lastUnpaid > 30 * 60_000) {
+          const years = await (await get('/api/v1/settings/academic-years/selector'))?.json().catch(() => null);
+          const start = (Array.isArray(years) ? years : []).find((y: any) => y.id === yearId)?.start_date;
+          const fees = await (await get(`/api/v1/finance/recovery/fees?year_id=${yearId}`))?.json().catch(() => null);
+          if (start && Array.isArray(fees?.items)) {
+            for (const url of unpaidScreens(fees.items, yearId, start)) { const r = await get(url); void r?.body?.cancel().catch(() => undefined); if (!active) return; }
+            lastUnpaid = Date.now();
+          }
+        }
+      } catch { /* server unreachable: keep the previous copies */ } finally { busy = false; }
+    }
+    const first = setTimeout(refresh, 4000);
+    const timer = setInterval(refresh, PACK_EVERY_MS);
+    const online = () => { void refresh(); };
+    window.addEventListener('online', online);
+    return () => { active = false; clearTimeout(first); clearInterval(timer); window.removeEventListener('online', online); };
+  }, [token, yearId, perms]);
+}
 
 const PACK_EVERY_MS = 10 * 60_000;
 const SPEAKING_KINDS = new Set(['ENROLLMENT', 'PAYMENT', 'SALE', 'EXPENSE', 'CASH_OPEN', 'CASH_CLOSE', 'DEPOSIT', 'GRADE', 'CONDUCT']);

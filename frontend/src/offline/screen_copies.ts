@@ -1,0 +1,55 @@
+// Copies of the daily screens, at the EXACT address each screen asks (owner mission 2026-12-02: 90 % of the daily work
+// without network). Measured on a phone (360 px, local copy of a real school): the background copies used other
+// addresses than the screens — « classes of the recovery » without the year, the cash day without the date — so offline
+// the screen found nothing and showed « pas disponible hors connexion ». The list below was taken from the requests the
+// screens really make, per role (crawl of 6 roles); the server keeps applying the role and section scope to each answer.
+import {isClosedSchoolMonth} from '../recovery_due';
+
+const pad = (n: number) => String(n).padStart(2, '0');
+export const localDay = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const q = (params: Record<string, string | number | undefined>) => {
+  const s = new URLSearchParams(); Object.entries(params).forEach(([k, v]) => { if (v !== undefined && v !== '') s.set(k, String(v)); });
+  const t = s.toString(); return t ? `?${t}` : '';
+};
+const has = (p: string[], ...caps: string[]) => caps.some(c => p.includes(c));
+
+/** Fixed screens of the selected year and of today (same query strings as api.ts builds them). */
+export function dailyScreens(perms: string[], yearId: string, now = new Date()): string[] {
+  const day = localDay(now), monthStart = localDay(new Date(now.getFullYear(), now.getMonth(), 1));
+  const u: string[] = [];
+  if (has(perms, 'finance.recovery.monthly.read')) u.push(
+    `/api/v1/finance/recovery/classes${q({year_id: yearId})}`, `/api/v1/finance/recovery/sections${q({year_id: yearId})}`,
+    `/api/v1/finance/recovery/fees${q({year_id: yearId})}`, `/api/v1/finance/recovery/monthly${q({year_id: yearId, currency: 'USD'})}`,
+    '/api/v1/finance/recovery/unpaid-summary?currency=CDF', '/api/v1/finance/reports/profiles');
+  if (has(perms, 'finance.receipts.read')) u.push('/api/v1/finance/checkout/receipt-queue?status=PENDING&limit=50&offset=0');
+  if (has(perms, 'finance.cash.other.read')) u.push(`/api/v1/finance/cash/day${q({day})}`, `/api/v1/finance/cash/day-summary${q({day})}`,
+    `/api/v1/finance/cash/sessions${q({start: monthStart, end: day, limit: 20, offset: 0})}`);
+  if (has(perms, 'finance.cash.other.read', 'finance.checkout.collect')) u.push('/api/v1/finance/cash/current');
+  if (has(perms, 'headcounts.read')) u.push(`/api/v1/effectifs/overview${q({scope: 'ALL', year_id: yearId})}`,
+    `/api/v1/settings/structure/selector${q({capability: 'headcounts.by_class.read', year_id: yearId})}`,
+    `/api/v1/settings/structure/selector${q({capability: 'headcounts.by_section.read', year_id: yearId})}`);
+  if (has(perms, 'students.read')) u.push('/api/v1/schooling/students?limit=50&offset=0', '/api/v1/settings/classes/selector?capability=students.read',
+    '/api/v1/settings/reference-catalog');
+  if (has(perms, 'enrollments.create')) u.push('/api/v1/schooling/enrollment-dossiers');
+  return u;
+}
+
+/** The headcount screens of a section-scoped member (préfet of the secondary…): one per section he may read. */
+export function sectionScreens(selector: {school_wide?: boolean; sections?: {code?: string}[]} | null, yearId: string): string[] {
+  if (!selector || selector.school_wide) return [];
+  return (selector.sections ?? []).filter(s => s.code).flatMap(s => [
+    `/api/v1/effectifs/overview${q({scope: s.code, year_id: yearId})}`,
+    `/api/v1/effectifs/counts${q({group_by: 'class', scope: s.code, year_id: yearId})}`]);
+}
+
+type Fee = {id: string; periods?: {order: number; label: string}[]};
+/** « Qui n'a pas payé ? » as the panel asks it (year, currency, fee, period, date of the day). To spare mobile data, only the
+ *  months already due are prepared per fee; every month is prepared for « all fees ». */
+export function unpaidScreens(fees: Fee[], yearId: string, yearStart: string, now = new Date()): string[] {
+  const asOf = localDay(now);
+  const url = (fee?: string, period?: number) => `/api/v1/finance/recovery/direction-report${q({year_id: yearId, currency: 'CDF', fee_type_id: fee, period_order: period, as_of: asOf})}`;
+  const periods = [...new Map(fees.flatMap(f => f.periods ?? []).map(p => [p.order, p])).values()];
+  const due = (p: {label: string}) => isClosedSchoolMonth(p.label, yearStart, now);
+  return [url(), ...periods.map(p => url(undefined, p.order)), ...fees.map(f => url(f.id)),
+    ...fees.flatMap(f => (f.periods ?? []).filter(due).map(p => url(f.id, p.order)))];
+}
