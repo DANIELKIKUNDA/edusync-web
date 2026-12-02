@@ -93,14 +93,20 @@ export function useClassFinancePack(token: string, yearId: string, allowed: bool
       busy = true;
       try {
         const classes = await listClassSelector(token, yearId, 'finance.recovery.monthly.read');
+        // Measured 2026-12-02 (local copy of a real school, 35 classes): the loop stopped at the FIRST class answering an
+        // error (an empty class), so only 31 of the 70 copies were made and the dollar view of most classes was missing
+        // offline. A class that fails is skipped (tried again at the next refresh); only an unreachable server stops the
+        // loop. A short pause between classes keeps the phone responsive while the copies are written.
         for (const currency of ['CDF', 'USD'] as const) {
           for (const item of classes) {
             if (!active || !navigator.onLine) return;
             const query = new URLSearchParams({class_id:item.id, currency, year_id:yearId});
             const result = await fetch('/api/v1/finance/recovery/class-offline-pack?'+query, {
               headers:{Authorization:'Bearer '+token}
-            });
-            if (!result.ok || result.headers.has('X-EduSync-Cached-At')) return;
+            }).catch(() => null);
+            if (!result || result.headers.has('X-EduSync-Cached-At') || result.headers.get('X-EduSync-Offline')) return;
+            void result.body?.cancel().catch(() => undefined);
+            await new Promise(r => setTimeout(r, 60));
           }
         }
       } catch { /* Keep the last successful copy until the next refresh. */ }
