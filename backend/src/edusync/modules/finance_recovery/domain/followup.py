@@ -41,7 +41,10 @@ def default_column(register: dict[str, Any], today: date | None = None) -> str |
             if d and (k not in due or d < due[k]):
                 due[k] = d
     monthly = [c for c in cols if c["group"] == "MONTHLY"]
-    passed = [c for c in monthly if due.get(c["key"]) and due[c["key"]] <= today]
+    # RDC rule (owner, 2026-12-01): a school month is paid after it is consumed. On 2 December the recovery covers
+    # September → November; December stays payable in advance and becomes due on 1 January. A month counts as passed
+    # only when its calendar month is over, whatever day of the month the school set as due date.
+    passed = [c for c in monthly if due.get(c["key"]) and (due[c["key"]].year, due[c["key"]].month) < (today.year, today.month)]
     if passed:
         return max(passed, key=lambda c: c["order"])["key"]
     return (monthly or cols)[0]["key"]

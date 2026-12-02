@@ -55,7 +55,11 @@ def test_strict_reading_and_other_fees():
 
 
 def test_default_period_is_the_month_currently_due():
-    assert default_column(REG, date(2027, 3, 15)) == "MONTH:7:Mars"
+    # Owner, 2026-12-01: a month is due once consumed — on 15 March the recovery stops at February, March is paid in
+    # advance; on 2 December it covers September → November.
+    assert default_column(REG, date(2027, 3, 15)) == "MONTH:6:Février"
+    assert default_column(REG, date(2027, 4, 1)) == "MONTH:7:Mars"
+    assert default_column(REG, date(2026, 12, 2)) == "MONTH:3:Novembre"
     assert default_column(REG, date(2026, 8, 1)) == "MONTH:1:Septembre"
 
 
