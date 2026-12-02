@@ -1,0 +1,606 @@
+diff --git a/backend/src/edusync/adapters/postgres_finance_recovery.py b/backend/src/edusync/adapters/postgres_finance_recovery.py
+index da81116..fd4130c 100644
+--- a/backend/src/edusync/adapters/postgres_finance_recovery.py
++++ b/backend/src/edusync/adapters/postgres_finance_recovery.py
+@@ -72,7 +72,10 @@ class PostgresFinanceRecoveryRepository:
+         sql=f"""SELECT ft.id fee_type_id,COALESCE(ft.label,fc.label) fee,sum(fc.effective_net_amount) expected,
+                  sum(fc.paid_amount+fc.outside_cash_amount) regularized,
+                  sum(greatest(fc.effective_net_amount-fc.paid_amount-fc.outside_cash_amount,0)) remaining,
+-                 sum(greatest(fc.effective_net_amount-fc.paid_amount-fc.outside_cash_amount,0)) FILTER (WHERE fc.due_date IS NULL OR fc.due_date<=CURRENT_DATE) overdue,
++                 sum(greatest(fc.effective_net_amount-fc.paid_amount-fc.outside_cash_amount,0)) FILTER (WHERE
++                   (fc.periodicity='MONTHLY' AND fc.due_date IS NOT NULL
++                    AND date_trunc('month',fc.due_date)<date_trunc('month',CURRENT_DATE))
++                   OR (fc.periodicity<>'MONTHLY' AND (fc.due_date IS NULL OR fc.due_date<=CURRENT_DATE))) overdue,
+                  count(DISTINCT fc.enrollment_id) FILTER (WHERE fc.effective_net_amount>fc.paid_amount+fc.outside_cash_amount) debtors
+           FROM finance_charge_effective fc JOIN enrollments e ON e.id=fc.enrollment_id
+           JOIN school_classes sc ON sc.id=e.class_id AND sc.school_id=e.school_id
+@@ -283,7 +286,11 @@ class PostgresFinanceRecoveryRepository:
+         f_charge,f_args=[],[]
+         if fee_type_id is not None: f_charge.append('fc.fee_type_id=%s'); f_args.append(fee_type_id)
+         if period_order is not None: f_charge.append('fc.period_order=%s'); f_args.append(period_order)
+-        else: f_charge.append('(fc.due_date IS NULL OR fc.due_date<=%s)'); f_args.append(as_of)
++        else:
++            f_charge.append("""((fc.periodicity='MONTHLY' AND fc.due_date IS NOT NULL
++                              AND date_trunc('month',fc.due_date)<date_trunc('month',%s::date))
++                             OR (fc.periodicity<>'MONTHLY' AND (fc.due_date IS NULL OR fc.due_date<=%s)))""")
++            f_args.extend((as_of,as_of))
+         charge_filter=' AND '.join(f_charge)
+         common="""s.matricule,concat_ws(' ',s.last_name,s.middle_name,s.first_name) student_name,e.enrolled_on,
+               sc.id class_id,sc.label class_label,ss.id section_id,ss.label section_label"""
+@@ -310,7 +317,11 @@ class PostgresFinanceRecoveryRepository:
+         f_sched,fs_args=[],[]
+         if fee_type_id is not None: f_sched.append('fs.fee_type_id=%s'); fs_args.append(fee_type_id)
+         if period_order is not None: f_sched.append('fs.period_order=%s'); fs_args.append(period_order)
+-        else: f_sched.append('(fs.due_date IS NULL OR fs.due_date<=%s)'); fs_args.append(as_of)
++        else:
++            f_sched.append("""((ft.periodicity='MONTHLY' AND fs.due_date IS NOT NULL
++                             AND date_trunc('month',fs.due_date)<date_trunc('month',%s::date))
++                            OR (ft.periodicity<>'MONTHLY' AND (fs.due_date IS NULL OR fs.due_date<=%s)))""")
++            fs_args.extend((as_of,as_of))
+         # Monthly periods the annual policy did not make due (arrival after the cut-off day): no charge exists for them.
+         arrivals=f"""SELECT DISTINCT e.id enrollment_id,{common},coalesce(fs.period_label,ft.label) period_label,fs.period_order,'ARRIVAL' reason
+             FROM finance_exigibility_assessments a JOIN fee_schedules fs ON fs.id=a.schedule_id AND fs.school_id=a.school_id
+diff --git a/backend/src/edusync/modules/finance_recovery/api/router.py b/backend/src/edusync/modules/finance_recovery/api/router.py
+index 3076e67..4312a5a 100644
+--- a/backend/src/edusync/modules/finance_recovery/api/router.py
++++ b/backend/src/edusync/modules/finance_recovery/api/router.py
+@@ -139,7 +139,7 @@ def summary_export(kind:str,fmt:str,year_id:UUID|None=None,class_id:UUID|None=No
+ 
+ 
+ # ---------------------------------------------------------------- 2026-10-25 — Suivi financier d'un frais (en ordre / non en ordre)
+-from edusync.modules.finance_recovery.domain.followup import class_followup as _followup, default_column as _default_column, fee_groups as _fee_groups
++from edusync.modules.finance_recovery.domain.followup import class_followup as _followup, default_column as _default_column, fee_groups as _fee_groups, offline_pack
+ from edusync.modules.finance_recovery.application.documents import followup_pdf as _followup_pdf, followup_xlsx as _followup_xlsx
+ 
+ 
+@@ -163,6 +163,14 @@ def followup(class_id: UUID, column: str | None = Query(None, max_length=200), c
+     return {'academic_year': {'id': str(y['id']), 'label': y['label']}, **out}
+ 
+ 
++@router.get('/class-offline-pack')
++def class_offline_pack(class_id: UUID, year_id: UUID, currency: str = Query('CDF', pattern='^(CDF|USD)$'),
++                       actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services)):
++    need(actor, 'finance.recovery.monthly.read')
++    year, _, register = _register_load(actor, services, year_id, class_id, currency)
++    return {'academic_year': {'id': str(year['id']), 'label': year['label']}, **offline_pack(register)}
++
++
+ @router.get('/followup.{fmt}')
+ def followup_export(fmt: str, class_id: UUID, column: str | None = Query(None, max_length=200), cumulative: bool = True, all_students: bool = False,
+                     year_id: UUID | None = None, currency: str = Query('CDF', pattern='^(CDF|USD)$'),
+diff --git a/backend/src/edusync/modules/finance_recovery/domain/followup.py b/backend/src/edusync/modules/finance_recovery/domain/followup.py
+index 9757d0f..4960793 100644
+--- a/backend/src/edusync/modules/finance_recovery/domain/followup.py
++++ b/backend/src/edusync/modules/finance_recovery/domain/followup.py
+@@ -81,3 +81,19 @@ def class_followup(register: dict[str, Any], column_key: str, cumulative: bool =
+             "title": f"{fee} — {'jusqu’à ' if cumulative and len(scope) > 1 else ''}{target['label']}",
+             "counts": counts, "expected": str(expected), "remaining": str(remaining),
+             "rate": float(round((expected - remaining) * 100 / expected, 1)) if expected > 0 else 0.0, "rows": rows}
++
++def offline_pack(register):
++    """Compact financial cells for every period, in integer hundredths of the currency."""
++    students = []
++    for st in register.get("students") or []:
++        cells = {}
++        for key, cell in (st.get("cells") or {}).items():
++            if cell.get("status_label"):
++                continue
++            net = _d(cell.get("net"))
++            settled = min(net, _d(cell.get("paid")) + _d(cell.get("advance")))
++            cells[key] = (int(net * 100), int(settled * 100))
++        students.append({**{key: st.get(key) for key in ("student_id", "student_name", "matricule")},
++                         "terminal": (st.get("terminal") or {}).get("type"), "cells": cells})
++    return {"fees": fee_groups(register["columns"]), "default_column": default_column(register),
++            "students": students, "class_label": register["class_label"], "currency": register["currency"]}
+diff --git a/frontend/src/App.tsx b/frontend/src/App.tsx
+index a8fd4be..82537b6 100644
+--- a/frontend/src/App.tsx
++++ b/frontend/src/App.tsx
+@@ -1,7 +1,7 @@
+ import {hasUsableAccessToken} from './platform/access_token';
+ import {clearAllCashierBaskets} from './platform/cashier_basket';
+ import {lazyPage} from './platform/lazy_page';
+-import {OutboxCenter,useEnrollmentReference,useSchoolOffline} from './offline/school_sync';
++import {OutboxCenter,useEnrollmentReference,useSchoolOffline,useClassFinancePack} from './offline/school_sync';
+ import {setFinanceTarget} from './finance_nav';
+ import {startLive,useLive} from './platform/live';
+ import {openUnpaid} from './unpaid_nav';
+@@ -155,7 +155,7 @@ function Shell({title,subtitle,onLogout,onSwitchSpace,nav,children,user,token,ro
+ function useUnpaidCount(token:string,enabled:boolean){const [n,setN]=useState<number|undefined>(undefined);
+   const load=()=>{if(!enabled)return;unpaidSummary(token).then(r=>setN(r.not_in_order)).catch(()=>{})};
+   useEffect(load,[token,enabled]);useLive(['finance'],load);return enabled?n:undefined}
+-function SchoolApp({session,onLogout,onSwitchSpace}:{session:SavedSchoolSession;onLogout:()=>void;onSwitchSpace?:()=>void}){useSchoolOffline(session);useEnrollmentReference(session);const liveToken=useRef(session.token);liveToken.current=session.token;useEffect(()=>startLive(()=>liveToken.current),[session.school.id,session.user.id]);const [dialog,setDialog]=useState<''|'profile'|'security'|'preferences'>('');const [reducedMotion,setReducedMotion]=useReducedMotion(session.user.email,`school:${session.school.id}`);const pathModule=(path:string)=>{const k=path.split('?')[0].replace(/^\//,'').split('/')[0];return ['finance','students','supervision','communications','settings','personnel','headcounts','documents','stewardship','sync','access','subscription'].includes(k)?k:'home'};const [module,setModule]=useState('home');const goModule=(next:string)=>{if(next!==module)pushMobileScreen('school',next);setModule(next)};useEffect(()=>{replaceMobileRoot('school','home');let initial=window.location.pathname;try{initial=sessionStorage.getItem('edusync.pending.push')||initial;sessionStorage.removeItem('edusync.pending.push')}catch{};const first=pathModule(initial);if(first!=='home')setModule(first);const back=(e:Event)=>{const d=(e as CustomEvent).detail;if(d?.edusyncScope==='school'&&d.edusyncScreen)setModule(d.edusyncScreen)};const navigate=(e:Event)=>{const path=(e as CustomEvent).detail?.path;if(typeof path==='string'){const next=pathModule(path);setModule(next);history.replaceState(history.state,'',path);window.scrollTo(0,0)}};window.addEventListener('edusync:android-back',back);window.addEventListener('edusync:navigate',navigate);return()=>{window.removeEventListener('edusync:android-back',back);window.removeEventListener('edusync:navigate',navigate)}},[]);const [shellYears,setShellYears]=useState<AcademicYear[]>([]);const [selectedYearId,setSelectedYearId]=useState('');useEffect(()=>{let alive=true;listYearSelector(session.token).then(years=>{if(!alive)return;setShellYears(years);const saved=localStorage.getItem(`edusync.year.${session.school.id}`);const selected=(saved&&years.some(y=>y.id===saved)?saved:years.find(y=>y.status==='ACTIVE')?.id)||years[0]?.id||'';setSelectedYearId(selected)}).catch(()=>{if(alive)setShellYears([])});return()=>{alive=false}},[session.token,session.school.id]);function selectShellYear(id:string){setSelectedYearId(id);if(id)localStorage.setItem(`edusync.year.${session.school.id}`,id)}const selectedYear=shellYears.find(y=>y.id===selectedYearId);
++function SchoolApp({session,onLogout,onSwitchSpace}:{session:SavedSchoolSession;onLogout:()=>void;onSwitchSpace?:()=>void}){useSchoolOffline(session);useEnrollmentReference(session);const liveToken=useRef(session.token);liveToken.current=session.token;useEffect(()=>startLive(()=>liveToken.current),[session.school.id,session.user.id]);const [dialog,setDialog]=useState<''|'profile'|'security'|'preferences'>('');const [reducedMotion,setReducedMotion]=useReducedMotion(session.user.email,`school:${session.school.id}`);const pathModule=(path:string)=>{const k=path.split('?')[0].replace(/^\//,'').split('/')[0];return ['finance','students','supervision','communications','settings','personnel','headcounts','documents','stewardship','sync','access','subscription'].includes(k)?k:'home'};const [module,setModule]=useState('home');const goModule=(next:string)=>{if(next!==module)pushMobileScreen('school',next);setModule(next)};useEffect(()=>{replaceMobileRoot('school','home');let initial=window.location.pathname;try{initial=sessionStorage.getItem('edusync.pending.push')||initial;sessionStorage.removeItem('edusync.pending.push')}catch{};const first=pathModule(initial);if(first!=='home')setModule(first);const back=(e:Event)=>{const d=(e as CustomEvent).detail;if(d?.edusyncScope==='school'&&d.edusyncScreen)setModule(d.edusyncScreen)};const navigate=(e:Event)=>{const path=(e as CustomEvent).detail?.path;if(typeof path==='string'){const next=pathModule(path);setModule(next);history.replaceState(history.state,'',path);window.scrollTo(0,0)}};window.addEventListener('edusync:android-back',back);window.addEventListener('edusync:navigate',navigate);return()=>{window.removeEventListener('edusync:android-back',back);window.removeEventListener('edusync:navigate',navigate)}},[]);const [shellYears,setShellYears]=useState<AcademicYear[]>([]);const [selectedYearId,setSelectedYearId]=useState('');useEffect(()=>{let alive=true;listYearSelector(session.token).then(years=>{if(!alive)return;setShellYears(years);const saved=localStorage.getItem(`edusync.year.${session.school.id}`);const selected=(saved&&years.some(y=>y.id===saved)?saved:years.find(y=>y.status==='ACTIVE')?.id)||years[0]?.id||'';setSelectedYearId(selected)}).catch(()=>{if(alive)setShellYears([])});return()=>{alive=false}},[session.token,session.school.id]);function selectShellYear(id:string){setSelectedYearId(id);if(id)localStorage.setItem(`edusync.year.${session.school.id}`,id)}useClassFinancePack(session.token,selectedYearId,session.permissions.includes('finance.recovery.monthly.read'));const selectedYear=shellYears.find(y=>y.id===selectedYearId);
+   // Navigation, widgets and shortcuts come from the server (/access/me, owner decision 8): effective capabilities,
+   // never a guess from prefixes or role names. Until it answers, only the home entry is shown.
+   const [me,setMe]=useState<AccessMe|null>(null),[meError,setMeError]=useState<unknown>(null),[meAttempt,setMeAttempt]=useState(0);
+@@ -225,7 +225,7 @@ function SchoolApp({session,onLogout,onSwitchSpace}:{session:SavedSchoolSession;
+   return <AppShell accountDock orgLabel={session.school.name} orgCode={session.school.code} drawerTools={yearSelect('drawer')} nav={shellNav} title={currentLabel} context={`${session.school.name}${yearLabel?` · ${yearLabel}`:''}`} tools={tools} account={account}>
+     <OfflineAdminBanner school/>
+     {module!=='home'&&module!=='settings'&&<PageTrail parents={[{label:'Accueil',onSelect:()=>goModule('home')}]} current={currentLabel}/>}
+-    <ScreenBoundary resetKey={module} label={module}><Suspense fallback={<ModuleLoader/>}>{module==='settings'?<SettingsPage session={session} onHome={()=>goModule('home')} links={nav.filter(x=>['access','sync','documents'].includes(x.key))} onNavigate={goModule}/>:module==='subscription'?<SchoolSubscriptionPage token={session.token}/>:module==='pedagogy'?<PedagogyPage token={session.token} permissions={session.permissions}/>:module==='personnel'?<PersonnelPage token={session.token} permissions={session.permissions} schoolName={session.school.name}/>:module==='students'?<SchoolingPage token={session.token} permissions={session.permissions} schoolName={session.school.name} onNavigate={goModule}/>:module==='headcounts'?<EffectifsPage token={session.token} permissions={session.permissions} schoolName={session.school.name} yearId={selectedYearId||undefined}/>:module==='finance'?<FinancePage token={session.token} permissions={session.permissions} schoolName={session.school.name}/>:module==='documents'?<DocumentsPage token={session.token} permissions={session.permissions} schoolName={session.school.name}/>:module==='stewardship'?<StewardshipPage token={session.token} permissions={session.permissions}/>:module==='sync'?<SyncAdminPage token={session.token} permissions={session.permissions}/>:module==='access'?<AccessPage token={session.token} permissions={session.permissions} userName={session.user.full_name}/>:module==='supervision'?<SupervisionCenter token={session.token} canEvaluate={session.permissions.includes('notifications.internal.configure')}/>:module==='communications'?<CommunicationsPage token={session.token} permissions={session.permissions} schoolId={session.school.id} schoolName={session.school.name} onNavigate={goModule}/>:module==='home'?(me?<HomePage token={session.token} me={me} schoolName={session.school.name} userName={session.user.full_name} onNavigate={goModule} yearId={selectedYearId||undefined} yearLabel={selectedYear?.label}/>:meError?<ScreenError error={meError} onRetry={()=>setMeAttempt(a=>a+1)}/>:<ModuleLoader/>):<Panel title="Module" subtitle="Ce module sera activé lorsqu’il disposera de ses contrats métier certifiés."><div/></Panel>}</Suspense></ScreenBoundary>
++    <ScreenBoundary resetKey={module} label={module}><Suspense fallback={<ModuleLoader/>}>{module==='settings'?<SettingsPage session={session} onHome={()=>goModule('home')} links={nav.filter(x=>['access','sync','documents'].includes(x.key))} onNavigate={goModule}/>:module==='subscription'?<SchoolSubscriptionPage token={session.token}/>:module==='pedagogy'?<PedagogyPage token={session.token} permissions={session.permissions}/>:module==='personnel'?<PersonnelPage token={session.token} permissions={session.permissions} schoolName={session.school.name}/>:module==='students'?<SchoolingPage token={session.token} permissions={session.permissions} schoolName={session.school.name} onNavigate={goModule}/>:module==='headcounts'?<EffectifsPage token={session.token} permissions={session.permissions} schoolName={session.school.name} yearId={selectedYearId||undefined}/>:module==='finance'?<FinancePage yearId={selectedYearId || undefined} token={session.token} permissions={session.permissions} schoolName={session.school.name}/>:module==='documents'?<DocumentsPage token={session.token} permissions={session.permissions} schoolName={session.school.name}/>:module==='stewardship'?<StewardshipPage token={session.token} permissions={session.permissions}/>:module==='sync'?<SyncAdminPage token={session.token} permissions={session.permissions}/>:module==='access'?<AccessPage token={session.token} permissions={session.permissions} userName={session.user.full_name}/>:module==='supervision'?<SupervisionCenter token={session.token} canEvaluate={session.permissions.includes('notifications.internal.configure')}/>:module==='communications'?<CommunicationsPage token={session.token} permissions={session.permissions} schoolId={session.school.id} schoolName={session.school.name} onNavigate={goModule}/>:module==='home'?(me?<HomePage token={session.token} me={me} schoolName={session.school.name} userName={session.user.full_name} onNavigate={goModule} yearId={selectedYearId||undefined} yearLabel={selectedYear?.label}/>:meError?<ScreenError error={meError} onRetry={()=>setMeAttempt(a=>a+1)}/>:<ModuleLoader/>):<Panel title="Module" subtitle="Ce module sera activé lorsqu’il disposera de ses contrats métier certifiés."><div/></Panel>}</Suspense></ScreenBoundary>
+     {dialog==='profile'&&<ProfileDialog name={session.user.full_name} email={session.user.email} context={`${session.school.name} · ${session.school.code}`} detail={yearLabel} onClose={()=>setDialog('')} avatarUrl={schoolAvatar} onPhotoUpload={async f=>{await uploadSchoolAvatar(session.token,f);await loadSchoolAvatar()}} onPhotoRemove={async()=>{await deleteSchoolAvatar(session.token);setSchoolAvatar(undefined)}}/>}
+     {dialog==='security'&&<SecurityDialog token={session.token} onClose={()=>setDialog('')} onPasswordChanged={onLogout}/>}
+     {dialog==='preferences'&&<PreferencesDialog reducedMotion={reducedMotion} onReducedMotion={setReducedMotion} token={session.token} pushScope={session.school.id} platform={false} canPush={session.permissions.includes('notifications.internal.read')} onClose={()=>setDialog('')}/>}
+diff --git a/frontend/src/api.ts b/frontend/src/api.ts
+index bba665f..b9d031d 100644
+--- a/frontend/src/api.ts
++++ b/frontend/src/api.ts
+@@ -288,7 +288,7 @@ export async function checkoutProducts(token:string,q=''):Promise<{items:SalePro
+ export async function checkoutSellProduct(token:string,body:{student_id?:string|null;enrollment_id?:string|null;product_id:string;quantity:string},key:string){const r=await fetch(`${API}/finance/checkout/products/sell`,{method:'POST',headers:{...auth(token),'Content-Type':'application/json','Idempotency-Key':key},body:JSON.stringify(body)});if(!r.ok)throw new Error(await errorDetail(r,'Vente refusée'));return r.json()}
+ // Point 6C — Recouvrement / suivi mensuel
+ export type RecoveryMonthlyRow={ord?:number;month_label:string;debtors:number|null;in_order:number|null;not_in_order:number|null;expected:string;cash_collected:string;outside_cash:string;regularized_total:string;remaining:string;recovery_rate:string|number};
+-export async function recoveryMonthly(token:string,yearId?:string,currency='CDF'):Promise<{academic_year:{id:string;label:string};currency:string;items:RecoveryMonthlyRow[];total:RecoveryMonthlyRow}>{const r=await fetch(`${API}/finance/recovery/monthly${qp({year_id:yearId,currency})}`,{headers:auth(token)});if(!r.ok)throw new Error(await errorDetail(r,'Suivi mensuel indisponible'));return r.json()}
++export async function recoveryMonthly(token:string,yearId?:string,currency='CDF'):Promise<{academic_year:{id:string;label:string;start_date:string};currency:string;items:RecoveryMonthlyRow[];total:RecoveryMonthlyRow}>{const r=await fetch(`${API}/finance/recovery/monthly${qp({year_id:yearId,currency})}`,{headers:auth(token)});if(!r.ok)throw new Error(await errorDetail(r,'Suivi mensuel indisponible'));return r.json()}
+ // Executive money view (owner, 2026-11-08): money received today / week / month / since the start of the year, and what remains to recover.
+ type PilotagePeriods={today:string;week:string;month:string;year:string;today_receipts?:string;today_cancellations?:string;today_expenses?:string;year_history?:string};
+ export type FeeShare={fee:string;amount:string};
+diff --git a/frontend/src/cash_controls.tsx b/frontend/src/cash_controls.tsx
+index 487c4a0..fe44a7d 100644
+--- a/frontend/src/cash_controls.tsx
++++ b/frontend/src/cash_controls.tsx
+@@ -115,12 +115,12 @@ export function SchoolDayPanel({token, can, day}: {token: string; can: (p: strin
+     <div className="cashHistoryHead compact"><div><b>Journée de caisse de l’école</b><span>{d.closed ? 'Clôturée' : 'Ouverte'} · {d.sessions} caisse(s), dont {d.open_sessions} ouverte(s){d.reopen_reason ? ` · rouverte : ${d.reopen_reason}` : ''}</span></div>
+       <span className={`cashState ${d.closed ? 'closed' : 'open'}`}><i/>{d.closed ? 'CLÔTURÉE' : 'OUVERTE'}</span></div>
+     {error && <div className="error" role="alert">{error}</div>}
+-    <div className="cashTableWrap"><table className="cashSummaryTable"><thead><tr><th>Devise</th><th>Entrées</th><th>Sorties</th><th>Net</th></tr></thead>
+-      <tbody>{d.totals.map(t => <tr key={t.currency}><th>{t.currency === 'CDF' ? 'FC' : t.currency}</th><td>{money(t.entries, t.currency)}</td><td>{money(t.outflows, t.currency)}</td><td><b>{money(t.net, t.currency)}</b></td></tr>)}
++    <div className="cashTableWrap mobileCards"><table className="cashSummaryTable"><thead><tr><th>Devise</th><th>Entrées</th><th>Sorties</th><th>Net</th></tr></thead>
++      <tbody>{d.totals.map(t => <tr key={t.currency}><th data-label="Devise">{t.currency === 'CDF' ? 'FC' : t.currency}</th><td data-label="Entrées">{money(t.entries, t.currency)}</td><td data-label="Sorties">{money(t.outflows, t.currency)}</td><td data-label="Solde net"><b>{money(t.net, t.currency)}</b></td></tr>)}
+         {d.totals.length === 0 && <tr><td colSpan={4}>Aucune opération ce jour.</td></tr>}</tbody></table></div>
+     {!!d.by_fee?.length && <details className="dayFees" open><summary>Répartition par type de frais</summary>
+-      <div className="cashTableWrap"><table className="cashSummaryTable"><thead><tr><th>Frais</th><th>Entrées</th><th>Sorties</th><th>Solde</th></tr></thead>
+-        <tbody>{d.by_fee.map((x, i) => <tr key={i}><th>{x.fee}</th><td>{money(x.entries, x.currency)}</td><td>{money(x.outflows, x.currency)}</td><td><b>{money(x.balance, x.currency)}</b></td></tr>)}</tbody></table></div></details>}
++      <div className="cashTableWrap mobileCards"><table className="cashSummaryTable"><thead><tr><th>Frais</th><th>Entrées</th><th>Sorties</th><th>Solde</th></tr></thead>
++        <tbody>{d.by_fee.map((x, i) => <tr key={i}><th data-label="Frais">{x.fee}</th><td data-label="Entrées">{money(x.entries, x.currency)}</td><td data-label="Sorties">{money(x.outflows, x.currency)}</td><td data-label="Solde"><b>{money(x.balance, x.currency)}</b></td></tr>)}</tbody></table></div></details>}
+     {d.details.length > 0 && <ul className="dayDetails">{d.details.map((x, i) => <li key={i}><span>{x.label} · {x.direction === 'ENTREE' ? 'entrée' : 'sortie'}</span><b>{money(x.amount, x.currency)}</b></li>)}</ul>}
+     {!!d.operations?.length && <details className="dayOps"><summary>Opérations de la journée ({d.operations.length})</summary>
+       <div className="reportControls">
+diff --git a/frontend/src/cash_desk.tsx b/frontend/src/cash_desk.tsx
+index 7953448..bf93934 100644
+--- a/frontend/src/cash_desk.tsx
++++ b/frontend/src/cash_desk.tsx
+@@ -238,14 +238,14 @@ function SessionDrawer({token, can, session: row, schoolName, onClose}: {token:
+ function Supervision({token, can}: {token: string; can: (p: string) => boolean}) {
+   const [day, setDay] = useState(iso(new Date())); const [global, setGlobal] = useState<any>(null); const [err, setErr] = useState('');
+   useEffect(() => { if (!can('finance.cash.other.read')) return; setErr(''); cashDaySummary(token, day).then(setGlobal).catch(e => setErr(friendlyError(e))); }, [token, day]);
+-  const row = (currency: Cur, x: any) => <tr key={currency}><th>{currency === 'CDF' ? 'FC' : currency}</th><td>{money(x.opening, currency)}</td><td>{money(x.receipts, currency)}</td>
+-    <td>{money(fromCents(cents(x.expenses) + cents(x.reversals) + cents(x.supervisor_reversals)), currency)}</td><td><b>{money(x.expected_cash, currency)}</b></td></tr>;
++  const row = (currency: Cur, x: any) => <tr key={currency}><th data-label="Devise">{currency === 'CDF' ? 'FC' : currency}</th><td data-label="Fonds initiaux">{money(x.opening, currency)}</td><td data-label="Entrées">{money(x.receipts, currency)}</td>
++    <td data-label="Sorties">{money(fromCents(cents(x.expenses) + cents(x.reversals) + cents(x.supervisor_reversals)), currency)}</td><td data-label="Solde théorique"><b>{money(x.expected_cash, currency)}</b></td></tr>;
+   return <section className="cd-card cd-superCard">
+     <header className="cd-cardHead"><div><h4>Supervision des caisses</h4><small>Contrôle autorisé : toutes les caisses de l’école pour la journée choisie.</small></div>
+       <label className="cd-field inline"><span>Journée</span><DateInput value={day} max={iso(new Date())} onChange={e => setDay(e.target.value)}/></label></header>
+     {err && <div className="error" role="alert">{err}</div>}
+     {can('finance.cash.other.read') && global && <div className="cashGlobal"><b>Situation globale des caisses</b> <small>{global.open_count} ouverte(s) · {global.closed_count} clôturée(s)</small>
+-      <div className="cashTableWrap"><table className="cashSummaryTable"><thead><tr><th>Devise</th><th>Fonds initiaux</th><th>Entrées</th><th>Sorties</th><th>Solde théorique global</th></tr></thead>
++      <div className="cashTableWrap mobileCards"><table className="cashSummaryTable"><thead><tr><th>Devise</th><th>Fonds initiaux</th><th>Entrées</th><th>Sorties</th><th>Solde théorique global</th></tr></thead>
+         <tbody>{row('CDF', global.currencies.CDF)}{row('USD', global.currencies.USD)}</tbody></table></div></div>}
+     <SchoolDayPanel token={token} can={can} day={day}/>
+   </section>;
+diff --git a/frontend/src/exec_home.tsx b/frontend/src/exec_home.tsx
+index db874c1..c80cc5b 100644
+--- a/frontend/src/exec_home.tsx
++++ b/frontend/src/exec_home.tsx
+@@ -102,8 +102,8 @@ export function ExecutiveHeadcounts({common,token,yearId,breakdowns,scoped}:{com
+   const [open,setOpen]=useState<string|null>(null);const [view,setView]=useState<'class'|'option'>('class');
+   const hover=typeof window!=='undefined'&&window.matchMedia?.('(hover: hover) and (pointer: fine)').matches;
+   const sections=useMemo<Breakdown[]>(()=>{const c=s.data;if(!c)return [];const map=new Map<string,Breakdown>();
+-    for(const r of c.items){const k=r.section||'Autres';const b=map.get(k)??{label:k,rows:[],byOption:[],total:0,female:0,male:0};
+-      if(group==='class')b.rows.push(r);b.total+=r.active.total;b.female+=r.active.female;b.male+=r.active.male;map.set(k,b)}
++    for(const r of c.items){const k=r.section||(group==='section'?r.label:'Autres');const b=map.get(k)??{label:k,rows:[],byOption:[],total:0,female:0,male:0};
++      if(group==='option')b.byOption.push(r);else b.rows.push(r);b.total+=r.active.total;b.female+=r.active.female;b.male+=r.active.male;map.set(k,b)}
+     for(const r of o.data?.items??[]){const b=map.get(r.section);if(b&&r.code)b.byOption.push(r)}
+     return [...map.values()]},[s.data,o.data,group]);
+   useEffect(()=>{if(!open)return;const k=(e:KeyboardEvent)=>{if(e.key==='Escape')setOpen(null)};window.addEventListener('keydown',k);return()=>window.removeEventListener('keydown',k)},[open]);
+@@ -123,7 +123,7 @@ export function ExecutiveHeadcounts({common,token,yearId,breakdowns,scoped}:{com
+               <i aria-hidden="true"><em style={{width:`${share}%`}}/></i><span className="ex-more">{isOpen&&!hover?'Masquer le détail':'Voir le détail'}</span></button>
+             {isOpen&&(b.rows.length>0||opts)&&<div className="ex-pop" role="region" aria-label={`Détail ${b.label}`}>
+               {opts&&b.rows.length>0&&<div className="ex-pop-tabs" role="tablist"><button type="button" role="tab" aria-selected={view==='class'} className={view==='class'?'active':''} onClick={()=>setView('class')}>Par classe</button><button type="button" role="tab" aria-selected={view==='option'} className={view==='option'?'active':''} onClick={()=>setView('option')}>Par option</button></div>}
+-              <table data-keep-table><thead><tr><th>{view==='option'&&opts?'Option':'Classe'}</th><th>F</th><th>G</th><th>Total</th></tr></thead>
++              <table data-keep-table><thead><tr><th>{opts&&(view==='option'||!b.rows.length)?'Option':group==='section'?'Section':'Classe'}</th><th>F</th><th>G</th><th>Total</th></tr></thead>
+                 <tbody>{(rows.length?rows:b.byOption).map(r=><tr key={r.section+(r.code||r.label)}><td>{r.label}</td><td>{n(r.active.female)}</td><td>{n(r.active.male)}</td><td><b>{n(r.active.total)}</b></td></tr>)}</tbody>
+                 <tfoot><tr><td>{b.label}</td><td>{n(b.female)}</td><td>{n(b.male)}</td><td><b>{n(b.total)}</b></td></tr></tfoot></table>
+             </div>}
+diff --git a/frontend/src/finance_followup.tsx b/frontend/src/finance_followup.tsx
+index d62db6e..8d509b9 100644
+--- a/frontend/src/finance_followup.tsx
++++ b/frontend/src/finance_followup.tsx
+@@ -21,33 +21,12 @@ export default function FinanceFollowup({token, can, yearId, schoolName}: {token
+   const [view, setView] = useState<View>('NOT'); const [q, setQ] = useState('');
+   useEffect(() => {
+     let active = true;
+-    let loading = false;
+     setClasses([]);
+     setErr('');
+-    async function prepareClasses() {
+-      if (loading) return;
+-      loading = true;
+-      try {
+-        const allowed = await listClassSelector(token, yearId, 'finance.recovery.monthly.read');
+-        if (!active) return;
+-        setClasses(previous => previous.length && JSON.stringify(previous) === JSON.stringify(allowed) ? previous : allowed);
+-        // One class at a time leaves bandwidth for the operator's current request.
+-        for (const schoolClass of allowed) {
+-          if (!active || navigator.onLine === false) break;
+-          try {
+-            const snapshot = await fetchFollowup(token, {class_id: schoolClass.id, cumulative: true, currency: 'CDF', year_id: yearId});
+-            if (snapshot.cachedAt) break;
+-          } catch { break; }
+-        }
+-      } catch (error) {
+-        if (active) setErr(previous => previous || friendlyError(error));
+-      } finally {
+-        loading = false;
+-      }
+-    }
+-    void prepareClasses();
+-    window.addEventListener('online', prepareClasses);
+-    return () => { active = false; window.removeEventListener('online', prepareClasses); };
++    listClassSelector(token, yearId, 'finance.recovery.monthly.read')
++      .then(items => { if (active) setClasses(items); })
++      .catch(error => { if (active) setErr(friendlyError(error)); });
++    return () => { active = false; };
+   }, [token, yearId]);
+   const sections = useMemo(() => [...new Map(classes.map(c => [c.section_id, c.section_label ?? 'Section'])).entries()], [classes]);
+   useEffect(()=>{setSection(v=>sections.some(([id])=>id===v)?v:sections.length===1?sections[0][0]:'');setClassId('');setColumn('')},[classes]);
+diff --git a/frontend/src/home.tsx b/frontend/src/home.tsx
+index fdb3da9..a3b82f5 100644
+--- a/frontend/src/home.tsx
++++ b/frontend/src/home.tsx
+@@ -96,7 +96,7 @@ function BusinessCard({w,token,yearId,index,go,executive,desk,sectionScoped,sect
+     case 'products.watch':return <ProductsWatch common={common} token={token}/>;
+     case 'finance.pilotage':return <MoneyPilotage common={common} token={token} yearId={yearId} sectionCount={sectionCount}/>;
+     // The cashier's desk keeps its own card (owner, 2026-11-08: « je n'ai pas demandé de changer le tableau du caissier »).
+-    case 'headcounts.summary':return executive||(!desk&&(w.breakdowns??[]).includes('class'))?<ExecutiveHeadcounts common={common} token={token} yearId={yearId} breakdowns={w.breakdowns??[]} scoped={sectionScoped}/>:<Headcounts common={common} token={token} yearId={yearId} breakdowns={w.breakdowns??[]}/>;
++    case 'headcounts.summary':return <ExecutiveHeadcounts common={common} token={token} yearId={yearId} breakdowns={w.breakdowns??[]} scoped={sectionScoped}/>;
+     case 'headcounts.movements':return <Movements common={common} token={token} yearId={yearId}/>;
+     case 'personnel.summary':return <PersonnelSummary common={common} token={token}/>;
+     case 'finance.recovery':return <Recovery common={common} token={token} yearId={yearId}/>;
+@@ -145,15 +145,6 @@ function ProductsWatch({common,token}:{common:Common;token:string}){const s=useD
+     const out=items.filter(p=>Number(p.stock_quantity||0)<=0);const low=items.filter(p=>Number(p.stock_quantity||0)>0&&Number(p.low_threshold||0)>0&&Number(p.stock_quantity)<=Number(p.low_threshold));
+     return out.length||low.length?<><p className="ui-card-value">{n(out.length+low.length)}<small>article(s) à signaler</small></p><ul className="ui-list">{[...low,...out].slice(0,3).map(p=><li key={p.id}><b>{p.label}</b><small>{Number(p.stock_quantity||0)<=0?'Rupture':`Stock bas : ${Number(p.stock_quantity).toLocaleString('fr-FR')}`}</small></li>)}</ul></>
+       :<p className="ui-card-hint">Tous les articles en vente sont disponibles.</p>}}</Async></Card>}
+-// breakdowns come from the server projection (section > class > option), never from browser-side permission checks.
+-function Headcounts({common,token,yearId,breakdowns}:{common:Common;token:string;yearId?:string;breakdowns:('section'|'class'|'option')[]}){const group=(['section','class','option'] as const).find(g=>breakdowns.includes(g))??null;const s=useData<EffectifsCounts|null>(()=>group?getEffectifsCounts(token,group,'ALL',yearId):Promise.resolve(null),[token,yearId,group]);const canOption=breakdowns.includes('option');const options=useData<EffectifsCounts|null>(()=>canOption&&group!=='option'?getEffectifsCounts(token,'option','ALL',yearId):Promise.resolve(null),[token,yearId,canOption,group]);
+-  return <Card level="info" {...common}><Async s={s}>{c=>c?<><div className="sh-fgt" aria-label="Effectifs actifs"><div><small>Total</small><strong>{n(c.total.active.total)}</strong></div><div><small>Filles (F)</small><strong>{n(c.total.active.female)}</strong></div><div><small>Garçons (G)</small><strong>{n(c.total.active.male)}</strong></div></div><p className="ui-card-value">{n(c.total.active.total)}<small>élèves actifs</small></p>
+-    <p className="ui-card-hint">{n(c.total.enrolled.total)} inscrits · {n(c.total.abandoned.total)} abandons · {n(c.total.transferred.total)} transferts</p>
+-    {/* Par section (owner 2026-10-27): active pupils, girls / boys, share of the school — one hue, value printed. */}
+-    {c.total.active.total!==c.total.active.female+c.total.active.male&&<p className="ui-card-hint">Sexe non renseigné : {n(c.total.active.total-c.total.active.female-c.total.active.male)}</p>}{c.items.length>0&&<ul className="sh-sections" aria-label="Effectifs par section">{c.items.map(r=>{const share=c.total.active.total?Math.round(r.active.total*100/c.total.active.total):0;
+-      return <li key={r.code||r.label}><span><b>{r.label}</b><small>{n(r.active.female)} F · {n(r.active.male)} G</small></span><i aria-hidden="true"><em style={{width:`${share}%`}}/></i><strong>{n(r.active.total)}</strong></li>})}</ul>}{canOption&&group!=='option'&&<Async s={options}>{o=>{/* real options only; « sans option » is kept for a section that also has options (a section without any is already in the list above) */
+-      const withOpt=new Set(o?.items.filter(r=>r.code).map(r=>r.section));const rows=(o?.items??[]).filter(r=>r.code||withOpt.has(r.section));
+-      return o&&rows.length>0?<><h4 className="sh-option-title">Effectifs par option</h4><ul className="sh-sections" aria-label="Effectifs par option">{rows.map(r=><li key={r.section+'-'+r.code}><span><b>{r.code?r.label:`${r.section} · sans option`}</b><small>{n(r.active.female)} F · {n(r.active.male)} G</small></span><i aria-hidden="true"><em style={{width:`${o.total.active.total?Math.round(r.active.total*100/o.total.active.total):0}%`}}/></i><strong>{n(r.active.total)}</strong></li>)}</ul></>:null}}</Async>}</>:<p className="ui-card-hint">Ventilation des effectifs non autorisée.</p>}</Async></Card>}
+ function PersonnelSummary({common,token}:{common:Common;token:string}){const s=useData(()=>getPersonnelSummary(token),[token]);
+   return <Card level="info" {...common}><Async s={s}>{d=><><p className="ui-card-value">{n(d.active)}<small>agents actifs</small></p>
+     <p className="ui-card-hint">{n(d.teachers)} enseignant(s) · {n(d.administrative)} administratif(s){d.suspended?<> · <b>{n(d.suspended)} suspendu(s)</b></>:null}</p></>}</Async></Card>}
+diff --git a/frontend/src/home_briefing.tsx b/frontend/src/home_briefing.tsx
+index 1a9e849..d202813 100644
+--- a/frontend/src/home_briefing.tsx
++++ b/frontend/src/home_briefing.tsx
+@@ -2,6 +2,7 @@
+ // comprendre en quelques secondes ; le système doit lui parler »). Plain-language findings, title first (the conclusion,
+ // not the metric name), computed from the SAME read models as the cards below — no new data, no guess. Each finding is
+ // a clickable line that opens its detail. Only the widgets granted by the server projection are used, never a role name.
++import {isClosedSchoolMonth} from './recovery_due';
+ import React,{useEffect,useState} from 'react';
+ import {cashDaySummary,financeDecisions,getEffectifsCounts,getEffectifsMovements,getPersonnelSummary,getSchoolingSummary,recoveryMonthly,stewardshipCounts,stewardshipDashboard,type AccessWidget} from './api';
+ import {NavGlyph} from './platform/nav_icons';
+@@ -12,16 +13,12 @@ type Finding={widget:string;tone:Tone;icon:string;title:string;text:string};
+ const num=(v:unknown)=>Number(v??0)||0;
+ const fc=(v:unknown)=>`${Math.round(num(v)).toLocaleString('fr-FR')} FC`;
+ const n=(v:unknown)=>num(v).toLocaleString('fr-FR');
+-// School year months in order (RDC: September → June); a month is « due » once it has started.
+-const MONTHS=['septembre','octobre','novembre','décembre','janvier','février','mars','avril','mai','juin','juillet','août'];
+-const schoolMonthIndex=(d:Date)=>(d.getMonth()+4)%12;   // September = 0
+-
+ async function recoveryFinding(token:string,yearId?:string):Promise<Finding|null>{
+-  const r=await recoveryMonthly(token,yearId,'CDF');const now=schoolMonthIndex(new Date());
+-  const due=(r.items??[]).filter(i=>{const k=MONTHS.indexOf(String(i.month_label??'').toLowerCase());return k>=0&&k<=now});
++  const r=await recoveryMonthly(token,yearId,'CDF');
++  const due=(r.items??[]).filter(i=>isClosedSchoolMonth(i.month_label,r.academic_year.start_date));
+   const expected=due.reduce((a,i)=>a+num(i.expected),0),paid=due.reduce((a,i)=>a+num(i.regularized_total),0);
+   const year=r.total;
+-  if(!expected&&!num(year?.expected))return {widget:'finance.recovery',tone:'info',icon:'finance',title:'Aucun frais attendu pour l’instant',text:'Le recouvrement s’affichera dès que des frais mensuels seront dus.'};
++  if(!expected)return {widget:'finance.recovery',tone:'info',icon:'finance',title:'Aucun frais attendu pour l’instant',text:'Le recouvrement s’affichera dès que des frais mensuels seront dus.'};
+   const rate=expected?Math.round(paid*1000/expected)/10:0;
+   const span=due.length?(due.length===1?due[0].month_label:`${due[0].month_label} à ${due[due.length-1].month_label}`).toString().toLowerCase():'';
+   const tone:Tone=rate>=80?'ok':rate>=50?'warn':'bad';
+diff --git a/frontend/src/offline/school_sync.tsx b/frontend/src/offline/school_sync.tsx
+index 8e06201..1ca94c2 100644
+--- a/frontend/src/offline/school_sync.tsx
++++ b/frontend/src/offline/school_sync.tsx
+@@ -4,6 +4,7 @@
+ import React, {useEffect, useRef, useState} from 'react';
+ import {toast} from 'sonner';
+ import {configureOutbox, savePack, subscribeOutbox, type OutboxState} from './outbox';
++import {listClassSelector} from '../api';
+ import {DeviceOutbox} from './device_outbox';
+ 
+ const PACK_EVERY_MS = 10 * 60_000;
+@@ -81,6 +82,42 @@ export function useEnrollmentReference(session: {token: string; school: {id: str
+   }, [session.school.id, session.user.id, enrols]);
+ }
+ 
++// Prepare the default view even if the cashier never opens Finance before a cut.
++export function useClassFinancePack(token: string, yearId: string, allowed: boolean) {
++  useEffect(() => {
++    if (!allowed || !yearId) return;
++    let active = true;
++    let busy = false;
++    async function refresh() {
++      if (busy || !active || navigator.onLine === false) return;
++      busy = true;
++      try {
++        const classes = await listClassSelector(token, yearId, 'finance.recovery.monthly.read');
++        for (const currency of ['CDF', 'USD'] as const) {
++          for (const item of classes) {
++            if (!active || !navigator.onLine) return;
++            const query = new URLSearchParams({class_id:item.id, currency, year_id:yearId});
++            const result = await fetch('/api/v1/finance/recovery/class-offline-pack?'+query, {
++              headers:{Authorization:'Bearer '+token}
++            });
++            if (!result.ok || result.headers.has('X-EduSync-Cached-At')) return;
++          }
++        }
++      } catch { /* Keep the last successful copy until the next refresh. */ }
++      finally { busy = false; }
++    }
++    const first = setTimeout(refresh, 2000);
++    const timer = setInterval(refresh, PACK_EVERY_MS);
++    window.addEventListener('online', refresh);
++    return () => {
++      active = false;
++      clearTimeout(first);
++      clearInterval(timer);
++      window.removeEventListener('online', refresh);
++    };
++  }, [token, yearId, allowed]);
++}
++
+ // Top bar (2026-10-31): the chip was written but rendered nowhere, and « Sur cet appareil » lived only in the Synchronisation
+ // module (administration). Every school member now sees what waits on the device and what the server refused, with the reason.
+ export function OutboxCenter() {
+diff --git a/frontend/src/offline/store.ts b/frontend/src/offline/store.ts
+index de0125a..2a2468c 100644
+--- a/frontend/src/offline/store.ts
++++ b/frontend/src/offline/store.ts
+@@ -16,7 +16,7 @@ export type OfflineOperation={
+ 
+ const DB='edusync-local-web0c';
+ const STORE='outbox';
+-const VERSION=2;
++const VERSION=3;
+ const READS='platform_reads';
+ const scopeKey=(s:OfflineScope)=>`${s.schoolId}:${s.userId}:${s.deviceId}`;
+ 
+@@ -25,7 +25,8 @@ function openDb():Promise<IDBDatabase>{
+     const req=indexedDB.open(DB,VERSION);
+     req.onupgradeneeded=()=>{
+       const db=req.result;
+-      if(!db.objectStoreNames.contains(READS)) db.createObjectStore(READS,{keyPath:'key'});
++      const reads = db.objectStoreNames.contains(READS) ? req.transaction!.objectStore(READS) : db.createObjectStore(READS,{keyPath:'key'});
++      if (!reads.indexNames.contains('at')) reads.createIndex('at','at');
+       const store=db.objectStoreNames.contains(STORE)
+         ? req.transaction!.objectStore(STORE)
+         : db.createObjectStore(STORE,{keyPath:'id'});
+@@ -51,9 +52,19 @@ export async function platformSnapshot(scope:string, path:string, value?:string,
+     if(value===undefined){const get=store.get(key);get.onsuccess=()=>{result=get.result||null};}
+     else {
+       store.put({key,scope,body:value,at:Date.now()});
+-      // Keep at most `max` already-read responses per context (offline policy: 40 platform, 120 school); older
+-      // namespaces (another identity / space) are dropped.
+-      const all=store.getAll();all.onsuccess=()=>{const entries=all.result.filter(x=>x.scope===scope).sort((a,b)=>b.at-a.at);entries.slice(max).forEach(x=>store.delete(x.key));all.result.filter(x=>x.scope!==scope).forEach(x=>store.delete(x.key));};
++      // Traverse index keys only. Copying every cached response on each write exhausts memory on phones.
++      const keys = store.index('at').openKeyCursor(null,'prev');
++      const prefix = scope + ':';
++      const packPrefix = prefix + '/api/v1/finance/recovery/class-offline-pack?';
++      let packs = 0, screens = 0;
++      keys.onsuccess = () => {
++        const cursor = keys.result;
++        if (!cursor) return;
++        const id = String(cursor.primaryKey);
++        const expired = !id.startsWith(prefix) || (id.startsWith(packPrefix) ? ++packs > 256 : ++screens > max);
++        if (expired) store.delete(cursor.primaryKey);
++        cursor.continue();
++      };
+     }
+     tx.oncomplete=()=>resolve(result);tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
+   })}finally{db.close()}
+diff --git a/frontend/src/platform/offline_session.ts b/frontend/src/platform/offline_session.ts
+index 7612e7b..7925d45 100644
+--- a/frontend/src/platform/offline_session.ts
++++ b/frontend/src/platform/offline_session.ts
+@@ -1,3 +1,4 @@
++import {readClassFollowup} from '../offline/class_followup';
+ import type {PlatformMe, SchoolLoginResult} from '../api';
+ import {clearPlatformSnapshots, platformSnapshot} from '../offline/store';
+ 
+@@ -60,7 +61,7 @@ export function rememberPlatformContext(me:PlatformMe){
+   store({kind:'PLATFORM',scope:same?known!.scope:`platform:${crypto.randomUUID()}`,me,at:Date.now()});
+ }
+ export function rememberSchoolContext(session:SchoolDisplayContext){
+-  const same=known?.kind==='SCHOOL' && known.session.user.id===session.user.id && known.session.school.id===session.school.id;
++  const same=known?.kind==='SCHOOL' && known.session.user.id===session.user.id && known.session.school.id===session.school.id && JSON.stringify([...known.session.permissions].sort())===JSON.stringify([...session.permissions].sort());
+   if(known && !same) void clearPlatformSnapshots().catch(()=>{});
+   const display={school:session.school,user:{id:session.user.id,email:session.user.email,full_name:session.user.full_name},permissions:[...session.permissions]};
+   store({kind:'SCHOOL',scope:same?known!.scope:`school:${crypto.randomUUID()}`,session:display,at:Date.now()});
+@@ -116,13 +117,22 @@ export function cacheablePath(path:string, kind:OfflineContextKind|undefined=kno
+ export async function rememberPlatformRead(url:URL, response:Response, expectedScope:string|null=known?.scope||null){
+   const context=known;
+   if(!context || context.scope!==expectedScope || !response.ok || !cacheablePath(url.pathname,context.kind) || !response.headers.get('Content-Type')?.includes('application/json'))return;
+-  try{const body=await response.clone().text();if(body.length>256_000||known?.scope!==expectedScope)return;await platformSnapshot(context.scope,url.pathname+url.search,body,OFFLINE_POLICY[context.kind].maxReads)}catch{/* caching must not block a live read */}
++  try{const body=await response.clone().text();if(body.length>(url.pathname.endsWith('/class-offline-pack')?2_000_000:256_000)||known?.scope!==expectedScope)return;await platformSnapshot(context.scope,url.pathname+url.search,body,OFFLINE_POLICY[context.kind].maxReads)}catch{/* caching must not block a live read */}
+ }
+ export async function cachedPlatformRead(url:URL, expectedScope:string|null=known?.scope||null):Promise<Response|null>{
+   const context=known;
+   if(!context || context.scope!==expectedScope || !cacheablePath(url.pathname,context.kind))return null;
+   if(context.kind==='PLATFORM' && url.pathname==='/api/v1/platform/team/me')return new Response(JSON.stringify(context.me),{headers:{'Content-Type':'application/json','X-EduSync-Cached-At':String(context.at)}});
+-  try{const entry=await platformSnapshot(context.scope,url.pathname+url.search);
++  try{let entry=await platformSnapshot(context.scope,url.pathname+url.search);
++    if (context.kind==='SCHOOL' && url.pathname==='/api/v1/finance/recovery/followup') {
++      const q=url.searchParams;
++      const packKey=new URLSearchParams({class_id:q.get('class_id') || '',currency:q.get('currency') || 'CDF',year_id:q.get('year_id') || ''});
++      const pack=await platformSnapshot(context.scope,'/api/v1/finance/recovery/class-offline-pack?'+packKey);
++      if (pack && (!entry || pack.at>entry.at) && Date.now()-pack.at<OFFLINE_POLICY.SCHOOL.ttlMs) {
++        const view=readClassFollowup(JSON.parse(pack.body),q.get('column'),q.get('cumulative')!=='false');
++        if (view) entry={at:pack.at,body:JSON.stringify(view)};
++      }
++    }
+     if(!entry||known?.scope!==expectedScope||Date.now()-entry.at>=OFFLINE_POLICY[context.kind].ttlMs)return null;lastRead=entry.at;
+     window.dispatchEvent(new CustomEvent('edusync:platform-cache',{detail:entry.at}));
+     return new Response(entry.body,{headers:{'Content-Type':'application/json','X-EduSync-Cached-At':String(entry.at)}});
+diff --git a/frontend/src/recovery_due.ts b/frontend/src/recovery_due.ts
+new file mode 100644
+index 0000000..929bda9
+--- /dev/null
++++ b/frontend/src/recovery_due.ts
+@@ -0,0 +1,32 @@
++// Règle métier RDC : les frais scolaires mensuels sont payés après le mois
++// consommé. Le mois courant reste payable en avance, mais ne devient échu
++// qu'au premier jour du mois suivant.
++export const SCHOOL_MONTH_LABELS = [
++  'septembre', 'octobre', 'novembre', 'décembre',
++  'janvier', 'février', 'mars', 'avril', 'mai', 'juin',
++  'juillet', 'août',
++] as const;
++
++export function completedSchoolMonthIndex(asOf: Date): number {
++  // September = 0. Returning -1 in September intentionally means that no
++  // school month is overdue yet; in January, December (index 3) is overdue.
++  return ((asOf.getMonth() + 4) % 12) - 1;
++}
++
++export function isCompletedSchoolMonth(label: unknown, asOf: Date): boolean {
++  const index = SCHOOL_MONTH_LABELS.indexOf(
++    String(label ?? '').trim().toLowerCase() as (typeof SCHOOL_MONTH_LABELS)[number],
++  );
++  return index >= 0 && index <= completedSchoolMonthIndex(asOf);
++}
++
++// Match the year of each named month to the selected school year before comparing it.
++const MONTHS = ['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
++export function isClosedSchoolMonth(label:string, startDate:string, today=new Date()) {
++  const month = MONTHS.indexOf(label.trim().toLowerCase()) + 1;
++  if (!month || !/^\d{4}-\d{2}-\d{2}$/.test(startDate)) return false;
++  const startMonth = Number(startDate.slice(5,7));
++  const year = Number(startDate.slice(0,4)) + Number(month < startMonth);
++  const now = new Intl.DateTimeFormat('fr-CD',{year:'numeric',month:'2-digit',timeZone:'Africa/Lubumbashi'}).formatToParts(today);
++  return year * 12 + month < Number(now.find(p=>p.type==='year')?.value)*12 + Number(now.find(p=>p.type==='month')?.value);
++}
+diff --git a/frontend/src/styles.css b/frontend/src/styles.css
+index 2c10666..f814b8d 100644
+--- a/frontend/src/styles.css
++++ b/frontend/src/styles.css
+@@ -45,7 +45,7 @@
+ /* Point 6F — Caisse industrielle */
+ .cashDesk{display:grid;gap:18px}.cashTop,.cashOpenBox,.cashCloseBox,.cashHistoryHead{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:20px;border:1px solid var(--border,#e5e7eb);border-radius:18px;background:#fff}.cashTop h3{margin:4px 0}.cashTop p,.cashOpenBox small,.cashCloseBox small,.cashHistoryHead span{display:block;color:#667085}.cashState{display:flex;align-items:center;gap:8px;font-weight:800;padding:9px 13px;border-radius:999px;background:#f2f4f7}.cashState i,.cashDot{width:9px;height:9px;border-radius:50%;background:#98a2b3}.cashState.open,.cashState.open i,.cashDot.open{background:#ecfdf3}.cashState.open i,.cashDot.open{background:#12b76a}.cashOpenBox label,.cashCloseBox label{display:grid;gap:4px;font-size:12px;font-weight:700}.cashOpenBox input,.cashCloseBox input,.cashHistoryHead input{min-width:130px;padding:10px;border:1px solid #d0d5dd;border-radius:10px}.cashMetrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.cashMetric{padding:18px;border:1px solid #eaecf0;border-radius:16px;background:#fff}.cashMetric span,.cashMetric small{display:block;color:#667085}.cashMetric b{display:block;font-size:20px;margin:7px 0}.cashSessionList{display:grid;gap:8px}.cashSessionList>button{display:grid;grid-template-columns:auto 1.3fr 1fr 1fr auto;align-items:center;gap:14px;text-align:left;padding:14px 16px;border:1px solid #eaecf0;border-radius:14px;background:#fff}.cashSessionList small{display:block;color:#667085}.cashJournal{border:1px solid #eaecf0;border-radius:16px;overflow:hidden;background:#fff}.cashJournalRow{display:grid;grid-template-columns:100px 130px 1fr 160px;gap:12px;padding:12px 16px;border-top:1px solid #f2f4f7}.cashJournalRow strong{text-align:right}@media(max-width:800px){.cashTop,.cashOpenBox,.cashCloseBox,.cashHistoryHead{align-items:stretch;flex-direction:column}.cashMetrics{grid-template-columns:1fr}.cashSessionList>button{grid-template-columns:auto 1fr}.cashJournalRow{grid-template-columns:1fr 1fr}.cashJournalRow strong{text-align:left}}
+ /* Point 6F.1 — caisse dense: les tableaux gardent la priorité visuelle */
+-.cashDesk.compact{gap:10px}.cashTop.compact,.cashOpenBox.compact,.cashCloseBox.compact,.cashHistoryHead.compact{padding:10px 14px;border-radius:12px}.cashTop.compact h3{font-size:18px;margin:2px 0}.cashOpenBox.compact,.cashCloseBox.compact{min-height:54px}.cashTableWrap{width:100%;overflow:auto;border:1px solid #eaecf0;border-radius:12px;background:#fff}.cashSummaryTable{width:100%;border-collapse:collapse;min-width:650px}.cashSummaryTable th,.cashSummaryTable td{padding:10px 14px;border-bottom:1px solid #f2f4f7;text-align:right;white-space:nowrap}.cashSummaryTable thead th{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:#667085;background:#f9fafb}.cashSummaryTable th:first-child,.cashSummaryTable td:first-child{text-align:left}.cashSummaryTable tbody tr:last-child>*{border-bottom:0}.cashGlobal{display:grid;gap:8px}.cashGlobal .cashHistoryHead{border-bottom:0}.cashSessionList>button{padding:10px 14px;border-radius:11px}
++.cashDesk.compact{gap:10px}.cashTop.compact,.cashOpenBox.compact,.cashCloseBox.compact,.cashHistoryHead.compact{padding:10px 14px;border-radius:12px}.cashTop.compact h3{font-size:18px;margin:2px 0}.cashOpenBox.compact,.cashCloseBox.compact{min-height:54px}.cashTableWrap{width:100%;overflow:auto;border:1px solid #eaecf0;border-radius:12px;background:#fff}.cashSummaryTable{width:100%;border-collapse:collapse;min-width:650px}.cashSummaryTable th,.cashSummaryTable td{padding:10px 14px;border-bottom:1px solid #f2f4f7;text-align:right;white-space:nowrap}.cashSummaryTable thead th{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:#667085;background:#f9fafb}.cashSummaryTable th:first-child,.cashSummaryTable td:first-child{text-align:left}.cashSummaryTable tbody tr:last-child>*{border-bottom:0}.cashGlobal{display:grid;gap:8px}.cashGlobal .cashHistoryHead{border-bottom:0}.cashSessionList>button{padding:10px 14px;border-radius:11px}@media(max-width:650px){.cashTableWrap.mobileCards{overflow:visible;border:0;background:transparent}.mobileCards .cashSummaryTable{min-width:0}.mobileCards .cashSummaryTable thead{display:none}.mobileCards .cashSummaryTable,.mobileCards .cashSummaryTable tbody,.mobileCards .cashSummaryTable tr,.mobileCards .cashSummaryTable th,.mobileCards .cashSummaryTable td{display:block;width:100%}.mobileCards .cashSummaryTable tr{margin-bottom:9px;padding:10px 12px;border:1px solid #eaecf0;border-radius:12px;background:#fff;box-shadow:0 2px 8px rgba(16,24,40,.04)}.mobileCards .cashSummaryTable th,.mobileCards .cashSummaryTable td{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:5px 0;border:0;text-align:right;white-space:normal}.mobileCards .cashSummaryTable th:before,.mobileCards .cashSummaryTable td:before{content:attr(data-label);color:#667085;font-size:12px;font-weight:600;text-align:left}.mobileCards .cashSummaryTable [colspan]{display:block;text-align:center}.mobileCards .cashSummaryTable [colspan]:before{content:none}}
+ /* Point 6G — rapports: contrôles compacts, tableau prioritaire */
+ .reportControls{display:flex;gap:10px;align-items:end;flex-wrap:wrap;margin:12px 0}.reportControls label{display:grid;gap:4px;font-size:12px;min-width:145px}.reportControls select,.reportControls input{min-height:38px;padding:7px 10px;border:1px solid var(--line,#dbe2ea);border-radius:9px;background:var(--surface,#fff)}.reportTitle{display:flex;justify-content:space-between;align-items:end;margin:16px 0 8px}.reportTitle h3{margin:2px 0}.reportsDesk .cashTableWrap{min-height:360px}.reportsDesk .cashSummaryTable td,.reportsDesk .cashSummaryTable th{text-align:center}.reportsDesk .cashSummaryTable td:first-child,.reportsDesk .cashSummaryTable th:first-child{text-align:left}
+ /* Point 6H — dense finance control tables; tables remain visually dominant. */
+diff --git a/frontend/tests/recovery_due.test.ts b/frontend/tests/recovery_due.test.ts
+new file mode 100644
+index 0000000..1f6ce8f
+--- /dev/null
++++ b/frontend/tests/recovery_due.test.ts
+@@ -0,0 +1,24 @@
++import {describe, expect, it} from 'vitest';
++import {completedSchoolMonthIndex, isCompletedSchoolMonth} from '../src/recovery_due';
++
++describe('recouvrement scolaire après consommation du mois', () => {
++  it('le 1er décembre, septembre à novembre sont échus mais pas décembre', () => {
++    const day = new Date(2026, 11, 1, 12);
++    expect(completedSchoolMonthIndex(day)).toBe(2);
++    expect(isCompletedSchoolMonth('Septembre', day)).toBe(true);
++    expect(isCompletedSchoolMonth('Novembre', day)).toBe(true);
++    expect(isCompletedSchoolMonth('Décembre', day)).toBe(false);
++  });
++
++  it('le 1er janvier, décembre devient échu', () => {
++    const day = new Date(2027, 0, 1, 12);
++    expect(isCompletedSchoolMonth('Décembre', day)).toBe(true);
++    expect(isCompletedSchoolMonth('Janvier', day)).toBe(false);
++  });
++
++  it('en septembre, aucun mois de la nouvelle année scolaire n’est encore échu', () => {
++    const day = new Date(2026, 8, 15, 12);
++    expect(completedSchoolMonthIndex(day)).toBe(-1);
++    expect(isCompletedSchoolMonth('Septembre', day)).toBe(false);
++  });
++});
+diff --git a/frontend/src/finance.tsx b/frontend/src/finance.tsx
+index 1f83ff6..d2bd5a9 100644
+--- a/frontend/src/finance.tsx
++++ b/frontend/src/finance.tsx
+@@ -32,3 +32,3 @@ const revealOnMount=(el:HTMLElement|null)=>{el?.scrollIntoView({block:'nearest',
+ const money=(v:string|number,c:string)=>formatMoney(v,c);const frDate=(v?:string|null)=>{if(!v)return '—';const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(v);return m?`${m[3]}/${m[2]}/${m[1]}`:v};
+-export default function FinancePage({token,permissions,schoolName}:{token:string;permissions:string[];schoolName?:string}){const can=(p:string)=>permissions.includes(p);
++export default function FinancePage({token,permissions,schoolName,yearId}:{yearId?:string;token:string;permissions:string[];schoolName?:string}){const can=(p:string)=>permissions.includes(p);
+  const canCheckout=can('finance.checkout.collect')||can('finance.checkout.family.collect')||can('finance.products.sale')||can('finance.old_debt.collect');
+@@ -52,3 +52,3 @@ export default function FinancePage({token,permissions,schoolName}:{token:string
+  const operational=canCheckout;
+- return <div className={`financePage${tab==='checkout'&&operational?' deskMode':''}`}><div className="financeHero"><div><span className="eyebrow">Centre financier</span><h2>Centre financier</h2><p>{operational?'Encaissement terrain rapide, sécurisé et sans mélange de devises.':'Supervision financière, rapports et contrôle — sans opérations de caisse.'}</p></div><div className="cashLive"><i/>{operational?'Caisse personnelle':'Vue de supervision'}</div>{can('finance.receipts.read')&&<ReceiptQueue token={token} canPrint={can('finance.receipts.print')}/>} </div><div className="financeTabs">{canCheckout&&<button className={tab==='checkout'?'active':''} onClick={()=>setTab('checkout')}>Encaissement</button>}{canRecovery&&<button className={tab==='recovery'?'active':''} onClick={()=>setTab('recovery')}>Recouvrement</button>}{canCash&&<button className={tab==='cash'?'active':''} onClick={()=>setTab('cash')}>Caisse</button>}{canRecovery&&<button className={tab==='followup'?'active':''} onClick={()=>setTab('followup')}>Suivi financier</button>}{canReports&&<button className={tab==='reports'?'active':''} onClick={()=>setTab('reports')}>Rapports</button>}{canFees&&<button className={tab==='fees'?'active':''} onClick={()=>setTab('fees')}>Suivi des frais</button>}{canImport&&<button className={tab==='import'?'active':''} onClick={()=>setTab('import')}>Import historique</button>}{canControls&&<button className={tab==='controls'?'active':''} onClick={()=>setTab('controls')}>Décisions financières</button>}</div>{tab==='checkout'&&canCheckout&&<Checkout key={checkoutMode} initialMode={checkoutMode} token={token} can={can} onOpenCash={()=>setTab('cash')}/>} {tab==='recovery'&&canRecovery&&<Recovery token={token} can={can} schoolName={schoolName}/>} {tab==='cash'&&canCash&&<CashDesk token={token} can={can}/>} {tab==='followup'&&canRecovery&&<FinanceFollowup token={token} can={can}/>} {tab==='reports'&&canReports&&<ReportsHub token={token} can={can}/>} {tab==='fees'&&canFees&&<FeeTracking token={token}/>} {tab==='import'&&canImport&&<FinanceHistoryImport token={token} can={can}/>} {tab==='controls'&&canControls&&<FinanceControls token={token} can={can}/>}</div>}
++ return <div className={`financePage${tab==='checkout'&&operational?' deskMode':''}`}><div className="financeHero"><div><span className="eyebrow">Centre financier</span><h2>Centre financier</h2><p>{operational?'Encaissement terrain rapide, sécurisé et sans mélange de devises.':'Supervision financière, rapports et contrôle — sans opérations de caisse.'}</p></div><div className="cashLive"><i/>{operational?'Caisse personnelle':'Vue de supervision'}</div>{can('finance.receipts.read')&&<ReceiptQueue token={token} canPrint={can('finance.receipts.print')}/>} </div><div className="financeTabs">{canCheckout&&<button className={tab==='checkout'?'active':''} onClick={()=>setTab('checkout')}>Encaissement</button>}{canRecovery&&<button className={tab==='recovery'?'active':''} onClick={()=>setTab('recovery')}>Recouvrement</button>}{canCash&&<button className={tab==='cash'?'active':''} onClick={()=>setTab('cash')}>Caisse</button>}{canRecovery&&<button className={tab==='followup'?'active':''} onClick={()=>setTab('followup')}>Suivi financier</button>}{canReports&&<button className={tab==='reports'?'active':''} onClick={()=>setTab('reports')}>Rapports</button>}{canFees&&<button className={tab==='fees'?'active':''} onClick={()=>setTab('fees')}>Suivi des frais</button>}{canImport&&<button className={tab==='import'?'active':''} onClick={()=>setTab('import')}>Import historique</button>}{canControls&&<button className={tab==='controls'?'active':''} onClick={()=>setTab('controls')}>Décisions financières</button>}</div>{tab==='checkout'&&canCheckout&&<Checkout key={checkoutMode} initialMode={checkoutMode} token={token} can={can} onOpenCash={()=>setTab('cash')}/>} {tab==='recovery'&&canRecovery&&<Recovery token={token} can={can} schoolName={schoolName}/>} {tab==='cash'&&canCash&&<CashDesk token={token} can={can}/>} {tab==='followup'&&canRecovery&&<FinanceFollowup token={token} can={can} yearId={yearId} schoolName={schoolName}/>} {tab==='reports'&&canReports&&<ReportsHub token={token} can={can}/>} {tab==='fees'&&canFees&&<FeeTracking token={token}/>} {tab==='import'&&canImport&&<FinanceHistoryImport token={token} can={can}/>} {tab==='controls'&&canControls&&<FinanceControls token={token} can={can}/>}</div>}
+ function Checkout({token,can,onOpenCash,initialMode='quick'}:{token:string;can:(p:string)=>boolean;onOpenCash:()=>void;initialMode?:'quick'|'other'}){const [mode,setMode]=useState<'quick'|'other'|'debts'>(initialMode);if(mode==='other')return <><CheckoutNav mode={mode} setMode={setMode} can={can}/><OtherCollections token={token} can={can}/></>;if(mode==='debts')return <><CheckoutNav mode={mode} setMode={setMode} can={can}/><DebtDesk token={token} can={can}/></>;return <><CheckoutNav mode={mode} setMode={setMode} can={can}/><QuickCheckout token={token} can={can} onOpenCash={onOpenCash}/></>}
+diff --git a/frontend/src/offline/class_followup.ts b/frontend/src/offline/class_followup.ts
+new file mode 100644
+index 0000000..b7b2030
+--- /dev/null
++++ b/frontend/src/offline/class_followup.ts
+@@ -0,0 +1,53 @@
++import type {FollowupResponse, FollowupRow} from '../api';
++
++type Period = FollowupResponse['fees'][number]['periods'][number];
++type Student = Pick<FollowupRow, 'student_id'|'matricule'|'student_name'|'terminal'> & {
++  cells: Record<string,[number,number]>;
++};
++export type ClassFinancePack = Pick<FollowupResponse,'academic_year'|'currency'|'fees'|'class_label'> & {
++  default_column: string|null;
++  students: Student[];
++};
++
++// Amounts in the pack are integer hundredths, calculated by the server from the register.
++export function readClassFollowup(pack:ClassFinancePack, column:string|null, cumulative:boolean):FollowupResponse|null {
++  const {academic_year, currency, fees, class_label} = pack;
++  const base = {academic_year, currency, fees, class_label};
++  const key = column || pack.default_column;
++  if (!key) return {...base, data:null};
++  const fee = fees.find(group => group.periods.some(p => p.key === key));
++  const target = fee?.periods.find(p => p.key === key);
++  if (!fee || !target) return null;
++  const periods:Period[] = cumulative ? fee.periods.filter(p => p.order <= target.order) : [target];
++  const money = (cents:number) => (cents / 100).toFixed(2);
++  let expected = 0, outstanding = 0;
++  const counts = {students:0,in_order:0,not_in_order:0,partial:0};
++  const rows = pack.students.map(({cells,...student}):FollowupRow => {
++    let due = 0, settled = 0;
++    const missing:string[] = [];
++    for (const period of periods) {
++      const cell = cells[period.key];
++      if (!cell) continue;
++      due += cell[0];
++      settled += cell[1];
++      if (cell[0] > cell[1]) missing.push(period.label + (cell[1] ? ' (partiel)' : ''));
++    }
++    const remainder = Math.max(0,due-settled);
++    const status = due <= 0 ? 'NA' : !remainder ? 'OK' : settled > 0 ? 'PARTIAL' : 'NONE';
++    if (status !== 'NA') {
++      expected += due;
++      outstanding += remainder;
++      counts.students++;
++      if (status === 'OK') counts.in_order++;
++      else counts.not_in_order++;
++      if (status === 'PARTIAL') counts.partial++;
++    }
++    return {...student, due:money(due),settled:money(settled),remaining:money(remainder),missing,status,
++      status_label:{OK:'En ordre',PARTIAL:'Partiel',NONE:'Non payé',NA:'Non concerné'}[status]};
++  });
++  const rank = {PARTIAL:0,NONE:0,NA:1,OK:2};
++  rows.sort((a,b)=>rank[a.status]-rank[b.status] || a.student_name.localeCompare(b.student_name,'fr'));
++  return {...base,data:{class_label,currency,column:key,cumulative,fee_label:fee.label,period_label:target.label,
++    periods:periods.map(p=>p.label), title:fee.label+' — '+(cumulative && periods.length>1?'jusqu’à ':'')+target.label,
++    counts,rows,expected:money(expected),remaining:money(outstanding),rate:expected?Math.round((expected-outstanding)*1000/expected)/10:0}};
++}
