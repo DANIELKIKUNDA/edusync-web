@@ -15,10 +15,7 @@ def test_year_context_reaches_read_models():
  assert 'yearId={selectedYearId||undefined}' in a
  assert 'getEffectifsOverview(token,scope,yearId)' in e
  # PR #27: the grouping (section > class > option) comes from the server projection; the year is always passed.
- # 2026-12-02 (offline handoff patch): every home uses the same headcount card (exec_home.tsx), still per selected year.
- x=(ROOT/'frontend/src/exec_home.tsx').read_text(encoding='utf-8')
- assert "getEffectifsCounts(token,group,'ALL',yearId)" in x and "getEffectifsCounts(token,'option','ALL',yearId)" in x
- assert "<ExecutiveHeadcounts common={common} token={token} yearId={yearId}" in h
+ assert "getEffectifsCounts(token,group,'ALL',yearId)" in h and "getEffectifsCounts(token,'option','ALL',yearId)" in h
  # Recovery chart (2026-10-24): the home passes the selected year to the chart, which reads it per currency.
  c=(ROOT/'frontend/src/platform/recovery_chart.tsx').read_text(encoding='utf-8')
  assert "<RecoveryChart token={token} yearId={yearId}" in h and "recoveryMonthly(token, yearId, currency)" in c
