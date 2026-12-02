@@ -28,7 +28,7 @@ export function dailyScreens(perms: string[], yearId: string, now = new Date()):
   if (has(perms, 'headcounts.read')) u.push(`/api/v1/effectifs/overview${q({scope: 'ALL', year_id: yearId})}`,
     `/api/v1/settings/structure/selector${q({capability: 'headcounts.by_class.read', year_id: yearId})}`,
     `/api/v1/settings/structure/selector${q({capability: 'headcounts.by_section.read', year_id: yearId})}`);
-  if (has(perms, 'students.read')) u.push('/api/v1/schooling/students?limit=50&offset=0', '/api/v1/settings/classes/selector?capability=students.read',
+  if (has(perms, 'students.read')) u.push('/api/v1/schooling/summary', '/api/v1/settings/options/selector?capability=students.read', '/api/v1/schooling/students?limit=50&offset=0', '/api/v1/settings/classes/selector?capability=students.read',
     '/api/v1/settings/reference-catalog');
   if (has(perms, 'enrollments.create')) u.push('/api/v1/schooling/enrollment-dossiers');
   return u;

@@ -1,0 +1,41 @@
+// Owner mission 2026-12-02: the pupil directory is searched on the device when the server cannot answer.
+import {describe, expect, it} from 'vitest';
+import {filterDirectory, keptDirectory, directoryPageUrl} from '../src/offline/directory';
+
+const pupils = [
+  {id: '1', matricule: 'IMP-1', last_name: 'ILUNGA', middle_name: 'KABUDJI', first_name: 'Élève', class_id: 'c1', section_id: 's1', status: 'ACTIVE', gender: 'M', family_phone: '+243 812 345 678'},
+  {id: '2', matricule: 'IMP-2', last_name: 'MWEPU', middle_name: 'LUHWEKA', first_name: 'Grâce', class_id: 'c2', section_id: 's1', status: 'ACTIVE', gender: 'F', guardians: [{full_name: 'Maman Sheka', phone: '0990000001'}]},
+  {id: '3', matricule: 'IMP-3', last_name: 'KASONGO', middle_name: 'ILUNGA', first_name: '', class_id: 'c3', section_id: 's2', status: 'ABANDON', gender: 'M'},
+];
+const f = (q: string) => filterDirectory(pupils, new URLSearchParams(q)).items.map(p => p.id);
+
+describe('recherche dans l’annuaire sans réseau', () => {
+  it('par nom, sans tenir compte des accents ni des majuscules', () => {
+    expect(f('q=ilunga')).toEqual(['1', '3']);
+    expect(f('q=grace mwepu')).toEqual(['2']);
+  });
+  it('par matricule, par responsable, par téléphone', () => {
+    expect(f('q=IMP-2')).toEqual(['2']);
+    expect(f('q=sheka')).toEqual(['2']);
+    expect(f('q=0812345678')).toEqual(['1']);
+  });
+  it('mêmes filtres que le serveur : classe, section, statut, sexe', () => {
+    expect(f('section_id=s1')).toEqual(['1', '2']);
+    expect(f('q=ilunga&status=ACTIVE')).toEqual(['1']);
+    expect(f('gender=F')).toEqual(['2']);
+  });
+  it('pages comme le serveur', () => {
+    expect(filterDirectory(pupils, new URLSearchParams('limit=2&offset=0'))).toMatchObject({has_more: true, limit: 2});
+  });
+});
+
+describe('annuaire gardé page par page', () => {
+  it('rassemble les pages jusqu’à la dernière', async () => {
+    const pages: Record<string, string> = {
+      [directoryPageUrl(0)]: JSON.stringify({items: [{id: 'a'}], has_more: true}),
+      [directoryPageUrl(200)]: JSON.stringify({items: [{id: 'b'}], has_more: false}),
+    };
+    expect((await keptDirectory(async u => pages[u] ?? null))?.map(p => p.id)).toEqual(['a', 'b']);
+    expect(await keptDirectory(async () => null)).toBeNull();
+  });
+});

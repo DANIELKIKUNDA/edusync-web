@@ -51,3 +51,28 @@ export function readClassFollowup(pack:ClassFinancePack, column:string|null, cum
     periods:periods.map(p=>p.label), title:fee.label+' — '+(cumulative && periods.length>1?'jusqu’à ':'')+target.label,
     counts,rows,expected:money(expected),remaining:money(outstanding),rate:expected?Math.round((expected-outstanding)*1000/expected)/10:0}};
 }
+
+/** « Situation financière » of one pupil from his class copy, when the server cannot answer (owner mission 2026-12-02:
+ *  the record opened offline but its financial situation said « pas disponible hors connexion »). What is due and paid per
+ *  period comes from the register the server calculated; payments and receipts are not in the copy (empty list). */
+export function readStudentAccount(pack:ClassFinancePack, pupil:{id:string;matricule?:string;last_name?:string;middle_name?:string|null;first_name?:string;section_label?:string|null;academic_year_label?:string|null}) {
+  const st = pack.students.find(s => s.student_id === pupil.id);
+  if (!st) return null;
+  const money = (cents:number) => (cents / 100).toFixed(2);
+  const charges = pack.fees.flatMap(fee => fee.periods.flatMap(p => {
+    const cell = st.cells[p.key];
+    if (!cell || cell[0] <= 0) return [];
+    const [due, paid] = cell;
+    return [{id:`${st.student_id}:${p.key}`, fee_name:fee.label, label:fee.periods.length > 1 ? p.label : fee.label, currency:pack.currency,
+      net_amount:money(due), paid:money(paid), balance:money(Math.max(0, due - paid)), due_date:null, settlements:[]}];
+  }));
+  const due = charges.reduce((s, c) => s + Number(c.net_amount), 0), paid = charges.reduce((s, c) => s + Number(c.paid), 0);
+  return {
+    student:{id:pupil.id, matricule:pupil.matricule ?? st.matricule, last_name:pupil.last_name ?? st.student_name, middle_name:pupil.middle_name ?? null,
+      first_name:pupil.first_name ?? '', class_label:pack.class_label, section_label:pupil.section_label ?? null,
+      year_label:pupil.academic_year_label ?? pack.academic_year?.label ?? ''},
+    summary:charges.length ? [{currency:pack.currency, net_expected:due.toFixed(2), paid:paid.toFixed(2), balance:Math.max(0, due - paid).toFixed(2),
+      recovery_rate:due ? Math.round(paid * 1000 / due) / 10 : 0}] : [],
+    charges, payments:[] as any[],
+  };
+}

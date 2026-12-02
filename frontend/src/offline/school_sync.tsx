@@ -7,6 +7,7 @@ import {configureOutbox, savePack, subscribeOutbox, type OutboxState} from './ou
 import {listClassSelector} from '../api';
 import {DeviceOutbox} from './device_outbox';
 import {dailyScreens, sectionScreens, unpaidScreens} from './screen_copies';
+import {DIRECTORY_PAGE, directoryPageUrl} from './directory';
 
 /** Daily screens kept on the device at the exact address each screen asks (owner mission 2026-12-02). Sequential, with
  *  a pause between requests (a phone stays responsive); stops as soon as the server stops answering — the previous copy
@@ -35,6 +36,13 @@ export function useScreenCopies(token: string, yearId: string, permissions: stri
           if (r?.ok && url.includes('/structure/selector') && url.includes('by_class')) {
             for (const s of sectionScreens(await r.json().catch(() => null), yearId)) { await get(s); if (!active) return; }
           } else void r?.body?.cancel().catch(() => undefined);
+        }
+        // The whole pupil directory, page by page (a search offline is answered from it: offline/directory.ts).
+        if (p.includes('students.read')) {
+          for (let offset = 0; offset < 40 * DIRECTORY_PAGE; offset += DIRECTORY_PAGE) {
+            const page = await (await get(directoryPageUrl(offset))).json().catch(() => null);
+            if (!active || !page?.has_more) break;
+          }
         }
         if (p.includes('finance.recovery.monthly.read') && Date.now() - lastUnpaid > 30 * 60_000) {
           const years = await (await get('/api/v1/settings/academic-years/selector'))?.json().catch(() => null);

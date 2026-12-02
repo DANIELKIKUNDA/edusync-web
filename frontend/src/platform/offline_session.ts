@@ -1,4 +1,5 @@
-import {readClassFollowup} from '../offline/class_followup';
+import {readClassFollowup, readStudentAccount} from '../offline/class_followup';
+import {filterDirectory, keptDirectory} from '../offline/directory';
 import type {PlatformMe, SchoolLoginResult} from '../api';
 import {clearPlatformSnapshots, platformSnapshot} from '../offline/store';
 
@@ -118,7 +119,8 @@ export function cacheableSchoolPath(path:string){
 }
 // Largest answers kept on the device: the class packs and « Qui n'a pas payé ? » of a whole school (every pupil not in
 // order, measured ≈ 300 KB for 480 pupils) — the default 256 KB dropped the latter silently (2026-12-02).
-const LARGE_READS=/\/(class-offline-pack|direction-report)$/;
+// The pupil directory too: a page of 200 pupils measured 283 KB and was dropped (2026-12-02).
+const LARGE_READS=/\/(class-offline-pack|direction-report|schooling\/students)$/;
 export function cacheablePath(path:string, kind:OfflineContextKind|undefined=known?.kind){
   return kind==='PLATFORM'?cacheablePlatformPath(path):kind==='SCHOOL'?cacheableSchoolPath(path):false;
 }
@@ -139,6 +141,28 @@ export async function cachedPlatformRead(url:URL, expectedScope:string|null=know
       if (pack && (!entry || pack.at>entry.at) && Date.now()-pack.at<OFFLINE_POLICY.SCHOOL.ttlMs) {
         const view=readClassFollowup(JSON.parse(pack.body),q.get('column'),q.get('cumulative')!=='false');
         if (view) entry={at:pack.at,body:JSON.stringify(view)};
+      }
+    }
+    // Pupil directory (2026-12-02): a search or a filter never seen online is answered from the whole directory kept on the
+    // device, and a pupil's record from his line in it.
+    if (!entry && context.kind==='SCHOOL' && /^\/api\/v1\/schooling\/students(\/[0-9a-f-]{36})?$/.test(url.pathname)) {
+      let oldest=Infinity;
+      const all=await keptDirectory(async u=>{const e=await platformSnapshot(context.scope,u);if(!e||Date.now()-e.at>=OFFLINE_POLICY.SCHOOL.ttlMs)return null;oldest=Math.min(oldest,e.at);return e.body});
+      if (all) {
+        const id=url.pathname.split('/')[5];
+        const body=id?all.find(s=>s.id===id):filterDirectory(all,url.searchParams);
+        if (body) entry={at:oldest,body:JSON.stringify(body)};
+      }
+    }
+    // A pupil's financial situation (2026-12-02): rebuilt from his class copy (what is due and paid per period).
+    const account=url.pathname.match(/^\/api\/v1\/finance\/reports\/students\/([0-9a-f-]{36})\/account$/);
+    if (!entry && account && context.kind==='SCHOOL') {
+      const all=await keptDirectory(async u=>(await platformSnapshot(context.scope,u))?.body??null);
+      const pupil=all?.find(s=>s.id===account[1]);
+      if (pupil?.class_id && pupil.academic_year_id) {
+        const pack=await platformSnapshot(context.scope,'/api/v1/finance/recovery/class-offline-pack?'+new URLSearchParams({class_id:pupil.class_id,currency:'CDF',year_id:pupil.academic_year_id}));
+        const view=pack&&Date.now()-pack.at<OFFLINE_POLICY.SCHOOL.ttlMs?readStudentAccount(JSON.parse(pack.body),pupil):null;
+        if (view) entry={at:pack!.at,body:JSON.stringify(view)};
       }
     }
     if(!entry||known?.scope!==expectedScope||Date.now()-entry.at>=OFFLINE_POLICY[context.kind].ttlMs)return null;lastRead=entry.at;
