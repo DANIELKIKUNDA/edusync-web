@@ -6,19 +6,16 @@ import React,{useEffect,useState} from 'react';
 import {cashDaySummary,financeDecisions,getEffectifsCounts,getEffectifsMovements,getPersonnelSummary,getSchoolingSummary,recoveryMonthly,stewardshipCounts,stewardshipDashboard,type AccessWidget} from './api';
 import {NavGlyph} from './platform/nav_icons';
 import {ALL_DOMAINS,useLive} from './platform/live';
+import {isCompletedSchoolMonth} from './recovery_due';
 
 type Tone='ok'|'warn'|'bad'|'info';
 type Finding={widget:string;tone:Tone;icon:string;title:string;text:string};
 const num=(v:unknown)=>Number(v??0)||0;
 const fc=(v:unknown)=>`${Math.round(num(v)).toLocaleString('fr-FR')} FC`;
 const n=(v:unknown)=>num(v).toLocaleString('fr-FR');
-// School year months in order (RDC: September → June); a month is « due » once it has started.
-const MONTHS=['septembre','octobre','novembre','décembre','janvier','février','mars','avril','mai','juin','juillet','août'];
-const schoolMonthIndex=(d:Date)=>(d.getMonth()+4)%12;   // September = 0
-
 async function recoveryFinding(token:string,yearId?:string):Promise<Finding|null>{
-  const r=await recoveryMonthly(token,yearId,'CDF');const now=schoolMonthIndex(new Date());
-  const due=(r.items??[]).filter(i=>{const k=MONTHS.indexOf(String(i.month_label??'').toLowerCase());return k>=0&&k<=now});
+  const r=await recoveryMonthly(token,yearId,'CDF');const asOf=new Date();
+  const due=(r.items??[]).filter(i=>isCompletedSchoolMonth(i.month_label,asOf));
   const expected=due.reduce((a,i)=>a+num(i.expected),0),paid=due.reduce((a,i)=>a+num(i.regularized_total),0);
   const year=r.total;
   if(!expected&&!num(year?.expected))return {widget:'finance.recovery',tone:'info',icon:'finance',title:'Aucun frais attendu pour l’instant',text:'Le recouvrement s’affichera dès que des frais mensuels seront dus.'};
