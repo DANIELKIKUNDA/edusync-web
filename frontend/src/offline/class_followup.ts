@@ -73,6 +73,6 @@ export function readStudentAccount(pack:ClassFinancePack, pupil:{id:string;matri
       year_label:pupil.academic_year_label ?? pack.academic_year?.label ?? ''},
     summary:charges.length ? [{currency:pack.currency, net_expected:due.toFixed(2), paid:paid.toFixed(2), balance:Math.max(0, due - paid).toFixed(2),
       recovery_rate:due ? Math.round(paid * 1000 / due) / 10 : 0}] : [],
-    charges, payments:[] as any[],
+    class_copy:true as const, charges, payments:[],
   };
 }
