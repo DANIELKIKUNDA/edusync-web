@@ -13,6 +13,10 @@ const q = (params: Record<string, string | number | undefined>) => {
 };
 const has = (p: string[], ...caps: string[]) => caps.some(c => p.includes(c));
 
+export function periodicReportPath(profile: string, type: string, start: string, end: string): string {
+  return `/finance/reports/periodic${q({profile_code: profile, period_type: type, start, end})}`;
+}
+
 /** Fixed screens of the selected year and of today (same query strings as api.ts builds them). */
 export function dailyScreens(perms: string[], yearId: string, now = new Date()): string[] {
   const day = localDay(now), monthStart = localDay(new Date(now.getFullYear(), now.getMonth(), 1));
@@ -20,14 +24,38 @@ export function dailyScreens(perms: string[], yearId: string, now = new Date()):
   if (has(perms, 'finance.recovery.monthly.read')) u.push(
     `/api/v1/finance/recovery/classes${q({year_id: yearId})}`, `/api/v1/finance/recovery/sections${q({year_id: yearId})}`,
     `/api/v1/finance/recovery/fees${q({year_id: yearId})}`, `/api/v1/finance/recovery/monthly${q({year_id: yearId, currency: 'USD'})}`,
-    '/api/v1/finance/recovery/unpaid-summary?currency=CDF', '/api/v1/finance/reports/profiles');
+    '/api/v1/finance/recovery/unpaid-summary?currency=CDF');
+  if (has(perms, 'finance.reports.periodic.generate')) {
+    u.push('/api/v1/finance/reports/profiles');
+    for (const profile of ['CONSOLIDE', 'FRAIS_SCOLAIRES', 'ARTICLES_SCOLAIRES']) {
+      u.push('/api/v1' + periodicReportPath(profile, 'JOURNALIER', day, day));
+    }
+  }
+  if (has(perms, 'finance.reports.daily.generate')) u.push(`/api/v1/finance/cash/day/report-preview${q({day})}`);
+  if (has(perms, 'finance.reports.history.read')) u.push('/api/v1/finance/reports/generated');
+  if (has(perms, 'finance.decisions.read')) {
+    for (const status of ['ACTIVE', 'CANCELLED', 'ALL']) {
+      u.push(`/api/v1/finance/controls/decisions${q({status})}`);
+    }
+  }
   if (has(perms, 'finance.receipts.read')) u.push('/api/v1/finance/checkout/receipt-queue?status=PENDING&limit=50&offset=0');
   if (has(perms, 'finance.cash.other.read')) u.push(`/api/v1/finance/cash/day${q({day})}`, `/api/v1/finance/cash/day-summary${q({day})}`,
     `/api/v1/finance/cash/sessions${q({start: monthStart, end: day, limit: 20, offset: 0})}`);
   if (has(perms, 'finance.cash.other.read', 'finance.checkout.collect')) u.push('/api/v1/finance/cash/current');
-  if (has(perms, 'headcounts.read')) u.push(`/api/v1/effectifs/overview${q({scope: 'ALL', year_id: yearId})}`,
-    `/api/v1/settings/structure/selector${q({capability: 'headcounts.by_class.read', year_id: yearId})}`,
-    `/api/v1/settings/structure/selector${q({capability: 'headcounts.by_section.read', year_id: yearId})}`);
+  if (has(perms, 'personnel.summary.read')) u.push('/api/v1/personnel/summary');
+  if (has(perms, 'personnel.functions.read')) u.push('/api/v1/personnel/catalog/functions');
+  if (has(perms, 'personnel.history.read')) u.push('/api/v1/personnel/history/events?limit=100&offset=0');
+  if (has(perms, 'personnel.assignments.read', 'personnel.assignments.add', 'personnel.create')) u.push('/api/v1/personnel/scope-options');
+  if (has(perms, 'headcounts.read')) {
+    u.push(`/api/v1/effectifs/overview${q({scope: 'ALL', year_id: yearId})}`,
+      `/api/v1/settings/structure/selector${q({capability: 'headcounts.read', year_id: yearId})}`);
+    for (const group of ['class', 'section', 'option']) {
+      const capability = `headcounts.by_${group}.read`;
+      if (!has(perms, capability)) continue;
+      u.push(`/api/v1/settings/structure/selector${q({capability, year_id: yearId})}`,
+        `/api/v1/effectifs/counts${q({group_by: group, scope: 'ALL', year_id: yearId})}`);
+    }
+  }
   if (has(perms, 'students.read')) u.push('/api/v1/schooling/summary', '/api/v1/settings/options/selector?capability=students.read', '/api/v1/schooling/students?limit=50&offset=0', '/api/v1/settings/classes/selector?capability=students.read',
     '/api/v1/settings/reference-catalog');
   if (has(perms, 'enrollments.create')) u.push('/api/v1/schooling/enrollment-dossiers');
@@ -35,11 +63,12 @@ export function dailyScreens(perms: string[], yearId: string, now = new Date()):
 }
 
 /** The headcount screens of a section-scoped member (préfet of the secondary…): one per section he may read. */
-export function sectionScreens(selector: {school_wide?: boolean; sections?: {code?: string}[]} | null, yearId: string): string[] {
+export function sectionScreens(selector: {school_wide?: boolean; sections?: {code?: string}[]} | null, yearId: string, capability: string): string[] {
   if (!selector || selector.school_wide) return [];
+  const group = /^headcounts\.by_(class|section|option)\.read$/.exec(capability)?.[1];
   return (selector.sections ?? []).filter(s => s.code).flatMap(s => [
     `/api/v1/effectifs/overview${q({scope: s.code, year_id: yearId})}`,
-    `/api/v1/effectifs/counts${q({group_by: 'class', scope: s.code, year_id: yearId})}`]);
+    ...(group ? [`/api/v1/effectifs/counts${q({group_by: group, scope: s.code, year_id: yearId})}`] : [])]);
 }
 
 type Fee = {id: string; periods?: {order: number; label: string}[]};

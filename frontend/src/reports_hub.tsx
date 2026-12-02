@@ -4,7 +4,8 @@
 // daily financial report, the article sales report and the register of generated reports.
 import React, {useEffect, useMemo, useState} from 'react';
 import {toast} from 'sonner';
-import {cashDayPdf} from './api';
+import {cashDayPdf, type SchoolCashDay} from './api';
+import {formatMoney} from './platform/format';
 import {previewPdf} from './document_io';
 import {friendlyError} from './platform/errors';
 import {NavGlyph} from './platform/nav_icons';
@@ -61,13 +62,27 @@ export function ReportsHubPro({token, can, templates}: {token: string; can: (p: 
 
 function DailyReport({token, official}: {token: string; official: boolean}) {
   const [day, setDay] = useState(iso(new Date())); const [busy, setBusy] = useState<'preview'|'official'|''>('');
+  const [summary, setSummary] = useState<Pick<SchoolCashDay, 'day' | 'status' | 'totals'> | null>(null);
   async function open(preview:boolean) { try { setBusy(preview?'preview':'official'); previewPdf(await cashDayPdf(token, 'report', day, preview), preview?'Aperçu du rapport financier journalier':'Rapport financier journalier officiel');
       toast.success(preview?'Aperçu préparé':'Rapport officiel généré et archivé dans Documents'); }
-    catch (e) { toast.error(friendlyError(e)); } finally { setBusy(''); } }
+    catch (e) {
+      if (!preview) { toast.error(friendlyError(e)); return; }
+      try {
+        setSummary(await getJson<Pick<SchoolCashDay, 'day' | 'status' | 'totals'>>(token,
+          `/finance/cash/day/report-preview?${new URLSearchParams({day})}`, 'Rapport journalier indisponible'));
+      } catch (error) { toast.error(friendlyError(error)); }
+    } finally { setBusy(''); } }
   return <article className="rh-card"><div><h4>Rapport financier journalier</h4><p>{official ? 'L’aperçu ne crée aucun document officiel. « Générer le rapport officiel » archive une version figée dans Documents.' : 'Consultez le rapport de n’importe quelle journée. Les rapports officiels archivés par la caisse et la gestion sont dans « Rapports générés » et dans Documents.'}</p></div>
     <div className="rh-row"><label className="rh-field"><span>Journée</span><DateInput value={day} max={iso(new Date())} onChange={e => setDay(e.target.value)}/></label>
       <button type="button" className="rh-btn" disabled={!!busy || !day} onClick={() => void open(true)}><NavGlyph g="eye" size={17}/>{busy==='preview'?'Préparation…':'Aperçu'}</button>
-      {official && <button type="button" className="rh-btn primary" disabled={!!busy || !day} onClick={() => void open(false)}><NavGlyph g="doc" size={17}/>{busy==='official'?'Génération…':'Générer le rapport officiel'}</button>}</div></article>;
+      {official && <button type="button" className="rh-btn primary" disabled={!!busy || !day} onClick={() => void open(false)}><NavGlyph g="doc" size={17}/>{busy==='official'?'Génération…':'Générer le rapport officiel'}</button>}</div>
+    {summary?.day === day && <section aria-label="Totaux du rapport journalier">
+      <h5>Totaux du {frDay(summary.day)} · {summary.status === 'CLOSED' ? 'Journée clôturée' : 'Journée ouverte'}</h5>
+      {summary.totals.length ? <ul>{summary.totals.map(total => <li key={total.currency}>
+        Entrées {formatMoney(total.entries, total.currency)} · Sorties {formatMoney(total.outflows, total.currency)} · Solde {formatMoney(total.net, total.currency)}
+      </li>)}</ul> : <p>Aucun mouvement pour cette journée.</p>}
+    </section>}
+  </article>;
 }
 
 function GeneratedList({token}: {token: string}) {

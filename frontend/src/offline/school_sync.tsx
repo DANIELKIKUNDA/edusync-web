@@ -33,8 +33,12 @@ export function useScreenCopies(token: string, yearId: string, permissions: stri
         const p = perms.split(',');
         for (const url of dailyScreens(p, yearId)) {
           const r = await get(url); if (!active) return;
-          if (r?.ok && url.includes('/structure/selector') && url.includes('by_class')) {
-            for (const s of sectionScreens(await r.json().catch(() => null), yearId)) { await get(s); if (!active) return; }
+          if (r?.ok && url.startsWith('/api/v1/settings/structure/selector?')) {
+            const capability = new URLSearchParams(url.split('?')[1]).get('capability') ?? '';
+            for (const path of sectionScreens(await r.json().catch(() => null), yearId, capability)) {
+              const copy = await get(path); void copy.body?.cancel().catch(() => undefined);
+              if (!active) return;
+            }
           } else void r?.body?.cancel().catch(() => undefined);
         }
         // The whole pupil directory, page by page (a search offline is answered from it: offline/directory.ts).

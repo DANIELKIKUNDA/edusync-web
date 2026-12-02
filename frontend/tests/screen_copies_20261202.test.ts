@@ -17,10 +17,15 @@ describe('écrans du jour', () => {
   it('rien que le rôle ne peut pas lire', () => {
     expect(dailyScreens(['students.read'], Y, now).some(x => x.includes('/finance/'))).toBe(false);
   });
+  it('prépare le rapport du jour selon la permission correspondante', () => {
+    const preview = '/api/v1/finance/cash/day/report-preview?day=2026-12-02';
+    expect(dailyScreens(['finance.reports.daily.generate'], Y, now)).toContain(preview);
+    expect(dailyScreens(['finance.recovery.monthly.read'], Y, now)).not.toContain(preview);
+  });
   it('le préfet limité au secondaire : les effectifs de sa section', () => {
-    expect(sectionScreens({school_wide: false, sections: [{code: 'SECONDAIRE'}]}, Y)).toEqual([
+    expect(sectionScreens({school_wide: false, sections: [{code: 'SECONDAIRE'}]}, Y, 'headcounts.by_class.read')).toEqual([
       `/api/v1/effectifs/overview?scope=SECONDAIRE&year_id=${Y}`, `/api/v1/effectifs/counts?group_by=class&scope=SECONDAIRE&year_id=${Y}`]);
-    expect(sectionScreens({school_wide: true, sections: [{code: 'SECONDAIRE'}]}, Y)).toEqual([]);
+    expect(sectionScreens({school_wide: true, sections: [{code: 'SECONDAIRE'}]}, Y, 'headcounts.by_class.read')).toEqual([]);
   });
 });
 

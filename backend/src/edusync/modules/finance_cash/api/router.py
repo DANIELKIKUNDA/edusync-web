@@ -252,6 +252,15 @@ def day_journal_pdf(day:str|None=Query(None),actor:ActorContext=Depends(require_
  r['operations']=_names(services,r['operations']);data=cash_journal_pdf(school_name=name,report=r)
  archive_generated_tx(services,actor,data=data,fmt='PDF',required_capability='finance.cash.journal.export',document_code='finance.cash.journal',title=f"Journal de caisse du {r['day']}",file_name=f"journal_caisse_{r['day']}.pdf")
  return _Stream(_BytesIO(data),media_type='application/pdf',headers={'Content-Disposition':f'inline; filename="journal_caisse_{r["day"]}.pdf"'})
+@router.get('/day/report-preview')
+def day_report_preview(day: str | None = Query(None), actor: ActorContext = Depends(require_school_actor),
+                       services: AppServices = Depends(get_services)):
+    need(actor, 'finance.reports.daily.generate')
+    with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as conn:
+        report = _report(conn, actor, day)
+    return {key: report[key] for key in ('day', 'status', 'totals')}
+
+
 @router.get('/day/report.pdf')
 def day_report_pdf(day:str|None=Query(None),preview:bool=Query(False),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
  """G-DOC-3 — Daily financial report. Preview is transient; an official generation is archived."""
