@@ -310,7 +310,12 @@ export type FollowupResponse={academic_year:{id:string;label:string};class_label
 type FollowupQuery={class_id:string;column?:string;cumulative?:boolean;currency?:string;year_id?:string;all_students?:boolean};
 const followupQs=(f:FollowupQuery)=>qp({...f,cumulative:f.cumulative===false?'false':undefined,all_students:f.all_students?'true':undefined} as any);
 /** Suivi financier (2026-10-25): pupils in order / not in order for a fee up to a period, per class. */
-export async function fetchFollowup(token:string,f:FollowupQuery):Promise<FollowupResponse>{const r=await fetch(`${API}/finance/recovery/followup${followupQs(f)}`,{headers:auth(token)});if(!r.ok)throw new Error(await errorDetail(r,'Suivi financier indisponible'));return r.json()}
+export async function fetchFollowup(token:string,f:FollowupQuery):Promise<FollowupResponse & {cachedAt?: number}> {
+  const response = await fetch(`${API}/finance/recovery/followup${followupQs(f)}`, {headers:auth(token)});
+  if (!response.ok) throw new Error(await errorDetail(response,'Suivi financier indisponible'));
+  const cachedAt = Number(response.headers.get('X-EduSync-Cached-At'));
+  return {...await response.json(), cachedAt: cachedAt > 0 ? cachedAt : undefined};
+}
 export async function followupFile(token:string,kind:'pdf'|'xlsx',f:FollowupQuery):Promise<Blob>{return fetchProtectedBlob(token,`${API}/finance/recovery/followup.${kind}${followupQs(f)}`,'Liste indisponible')}
 export async function recoverySummary(token:string,kind:'class'|'section'|'school',yearId?:string,currency='CDF',classId?:string,sectionId?:string,periodOrder?:number,feeTypeId?:string):Promise<any>{const r=await fetch(`${API}/finance/recovery/summary/${kind}${qp({year_id:yearId,currency,class_id:classId,section_id:sectionId,period_order:periodOrder,fee_type_id:feeTypeId})}`,{headers:auth(token)});if(!r.ok)throw new Error(await errorDetail(r,'Synthèse indisponible'));return r.json()}
 export async function recoverySummaryExport(token:string,kind:'class'|'section'|'school',fmt:'pdf'|'xlsx',yearId?:string,currency='CDF',classId?:string,sectionId?:string,periodOrder?:number,feeTypeId?:string):Promise<Blob>{return fetchProtectedBlob(token,`${API}/finance/recovery/summary/${kind}.${fmt}${qp({year_id:yearId,currency,class_id:classId,section_id:sectionId,period_order:periodOrder,fee_type_id:feeTypeId})}`,'Export de la synthèse impossible')}

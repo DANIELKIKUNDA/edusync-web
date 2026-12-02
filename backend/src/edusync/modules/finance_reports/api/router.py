@@ -77,7 +77,7 @@ from fastapi.responses import StreamingResponse as _Stream
 from edusync.adapters.postgres_periodic_reports import PostgresPeriodicReportsRepository
 from edusync.modules.finance_reports.application.documents import periodic_report_pdf, periodic_report_xlsx, student_account_pdf
 from edusync.modules.finance_reports.domain.periodic import PERIOD_LABELS, REPORT_PROFILES, periodic_title
-from edusync.modules.documents.application.object_store import archive_generated_tx,archive_official_pdf_strict,read_official_pdf,discard_official_pdf
+from edusync.modules.documents.application.object_store import archive_generated_tx,archive_official_pdf_strict,read_official_pdf,discard_official_pdf,school_wide_capabilities
 
 
 def _school(c, sid):
@@ -242,7 +242,26 @@ def generated_reports(actor: ActorContext = Depends(require_school_actor), servi
     if not any(t == 'SCHOOL' for t, _ in actor.scopes_for('finance.reports.history.read')):
         raise HTTPException(403, 'Historique des rapports sans provenance de section vérifiable')
     with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as c:
-        return {'items': _jsonable(PostgresPeriodicReportsRepository(c).generated(actor.school_id))}
+        official = PostgresPeriodicReportsRepository(c).generated(actor.school_id)
+        # The daily report, recovery exports and cash journal were already archived in Documents,
+        # but the old screen read only the numbered periodic-report table. Present every financial
+        # report archive in one history while keeping numbered official reports unchanged.
+        archived = c.execute(text("""SELECT g.id,g.title,g.document_code,g.generated_at
+            FROM generated_documents g
+            WHERE g.school_id=:s AND g.format='PDF'
+              AND g.required_capability=ANY(CAST(:caps AS text[]))
+              AND (g.document_code LIKE 'finance.reports.%'
+                   OR g.document_code LIKE 'finance.recovery.%'
+                   OR g.document_code='finance.cash.journal')
+              AND NOT EXISTS (SELECT 1 FROM finance_generated_reports r
+                              WHERE r.school_id=g.school_id AND r.document_generation_id=g.id)
+            ORDER BY g.generated_at DESC LIMIT 200"""), {'s': str(actor.school_id), 'caps': school_wide_capabilities(actor)}).mappings().all()
+        legacy = [{'id': str(x['id']), 'report_label': 'Document', 'profile_code': x['title'],
+                   'period_type': 'ARCHIVE', 'start_date': '',
+                   'end_date': '', 'generated_at': x['generated_at'],
+                   'document_code': x['document_code']} for x in archived]
+        items = sorted([*official, *legacy], key=lambda x: x['generated_at'], reverse=True)[:200]
+        return {'items': _jsonable(items)}
 
 
 @router.get('/analysis/fees')

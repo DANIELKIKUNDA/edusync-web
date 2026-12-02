@@ -17,22 +17,52 @@ export default function FinanceFollowup({token, can, yearId, schoolName}: {token
   const [classes, setClasses] = useState<SchoolClass[]>([]);
   const [section, setSection] = useState(''); const [classId, setClassId] = useState('');
   const [currency, setCurrency] = useState<'CDF' | 'USD'>('CDF'); const [fee, setFee] = useState(''); const [column, setColumn] = useState(''); const [cumulative, setCumulative] = useState(true);
-  const [res, setRes] = useState<FollowupResponse | null>(null); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+  const [res, setRes] = useState<(FollowupResponse & {cachedAt?: number}) | null>(null); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   const [view, setView] = useState<View>('NOT'); const [q, setQ] = useState('');
-  useEffect(() => { listClassSelector(token, yearId, 'finance.recovery.monthly.read').then(c => { setClasses(c); }).catch(e => setErr(friendlyError(e))); }, [token, yearId]);
+  useEffect(() => {
+    let active = true;
+    let loading = false;
+    setClasses([]);
+    setErr('');
+    async function prepareClasses() {
+      if (loading) return;
+      loading = true;
+      try {
+        const allowed = await listClassSelector(token, yearId, 'finance.recovery.monthly.read');
+        if (!active) return;
+        setClasses(previous => previous.length && JSON.stringify(previous) === JSON.stringify(allowed) ? previous : allowed);
+        // One class at a time leaves bandwidth for the operator's current request.
+        for (const schoolClass of allowed) {
+          if (!active || navigator.onLine === false) break;
+          try {
+            const snapshot = await fetchFollowup(token, {class_id: schoolClass.id, cumulative: true, currency: 'CDF', year_id: yearId});
+            if (snapshot.cachedAt) break;
+          } catch { break; }
+        }
+      } catch (error) {
+        if (active) setErr(previous => previous || friendlyError(error));
+      } finally {
+        loading = false;
+      }
+    }
+    void prepareClasses();
+    window.addEventListener('online', prepareClasses);
+    return () => { active = false; window.removeEventListener('online', prepareClasses); };
+  }, [token, yearId]);
   const sections = useMemo(() => [...new Map(classes.map(c => [c.section_id, c.section_label ?? 'Section'])).entries()], [classes]);
   useEffect(()=>{setSection(v=>sections.some(([id])=>id===v)?v:sections.length===1?sections[0][0]:'');setClassId('');setColumn('')},[classes]);
   const classChoices = classes.filter(c => !section || c.section_id === section);
-  useEffect(() => { if (!classId) { setRes(null); return; } let alive = true; setBusy(true); setErr('');
+  useEffect(() => { if (!classId) { setRes(null); return; } let alive = true; setRes(null); setBusy(true); setErr('');
     fetchFollowup(token, {class_id: classId, column: column || undefined, cumulative, currency, year_id: yearId})
-      .then(r => { if (!alive) return; setRes(r); if (r.data) { setColumn(r.data.column); setFee(r.fees.find(g => g.periods.some(p => p.key === r.data!.column))?.key ?? ''); } })
+      .then(r => { if (!alive) return; setRes(r); if (r.data) { setFee(r.fees.find(g => g.periods.some(p => p.key === r.data!.column))?.key ?? ''); } })
       .catch(e => { if (alive) { setRes(null); setErr(friendlyError(e)); } }).finally(() => { if (alive) setBusy(false); });
     return () => { alive = false; }; }, [token, classId, column, cumulative, currency, yearId]);
   const group = res?.fees.find(g => g.key === fee);
   const d = res?.data;
   const rows = useMemo(() => (d?.rows ?? []).filter(r => r.status !== 'NA' && (view === 'ALL' || (view === 'OK') === (r.status === 'OK'))
     && (!q.trim() || `${r.student_name} ${r.matricule}`.toLowerCase().includes(q.trim().toLowerCase()))), [d, view, q]);
-  const params = () => ({class_id: classId, column, cumulative, currency, year_id: yearId});
+  const activeColumn = d?.column ?? column;
+  const params = () => ({class_id: classId, column: activeColumn, cumulative, currency, year_id: yearId});
   async function print(all: boolean) { try { previewPdf(await followupFile(token, 'pdf', {...params(), all_students: all})); toast.success(all ? 'Situation de la classe ouverte' : 'Liste des élèves non en ordre ouverte'); } catch (e) { toast.error(friendlyError(e)); } }
   async function excel() { try { await exportManaged(await followupFile(token, 'xlsx', params()), {school: schoolName ?? 'École', module: 'Centre financier', category: 'Suivi financier', filename: `suivi_${d?.class_label ?? 'classe'}_${d?.period_label ?? ''}.xlsx`}); toast.success('Suivi exporté en Excel'); } catch (e) { toast.error(friendlyError(e)); } }
   const canExport = can('finance.views.vf01.export');
@@ -46,10 +76,11 @@ export default function FinanceFollowup({token, can, yearId, schoolName}: {token
       {res && res.fees.length > 0 && <label className="ff-field"><span>Frais</span><select value={fee} onChange={e => { const g = res.fees.find(x => x.key === e.target.value); setFee(e.target.value); if (g) setColumn(g.periods[g.periods.length - 1].key); }}>{res.fees.map(g => <option key={g.key} value={g.key}>{g.label}</option>)}</select></label>}
     </div>
     {group && group.periods.length > 1 && <div className="ff-periods">
-      <div className="ff-chips" role="group" aria-label="Période">{group.periods.map(p => <button key={p.key} type="button" aria-pressed={column === p.key} className={column === p.key ? 'on' : ''} onClick={() => setColumn(p.key)}>{p.label}</button>)}</div>
+      <div className="ff-chips" role="group" aria-label="Période">{group.periods.map(p => <button key={p.key} type="button" aria-pressed={activeColumn === p.key} className={activeColumn === p.key ? 'on' : ''} onClick={() => setColumn(p.key)}>{p.label}</button>)}</div>
       <div className="ff-seg" role="group" aria-label="Lecture"><button type="button" aria-pressed={cumulative} className={cumulative ? 'on' : ''} onClick={() => setCumulative(true)}>Jusqu’à ce mois</button><button type="button" aria-pressed={!cumulative} className={!cumulative ? 'on' : ''} onClick={() => setCumulative(false)}>Ce mois seulement</button></div>
     </div>}
     {err && <div className="error" role="alert">{err}</div>}
+    {!!res?.cachedAt && <p role="status">Situation enregistrée le {new Date(res.cachedAt).toLocaleString('fr-CD', {timeZone:'Africa/Lubumbashi'})}. Les paiements effectués depuis sur un autre poste peuvent manquer.</p>}
     {!classId ? <div className="ff-empty"><NavGlyph g="users" size={28}/><b>Choisissez une classe</b><span>La situation de chaque élève s’affiche immédiatement.</span></div>
       : busy && !d ? <div className="ff-skel"><i/><i/><i/><i/></div>
       : res && !d ? <div className="ff-empty"><b>Aucun frais généré pour cette classe en {currency}</b><span>Vérifiez les barèmes de la classe ou changez de devise.</span></div>

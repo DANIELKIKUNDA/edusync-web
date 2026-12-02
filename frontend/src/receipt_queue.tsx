@@ -37,7 +37,7 @@ export default function ReceiptQueue({token,canPrint}:{token:string;canPrint:boo
    // Owner 2026-12-01: printed through the browser too, the receipts leave « À imprimer » (→ « Envoyés »); a failed status
    // update only shows a message — it never prints a second time.
    const sent=async()=>{try{await receiptQueueBatchStatus(token,idsToPrint,'SUBMITTED');setSelected([]);await load();}
-    catch{setError('Reçus envoyés à l’imprimante. La file n’a pas été mise à jour. Vérifiez les tickets avant de réimprimer.');}};
+    catch{setError('Impression acceptée par Windows. La file n’a pas été mise à jour ; vérifiez le papier avant de réimprimer.');}};
    const notice=await printReceiptOnWorkstation(format=>receiptQueuePdf(token,idsToPrint,format),()=>{
     setNotice('');setError('Le dialogue d’impression ne s’est pas ouvert. Utilisez « Ouvrir » pour imprimer.');
    },()=>void sent());

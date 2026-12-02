@@ -73,12 +73,16 @@ export function useReversal(token: string, onDone: () => Promise<void> | void): 
   return [(id, ref) => { setTarget({id, ref}); setKind('ANNULATION'); setReason(''); setError(''); }, node];
 }
 
-async function openPdf(token: string, kind: 'journal' | 'report', day: string) {
-  try { const b = await cashDayPdf(token, kind, day); previewPdf(b); }
+async function openPdf(token: string, kind: 'journal', day: string) {
+  try { const b = await cashDayPdf(token, kind, day);
+    previewPdf(b, 'Journal de caisse'); }
   catch (e) { toast.error(friendlyError(e)); }
 }
 
 export function SchoolDayPanel({token, can, day}: {token: string; can: (p: string) => boolean; day: string}) {
+  const [query, setQuery] = useState('');
+  const [direction, setDirection] = useState('');
+  const [currency, setCurrency] = useState('');
   const [d, setD] = useState<SchoolCashDay | null>(null); const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
   useLive(['finance'],()=>load());   // live: what another member records here appears without reloading (2026-11-01)
   async function load() { try { setD(await schoolCashDay(token, day)); setError(''); } catch (e) { setError(friendlyError(e)); } }
@@ -97,6 +101,16 @@ export function SchoolDayPanel({token, can, day}: {token: string; can: (p: strin
   }
   if (!d) return error ? <div className="error" role="alert">{error}</div> : null;
   const canReverse = can('finance.payments.reverse.supervisor');
+  const normalize = (value: string) => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('fr');
+  const terms = normalize(query).trim().split(/\s+/).filter(Boolean);
+  const operations = (d.operations ?? []).map(operation =>
+    operation as typeof operation & {party?: string; allocation_detail?: string});
+  const filtered = operations.filter(operation => {
+    if ((direction && operation.direction !== direction) || (currency && operation.currency !== currency)) return false;
+    const searchable = normalize([operation.party, operation.reference, operation.user_name, operation.reason,
+      operation.allocation_detail, operation.amount].join(' '));
+    return terms.every(term => searchable.includes(term));
+  });
   return <div className="schoolDay">
     <div className="cashHistoryHead compact"><div><b>Journée de caisse de l’école</b><span>{d.closed ? 'Clôturée' : 'Ouverte'} · {d.sessions} caisse(s), dont {d.open_sessions} ouverte(s){d.reopen_reason ? ` · rouverte : ${d.reopen_reason}` : ''}</span></div>
       <span className={`cashState ${d.closed ? 'closed' : 'open'}`}><i/>{d.closed ? 'CLÔTURÉE' : 'OUVERTE'}</span></div>
@@ -108,12 +122,31 @@ export function SchoolDayPanel({token, can, day}: {token: string; can: (p: strin
       <div className="cashTableWrap mobileCards"><table className="cashSummaryTable"><thead><tr><th>Frais</th><th>Entrées</th><th>Sorties</th><th>Solde</th></tr></thead>
         <tbody>{d.by_fee.map((x, i) => <tr key={i}><th data-label="Frais">{x.fee}</th><td data-label="Entrées">{money(x.entries, x.currency)}</td><td data-label="Sorties">{money(x.outflows, x.currency)}</td><td data-label="Solde"><b>{money(x.balance, x.currency)}</b></td></tr>)}</tbody></table></div></details>}
     {d.details.length > 0 && <ul className="dayDetails">{d.details.map((x, i) => <li key={i}><span>{x.label} · {x.direction === 'ENTREE' ? 'entrée' : 'sortie'}</span><b>{money(x.amount, x.currency)}</b></li>)}</ul>}
-    {canReverse && !!d.operations?.length && <details className="dayOps"><summary>Encaissements du jour (contre-opération supérieure)</summary>
-      <ul>{d.operations.filter(o => o.payment_id).map(o => <li key={o.payment_id!}><span>{o.reference} · {o.user_name || '—'}</span><b>{money(o.amount, o.currency)}</b>
-        {o.reversed ? <small>Contre-opération faite</small> : !d.closed && <button className="ghost" onClick={() => askReversal(o.payment_id!, o.reference)}>Contre-opération</button>}</li>)}</ul></details>}
+    {!!d.operations?.length && <details className="dayOps"><summary>Opérations de la journée ({d.operations.length})</summary>
+      <div className="reportControls">
+        <label>Rechercher<input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Élève, reçu, frais ou montant"/></label>
+        <label>Mouvement<select value={direction} onChange={event => setDirection(event.target.value)}>
+          <option value="">Tous</option><option value="ENTREE">Entrées</option><option value="SORTIE">Sorties</option>
+        </select></label>
+        <label>Devise<select value={currency} onChange={event => setCurrency(event.target.value)}>
+          <option value="">Toutes</option><option value="CDF">FC</option><option value="USD">USD</option>
+        </select></label>
+      </div>
+      <p role="status">{filtered.length ? `${filtered.length} opération(s) affichée(s)` : 'Aucune opération ne correspond aux filtres.'}</p>
+      <ul>{filtered.map((entry, index) => {
+        return <li key={entry.payment_id ?? index}>
+          <span><b>{entry.party || entry.reference || 'Mouvement de caisse'}</b><br/>
+            <small>{entry.direction === 'ENTREE' ? 'Entrée' : 'Sortie'} · {entry.reference} · {entry.user_name || '—'}</small>
+            {entry.reason && <><br/><small>{entry.reason}</small></>}
+            {entry.allocation_detail && <><br/><small>{entry.direction === 'SORTIE' && 'Compte : '}{entry.allocation_detail}</small></>}
+          </span>
+          <b>{money(entry.amount, entry.currency)}</b>
+          {entry.reversed ? <small>Contre-opération faite</small> : canReverse && entry.payment_id && !d.closed && d.day === today &&
+            <button type="button" className="ghost" onClick={() => askReversal(entry.payment_id!, [entry.party, money(entry.amount, entry.currency), entry.reference].filter(Boolean).join(' · '))}>Annuler le paiement</button>}
+        </li>;
+      })}</ul></details>}
     <div className="dayActions">
       {can('finance.cash.journal.export') && <button className="softBtn" onClick={() => void openPdf(token, 'journal', d.day)}>Journal de caisse (PDF)</button>}
-      {can('finance.reports.daily.generate') && <button className="softBtn" onClick={() => void openPdf(token, 'report', d.day)}>Rapport journalier (PDF)</button>}
       {can('finance.cash.day.close') && !d.closed && d.day === today && <button className="collectBtn" disabled={busy} onClick={() => void close()}>Clôturer la journée</button>}
       {can('finance.cash.reopen') && d.closed && d.day === today && <button className="softBtn" disabled={busy} onClick={() => void reopen()}>Rouvrir la journée</button>}
     </div>
