@@ -102,8 +102,8 @@ export function ExecutiveHeadcounts({common,token,yearId,breakdowns,scoped}:{com
   const [open,setOpen]=useState<string|null>(null);const [view,setView]=useState<'class'|'option'>('class');
   const hover=typeof window!=='undefined'&&window.matchMedia?.('(hover: hover) and (pointer: fine)').matches;
   const sections=useMemo<Breakdown[]>(()=>{const c=s.data;if(!c)return [];const map=new Map<string,Breakdown>();
-    for(const r of c.items){const k=r.section||'Autres';const b=map.get(k)??{label:k,rows:[],byOption:[],total:0,female:0,male:0};
-      if(group==='class')b.rows.push(r);b.total+=r.active.total;b.female+=r.active.female;b.male+=r.active.male;map.set(k,b)}
+    for(const r of c.items){const k=r.section||(group==='section'?r.label:'Autres');const b=map.get(k)??{label:k,rows:[],byOption:[],total:0,female:0,male:0};
+      if(group==='option')b.byOption.push(r);else b.rows.push(r);b.total+=r.active.total;b.female+=r.active.female;b.male+=r.active.male;map.set(k,b)}
     for(const r of o.data?.items??[]){const b=map.get(r.section);if(b&&r.code)b.byOption.push(r)}
     return [...map.values()]},[s.data,o.data,group]);
   useEffect(()=>{if(!open)return;const k=(e:KeyboardEvent)=>{if(e.key==='Escape')setOpen(null)};window.addEventListener('keydown',k);return()=>window.removeEventListener('keydown',k)},[open]);
@@ -123,7 +123,7 @@ export function ExecutiveHeadcounts({common,token,yearId,breakdowns,scoped}:{com
               <i aria-hidden="true"><em style={{width:`${share}%`}}/></i><span className="ex-more">{isOpen&&!hover?'Masquer le détail':'Voir le détail'}</span></button>
             {isOpen&&(b.rows.length>0||opts)&&<div className="ex-pop" role="region" aria-label={`Détail ${b.label}`}>
               {opts&&b.rows.length>0&&<div className="ex-pop-tabs" role="tablist"><button type="button" role="tab" aria-selected={view==='class'} className={view==='class'?'active':''} onClick={()=>setView('class')}>Par classe</button><button type="button" role="tab" aria-selected={view==='option'} className={view==='option'?'active':''} onClick={()=>setView('option')}>Par option</button></div>}
-              <table data-keep-table><thead><tr><th>{view==='option'&&opts?'Option':'Classe'}</th><th>F</th><th>G</th><th>Total</th></tr></thead>
+              <table data-keep-table><thead><tr><th>{opts&&(view==='option'||!b.rows.length)?'Option':group==='section'?'Section':'Classe'}</th><th>F</th><th>G</th><th>Total</th></tr></thead>
                 <tbody>{(rows.length?rows:b.byOption).map(r=><tr key={r.section+(r.code||r.label)}><td>{r.label}</td><td>{n(r.active.female)}</td><td>{n(r.active.male)}</td><td><b>{n(r.active.total)}</b></td></tr>)}</tbody>
                 <tfoot><tr><td>{b.label}</td><td>{n(b.female)}</td><td>{n(b.male)}</td><td><b>{n(b.total)}</b></td></tr></tfoot></table>
             </div>}

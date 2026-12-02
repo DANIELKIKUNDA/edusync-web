@@ -81,3 +81,19 @@ def class_followup(register: dict[str, Any], column_key: str, cumulative: bool =
             "title": f"{fee} — {'jusqu’à ' if cumulative and len(scope) > 1 else ''}{target['label']}",
             "counts": counts, "expected": str(expected), "remaining": str(remaining),
             "rate": float(round((expected - remaining) * 100 / expected, 1)) if expected > 0 else 0.0, "rows": rows}
+
+def offline_pack(register):
+    """Compact financial cells for every period, in integer hundredths of the currency."""
+    students = []
+    for st in register.get("students") or []:
+        cells = {}
+        for key, cell in (st.get("cells") or {}).items():
+            if cell.get("status_label"):
+                continue
+            net = _d(cell.get("net"))
+            settled = min(net, _d(cell.get("paid")) + _d(cell.get("advance")))
+            cells[key] = (int(net * 100), int(settled * 100))
+        students.append({**{key: st.get(key) for key in ("student_id", "student_name", "matricule")},
+                         "terminal": (st.get("terminal") or {}).get("type"), "cells": cells})
+    return {"fees": fee_groups(register["columns"]), "default_column": default_column(register),
+            "students": students, "class_label": register["class_label"], "currency": register["currency"]}

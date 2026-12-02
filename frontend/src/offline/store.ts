@@ -16,7 +16,7 @@ export type OfflineOperation={
 
 const DB='edusync-local-web0c';
 const STORE='outbox';
-const VERSION=2;
+const VERSION=3;
 const READS='platform_reads';
 const scopeKey=(s:OfflineScope)=>`${s.schoolId}:${s.userId}:${s.deviceId}`;
 
@@ -25,7 +25,8 @@ function openDb():Promise<IDBDatabase>{
     const req=indexedDB.open(DB,VERSION);
     req.onupgradeneeded=()=>{
       const db=req.result;
-      if(!db.objectStoreNames.contains(READS)) db.createObjectStore(READS,{keyPath:'key'});
+      const reads = db.objectStoreNames.contains(READS) ? req.transaction!.objectStore(READS) : db.createObjectStore(READS,{keyPath:'key'});
+      if (!reads.indexNames.contains('at')) reads.createIndex('at','at');
       const store=db.objectStoreNames.contains(STORE)
         ? req.transaction!.objectStore(STORE)
         : db.createObjectStore(STORE,{keyPath:'id'});
@@ -51,9 +52,19 @@ export async function platformSnapshot(scope:string, path:string, value?:string,
     if(value===undefined){const get=store.get(key);get.onsuccess=()=>{result=get.result||null};}
     else {
       store.put({key,scope,body:value,at:Date.now()});
-      // Keep at most `max` already-read responses per context (offline policy: 40 platform, 120 school); older
-      // namespaces (another identity / space) are dropped.
-      const all=store.getAll();all.onsuccess=()=>{const entries=all.result.filter(x=>x.scope===scope).sort((a,b)=>b.at-a.at);entries.slice(max).forEach(x=>store.delete(x.key));all.result.filter(x=>x.scope!==scope).forEach(x=>store.delete(x.key));};
+      // Traverse index keys only. Copying every cached response on each write exhausts memory on phones.
+      const keys = store.index('at').openKeyCursor(null,'prev');
+      const prefix = scope + ':';
+      const packPrefix = prefix + '/api/v1/finance/recovery/class-offline-pack?';
+      let packs = 0, screens = 0;
+      keys.onsuccess = () => {
+        const cursor = keys.result;
+        if (!cursor) return;
+        const id = String(cursor.primaryKey);
+        const expired = !id.startsWith(prefix) || (id.startsWith(packPrefix) ? ++packs > 256 : ++screens > max);
+        if (expired) store.delete(cursor.primaryKey);
+        cursor.continue();
+      };
     }
     tx.oncomplete=()=>resolve(result);tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
   })}finally{db.close()}

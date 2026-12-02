@@ -1,3 +1,4 @@
+import {readClassFollowup} from '../offline/class_followup';
 import type {PlatformMe, SchoolLoginResult} from '../api';
 import {clearPlatformSnapshots, platformSnapshot} from '../offline/store';
 
@@ -60,7 +61,7 @@ export function rememberPlatformContext(me:PlatformMe){
   store({kind:'PLATFORM',scope:same?known!.scope:`platform:${crypto.randomUUID()}`,me,at:Date.now()});
 }
 export function rememberSchoolContext(session:SchoolDisplayContext){
-  const same=known?.kind==='SCHOOL' && known.session.user.id===session.user.id && known.session.school.id===session.school.id;
+  const same=known?.kind==='SCHOOL' && known.session.user.id===session.user.id && known.session.school.id===session.school.id && JSON.stringify([...known.session.permissions].sort())===JSON.stringify([...session.permissions].sort());
   if(known && !same) void clearPlatformSnapshots().catch(()=>{});
   const display={school:session.school,user:{id:session.user.id,email:session.user.email,full_name:session.user.full_name},permissions:[...session.permissions]};
   store({kind:'SCHOOL',scope:same?known!.scope:`school:${crypto.randomUUID()}`,session:display,at:Date.now()});
@@ -116,13 +117,22 @@ export function cacheablePath(path:string, kind:OfflineContextKind|undefined=kno
 export async function rememberPlatformRead(url:URL, response:Response, expectedScope:string|null=known?.scope||null){
   const context=known;
   if(!context || context.scope!==expectedScope || !response.ok || !cacheablePath(url.pathname,context.kind) || !response.headers.get('Content-Type')?.includes('application/json'))return;
-  try{const body=await response.clone().text();if(body.length>256_000||known?.scope!==expectedScope)return;await platformSnapshot(context.scope,url.pathname+url.search,body,OFFLINE_POLICY[context.kind].maxReads)}catch{/* caching must not block a live read */}
+  try{const body=await response.clone().text();if(body.length>(url.pathname.endsWith('/class-offline-pack')?2_000_000:256_000)||known?.scope!==expectedScope)return;await platformSnapshot(context.scope,url.pathname+url.search,body,OFFLINE_POLICY[context.kind].maxReads)}catch{/* caching must not block a live read */}
 }
 export async function cachedPlatformRead(url:URL, expectedScope:string|null=known?.scope||null):Promise<Response|null>{
   const context=known;
   if(!context || context.scope!==expectedScope || !cacheablePath(url.pathname,context.kind))return null;
   if(context.kind==='PLATFORM' && url.pathname==='/api/v1/platform/team/me')return new Response(JSON.stringify(context.me),{headers:{'Content-Type':'application/json','X-EduSync-Cached-At':String(context.at)}});
-  try{const entry=await platformSnapshot(context.scope,url.pathname+url.search);
+  try{let entry=await platformSnapshot(context.scope,url.pathname+url.search);
+    if (context.kind==='SCHOOL' && url.pathname==='/api/v1/finance/recovery/followup') {
+      const q=url.searchParams;
+      const packKey=new URLSearchParams({class_id:q.get('class_id') || '',currency:q.get('currency') || 'CDF',year_id:q.get('year_id') || ''});
+      const pack=await platformSnapshot(context.scope,'/api/v1/finance/recovery/class-offline-pack?'+packKey);
+      if (pack && (!entry || pack.at>entry.at) && Date.now()-pack.at<OFFLINE_POLICY.SCHOOL.ttlMs) {
+        const view=readClassFollowup(JSON.parse(pack.body),q.get('column'),q.get('cumulative')!=='false');
+        if (view) entry={at:pack.at,body:JSON.stringify(view)};
+      }
+    }
     if(!entry||known?.scope!==expectedScope||Date.now()-entry.at>=OFFLINE_POLICY[context.kind].ttlMs)return null;lastRead=entry.at;
     window.dispatchEvent(new CustomEvent('edusync:platform-cache',{detail:entry.at}));
     return new Response(entry.body,{headers:{'Content-Type':'application/json','X-EduSync-Cached-At':String(entry.at)}});

@@ -21,33 +21,12 @@ export default function FinanceFollowup({token, can, yearId, schoolName}: {token
   const [view, setView] = useState<View>('NOT'); const [q, setQ] = useState('');
   useEffect(() => {
     let active = true;
-    let loading = false;
     setClasses([]);
     setErr('');
-    async function prepareClasses() {
-      if (loading) return;
-      loading = true;
-      try {
-        const allowed = await listClassSelector(token, yearId, 'finance.recovery.monthly.read');
-        if (!active) return;
-        setClasses(previous => previous.length && JSON.stringify(previous) === JSON.stringify(allowed) ? previous : allowed);
-        // One class at a time leaves bandwidth for the operator's current request.
-        for (const schoolClass of allowed) {
-          if (!active || navigator.onLine === false) break;
-          try {
-            const snapshot = await fetchFollowup(token, {class_id: schoolClass.id, cumulative: true, currency: 'CDF', year_id: yearId});
-            if (snapshot.cachedAt) break;
-          } catch { break; }
-        }
-      } catch (error) {
-        if (active) setErr(previous => previous || friendlyError(error));
-      } finally {
-        loading = false;
-      }
-    }
-    void prepareClasses();
-    window.addEventListener('online', prepareClasses);
-    return () => { active = false; window.removeEventListener('online', prepareClasses); };
+    listClassSelector(token, yearId, 'finance.recovery.monthly.read')
+      .then(items => { if (active) setClasses(items); })
+      .catch(error => { if (active) setErr(friendlyError(error)); });
+    return () => { active = false; };
   }, [token, yearId]);
   const sections = useMemo(() => [...new Map(classes.map(c => [c.section_id, c.section_label ?? 'Section'])).entries()], [classes]);
   useEffect(()=>{setSection(v=>sections.some(([id])=>id===v)?v:sections.length===1?sections[0][0]:'');setClassId('');setColumn('')},[classes]);

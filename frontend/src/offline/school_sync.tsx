@@ -4,6 +4,7 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {toast} from 'sonner';
 import {configureOutbox, savePack, subscribeOutbox, type OutboxState} from './outbox';
+import {listClassSelector} from '../api';
 import {DeviceOutbox} from './device_outbox';
 
 const PACK_EVERY_MS = 10 * 60_000;
@@ -79,6 +80,42 @@ export function useEnrollmentReference(session: {token: string; school: {id: str
     const first = setTimeout(warm, 1500); const t = setInterval(warm, PACK_EVERY_MS); window.addEventListener('online', warm);
     return () => { stop = true; clearTimeout(first); clearInterval(t); window.removeEventListener('online', warm); };
   }, [session.school.id, session.user.id, enrols]);
+}
+
+// Prepare the default view even if the cashier never opens Finance before a cut.
+export function useClassFinancePack(token: string, yearId: string, allowed: boolean) {
+  useEffect(() => {
+    if (!allowed || !yearId) return;
+    let active = true;
+    let busy = false;
+    async function refresh() {
+      if (busy || !active || navigator.onLine === false) return;
+      busy = true;
+      try {
+        const classes = await listClassSelector(token, yearId, 'finance.recovery.monthly.read');
+        for (const currency of ['CDF', 'USD'] as const) {
+          for (const item of classes) {
+            if (!active || !navigator.onLine) return;
+            const query = new URLSearchParams({class_id:item.id, currency, year_id:yearId});
+            const result = await fetch('/api/v1/finance/recovery/class-offline-pack?'+query, {
+              headers:{Authorization:'Bearer '+token}
+            });
+            if (!result.ok || result.headers.has('X-EduSync-Cached-At')) return;
+          }
+        }
+      } catch { /* Keep the last successful copy until the next refresh. */ }
+      finally { busy = false; }
+    }
+    const first = setTimeout(refresh, 2000);
+    const timer = setInterval(refresh, PACK_EVERY_MS);
+    window.addEventListener('online', refresh);
+    return () => {
+      active = false;
+      clearTimeout(first);
+      clearInterval(timer);
+      window.removeEventListener('online', refresh);
+    };
+  }, [token, yearId, allowed]);
 }
 
 // Top bar (2026-10-31): the chip was written but rendered nowhere, and « Sur cet appareil » lived only in the Synchronisation

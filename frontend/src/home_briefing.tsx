@@ -2,11 +2,11 @@
 // comprendre en quelques secondes ; le système doit lui parler »). Plain-language findings, title first (the conclusion,
 // not the metric name), computed from the SAME read models as the cards below — no new data, no guess. Each finding is
 // a clickable line that opens its detail. Only the widgets granted by the server projection are used, never a role name.
+import {isClosedSchoolMonth} from './recovery_due';
 import React,{useEffect,useState} from 'react';
 import {cashDaySummary,financeDecisions,getEffectifsCounts,getEffectifsMovements,getPersonnelSummary,getSchoolingSummary,recoveryMonthly,stewardshipCounts,stewardshipDashboard,type AccessWidget} from './api';
 import {NavGlyph} from './platform/nav_icons';
 import {ALL_DOMAINS,useLive} from './platform/live';
-import {isCompletedSchoolMonth} from './recovery_due';
 
 type Tone='ok'|'warn'|'bad'|'info';
 type Finding={widget:string;tone:Tone;icon:string;title:string;text:string};
@@ -14,11 +14,11 @@ const num=(v:unknown)=>Number(v??0)||0;
 const fc=(v:unknown)=>`${Math.round(num(v)).toLocaleString('fr-FR')} FC`;
 const n=(v:unknown)=>num(v).toLocaleString('fr-FR');
 async function recoveryFinding(token:string,yearId?:string):Promise<Finding|null>{
-  const r=await recoveryMonthly(token,yearId,'CDF');const asOf=new Date();
-  const due=(r.items??[]).filter(i=>isCompletedSchoolMonth(i.month_label,asOf));
+  const r=await recoveryMonthly(token,yearId,'CDF');
+  const due=(r.items??[]).filter(i=>isClosedSchoolMonth(i.month_label,r.academic_year.start_date));
   const expected=due.reduce((a,i)=>a+num(i.expected),0),paid=due.reduce((a,i)=>a+num(i.regularized_total),0);
   const year=r.total;
-  if(!expected&&!num(year?.expected))return {widget:'finance.recovery',tone:'info',icon:'finance',title:'Aucun frais attendu pour l’instant',text:'Le recouvrement s’affichera dès que des frais mensuels seront dus.'};
+  if(!expected)return {widget:'finance.recovery',tone:'info',icon:'finance',title:'Aucun frais attendu pour l’instant',text:'Le recouvrement s’affichera dès que des frais mensuels seront dus.'};
   const rate=expected?Math.round(paid*1000/expected)/10:0;
   const span=due.length?(due.length===1?due[0].month_label:`${due[0].month_label} à ${due[due.length-1].month_label}`).toString().toLowerCase():'';
   const tone:Tone=rate>=80?'ok':rate>=50?'warn':'bad';
