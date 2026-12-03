@@ -62,14 +62,24 @@ def run() -> None:
     r = as_(t1).get(f"/api/v1/pedagogy/grades/sheet?class_id={p1}&course_code=NUMERATION")
     sh = r.json() if r.status_code == 200 else {}
     period = (sh.get("period") or {}).get("code")
+    from edusync.modules.pedagogy.domain.grades import COLUMN_OF
+    # Selon la date, la feuille s'ouvre sur une période de cours ou d'examen.
+    # Vérifier le barème officiel de cette période et garder les mêmes cas limites.
+    maximum_column = COLUMN_OF[period]
+    maximum = one(f'''SELECT l.{maximum_column} FROM pedagogy_programme_lines l
+        JOIN pedagogy_programmes p ON p.id=l.programme_id
+        JOIN pedagogy_class_links link ON link.ref_class_code=p.ref_class_code
+        WHERE link.class_id=:c AND p.school_id=:s AND p.academic_year_id=:y
+          AND p.status='VALIDATED' AND l.course_code='NUMERATION' ''', c=p1, s=A["id"], y=A["year"])[0]
     check("fiche de cotes : la classe dans l'ordre, la période ouverte, le maximum du programme",
-          r.status_code == 200 and len(sh["pupils"]) == 3 and sh["can_enter"] and sh["period"]["max"] == 20 and sh["pupils"][0]["name"].startswith("ELEVE1"), r.text[:200])
+          r.status_code == 200 and len(sh["pupils"]) == 3 and sh["can_enter"] and sh["period"]["max"] == maximum and sh["pupils"][0]["name"].startswith("ELEVE1"), r.text[:200])
     r = cell(t1, p1, "NUMERATION", period, kids[0], "14")
     check("taper 14 : enregistré tout de suite", r.status_code == 200 and r.json()["value"] == 14 and r.json()["version"] == 1, r.text[:160])
-    r = cell(t1, p1, "NUMERATION", period, kids[1], "25")
-    check("25 sur 20 : refusé, message court « Maximum 20 »", r.status_code == 422 and "Maximum 20" in r.text, r.text[:160])
-    r = cell(t1, p1, "NUMERATION", period, kids[1], "8")
-    check("8 sur 20 : enregistré, marqué en rouge (sous la moitié)", r.json().get("failing") is True)
+    r = cell(t1, p1, "NUMERATION", period, kids[1], str(maximum + 1))
+    check("au-dessus du barème : refusé avec le maximum de la période",
+          r.status_code == 422 and f"Maximum {maximum}" in r.text, r.text[:160])
+    r = cell(t1, p1, "NUMERATION", period, kids[1], str(maximum * 2 // 5))
+    check("en dessous de la moitié : enregistré et signalé", r.status_code == 200 and r.json().get("failing") is True)
     r = cell(t1, p1, "NUMERATION", period, kids[0], "a", expected=1)
     check("« a » : élève absent, sans cote", r.json()["status"] == "ABSENT" and r.json()["value"] is None and r.json()["version"] == 2)
     r = cell(t1, p1, "NUMERATION", period, kids[0], "a", expected=1, source="OFFLINE")
