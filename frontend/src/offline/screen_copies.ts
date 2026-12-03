@@ -39,9 +39,10 @@ export function dailyScreens(perms: string[], yearId: string, now = new Date()):
     }
   }
   if (has(perms, 'finance.receipts.read')) u.push('/api/v1/finance/checkout/receipt-queue?status=PENDING&limit=50&offset=0');
-  if (has(perms, 'finance.cash.other.read')) u.push(`/api/v1/finance/cash/day${q({day})}`, `/api/v1/finance/cash/day-summary${q({day})}`,
+  if (has(perms, 'finance.cash.other.read')) u.push(`/api/v1/finance/cash/day${q({day})}`,
+    `/api/v1/finance/cash/day-summary${q({day})}`);
+  if (has(perms, 'finance.cash.read')) u.push('/api/v1/finance/cash/current',
     `/api/v1/finance/cash/sessions${q({start: monthStart, end: day, limit: 20, offset: 0})}`);
-  if (has(perms, 'finance.cash.other.read', 'finance.checkout.collect')) u.push('/api/v1/finance/cash/current');
   if (has(perms, 'personnel.summary.read')) u.push('/api/v1/personnel/summary');
   if (has(perms, 'personnel.functions.read')) u.push('/api/v1/personnel/catalog/functions');
   if (has(perms, 'personnel.history.read')) u.push('/api/v1/personnel/history/events?limit=100&offset=0');

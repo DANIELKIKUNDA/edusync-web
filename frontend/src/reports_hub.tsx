@@ -60,15 +60,20 @@ export function ReportsHubPro({token, can, templates}: {token: string; can: (p: 
   </section>;
 }
 
+type DailyPreview = Pick<SchoolCashDay, 'day' | 'status' | 'totals'> & {
+  payments?: {payment_id: string; party: string; class_label: string | null; allocation_detail: string | null;
+    amount: string; currency: string; reference: string; reversed: boolean}[];
+};
+
 function DailyReport({token, official}: {token: string; official: boolean}) {
   const [day, setDay] = useState(iso(new Date())); const [busy, setBusy] = useState<'preview'|'official'|''>('');
-  const [summary, setSummary] = useState<Pick<SchoolCashDay, 'day' | 'status' | 'totals'> | null>(null);
+  const [summary, setSummary] = useState<DailyPreview | null>(null);
   async function open(preview:boolean) { try { setBusy(preview?'preview':'official'); previewPdf(await cashDayPdf(token, 'report', day, preview), preview?'Aperçu du rapport financier journalier':'Rapport financier journalier officiel');
       toast.success(preview?'Aperçu préparé':'Rapport officiel généré et archivé dans Documents'); }
     catch (e) {
       if (!preview) { toast.error(friendlyError(e)); return; }
       try {
-        setSummary(await getJson<Pick<SchoolCashDay, 'day' | 'status' | 'totals'>>(token,
+        setSummary(await getJson<DailyPreview>(token,
           `/finance/cash/day/report-preview?${new URLSearchParams({day})}`, 'Rapport journalier indisponible'));
       } catch (error) { toast.error(friendlyError(error)); }
     } finally { setBusy(''); } }
@@ -81,6 +86,16 @@ function DailyReport({token, official}: {token: string; official: boolean}) {
       {summary.totals.length ? <ul>{summary.totals.map(total => <li key={total.currency}>
         Entrées {formatMoney(total.entries, total.currency)} · Sorties {formatMoney(total.outflows, total.currency)} · Solde {formatMoney(total.net, total.currency)}
       </li>)}</ul> : <p>Aucun mouvement pour cette journée.</p>}
+      {!!summary.payments?.length && <section aria-label="Paiements par élève">
+        <h5>Paiements par élève</h5>
+        <ul className="rh-dailyPayments">{summary.payments.map(payment => <li key={payment.payment_id}>
+          <strong>{payment.party || 'Élève'}</strong>
+          <span>{[payment.class_label, payment.reference].filter(Boolean).join(' · ')}</span>
+          {payment.allocation_detail && <span>{payment.allocation_detail}</span>}
+          <b>{formatMoney(payment.amount, payment.currency)}</b>
+          {payment.reversed && <span>Contre-opération enregistrée</span>}
+        </li>)}</ul>
+      </section>}
     </section>}
   </article>;
 }

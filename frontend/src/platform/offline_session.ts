@@ -120,7 +120,7 @@ export function cacheableSchoolPath(path:string){
 // Largest answers kept on the device: the class packs and « Qui n'a pas payé ? » of a whole school (every pupil not in
 // order, measured ≈ 300 KB for 480 pupils) — the default 256 KB dropped the latter silently (2026-12-02).
 // The pupil directory too: a page of 200 pupils measured 283 KB and was dropped (2026-12-02).
-const LARGE_READS=/\/(class-offline-pack|direction-report|schooling\/students)$/;
+const LARGE_READS=/\/(class-offline-pack|direction-report|report-preview|journal|offline-copy|schooling\/students)$/;
 export function cacheablePath(path:string, kind:OfflineContextKind|undefined=known?.kind){
   return kind==='PLATFORM'?cacheablePlatformPath(path):kind==='SCHOOL'?cacheableSchoolPath(path):false;
 }

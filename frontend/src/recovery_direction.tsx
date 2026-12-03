@@ -3,6 +3,7 @@
 import React,{useEffect,useState,useMemo} from 'react';
 import {recoveryDigestPdf,recoveryDirectionReport,recoveryDirectionReportPdf,recoveryFees} from './api';
 import {previewPdf} from './document_io';
+import {openPrintableDocument} from './platform/printable_document';
 import {NavGlyph} from './platform/nav_icons';
 import {relanceLinks,shareOrPreviewPdf,sortPupils,type PupilSort} from './unpaid_actions';
 import {friendlyError} from './platform/errors';
@@ -56,6 +57,23 @@ export default function RecoveryDirection({token,can,yearId,currency,live,initia
     ...(asOf!==today()?[[`Au ${asOf.split('-').reverse().join('/')}`,()=>setAsOf(today())] as Chip]:[])];
   const clearAll=()=>{setFeeTypeId('');setPeriodOrder('');setSection('');setClassFilter('');setAsOf(today());setSearch('')};
   async function share(){setBusy(true);try{await shareOrPreviewPdf(await recoveryDirectionReportPdf(token,params),`eleves_a_relancer_${asOf}.pdf`,report?.title?`Élèves à relancer — ${report.title}`:'Élèves à relancer')}catch(e){setMsg(friendlyError(e))}finally{setBusy(false)}}
+  function printUnpaid() {
+    const opened = openPrintableDocument('Élèves à relancer', add => {
+      add('h1', 'Élèves à relancer');
+      if (schoolName) add('p', schoolName);
+      add('p', `${report.title} · situation au ${report.as_of_label}`);
+      const table = add('table', '');
+      const header = add('tr', '', add('thead', '', table));
+      for (const heading of ['Élève', 'Classe', 'Parent ou tuteur', 'Non réglé', 'Reste dû']) add('th', heading, header);
+      const body = add('tbody', '', table);
+      for (const pupil of filtered) {
+        const row = add('tr', '', body);
+        for (const value of [pupil.student_name, pupil.class_label, pupil.contact_name ?? 'Non renseigné', pupil.missing.join(', '), money(pupil.remaining, currency)])
+          add('td', value, row);
+      }
+    }, true);
+    if (!opened) setMsg('Autorisez l’ouverture de la fenêtre pour imprimer la liste.');
+  }
   useEffect(()=>{setPage(0)},[report,search,section,classFilter]);
   useEffect(()=>{setSection('');setClassFilter('')},[token,yearId]);
   const pageSize=50,maxPage=Math.max(0,Math.ceil(filtered.length/pageSize)-1),currentPage=Math.min(page,maxPage);
@@ -111,7 +129,10 @@ export default function RecoveryDirection({token,can,yearId,currency,live,initia
             <label>Trier par<select aria-label="Ordre des élèves" value={sort} onChange={e=>setSort(e.target.value as PupilSort)}><option value="due">Reste dû (le plus élevé d’abord)</option><option value="name">Nom</option><option value="class">Classe</option></select></label>
           </div>
           <div className="dirSummary" role="status"><span><b>{filtered.length}</b> élève{filtered.length>1?'s':''} à relancer</span><span>Reste dû <b>{money(filtered.reduce((sum,s)=>sum+Number(s.remaining||0),0),currency)}</b></span>
-            {can('finance.views.vf01.export')&&<button type="button" className="dirShare" disabled={busy||!filtered.length} onClick={()=>void share()}><NavGlyph g="external" size={16}/>Partager la liste</button>}</div>
+            {can('finance.views.vf01.export')&&<>
+              <button type="button" className="dirShare" disabled={!filtered.length} onClick={printUnpaid}><NavGlyph g="print" size={16}/>Imprimer la liste</button>
+              <button type="button" className="dirShare" disabled={busy||!filtered.length} onClick={()=>void share()}><NavGlyph g="external" size={16}/>Partager la liste</button>
+            </>}</div>
           {sheet&&<div className="dirSheetBackdrop" onClick={e=>{if(e.target===e.currentTarget)setSheet(false)}}><div className="dirSheet" role="dialog" aria-modal="true" aria-label="Filtrer les élèves à relancer">
             <div className="dirSheetHandle" aria-hidden="true"/>
             <header><h4>Filtrer</h4><button type="button" onClick={()=>setSheet(false)} aria-label="Fermer"><NavGlyph g="close" size={20}/></button></header>
@@ -128,7 +149,7 @@ export default function RecoveryDirection({token,can,yearId,currency,live,initia
             <footer><button type="button" className="dirGhost" onClick={()=>setDraft({fee:'', period:'', section:'', classroom:'', date:today(), sort:'due'})}>Tout effacer</button><button type="button" className="dirPrimary" onClick={applyFilters}>Appliquer les filtres</button></footer>
           </div></div>}
           <div className="directionPupilTable"><table><caption>Élèves non en ordre — {report.title}</caption><thead><tr><th>Élève</th><th>Section / classe</th><th>Non réglé</th><th>Parent ou tuteur</th><th>Reste dû</th><th>Relancer</th></tr></thead><tbody>
-            {filtered.slice(currentPage*pageSize,(currentPage+1)*pageSize).map(s=><tr key={s.enrollment_id}><td><b>{s.student_name}</b><small>{s.matricule}</small></td><td>{s.section_label}<small>{s.class_label}</small></td><td>{s.missing.join(', ')}</td><td>{s.contact_name||'Non renseigné'}<small>{s.contact_phone?<a href={`tel:${s.contact_phone.replace(/[^+0-9]/g,'')}`}>{s.contact_phone}</a>:'Téléphone non renseigné'}</small></td><td className="directionDebt">{money(s.remaining,currency)}</td><td className="dirActions">{(()=>{const l=relanceLinks(s,money(s.remaining,currency),schoolName);return l?<><a href={l.tel} aria-label={`Appeler ${s.contact_name||"le parent"}`}><NavGlyph g="phone" size={17}/><span>Appeler</span></a><a href={l.whatsapp} target="_blank" rel="noopener" aria-label="Écrire sur WhatsApp"><NavGlyph g="message" size={17}/><span>WhatsApp</span></a><a href={l.sms} aria-label="Envoyer un SMS"><NavGlyph g="doc" size={17}/><span>SMS</span></a></>:<small>Pas de numéro</small>})()}</td></tr>)}
+            {filtered.slice(currentPage*pageSize,(currentPage+1)*pageSize).map(s=><tr key={s.enrollment_id}><td className="dirPupilName"><b>{s.student_name}</b><small>{s.matricule}</small></td><td>{s.section_label}<small>{s.class_label}</small></td><td>{s.missing.join(', ')}</td><td>{s.contact_name||'Non renseigné'}<small>{s.contact_phone?<a href={`tel:${s.contact_phone.replace(/[^+0-9]/g,'')}`}>{s.contact_phone}</a>:'Téléphone non renseigné'}</small></td><td className="directionDebt">{money(s.remaining,currency)}</td><td className="dirActions">{(()=>{const l=relanceLinks(s,money(s.remaining,currency),schoolName);return l?<><a href={l.tel} aria-label={`Appeler ${s.contact_name||"le parent"}`}><NavGlyph g="phone" size={17}/><span>Appeler</span></a><a href={l.whatsapp} target="_blank" rel="noopener" aria-label="Écrire sur WhatsApp"><NavGlyph g="message" size={17}/><span>WhatsApp</span></a><a href={l.sms} aria-label="Envoyer un SMS"><NavGlyph g="doc" size={17}/><span>SMS</span></a></>:<small>Pas de numéro</small>})()}</td></tr>)}
             {!filtered.length&&<tr><td colSpan={6}>{unpaid.length?'Aucun élève ne correspond à ces filtres.':t.concerned?'Tous les élèves concernés sont en ordre.':'Aucun élève concerné. Modifiez les filtres pour élargir la recherche.'}</td></tr>}
           </tbody></table></div>
           {filtered.length>pageSize&&<nav className="directionPagination" aria-label="Pages des élèves à relancer"><button disabled={currentPage===0} onClick={()=>setPage(currentPage-1)}>Précédent</button><span>Page {currentPage+1} sur {maxPage+1}</span><button disabled={currentPage===maxPage} onClick={()=>setPage(currentPage+1)}>Suivant</button></nav>}

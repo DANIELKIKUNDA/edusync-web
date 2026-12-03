@@ -111,26 +111,28 @@ class PostgresCashIntegrityRepository:
                       JOIN finance_charges ch ON ch.id=a.charge_id AND ch.school_id=p.school_id
                       LEFT JOIN fee_types ft ON ft.id=ch.fee_type_id AND ft.school_id=p.school_id
                      WHERE a.payment_id=p.id) AS allocation_detail,
-                   EXISTS (SELECT 1 FROM finance_payment_reversals x WHERE x.payment_id=p.id) AS reversed
+                   EXISTS (SELECT 1 FROM finance_payment_reversals x WHERE x.payment_id=p.id) AS reversed,
+                   sc.label AS class_label
               FROM finance_payments p JOIN finance_cash_sessions s ON s.id=p.cash_session_id LEFT JOIN users u ON u.id=p.actor_user_id
               LEFT JOIN enrollments en ON en.id=p.enrollment_id LEFT JOIN students st ON st.id=en.student_id
+              LEFT JOIN school_classes sc ON sc.id=en.class_id AND sc.school_id=p.school_id
              WHERE p.school_id=:s AND s.business_date=:d
             UNION ALL
             SELECT e.created_at, 'SORTIE', 'DEPENSE_JOURNALIERE', e.amount, e.currency, 'CASH', coalesce(e.reference, e.label), coalesce(e.reason, e.label),
-                   u.full_name, e.label, s.membership_id, e.actor_user_id, NULL, ft.label, false
+                   u.full_name, e.label, s.membership_id, e.actor_user_id, NULL, ft.label, false, NULL
               FROM finance_cash_expenses e JOIN finance_cash_sessions s ON s.id=e.cash_session_id LEFT JOIN users u ON u.id=e.actor_user_id
               LEFT JOIN fee_types ft ON ft.id=e.fee_type_id AND ft.school_id=e.school_id
              WHERE e.school_id=:s AND s.business_date=:d
             UNION ALL
-              SELECT r.performed_at, 'SORTIE', r.reversal_type, r.amount, r.currency, p.payment_mode, p.receipt_number, r.reason, u.full_name, NULL, NULL, r.performed_by, NULL, NULL, false
+              SELECT r.performed_at, 'SORTIE', r.reversal_type, r.amount, r.currency, p.payment_mode, p.receipt_number, r.reason, u.full_name, NULL, NULL, r.performed_by, NULL, NULL, false, NULL
               FROM finance_payment_reversals r JOIN finance_payments p ON p.id=r.payment_id LEFT JOIN users u ON u.id=r.performed_by
              WHERE r.school_id=:s AND r.business_date=:d
             UNION ALL
-              SELECT f.received_at, 'ENTREE', 'FONDS_ANTICIPE', f.amount, f.currency, f.mode, f.receipt_number, NULL, u.full_name, NULL, s.membership_id, f.received_by, NULL, NULL, false
+              SELECT f.received_at, 'ENTREE', 'FONDS_ANTICIPE', f.amount, f.currency, f.mode, f.receipt_number, NULL, u.full_name, NULL, s.membership_id, f.received_by, NULL, NULL, false, NULL
               FROM finance_advance_funds f JOIN finance_cash_sessions s ON s.id=f.cash_session_id LEFT JOIN users u ON u.id=f.received_by
              WHERE f.school_id=:s AND f.origin_type='PAYMENT_ADVANCE' AND s.business_date=:d
             UNION ALL
-              SELECT c.performed_at, 'SORTIE', 'RESTITUTION_FONDS_ANTICIPE', c.amount, f.currency, f.mode, coalesce(f.receipt_number, f.reference), c.reason, u.full_name, NULL, NULL, c.performed_by, NULL, NULL, false
+              SELECT c.performed_at, 'SORTIE', 'RESTITUTION_FONDS_ANTICIPE', c.amount, f.currency, f.mode, coalesce(f.receipt_number, f.reference), c.reason, u.full_name, NULL, NULL, c.performed_by, NULL, NULL, false, NULL
               FROM finance_advance_fund_closures c JOIN finance_advance_funds f ON f.id=c.fund_id LEFT JOIN users u ON u.id=c.performed_by
              WHERE c.school_id=:s AND c.business_date=:d AND c.closure_type IN ('ANNULATION','REMBOURSEMENT')
             ORDER BY 1"""), {"s": school_id, "d": day}).mappings().all()

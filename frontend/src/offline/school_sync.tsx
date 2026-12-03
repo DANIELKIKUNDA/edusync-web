@@ -4,7 +4,8 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {toast} from 'sonner';
 import {configureOutbox, savePack, subscribeOutbox, type OutboxState} from './outbox';
-import {listClassSelector} from '../api';
+import {listClassSelector, receiptOfflinePath} from '../api';
+import {receiptWorkstationFormat} from '../platform/receipt_print';
 import {DeviceOutbox} from './device_outbox';
 import {dailyScreens, sectionScreens, unpaidScreens} from './screen_copies';
 import {DIRECTORY_PAGE, directoryPageUrl} from './directory';
@@ -31,6 +32,8 @@ export function useScreenCopies(token: string, yearId: string, permissions: stri
       busy = true;
       try {
         const p = perms.split(',');
+        const copiedCashSessions = new Set<string>();
+        const copiedReceipts = new Set<string>();
         for (const url of dailyScreens(p, yearId)) {
           const r = await get(url); if (!active) return;
           if (r?.ok && url.startsWith('/api/v1/settings/structure/selector?')) {
@@ -38,6 +41,30 @@ export function useScreenCopies(token: string, yearId: string, permissions: stri
             for (const path of sectionScreens(await r.json().catch(() => null), yearId, capability)) {
               const copy = await get(path); void copy.body?.cancel().catch(() => undefined);
               if (!active) return;
+            }
+          } else if (r.ok && url.startsWith('/api/v1/finance/checkout/receipt-queue?') && p.includes('finance.receipts.print')) {
+            const queue = await r.json().catch(() => null);
+            for (const item of queue?.items ?? []) {
+              if (!active) return;
+              const id = item.payment_id;
+              if (typeof id !== 'string' || !/^[0-9a-f-]{36}$/i.test(id) || copiedReceipts.has(id)) continue;
+              const workstationFormat = receiptWorkstationFormat();
+              const formats = workstationFormat ? [undefined, workstationFormat] : [undefined];
+              for (const format of formats) {
+                const copy = await get('/api/v1' + receiptOfflinePath(id, format));
+                void copy.body?.cancel().catch(() => undefined);
+              }
+              copiedReceipts.add(id);
+            }
+          } else if (r.ok && (url === '/api/v1/finance/cash/current' || url.startsWith('/api/v1/finance/cash/sessions?'))) {
+            const cash = await r.json().catch(() => null);
+            const sessions: {id?: string}[] = cash?.items ?? (cash?.session ? [cash.session] : []);
+            for (const {id} of sessions) {
+              if (!active) return;
+              if (!id || !/^[0-9a-f-]{36}$/i.test(id) || copiedCashSessions.has(id)) continue;
+              const copy = await get(`/api/v1/finance/cash/${id}/journal`);
+              void copy.body?.cancel().catch(() => undefined);
+              copiedCashSessions.add(id);
             }
           } else void r?.body?.cancel().catch(() => undefined);
         }

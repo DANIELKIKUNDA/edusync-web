@@ -77,3 +77,13 @@ button.cd-row{cursor:pointer}button.cd-row:hover{background:#f8faff}button.cd-ro
   .cd-modal footer{display:grid;grid-template-columns:1fr 1fr;padding:10px 12px calc(10px + env(safe-area-inset-bottom))}.cd-modal footer .cd-muted{grid-column:1/-1}.cd-modal footer .cd-btn{width:100%}.cd-body{padding:13px 12px}.cd-grid2,.cd-count{grid-template-columns:1fr}
 }
 @media(max-width:390px){.cd-actions,.cd-tools,.cd-filters{grid-template-columns:1fr}.cd-actions .primary,.cd-actions .danger,.cd-seg,.cd-search{grid-column:1}}
+
+@media (max-width:760px){
+  .cd-sumTable{grid-template-columns:minmax(0,1fr);overflow:visible}
+  .cd-sumTable .cd-th{display:none}
+  .cd-srow{min-width:0;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .cd-srow>span{min-width:0;overflow-wrap:anywhere}
+  .cd-srow>span:first-child{grid-column:1/-1}
+  .cd-srow>span[data-label]::before{content:attr(data-label);display:block;margin-bottom:3px;color:#475467;font-size:11px}
+  .cd-x{width:44px;height:44px}
+}

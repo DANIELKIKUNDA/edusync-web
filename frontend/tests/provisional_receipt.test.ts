@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import {afterEach, expect, it, vi} from 'vitest';
+import {printReceipt} from '../src/api';
+import {UserFacingError} from '../src/platform/errors';
 import {openProvisionalReceipt} from '../src/platform/provisional_receipt';
 
 afterEach(() => vi.restoreAllMocks());
@@ -25,4 +27,20 @@ it('ouvre un reçu provisoire imprimable sans appel au serveur', () => {
   expect(popup.opener).toBeNull();
   expect(print).toHaveBeenCalledOnce();
   expect(fetch).not.toHaveBeenCalled();
+});
+
+it('ouvre le PDF individuel copié lorsque l’impression serveur est hors ligne', async () => {
+  const fetch = vi.spyOn(window, 'fetch')
+    .mockRejectedValueOnce(new UserFacingError('Hors connexion', 'OFFLINE_READ_ONLY'))
+    .mockResolvedValueOnce(new Response(JSON.stringify({pdf: btoa('%PDF-test')})));
+  const pdf = await printReceipt('token-test', 'id-test', '80MM');
+  expect(pdf.type).toBe('application/pdf');
+  expect(pdf.size).toBe(9);
+  expect(fetch.mock.calls[1][0]).toBe('/api/v1/finance/checkout/receipts/id-test/offline-copy?format=80MM');
+});
+
+it('respecte le refus de réimpression même si une copie pourrait exister', async () => {
+  const fetch = vi.spyOn(window, 'fetch').mockResolvedValueOnce(new Response(JSON.stringify({detail: 'Refus'}), {status: 403}));
+  await expect(printReceipt('token-test', 'id-test')).rejects.toThrow();
+  expect(fetch).toHaveBeenCalledOnce();
 });

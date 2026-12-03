@@ -197,7 +197,7 @@ def daily_report_pdf(*, school_name: str, report: dict[str, Any], prepared_by: s
         for op in items:
             at = op.get("created_at")
             hour = at.strftime("%H:%M") if hasattr(at, "strftime") else str(at or "")[11:16]
-            why = " — ".join(str(v) for v in (op.get("party"), op.get("reason"), op.get("allocation_detail")) if v) or "—"
+            why = " — ".join(str(v) for v in (op.get("party"), op.get("class_label"), op.get("reason"), op.get("allocation_detail")) if v) or "—"
             rows.append([p(hour), p(SOURCES.get(op.get("source"), str(op.get("source") or "").replace("_", " ").title())), p(why),
                          p(op.get("reference")), p(_amount(op.get("amount"), op.get("currency")), RIGHT), p(op.get("user_name"))])
         sums: dict[Any, Decimal] = {}

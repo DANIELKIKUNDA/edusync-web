@@ -7,7 +7,7 @@ const now = new Date(2026, 11, 2, 9, 0);
 
 describe('écrans du jour', () => {
   it('le chargé financier : recouvrement de l’année, journée de caisse du jour, sessions du mois', () => {
-    const u = dailyScreens(['finance.recovery.monthly.read', 'finance.cash.other.read', 'finance.receipts.read'], Y, now);
+    const u = dailyScreens(['finance.recovery.monthly.read', 'finance.cash.other.read', 'finance.cash.read', 'finance.receipts.read'], Y, now);
     expect(u).toContain(`/api/v1/finance/recovery/classes?year_id=${Y}`);
     expect(u).toContain('/api/v1/finance/cash/day?day=2026-12-02');
     expect(u).toContain('/api/v1/finance/cash/day-summary?day=2026-12-02');

@@ -461,7 +461,30 @@ export type StudentAccount={class_copy?:true;student:{id:string;matricule:string
 /** Desktop student_account (relevé du compte élève): fees of the current enrollment and every payment. */
 export async function getStudentAccount(token:string,studentId:string):Promise<StudentAccount>{const r=await fetch(`${API}/finance/reports/students/${studentId}/account`,{headers:auth(token)});if(!r.ok)throw new Error(await errorDetail(r,'Situation financière indisponible'));return r.json()}
 export async function studentAccountPdf(token:string,studentId:string):Promise<Blob>{const r=await fetch(`${API}/finance/reports/students/${studentId}/account.pdf`,{headers:auth(token)});if(!r.ok)throw new Error(await errorDetail(r,'Relevé indisponible'));return r.blob()}
-export async function printReceipt(token:string,paymentId:string,format?:ReceiptFormat):Promise<Blob>{const r=await fetch(`${API}/finance/checkout/receipts/${paymentId}/print${format?qp({format}):''}`,{method:'POST',headers:mutationHeaders(token)});if(!r.ok)throw new UserFacingError(await serverDetail(r,'Impression impossible'));return r.blob()}
+export function receiptOfflinePath(paymentId: string, format?: ReceiptFormat): string {
+  return `/finance/checkout/receipts/${paymentId}/offline-copy${format ? qp({format}) : ''}`;
+}
+
+async function receiptPdfWithLocalCopy(url: string, init: RequestInit, token: string, paymentId?: string, format?: ReceiptFormat): Promise<Blob> {
+  let response: Response | undefined;
+  try { response = await fetch(url, init); }
+  catch (error) {
+    if (!paymentId || (error instanceof UserFacingError && !['OFFLINE_READ_ONLY', 'SESSION_RESTORING'].includes(error.code))) throw error;
+  }
+  if (response?.ok) return response.blob();
+  if (response && (!paymentId || response.status < 500)) throw new UserFacingError(await serverDetail(response, 'Reçu indisponible'));
+  if (!paymentId) throw new UserFacingError('Reçu indisponible');
+  const copy = await fetch(`${API}${receiptOfflinePath(paymentId, format)}`, {headers: auth(token)});
+  if (!copy.ok) throw new UserFacingError(await serverDetail(copy, 'Copie locale du reçu indisponible'));
+  const {pdf} = await copy.json() as {pdf?: string};
+  if (!pdf) throw new UserFacingError('Copie locale du reçu indisponible');
+  return new Blob([Uint8Array.from(atob(pdf), value => value.charCodeAt(0))], {type: 'application/pdf'});
+}
+
+export async function printReceipt(token: string, paymentId: string, format?: ReceiptFormat): Promise<Blob> {
+  return receiptPdfWithLocalCopy(`${API}/finance/checkout/receipts/${paymentId}/print${format ? qp({format}) : ''}`,
+    {method: 'POST', headers: mutationHeaders(token)}, token, paymentId, format);
+}
 export async function printBasketReceipts(token:string,basketId:string,format?:ReceiptFormat):Promise<Blob>{const r=await fetch(`${API}/finance/checkout/family-baskets/${basketId}/receipts/print${format?qp({format}):''}`,{method:'POST',headers:mutationHeaders(token)});if(!r.ok)throw new UserFacingError(await serverDetail(r,'Impression impossible'));return r.blob()}
 export type ReceiptQueueStatus='PENDING'|'SUBMITTED'|'PRINTED'|'FAILED';
 export type ReceiptQueueItem={payment_id:string;status:ReceiptQueueStatus;queued_at:string;printed_at:string|null;failed_at:string|null;failure_reason:string|null;attempts:number;receipt_number:string;amount:string;currency:string;actor_user_id:string;student:string};
@@ -474,7 +497,11 @@ export async function receiptQueueBatchStatus(token:string,ids:string[],status:'
  const response=await fetch(`${API}/finance/checkout/receipt-queue/status`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify({payment_ids:ids,status})});
  return json<{items:{payment_id:string;status:ReceiptQueueStatus}[]}>(response,'Mise à jour des reçus impossible');
 }
-export async function receiptQueuePdf(token:string,ids:string[],format?:ReceiptFormat):Promise<Blob>{const r=await fetch(`${API}/finance/checkout/receipt-queue/pdf${format?qp({format}):''}`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify({payment_ids:ids})});if(!r.ok)throw new UserFacingError(await serverDetail(r,'Reçus indisponibles'));return r.blob()}
+export async function receiptQueuePdf(token: string, ids: string[], format?: ReceiptFormat): Promise<Blob> {
+  return receiptPdfWithLocalCopy(`${API}/finance/checkout/receipt-queue/pdf${format ? qp({format}) : ''}`,
+    {method: 'POST', headers: mutationHeaders(token), body: JSON.stringify({payment_ids: ids})}, token,
+    ids.length === 1 ? ids[0] : undefined, format);
+}
 export async function getPrintSettings(token:string){return json<PrintSettings>(await fetch(`${API}/finance/checkout/print-settings`,{headers:auth(token)}),'Réglages indisponibles')}
 export async function putPrintSettings(token:string,body:{receipt_policy:PrintSettings['receipt_policy'];receipt_format:PrintSettings['receipt_format'];receipt_prefix:string;receipt_copies:number;report_prefix?:string}){return json<PrintSettings>(await fetch(`${API}/finance/checkout/print-settings`,{method:'PUT',headers:mutationHeaders(token),body:JSON.stringify(body)}),'Enregistrement impossible')}
 export async function familyCollect(token:string,body:{family_id:string;lines:BasketLineInput[];mode:string;reference:string|null},key:string){return json<BasketResult>(await fetch(`${API}/finance/checkout/family-collect`,{method:'POST',headers:{...auth(token),'Idempotency-Key':key},body:JSON.stringify(body)}),'Encaissement du panier refusé')}

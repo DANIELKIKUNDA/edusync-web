@@ -258,7 +258,10 @@ def day_report_preview(day: str | None = Query(None), actor: ActorContext = Depe
     need(actor, 'finance.reports.daily.generate')
     with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as conn:
         report = _report(conn, actor, day)
-    return {key: report[key] for key in ('day', 'status', 'totals')}
+    fields = ('payment_id', 'party', 'class_label', 'allocation_detail', 'amount', 'currency', 'reference', 'reversed')
+    payments = [{key: operation.get(key) for key in fields} for operation in report['operations']
+                if operation['source'] == 'PAIEMENT_ELEVE' and operation.get('payment_id')]
+    return {**{key: report[key] for key in ('day', 'status', 'totals')}, 'payments': payments}
 
 
 @router.get('/day/report.pdf')

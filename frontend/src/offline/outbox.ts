@@ -1,3 +1,5 @@
+import type {ProvisionalReceipt} from '../platform/provisional_receipt';
+
 // School outbox — owner decision 2026-10-25: « au niveau école, le système doit fonctionner sans internet puis
 // synchroniser ; l'inscription, la réinscription et les paiements ne doivent pas dépendre de la connexion ».
 // Pattern (offline-first outbox): a business write that cannot reach the server is stored on the device WITH its
@@ -9,6 +11,7 @@ export type OutboxStatus = 'PENDING' | 'CONFLICT';
 export type OutboxRequest = {
   id: string; scope: string; method: string; path: string; body: string; idempotencyKey: string;
   kind: string; label: string; createdAt: string; enqueueOrder?: number; attempts: number; status: OutboxStatus; lastError?: string; syncedReceipt?: string;
+  provisionalReceipt?: ProvisionalReceipt;
   ifMatch?: string;   // the version the user edited: replayed as is, the server answers the first result (same key) or a real conflict
 };
 export type OfflinePack = {scope: string; generatedAt: string; people: any[]; balances: Record<string, any[]>};
@@ -92,11 +95,36 @@ async function notify(patch: Partial<OutboxState> = {}) {
 }
 
 export async function listOutbox(): Promise<OutboxRequest[]> {
-  if (!scope) return [];
-  const rows = await tx<OutboxRequest[]>(REQ, 'readonly', s => s.index('scope').getAll(scope));
+  const currentScope = scope;
+  if (!currentScope) return [];
+  const rows = await tx<OutboxRequest[]>(REQ, 'readonly', s => s.index('scope').getAll(currentScope));
+  if (scope !== currentScope) return [];
   return (rows ?? []).sort((a, b) => (a.enqueueOrder ?? 0) - (b.enqueueOrder ?? 0)
     || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
 }
+async function provisionalReceipt(req: OutboxRequest): Promise<ProvisionalReceipt | undefined> {
+  const single = req.path === '/api/v1/finance/checkout/collect';
+  if (!single && req.path !== '/api/v1/finance/checkout/family-collect') return;
+  try {
+    const body = JSON.parse(req.body);
+    const inputs: {enrollment_id: string; charge_ids: string[]; amount: string; currency: 'CDF' | 'USD'}[] = single ? [body] : body.lines;
+    if (!Array.isArray(inputs) || !inputs.length ||
+        inputs.some(line => !(Number(line.amount) > 0) || !['CDF', 'USD'].includes(line.currency))) return;
+    const pack = await tx<OfflinePack | undefined>(PACK, 'readonly', store => store.get(req.scope)).catch(() => undefined);
+    return {operationId: req.id, queuedAt: req.createdAt, lines: inputs.map(line => {
+      const pupil = pack?.people.find(person => person.enrollment_id === line.enrollment_id);
+      const charges = pack?.balances[line.enrollment_id] ?? [];
+      return {
+        child: pupil ? [pupil.last_name, pupil.middle_name, pupil.first_name].filter(Boolean).join(' ') : 'Élève',
+        classLabel: pupil?.class_label,
+        labels: charges.filter(charge => line.charge_ids?.includes(charge.id)).map(charge => charge.label),
+        amount: line.amount,
+        currency: line.currency,
+      };
+    })};
+  } catch { return undefined; }
+}
+
 /** Stores a write that could not reach the server; the caller receives a synthetic « queued » answer. */
 export async function enqueueWrite(path: string, method: string, body: string, idempotencyKey: string, ifMatch?: string | null): Promise<OutboxRequest> {
   const k = offlineWriteKind(path); if (!k || !scope) throw new Error('Opération non disponible hors connexion');
@@ -105,6 +133,9 @@ export async function enqueueWrite(path: string, method: string, body: string, i
     createdAt: new Date().toISOString(), attempts: 0, status: 'PENDING', ...(ifMatch ? {ifMatch} : {})};
   // The read and the write share one IndexedDB write transaction. Concurrent cashiers in
   // the same PWA therefore get a stable queue order, even within the same millisecond.
+  const receipt = await provisionalReceipt(req);
+  if (receipt) req.provisionalReceipt = receipt;
+  if (scope !== currentScope) throw new Error('Le compte actif a changé pendant l’enregistrement.');
   const db = await openDb(); let saved = req;
   try {
     await new Promise<void>((resolve, reject) => {
@@ -140,10 +171,12 @@ let running: Promise<void> | null = null;
 export function syncOutbox(): Promise<void> {
   if (running) return running;
   running = (async () => {
+    const currentScope = scope;
     const token = tokenOf(); if (!scope || !token || navigator.onLine === false) { await notify({lastResult: navigator.onLine === false ? 'offline' : state.lastResult}); return; }
     const queue = (await listOutbox()).filter(r => r.status === 'PENDING'); if (!queue.length) return;
     await notify({syncing: true}); let sent = 0, refused = 0, stopped = false;
     for (const r of queue) {
+      if (scope !== currentScope || r.scope !== currentScope) { stopped = true; break; }
       let res: Response;
       try { res = await fetch(r.path, {method: r.method, headers: {'Authorization': `Bearer ${tokenOf()}`, 'Content-Type': 'application/json', 'Idempotency-Key': r.idempotencyKey, 'X-EduSync-Replay': 'outbox', 'X-EduSync-Made-At': r.createdAt,   /* the moment it was really made (cash rules, 2026-11-27) */ ...(r.ifMatch ? {'If-Match': r.ifMatch} : {})}, body: r.body}); }
       catch { stopped = true; break; }                                               // still no network: keep the order, retry later

@@ -114,3 +114,5 @@
 .directionReport,.directionPupils{grid-template-columns:minmax(0,1fr);min-width:0}
 .directionPupils>*{min-width:0}
 @media(max-width:760px){.dirTool{grid-template-columns:minmax(0,1fr) auto}.dirSearch input{width:100%}}
+
+@media(max-width:800px){.directionPupilTable .dirPupilName{display:block;overflow-wrap:anywhere}.directionPupilTable .dirPupilName::before{content:'Élève'}}
