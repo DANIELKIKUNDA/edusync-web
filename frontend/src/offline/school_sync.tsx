@@ -7,7 +7,7 @@ import {configureOutbox, savePack, subscribeOutbox, type OutboxState} from './ou
 import {listClassSelector, receiptOfflinePath} from '../api';
 import {receiptWorkstationFormat} from '../platform/receipt_print';
 import {DeviceOutbox} from './device_outbox';
-import {dailyScreens, sectionScreens, unpaidScreens} from './screen_copies';
+import {dailyScreens, registerScreen, sectionScreens, unpaidScreens} from './screen_copies';
 import {DIRECTORY_PAGE, directoryPageUrl, FAMILY_PAGE, familyPageUrl} from './directory';
 
 /** Daily screens kept on the device at the exact address each screen asks (owner mission 2026-12-02). Sequential, with
@@ -27,6 +27,20 @@ export function useScreenCopies(token: string, yearId: string, permissions: stri
       await new Promise(res => setTimeout(res, 80));
       return r;
     };
+    const copyScreen = async (path: string, first?: Response) => {
+      const response = first ?? await get(path);
+      const match = /^\/api\/v1\/effectifs\/(movements|deposits)\?/.exec(path);
+      if (!response.ok || !match) { void response.body?.cancel().catch(() => undefined); return; }
+      const page = await response.json().catch(() => null);
+      if (!page || !Number.isInteger(page.limit) || page.limit <= 0) return;
+      const query = new URLSearchParams(path.split('?')[1]);
+      const capability = match[1] === 'movements' ? 'headcounts.movements.read' : 'contributions.register.read';
+      for (let offset = page.limit; active && offset < page.total && offset < 40 * page.limit; offset += page.limit) {
+        const copy = await get(registerScreen(capability, query.get('scope') ?? 'ALL', query.get('year_id') ?? undefined, offset));
+        void copy.body?.cancel().catch(() => undefined);
+        if (!copy.ok) break;
+      }
+    };
     async function refresh() {
       if (busy || !active || navigator.onLine === false) return;
       busy = true;
@@ -39,7 +53,7 @@ export function useScreenCopies(token: string, yearId: string, permissions: stri
           if (r?.ok && url.startsWith('/api/v1/settings/structure/selector?')) {
             const capability = new URLSearchParams(url.split('?')[1]).get('capability') ?? '';
             for (const path of sectionScreens(await r.json().catch(() => null), yearId, capability)) {
-              const copy = await get(path); void copy.body?.cancel().catch(() => undefined);
+              await copyScreen(path);
               if (!active) return;
             }
           } else if (r.ok && url.startsWith('/api/v1/finance/checkout/receipt-queue?') && p.includes('finance.receipts.print')) {
@@ -66,7 +80,7 @@ export function useScreenCopies(token: string, yearId: string, permissions: stri
               void copy.body?.cancel().catch(() => undefined);
               copiedCashSessions.add(id);
             }
-          } else void r?.body?.cancel().catch(() => undefined);
+          } else await copyScreen(url, r);
         }
         // The whole pupil directory, page by page (a search offline is answered from it: offline/directory.ts).
         if (p.includes('students.read')) {

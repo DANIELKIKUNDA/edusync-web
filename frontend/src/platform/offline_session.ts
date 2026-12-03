@@ -1,5 +1,6 @@
+import {registerScreen} from '../offline/screen_copies';
 import {readClassFollowup, readStudentAccount} from '../offline/class_followup';
-import {familyPageUrl, FAMILY_PAGE, filterDirectory, filterFamilies, filterStaffDirectory, keptDirectory, type DirectoryPage} from '../offline/directory';
+import {familyPageUrl, FAMILY_PAGE, filterDirectory, filterFamilies, filterSchoolRegister, filterStaffDirectory, keptDirectory, type DirectoryPage} from '../offline/directory';
 import type {PlatformMe, SchoolLoginResult} from '../api';
 import {clearPlatformSnapshots, platformSnapshot} from '../offline/store';
 
@@ -175,6 +176,30 @@ export async function cachedPlatformRead(url:URL, expectedScope:string|null=know
       if (directory && Date.now() - directory.at < OFFLINE_POLICY.SCHOOL.ttlMs) {
         const filtered = filterStaffDirectory(JSON.parse(directory.body), url.searchParams);
         if (filtered) entry = {at: directory.at, body: JSON.stringify(filtered)};
+      }
+    }
+    const register = /^\/api\/v1\/effectifs\/(movements|deposits)$/.exec(url.pathname);
+    if ((!entry || Date.now() - entry.at >= OFFLINE_POLICY.SCHOOL.ttlMs) && register && context.kind === 'SCHOOL') {
+      const movements = register[1] === 'movements';
+      const capability = movements ? 'headcounts.movements.read' : 'contributions.register.read';
+      const batch = movements ? 50 : 100;
+      const items = [];
+      let oldest = Infinity, total: number | undefined;
+      for (let offset = 0; offset < 40 * batch; offset += batch) {
+        const snapshot = await platformSnapshot(context.scope, registerScreen(capability,
+          url.searchParams.get('scope') ?? 'ALL', url.searchParams.get('year_id') ?? undefined, offset));
+        if (!snapshot || Date.now() - snapshot.at >= OFFLINE_POLICY.SCHOOL.ttlMs) break;
+        const page = JSON.parse(snapshot.body);
+        if (!Array.isArray(page.items) || page.offset !== offset || !Number.isInteger(page.total) ||
+            (total !== undefined && page.total !== total)) break;
+        total = page.total;
+        oldest = Math.min(oldest, snapshot.at);
+        items.push(...page.items);
+        if (items.length >= page.total || !page.items.length) break;
+      }
+      if (total !== undefined) {
+        const filtered = filterSchoolRegister(items, total, url.searchParams, movements);
+        if (filtered) entry = {at: oldest, body: JSON.stringify(filtered)};
       }
     }
     const account=url.pathname.match(/^\/api\/v1\/finance\/reports\/students\/([0-9a-f-]{36})\/account$/);

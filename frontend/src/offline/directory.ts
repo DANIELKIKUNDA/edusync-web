@@ -78,3 +78,23 @@ export function filterFamilies(directory: DirectoryPage[], params: URLSearchPara
   });
   return {items: matches.slice(offset, offset + limit), limit, offset, has_more: offset + limit < matches.length};
 }
+
+
+type RegisterRow = {matricule?: string; student_name?: string; reason?: string; contribution_label?: string;
+  event_type?: string; class_id?: string; contribution_type_id?: string};
+
+export function filterSchoolRegister(items: RegisterRow[], total: number, params: URLSearchParams, movements: boolean) {
+  if (items.length !== total) return null;
+  const query = fold(params.get('q')).trim();
+  const classId = params.get('class_id');
+  const eventType = params.get('event_type');
+  const contributionType = params.get('contribution_type_id');
+  const limit = Number(params.get('limit') ?? (movements ? 50 : 100));
+  const offset = Number(params.get('offset') ?? 0);
+  if (!Number.isInteger(limit) || !Number.isInteger(offset) || limit < 1 || offset < 0) return null;
+  const matches = items.filter(row =>
+    (!classId || row.class_id === classId) && (!eventType || row.event_type === eventType) &&
+    (!contributionType || row.contribution_type_id === contributionType) &&
+    (!query || [row.matricule, row.student_name, movements ? row.reason : row.contribution_label].some(value => fold(value).includes(query))));
+  return {items: matches.slice(offset, offset + limit), total: matches.length, limit, offset};
+}

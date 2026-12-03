@@ -74,9 +74,9 @@ export function contributionRegisterPath(scope: string, yearId?: string): string
   return `/effectifs/contribution-register${q({scope, year_id: yearId})}`;
 }
 
-function registerScreen(capability: string, scope: string, yearId: string): string {
+export function registerScreen(capability: string, scope: string, yearId?: string, offset = 0): string {
   const movements = capability === 'headcounts.movements.read';
-  return `/api/v1/effectifs/${movements ? 'movements' : 'deposits'}${q({scope, year_id: yearId, limit: movements ? 50 : 100, offset: 0})}`;
+  return `/api/v1/effectifs/${movements ? 'movements' : 'deposits'}${q({scope, year_id: yearId, limit: movements ? 50 : 100, offset})}`;
 }
 
 /** The headcount screens of a section-scoped member (préfet of the secondary…): one per section he may read. */

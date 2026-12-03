@@ -1,4 +1,4 @@
-import {filterFamilies, filterStaffDirectory} from '../src/offline/directory';
+import {filterFamilies, filterSchoolRegister, filterStaffDirectory} from '../src/offline/directory';
 // Owner mission 2026-12-02: the pupil directory is searched on the device when the server cannot answer.
 import {describe, expect, it} from 'vitest';
 import {filterDirectory, keptDirectory, directoryPageUrl} from '../src/offline/directory';
@@ -59,4 +59,16 @@ it('recherche un responsable dans une page suivante sans masquer une copie inter
   const query = new URLSearchParams({q: 'emilie', limit: '50'});
   expect(filterFamilies([first], query)).toBeNull();
   expect(filterFamilies([first,last], query)).toMatchObject({items: last.items, has_more: false});
+});
+
+
+it('filtre les mouvements et les depots sur les lignes deja autorisees', () => {
+  const first = {student_name: 'Eleve Alpha', matricule: 'M-1', event_type: 'TRANSFER', class_id: '6a', reason: 'Demande'};
+  const second = {student_name: 'Eleve Beta', matricule: 'M-2', event_type: 'ABANDON', class_id: '6b'};
+  const params = new URLSearchParams({q: 'demande', event_type: 'TRANSFER', class_id: '6a'});
+  expect(filterSchoolRegister([first, second], 2, params, true)).toMatchObject({items: [first], total: 1});
+  expect(filterSchoolRegister([first], 2, params, true)).toBeNull();
+  const deposit = {student_name: 'Eleve Alpha', contribution_label: 'Banc', contribution_type_id: 'banc'};
+  expect(filterSchoolRegister([deposit], 1, new URLSearchParams({q: 'banc', contribution_type_id: 'banc'}), false))
+    .toMatchObject({items: [deposit], total: 1});
 });
