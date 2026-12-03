@@ -22,6 +22,17 @@ describe('écrans du jour', () => {
     expect(dailyScreens(['finance.reports.daily.generate'], Y, now)).toContain(preview);
     expect(dailyScreens(['finance.recovery.monthly.read'], Y, now)).not.toContain(preview);
   });
+  it('prépare les dépôts et mouvements dans le périmètre du guichet', () => {
+    const permissions = ['contributions.read', 'contributions.register.read', 'headcounts.movements.read'];
+    const urls = dailyScreens(permissions, Y, now);
+    expect(urls).toContain('/api/v1/effectifs/contribution-types');
+    expect(urls).toContain(`/api/v1/effectifs/deposits?scope=ALL&year_id=${Y}&limit=100&offset=0`);
+    const sections = {school_wide: false, sections: [{code: 'SECONDAIRE'}]};
+    expect(sectionScreens(sections, Y, 'headcounts.movements.read')).toContain(
+      `/api/v1/effectifs/movements?scope=SECONDAIRE&year_id=${Y}&limit=50&offset=0`);
+    expect(sectionScreens(sections, Y, 'contributions.register.read')).toContain(
+      `/api/v1/effectifs/contribution-register?scope=SECONDAIRE&year_id=${Y}`);
+  });
   it('le préfet limité au secondaire : les effectifs de sa section', () => {
     expect(sectionScreens({school_wide: false, sections: [{code: 'SECONDAIRE'}]}, Y, 'headcounts.by_class.read')).toEqual([
       `/api/v1/effectifs/overview?scope=SECONDAIRE&year_id=${Y}`, `/api/v1/effectifs/counts?group_by=class&scope=SECONDAIRE&year_id=${Y}`]);

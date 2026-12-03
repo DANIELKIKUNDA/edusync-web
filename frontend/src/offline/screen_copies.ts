@@ -43,6 +43,13 @@ export function dailyScreens(perms: string[], yearId: string, now = new Date()):
     `/api/v1/finance/cash/day-summary${q({day})}`);
   if (has(perms, 'finance.cash.read')) u.push('/api/v1/finance/cash/current',
     `/api/v1/finance/cash/sessions${q({start: monthStart, end: day, limit: 20, offset: 0})}`);
+  if (has(perms, 'families.read')) u.push('/api/v1/schooling/families/overview');
+  if (has(perms, 'contributions.read')) u.push('/api/v1/effectifs/contribution-types');
+  for (const capability of ['headcounts.movements.read', 'contributions.register.read']) {
+    if (!has(perms, capability)) continue;
+    u.push(`/api/v1/settings/structure/selector${q({capability, year_id: yearId})}`, registerScreen(capability, 'ALL', yearId));
+    if (capability === 'contributions.register.read') u.push('/api/v1' + contributionRegisterPath('ALL', yearId));
+  }
   if (has(perms, 'personnel.summary.read')) u.push('/api/v1/personnel/summary');
   if (has(perms, 'personnel.functions.read')) u.push('/api/v1/personnel/catalog/functions');
   if (has(perms, 'personnel.history.read')) u.push('/api/v1/personnel/history/events?limit=100&offset=0');
@@ -63,13 +70,26 @@ export function dailyScreens(perms: string[], yearId: string, now = new Date()):
   return u;
 }
 
+export function contributionRegisterPath(scope: string, yearId?: string): string {
+  return `/effectifs/contribution-register${q({scope, year_id: yearId})}`;
+}
+
+function registerScreen(capability: string, scope: string, yearId: string): string {
+  const movements = capability === 'headcounts.movements.read';
+  return `/api/v1/effectifs/${movements ? 'movements' : 'deposits'}${q({scope, year_id: yearId, limit: movements ? 50 : 100, offset: 0})}`;
+}
+
 /** The headcount screens of a section-scoped member (préfet of the secondary…): one per section he may read. */
 export function sectionScreens(selector: {school_wide?: boolean; sections?: {code?: string}[]} | null, yearId: string, capability: string): string[] {
-  if (!selector || selector.school_wide) return [];
+  if (!selector) return [];
+  const isRegister = capability === 'headcounts.movements.read' || capability === 'contributions.register.read';
+  if (selector.school_wide && !isRegister) return [];
   const group = /^headcounts\.by_(class|section|option)\.read$/.exec(capability)?.[1];
   return (selector.sections ?? []).filter(s => s.code).flatMap(s => [
     `/api/v1/effectifs/overview${q({scope: s.code, year_id: yearId})}`,
-    ...(group ? [`/api/v1/effectifs/counts${q({group_by: group, scope: s.code, year_id: yearId})}`] : [])]);
+    ...(group ? [`/api/v1/effectifs/counts${q({group_by: group, scope: s.code, year_id: yearId})}`] : []),
+    ...(isRegister ? [registerScreen(capability, s.code!, yearId)] : []),
+    ...(capability === 'contributions.register.read' ? ['/api/v1' + contributionRegisterPath(s.code!, yearId)] : [])]);
 }
 
 type Fee = {id: string; periods?: {order: number; label: string}[]};

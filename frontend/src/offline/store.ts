@@ -56,12 +56,14 @@ export async function platformSnapshot(scope:string, path:string, value?:string,
       const keys = store.index('at').openKeyCursor(null,'prev');
       const prefix = scope + ':';
       const packPrefix = prefix + '/api/v1/finance/recovery/class-offline-pack?';
-      let packs = 0, screens = 0;
+      let packs = 0, screens = 0, profiles = 0;
+      const profile = /^\/api\/v1\/(personnel|schooling\/families)\/[0-9a-f-]{36}$/i;
       keys.onsuccess = () => {
         const cursor = keys.result;
         if (!cursor) return;
         const id = String(cursor.primaryKey);
-        const expired = !id.startsWith(prefix) || (id.startsWith(packPrefix) ? ++packs > 256 : ++screens > max);
+        const expired = !id.startsWith(prefix) || (id.startsWith(packPrefix) ? ++packs > 256
+          : profile.test(id.slice(prefix.length)) ? ++profiles > 256 : ++screens > max);
         if (expired) store.delete(cursor.primaryKey);
         cursor.continue();
       };

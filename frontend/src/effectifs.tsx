@@ -2,7 +2,7 @@ import { toast } from 'sonner';
 import {ContributionRegister} from './schooling_parity_ui';
 import { friendlyError, reportTechnical } from './platform/errors';
 import {exportManaged,previewPdf} from './document_io';
-import React,{useEffect,useMemo,useState} from 'react';
+import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {
   getStructureSelector,ContributionType,DepositRow,EffectifsCounts,EffectifsMovement,EffectifsOverview,EffectifsRow,EffectifsScope,
   fetchDepositsExport,fetchEffectifsExport,getDepositRegister,getEffectifsCounts,getEffectifsMovements,getEffectifsOverview,
@@ -41,7 +41,9 @@ export default function EffectifsPage({token,permissions,schoolName,yearId}:Prop
  const allowed=(t:Tab)=>t==='movements'?canMoves:can(t==='class'?'headcounts.by_class.read':t==='section'?'headcounts.by_section.read':'headcounts.by_option.read');
  const firstTab=(['class','section','option'] as Tab[]).find(allowed)??'section';
  const [tab,setTab]=useState<Tab>(firstTab);
- const [mode,setMode]=useState<Mode>('headcounts');
+ const canHeadcounts=can('headcounts.read');
+ const canDeposits=can('contributions.register.read');
+ const [mode,setMode]=useState<Mode>(canHeadcounts || !canDeposits ? 'headcounts' : 'deposits');
  const [scopeChoices,setScopeChoices]=useState<[EffectifsScope,string][]>([]);
  const detailCapability=tab==='movements'?'headcounts.movements.read':tab==='class'?'headcounts.by_class.read':tab==='section'?'headcounts.by_section.read':'headcounts.by_option.read';
  const scopeCapability=mode==='deposits'?'contributions.register.read':can(detailCapability)?detailCapability:'headcounts.read';
@@ -57,22 +59,31 @@ export default function EffectifsPage({token,permissions,schoolName,yearId}:Prop
  const [movementType,setMovementType]=useState('');
  const [showDeposit,setShowDeposit]=useState(false);
  const dq=useDebounced(q);
+ const requestVersion=useRef(0);
  useLive(['headcounts','students'],()=>refresh());   // live: what another member records here appears without reloading (2026-11-01)
  async function refresh(){
+   const version=++requestVersion.current;
    setBusy(true);setError('');
    try{
-     const o=await getEffectifsOverview(token,scope,yearId);setOverview(o);
-     if(mode==='headcounts'){
-       if(tab==='movements') setMovements(await getEffectifsMovements(token,scope,{yearId,q:dq,eventType:movementType||undefined}));
-       else if(allowed(tab))setCounts(await getEffectifsCounts(token,tab,scope,yearId));
-       else setCounts(null);
-     }else{
-       setDeposits(await getDepositRegister(token,scope,{yearId,q:dq}));
+     if(mode==='deposits'){
+       const value=await getDepositRegister(token,scope,{yearId,q:dq});
+       if(version===requestVersion.current)setDeposits(value);
+       return;
      }
-   }catch(e){setError(friendlyError(e))}
-   finally{setBusy(false)}
+     const o=canHeadcounts ? await getEffectifsOverview(token,scope,yearId) : null;
+     if(version!==requestVersion.current)return;
+     setOverview(o);
+     if(tab==='movements'){
+       const value=await getEffectifsMovements(token,scope,{yearId,q:dq,eventType:movementType||undefined});
+       if(version===requestVersion.current)setMovements(value);
+     }else{
+       const value=allowed(tab) ? await getEffectifsCounts(token,tab,scope,yearId) : null;
+       if(version===requestVersion.current)setCounts(value);
+     }
+   }catch(e){if(version===requestVersion.current)setError(friendlyError(e))}
+   finally{if(version===requestVersion.current)setBusy(false)}
  }
- useEffect(()=>{void refresh()},[token,scope,tab,mode,yearId,dq,movementType]);
+ useEffect(()=>{void refresh();return ()=>{requestVersion.current++}},[token,scope,tab,mode,yearId,dq,movementType,canHeadcounts]);
  useEffect(()=>{setRowFilter('')},[tab,scope]);
  const allRows=counts?.items??[];const total=counts?.total;
  const rows=useMemo(()=>{const f=rowFilter.trim().toLowerCase();return f?allRows.filter(r=>`${r.section} ${r.label} ${r.code}`.toLowerCase().includes(f)):allRows},[allRows,rowFilter]);
@@ -81,15 +92,15 @@ export default function EffectifsPage({token,permissions,schoolName,yearId}:Prop
  async function exportNow(kind:'pdf'|'xlsx'|'print'){try{const group=tab==='movements'?'class':tab;const blob=await fetchEffectifsExport(token,kind,group,scope,overview?.academic_year.id);const name=`effectifs_${group}.${kind==='xlsx'?'xlsx':'pdf'}`;if(kind==='print')previewPdf(blob);else await exportManaged(blob,{school:schoolName,academicYear:overview?.academic_year.label,module:'Effectifs & dépôts',category:'Effectifs',filename:name})}catch(e){setError(friendlyError(e))}}
  const go=(m:Mode,t?:Tab)=>{setMode(m);if(t)setTab(allowed(t)?t:firstTab)};
  return <div className="effectifsPage">
-  <div className="fxHero"><div><div className="eyebrow">SCOLARITÉ</div><h2>Effectifs & dépôts</h2><p>Lecture annuelle certifiée F/G/T, mouvements et registre des contributions matérielles{overview?` · ${overview.academic_year.label}`:''}.</p></div><div className="fxMode" role="tablist"><button role="tab" aria-selected={mode==='headcounts'} className={mode==='headcounts'?'active':''} onClick={()=>setMode('headcounts')}><Icon name="students"/>Effectifs</button>{can('contributions.register.read')&&<button role="tab" aria-selected={mode==='deposits'} className={mode==='deposits'?'active':''} onClick={()=>setMode('deposits')}><Icon name="box"/>Dépôts matériels</button>}</div></div>
+  <div className="fxHero"><div><div className="eyebrow">SCOLARITÉ</div><h2>Effectifs & dépôts</h2><p>Lecture annuelle certifiée F/G/T, mouvements et registre des contributions matérielles{overview?` · ${overview.academic_year.label}`:''}.</p></div><div className="fxMode" role="tablist">{canHeadcounts&&<button role="tab" aria-selected={mode==='headcounts'} className={mode==='headcounts'?'active':''} onClick={()=>setMode('headcounts')}><Icon name="students"/>Effectifs</button>}{can('contributions.register.read')&&<button role="tab" aria-selected={mode==='deposits'} className={mode==='deposits'?'active':''} onClick={()=>setMode('deposits')}><Icon name="box"/>Dépôts matériels</button>}</div></div>
   <div className="fxScope" role="group" aria-label="Périmètre">{scopeChoices.map(([v,l])=><button key={v} aria-pressed={scope===v} className={scope===v?'active':''} onClick={()=>setScope(v)}>{l}</button>)}</div>
   {error&&<div className="error" role="alert">{error}</div>}
   <div className="fxKpis fx2Kpis">
-   <button type="button" onClick={()=>go('headcounts','class')}><i><Icon name="students"/></i><div><b>{overview?nf(overview.active_students):'—'}</b><span>Élèves actifs</span><small>{overview?`${nf(overview.active_girls)} filles • ${nf(overview.active_boys)} garçons`:'Chargement…'}</small></div></button>
+   {canHeadcounts&&<><button type="button" onClick={()=>go('headcounts','class')}><i><Icon name="students"/></i><div><b>{overview?nf(overview.active_students):'—'}</b><span>Élèves actifs</span><small>{overview?`${nf(overview.active_girls)} filles • ${nf(overview.active_boys)} garçons`:'Chargement…'}</small></div></button>
    <button type="button" onClick={()=>go('headcounts','class')}><i><Icon name="classes"/></i><div><b>{overview?nf(overview.active_classes):'—'}</b><span>Classes actives</span><small>{overview?.academic_year.label??'Année active'}</small></div></button>
    <button type="button" onClick={()=>go('headcounts','section')}><i><Icon name="average"/></i><div><b>{overview?.average_per_class??'—'}</b><span>Moyenne</span><small>élèves / classe · voir par section</small></div></button>
    <button type="button" onClick={()=>go('headcounts','class')}><i><Icon name="girl"/></i><div><b>{girlsShare===null?'—':`${girlsShare} %`}</b><span>Part des filles</span><small>parmi les élèves actifs</small></div></button>
-   <button type="button" onClick={()=>go('headcounts',canMoves?'movements':'class')}><i><Icon name="move"/></i><div><b>{moves===null?'—':nf(moves)}</b><span>Abandons & transferts</span><small>{moves===null?'ouvrez un tableau d’effectifs':canMoves?'voir les mouvements':'colonnes du tableau par classe'}</small></div></button>
+   <button type="button" onClick={()=>go('headcounts',canMoves?'movements':'class')}><i><Icon name="move"/></i><div><b>{moves===null?'—':nf(moves)}</b><span>Abandons & transferts</span><small>{moves===null?'ouvrez un tableau d’effectifs':canMoves?'voir les mouvements':'colonnes du tableau par classe'}</small></div></button></>}
    {can('contributions.register.read')&&<button type="button" onClick={()=>go('deposits')}><i><Icon name="box"/></i><div><b>{mode==='deposits'?nf(deposits.total):'›'}</b><span>Dépôts matériels</span><small>registre exigé / déposé / reste</small></div></button>}
   </div>
   {mode==='headcounts'?<section className="fxPanel">
@@ -103,7 +114,7 @@ export default function EffectifsPage({token,permissions,schoolName,yearId}:Prop
      {total&&!rowFilter&&<div className="fxDataRow total"><span/><strong>Total général</strong><FgtCell r={total.enrolled}/><FgtCell r={total.abandoned}/><FgtCell r={total.transferred}/><FgtCell r={total.active}/></div>}
      {!busy&&rows.length===0&&<div className="fxEmpty">{rowFilter?`Aucune ligne ne correspond à « ${rowFilter} ».`:'Aucun effectif dans ce périmètre pour l’année consultée.'}</div>}</div></div>
    </>:<MovementsView items={movements.items} total={movements.total} busy={busy} q={q} setQ={setQ} type={movementType} setType={setMovementType}/>}
-  </section>:<DepositsView token={token} scope={scope} deposits={deposits} busy={busy} can={can} q={q} setQ={setQ} refresh={refresh} show={showDeposit} setShow={setShowDeposit} yearId={overview?.academic_year.id} schoolName={schoolName}/>}
+  </section>:<DepositsView token={token} scope={scope} deposits={deposits} busy={busy} can={can} q={q} setQ={setQ} refresh={refresh} show={showDeposit} setShow={setShowDeposit} yearId={yearId || overview?.academic_year.id} schoolName={schoolName}/>}
  </div>
 }
 
@@ -138,7 +149,7 @@ function DepositsView({token,scope,deposits,busy,can,q,setQ,refresh,show,setShow
   {totals.length>0&&<div className="fx2Totals" aria-label="Totaux par contribution">{totals.slice(0,6).map(t=><div key={`${t.label}|${t.unit}`}><b>{nf(Math.round(t.qty*1000)/1000)} <small>{t.unit}</small></b><span>{t.label}</span><small>{t.n} dépôt(s) affiché(s)</small></div>)}</div>}
   <div className="fx2Bar"><label className="fx2Search"><Icon name="search"/><input value={q} onChange={e=>setQ(e.target.value)} placeholder="Élève, matricule, contribution…" aria-label="Rechercher un dépôt"/></label><small>{busy?'Recherche…':`${nf(deposits.total)} dépôt(s)`}</small></div>
   <div className="fxDepositTable"><div className="fxDepositRow head"><span>Date</span><span>Élève</span><span>Classe</span><span>Contribution</span><span>Quantité</span><span>Agent</span></div>{deposits.items.map(d=><div className="fxDepositRow" key={d.id}><span>{dateFr(d.deposited_on)}</span><span><b>{d.student_name}</b><small>{d.matricule}</small></span><span>{d.class_label}<small>{d.section_label}</small></span><span>{d.contribution_label}{d.notes&&<small>{d.notes}</small>}</span><span><b>{d.quantity}</b> {d.unit}</span><span>{d.recorded_by_name}</span></div>)}{!busy&&deposits.items.length===0&&<div className="fxEmpty">{q?`Aucun dépôt ne correspond à « ${q} ».`:'Aucun dépôt matériel dans ce périmètre.'}</div>}</div>
-  {can('contributions.register.read')&&<><h3>Registre exigé / déposé / reste</h3><ContributionRegister token={token}/></>}
+  {can('contributions.register.read')&&<><h3>Registre exigé / déposé / reste</h3><ContributionRegister key={scope + (yearId ?? "")} token={token} scope={scope} yearId={yearId}/></>}
   {show&&<DepositDialog token={token} scope={scope} yearId={yearId} onClose={()=>setShow(false)} onSaved={async()=>{setShow(false);toast.success('Dépôt enregistré dans le registre.');await refresh()}}/>}</section>}
 
 function DepositDialog({token,scope,yearId,onClose,onSaved}:{token:string;scope:EffectifsScope;yearId?:string;onClose:()=>void;onSaved:()=>Promise<void>}){

@@ -84,6 +84,19 @@ export function useScreenCopies(token: string, yearId: string, permissions: stri
             lastUnpaid = Date.now();
           }
         }
+        for (const [permission, path, limit] of [
+          ['personnel.read', '/api/v1/personnel', 200],
+          ['families.read', '/api/v1/schooling/families', 50],
+        ] as const) {
+          if (!p.includes(permission)) continue;
+          const directory = await (await get(`${path}?limit=${limit}&offset=0`)).json().catch(() => null);
+          for (const {id} of directory?.items ?? []) {
+            if (!active) return;
+            if (typeof id !== 'string' || !/^[0-9a-f-]{36}$/i.test(id)) continue;
+            const copy = await get(`${path}/${id}`);
+            void copy.body?.cancel().catch(() => undefined);
+          }
+        }
       } catch { /* server unreachable: keep the previous copies */ } finally { busy = false; }
     }
     const first = setTimeout(refresh, 4000);

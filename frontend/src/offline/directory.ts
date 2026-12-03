@@ -34,3 +34,24 @@ export async function keptDirectory(read: (url: string) => Promise<string | null
   }
   return all.length ? all : null;
 }
+
+
+type StaffListRow = {
+  employee_no?: string; last_name?: string; first_name?: string; middle_name?: string;
+  phone?: string; status?: string; category?: string;
+};
+type StaffList = {items: StaffListRow[]; total: number};
+
+export function filterStaffDirectory(directory: StaffList, params: URLSearchParams) {
+  if (!Array.isArray(directory.items) || directory.total !== directory.items.length) return null;
+  const query = fold(params.get('q')).trim();
+  const status = params.get('status');
+  const category = params.get('category');
+  const limit = Number(params.get('limit') ?? 100);
+  const offset = Number(params.get('offset') ?? 0);
+  if (!Number.isInteger(limit) || !Number.isInteger(offset) || limit < 1 || offset < 0) return null;
+  const matches = directory.items.filter(row =>
+    (!status || row.status === status) && (!category || row.category === category) &&
+    (!query || [row.employee_no, row.last_name, row.first_name, row.middle_name, row.phone].some(value => fold(value).includes(query))));
+  return {...directory, items: matches.slice(offset, offset + limit), total: matches.length, limit, offset};
+}

@@ -325,18 +325,26 @@ class PostgresSchoolingParityRepository:
                 totals[r["currency"]] = totals.get(r["currency"], Decimal("0")) + money(r["total_amount"])
         return {"rows": [_plain(r) for r in rows], "totals": [{"currency": c, "amount": str(a)} for c, a in sorted(totals.items())]}
 
-    def contribution_register(self, school_id: UUID, *, year_id: UUID | None = None, class_id: UUID | None = None) -> dict[str, Any]:
+    def contribution_register(self, school_id: UUID, *, scopes: tuple[tuple[str, str | None], ...],
+                              scope: str, year_id: UUID | None = None, class_id: UUID | None = None) -> dict[str, Any]:
+        from edusync.adapters.postgres_effectifs import _bind, _scope_sql
+
         y = self._year(school_id, year_id)
+        where, scope_params = _scope_sql(scopes, scope)
+        params = {"s": school_id, "y": y, "c": str(class_id) if class_id else None, **scope_params}
         items = [_plain(r) for r in self.c.execute(text("""SELECT id, code, label, unit, required_quantity FROM contribution_types WHERE school_id=:s AND enabled ORDER BY label"""),
                                                    {"s": school_id}).mappings().all()]
-        students = [_plain(r) for r in self.c.execute(text("""SELECT s.id AS student_id, s.matricule, s.last_name, s.middle_name, s.first_name, s.gender, sc.id AS class_id,
+        students = [_plain(r) for r in self.c.execute(_bind(text(f"""SELECT s.id AS student_id, s.matricule, s.last_name, s.middle_name, s.first_name, s.gender, sc.id AS class_id,
                 sc.label AS class_label, ss.label AS section_label
               FROM enrollments e JOIN students s ON s.id=e.student_id JOIN school_classes sc ON sc.id=e.class_id JOIN school_sections ss ON ss.id=sc.section_id
              WHERE e.school_id=:s AND e.academic_year_id=:y AND e.status='VALIDATED' AND (CAST(:c AS uuid) IS NULL OR e.class_id=CAST(:c AS uuid))
-             ORDER BY ss.label, sc.label, s.last_name, s.middle_name"""), {"s": school_id, "y": y, "c": str(class_id) if class_id else None}).mappings().all()]
-        delivered = {(str(r["student_id"]), str(r["contribution_type_id"])): Decimal(str(r["q"])) for r in self.c.execute(text("""SELECT mc.student_id, mc.contribution_type_id, sum(mc.quantity) AS q
-              FROM material_contributions mc JOIN enrollments e ON e.id=mc.enrollment_id WHERE mc.school_id=:s AND mc.academic_year_id=:y
-               AND (CAST(:c AS uuid) IS NULL OR e.class_id=CAST(:c AS uuid)) GROUP BY 1,2"""), {"s": school_id, "y": y, "c": str(class_id) if class_id else None}).mappings().all()}
+               AND ({where})
+             ORDER BY ss.label, sc.label, s.last_name, s.middle_name"""), params), params).mappings().all()]
+        delivered = {(str(r["student_id"]), str(r["contribution_type_id"])): Decimal(str(r["q"])) for r in self.c.execute(_bind(text(f"""SELECT mc.student_id, mc.contribution_type_id, sum(mc.quantity) AS q
+              FROM material_contributions mc JOIN enrollments e ON e.id=mc.enrollment_id
+              JOIN school_classes sc ON sc.id=e.class_id JOIN school_sections ss ON ss.id=sc.section_id
+             WHERE mc.school_id=:s AND mc.academic_year_id=:y
+               AND (CAST(:c AS uuid) IS NULL OR e.class_id=CAST(:c AS uuid)) AND ({where}) GROUP BY 1,2"""), params), params).mappings().all()}
         for st in students:
             st["items"] = {}
             for it in items:

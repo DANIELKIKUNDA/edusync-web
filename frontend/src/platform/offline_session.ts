@@ -1,5 +1,5 @@
 import {readClassFollowup, readStudentAccount} from '../offline/class_followup';
-import {filterDirectory, keptDirectory} from '../offline/directory';
+import {filterDirectory, filterStaffDirectory, keptDirectory} from '../offline/directory';
 import type {PlatformMe, SchoolLoginResult} from '../api';
 import {clearPlatformSnapshots, platformSnapshot} from '../offline/store';
 
@@ -120,7 +120,7 @@ export function cacheableSchoolPath(path:string){
 // Largest answers kept on the device: the class packs and « Qui n'a pas payé ? » of a whole school (every pupil not in
 // order, measured ≈ 300 KB for 480 pupils) — the default 256 KB dropped the latter silently (2026-12-02).
 // The pupil directory too: a page of 200 pupils measured 283 KB and was dropped (2026-12-02).
-const LARGE_READS=/\/(class-offline-pack|direction-report|report-preview|journal|offline-copy|schooling\/students)$/;
+const LARGE_READS=/\/(class-offline-pack|direction-report|report-preview|journal|offline-copy|contribution-register|schooling\/students)$/;
 export function cacheablePath(path:string, kind:OfflineContextKind|undefined=known?.kind){
   return kind==='PLATFORM'?cacheablePlatformPath(path):kind==='SCHOOL'?cacheableSchoolPath(path):false;
 }
@@ -155,6 +155,13 @@ export async function cachedPlatformRead(url:URL, expectedScope:string|null=know
       }
     }
     // A pupil's financial situation (2026-12-02): rebuilt from his class copy (what is due and paid per period).
+    if (!entry && context.kind === 'SCHOOL' && url.pathname === '/api/v1/personnel') {
+      const directory = await platformSnapshot(context.scope, '/api/v1/personnel?limit=200&offset=0');
+      if (directory && Date.now() - directory.at < OFFLINE_POLICY.SCHOOL.ttlMs) {
+        const filtered = filterStaffDirectory(JSON.parse(directory.body), url.searchParams);
+        if (filtered) entry = {at: directory.at, body: JSON.stringify(filtered)};
+      }
+    }
     const account=url.pathname.match(/^\/api\/v1\/finance\/reports\/students\/([0-9a-f-]{36})\/account$/);
     if (!entry && account && context.kind==='SCHOOL') {
       const all=await keptDirectory(async u=>(await platformSnapshot(context.scope,u))?.body??null);
