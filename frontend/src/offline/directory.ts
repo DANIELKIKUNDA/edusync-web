@@ -98,3 +98,23 @@ export function filterSchoolRegister(items: RegisterRow[], total: number, params
     (!query || [row.matricule, row.student_name, movements ? row.reason : row.contribution_label].some(value => fold(value).includes(query))));
   return {items: matches.slice(offset, offset + limit), total: matches.length, limit, offset};
 }
+
+
+type ReceiptListRow = {payment_id: string; status: string; receipt_number: string; student?: string};
+type ReceiptList = {items: ReceiptListRow[]; counts: Record<string, number>; has_more: boolean};
+
+export function filterReceiptQueue(pages: ReceiptList[], params: URLSearchParams): ReceiptList | null {
+  const first = pages[0];
+  if (!first || !first.counts || pages.at(-1)?.has_more !== false) return null;
+  const all = pages.flatMap(page => page.items);
+  if (Object.values(first.counts).reduce((sum, count) => sum + count, 0) !== all.length ||
+      new Set(all.map(row => row.payment_id)).size !== all.length) return null;
+  const terms = fold(params.get('q')).trim().split(/\s+/).filter(Boolean);
+  const status = params.get('status') ?? 'PENDING';
+  const limit = Number(params.get('limit') ?? 50);
+  const offset = Number(params.get('offset') ?? 0);
+  if (!Number.isInteger(limit) || !Number.isInteger(offset) || limit < 1 || offset < 0) return null;
+  const matches = all.filter(row => (status === 'ALL' || row.status === status) &&
+    terms.every(term => fold([row.receipt_number, row.student].join(' ')).includes(term)));
+  return {...first, items: matches.slice(offset, offset + limit), has_more: offset + limit < matches.length};
+}

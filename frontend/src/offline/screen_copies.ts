@@ -38,7 +38,7 @@ export function dailyScreens(perms: string[], yearId: string, now = new Date()):
       u.push(`/api/v1/finance/controls/decisions${q({status})}`);
     }
   }
-  if (has(perms, 'finance.receipts.read')) u.push('/api/v1/finance/checkout/receipt-queue?status=PENDING&limit=50&offset=0');
+  if (has(perms, 'finance.receipts.read')) u.push(receiptQueuePage('PENDING'), receiptQueuePage('ALL'));
   if (has(perms, 'finance.cash.other.read')) u.push(`/api/v1/finance/cash/day${q({day})}`,
     `/api/v1/finance/cash/day-summary${q({day})}`);
   if (has(perms, 'finance.cash.read')) u.push('/api/v1/finance/cash/current',
@@ -68,6 +68,11 @@ export function dailyScreens(perms: string[], yearId: string, now = new Date()):
     '/api/v1/settings/reference-catalog');
   if (has(perms, 'enrollments.create')) u.push('/api/v1/schooling/enrollment-dossiers');
   return u;
+}
+
+export const RECEIPT_QUEUE_PAGE = 50;
+export function receiptQueuePage(status: 'ALL' | 'PENDING', offset = 0): string {
+  return `/api/v1/finance/checkout/receipt-queue${q({status, limit: RECEIPT_QUEUE_PAGE, offset})}`;
 }
 
 export function contributionRegisterPath(scope: string, yearId?: string): string {

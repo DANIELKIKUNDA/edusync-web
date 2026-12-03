@@ -7,7 +7,7 @@ import {configureOutbox, savePack, subscribeOutbox, type OutboxState} from './ou
 import {listClassSelector, receiptOfflinePath} from '../api';
 import {receiptWorkstationFormat} from '../platform/receipt_print';
 import {DeviceOutbox} from './device_outbox';
-import {dailyScreens, registerScreen, sectionScreens, unpaidScreens} from './screen_copies';
+import {dailyScreens, receiptQueuePage, RECEIPT_QUEUE_PAGE, registerScreen, sectionScreens, unpaidScreens} from './screen_copies';
 import {DIRECTORY_PAGE, directoryPageUrl, FAMILY_PAGE, familyPageUrl} from './directory';
 
 /** Daily screens kept on the device at the exact address each screen asks (owner mission 2026-12-02). Sequential, with
@@ -56,8 +56,16 @@ export function useScreenCopies(token: string, yearId: string, permissions: stri
               await copyScreen(path);
               if (!active) return;
             }
-          } else if (r.ok && url.startsWith('/api/v1/finance/checkout/receipt-queue?') && p.includes('finance.receipts.print')) {
+          } else if (r.ok && url.startsWith('/api/v1/finance/checkout/receipt-queue?')) {
             const queue = await r.json().catch(() => null);
+            if (url === receiptQueuePage('ALL')) {
+              let hasMore = queue?.has_more === true;
+              for (let offset = RECEIPT_QUEUE_PAGE; active && hasMore && offset < 40 * RECEIPT_QUEUE_PAGE; offset += RECEIPT_QUEUE_PAGE) {
+                const page = await get(receiptQueuePage('ALL', offset));
+                hasMore = page.ok && (await page.json().catch(() => null))?.has_more === true;
+              }
+            }
+            if (!p.includes('finance.receipts.print')) continue;
             for (const item of queue?.items ?? []) {
               if (!active) return;
               const id = item.payment_id;

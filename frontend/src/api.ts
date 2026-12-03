@@ -461,6 +461,9 @@ export type StudentAccount={class_copy?:true;student:{id:string;matricule:string
 /** Desktop student_account (relevé du compte élève): fees of the current enrollment and every payment. */
 export async function getStudentAccount(token:string,studentId:string):Promise<StudentAccount>{const r=await fetch(`${API}/finance/reports/students/${studentId}/account`,{headers:auth(token)});if(!r.ok)throw new Error(await errorDetail(r,'Situation financière indisponible'));return r.json()}
 export async function studentAccountPdf(token:string,studentId:string):Promise<Blob>{const r=await fetch(`${API}/finance/reports/students/${studentId}/account.pdf`,{headers:auth(token)});if(!r.ok)throw new Error(await errorDetail(r,'Relevé indisponible'));return r.blob()}
+const localReceiptPdfs = new WeakSet<Blob>();
+export const isLocalReceiptPdf = (pdf: Blob) => localReceiptPdfs.has(pdf);
+
 export function receiptOfflinePath(paymentId: string, format?: ReceiptFormat): string {
   return `/finance/checkout/receipts/${paymentId}/offline-copy${format ? qp({format}) : ''}`;
 }
@@ -478,7 +481,9 @@ async function receiptPdfWithLocalCopy(url: string, init: RequestInit, token: st
   if (!copy.ok) throw new UserFacingError(await serverDetail(copy, 'Copie locale du reçu indisponible'));
   const {pdf} = await copy.json() as {pdf?: string};
   if (!pdf) throw new UserFacingError('Copie locale du reçu indisponible');
-  return new Blob([Uint8Array.from(atob(pdf), value => value.charCodeAt(0))], {type: 'application/pdf'});
+  const blob = new Blob([Uint8Array.from(atob(pdf), value => value.charCodeAt(0))], {type: 'application/pdf'});
+  localReceiptPdfs.add(blob);
+  return blob;
 }
 
 export async function printReceipt(token: string, paymentId: string, format?: ReceiptFormat): Promise<Blob> {

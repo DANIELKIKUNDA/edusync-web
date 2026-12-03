@@ -1,4 +1,4 @@
-import {filterFamilies, filterSchoolRegister, filterStaffDirectory} from '../src/offline/directory';
+import {filterFamilies, filterReceiptQueue, filterSchoolRegister, filterStaffDirectory} from '../src/offline/directory';
 // Owner mission 2026-12-02: the pupil directory is searched on the device when the server cannot answer.
 import {describe, expect, it} from 'vitest';
 import {filterDirectory, keptDirectory, directoryPageUrl} from '../src/offline/directory';
@@ -71,4 +71,16 @@ it('filtre les mouvements et les depots sur les lignes deja autorisees', () => {
   const deposit = {student_name: 'Eleve Alpha', contribution_label: 'Banc', contribution_type_id: 'banc'};
   expect(filterSchoolRegister([deposit], 1, new URLSearchParams({q: 'banc', contribution_type_id: 'banc'}), false))
     .toMatchObject({items: [deposit], total: 1});
+});
+
+
+it('cherche un reçu imprimé dans les pages locales et rejette les copies dupliquées', () => {
+  const first = {payment_id: 'ref-1', status: 'PENDING', receipt_number: 'REC-001', student: 'Exemple Un'};
+  const second = {payment_id: 'ref-2', status: 'PRINTED', receipt_number: 'REC-002', student: 'Exemple Deux'};
+  const counts = {PENDING: 1, PRINTED: 1, FAILED: 0, SUBMITTED: 0};
+  const pages = [{items: [first], counts, has_more: true}, {items: [second], counts, has_more: false}];
+  const params = new URLSearchParams({status: 'PRINTED', q: '002 deux'});
+  expect(filterReceiptQueue(pages, params)).toMatchObject({items: [second], has_more: false});
+  expect(filterReceiptQueue(pages.slice(0, 1), params)).toBeNull();
+  expect(filterReceiptQueue([pages[0], {...pages[1], items: [first]}], params)).toBeNull();
 });

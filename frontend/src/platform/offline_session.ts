@@ -1,6 +1,6 @@
-import {registerScreen} from '../offline/screen_copies';
+import {receiptQueuePage, RECEIPT_QUEUE_PAGE, registerScreen} from '../offline/screen_copies';
 import {readClassFollowup, readStudentAccount} from '../offline/class_followup';
-import {familyPageUrl, FAMILY_PAGE, filterDirectory, filterFamilies, filterSchoolRegister, filterStaffDirectory, keptDirectory, type DirectoryPage} from '../offline/directory';
+import {familyPageUrl, FAMILY_PAGE, filterDirectory, filterFamilies, filterReceiptQueue, filterSchoolRegister, filterStaffDirectory, keptDirectory, type DirectoryPage} from '../offline/directory';
 import type {PlatformMe, SchoolLoginResult} from '../api';
 import {clearPlatformSnapshots, platformSnapshot} from '../offline/store';
 
@@ -201,6 +201,21 @@ export async function cachedPlatformRead(url:URL, expectedScope:string|null=know
         const filtered = filterSchoolRegister(items, total, url.searchParams, movements);
         if (filtered) entry = {at: oldest, body: JSON.stringify(filtered)};
       }
+    }
+    if (!entry && context.kind === 'SCHOOL' && url.pathname === '/api/v1/finance/checkout/receipt-queue') {
+      const pages = [];
+      let oldest = Infinity;
+      for (let offset = 0; offset < 40 * RECEIPT_QUEUE_PAGE; offset += RECEIPT_QUEUE_PAGE) {
+        const snapshot = await platformSnapshot(context.scope, receiptQueuePage('ALL', offset));
+        if (!snapshot || Date.now() - snapshot.at >= OFFLINE_POLICY.SCHOOL.ttlMs) break;
+        const page = JSON.parse(snapshot.body);
+        if (!Array.isArray(page.items) || typeof page.has_more !== 'boolean') break;
+        pages.push(page);
+        oldest = Math.min(oldest, snapshot.at);
+        if (!page.has_more) break;
+      }
+      const filtered = filterReceiptQueue(pages, url.searchParams);
+      if (filtered) entry = {at: oldest, body: JSON.stringify(filtered)};
     }
     const account=url.pathname.match(/^\/api\/v1\/finance\/reports\/students\/([0-9a-f-]{36})\/account$/);
     if (!entry && account && context.kind==='SCHOOL') {
