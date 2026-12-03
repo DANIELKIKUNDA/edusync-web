@@ -1,5 +1,5 @@
 import {readClassFollowup, readStudentAccount} from '../offline/class_followup';
-import {filterDirectory, filterStaffDirectory, keptDirectory} from '../offline/directory';
+import {familyPageUrl, FAMILY_PAGE, filterDirectory, filterFamilies, filterStaffDirectory, keptDirectory, type DirectoryPage} from '../offline/directory';
 import type {PlatformMe, SchoolLoginResult} from '../api';
 import {clearPlatformSnapshots, platformSnapshot} from '../offline/store';
 
@@ -155,6 +155,21 @@ export async function cachedPlatformRead(url:URL, expectedScope:string|null=know
       }
     }
     // A pupil's financial situation (2026-12-02): rebuilt from his class copy (what is due and paid per period).
+    if (!entry && context.kind === 'SCHOOL' && url.pathname === '/api/v1/schooling/families') {
+      const pages: DirectoryPage[] = [];
+      let oldest = Infinity;
+      for (let offset = 0; offset < 40 * FAMILY_PAGE; offset += FAMILY_PAGE) {
+        const snapshot = await platformSnapshot(context.scope, familyPageUrl(offset));
+        if (!snapshot || Date.now() - snapshot.at >= OFFLINE_POLICY.SCHOOL.ttlMs) break;
+        const page = JSON.parse(snapshot.body) as DirectoryPage;
+        if (!Array.isArray(page.items) || page.offset !== offset || typeof page.has_more !== 'boolean') break;
+        pages.push(page);
+        oldest = Math.min(oldest, snapshot.at);
+        if (!page.has_more) break;
+      }
+      const filtered = filterFamilies(pages, url.searchParams);
+      if (filtered) entry = {at: oldest, body: JSON.stringify(filtered)};
+    }
     if (!entry && context.kind === 'SCHOOL' && url.pathname === '/api/v1/personnel') {
       const directory = await platformSnapshot(context.scope, '/api/v1/personnel?limit=200&offset=0');
       if (directory && Date.now() - directory.at < OFFLINE_POLICY.SCHOOL.ttlMs) {

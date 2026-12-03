@@ -55,3 +55,26 @@ export function filterStaffDirectory(directory: StaffList, params: URLSearchPara
     (!query || [row.employee_no, row.last_name, row.first_name, row.middle_name, row.phone].some(value => fold(value).includes(query))));
   return {...directory, items: matches.slice(offset, offset + limit), total: matches.length, limit, offset};
 }
+
+
+export const FAMILY_PAGE = 50;
+export const familyPageUrl = (offset: number) => `/api/v1/schooling/families?limit=${FAMILY_PAGE}&offset=${offset}`;
+
+export function filterFamilies(directory: DirectoryPage[], params: URLSearchParams): DirectoryPage | null {
+  if (!directory.length || directory.at(-1)?.has_more !== false) return null;
+  if (params.get('academic_year_id') || params.get('enrolled_only') === 'true') return null;
+  const query = fold(params.get('q')).trim();
+  const status = params.get('contact_status');
+  const largeOnly = params.get('large_family_only') === 'true';
+  const limit = Number(params.get('limit') ?? 100);
+  const offset = Number(params.get('offset') ?? 0);
+  if (!Number.isInteger(limit) || !Number.isInteger(offset) || limit < 1 || offset < 0) return null;
+  const all = directory.flatMap(page => page.items);
+  const matches = all.filter(family => {
+    if ((status && family.contact_status !== status) || (largeOnly && Number(family.child_count) < 5)) return false;
+    if (!query) return true;
+    const contacts = (family.guardians ?? []).flatMap((person: {full_name?: string; phone?: string}) => [person.full_name, person.phone]);
+    return [family.code, family.display_name, family.phone, ...contacts].some(value => fold(value).includes(query));
+  });
+  return {items: matches.slice(offset, offset + limit), limit, offset, has_more: offset + limit < matches.length};
+}

@@ -8,7 +8,7 @@ import {listClassSelector, receiptOfflinePath} from '../api';
 import {receiptWorkstationFormat} from '../platform/receipt_print';
 import {DeviceOutbox} from './device_outbox';
 import {dailyScreens, sectionScreens, unpaidScreens} from './screen_copies';
-import {DIRECTORY_PAGE, directoryPageUrl} from './directory';
+import {DIRECTORY_PAGE, directoryPageUrl, FAMILY_PAGE, familyPageUrl} from './directory';
 
 /** Daily screens kept on the device at the exact address each screen asks (owner mission 2026-12-02). Sequential, with
  *  a pause between requests (a phone stays responsive); stops as soon as the server stops answering — the previous copy
@@ -82,6 +82,12 @@ export function useScreenCopies(token: string, yearId: string, permissions: stri
           if (start && Array.isArray(fees?.items)) {
             for (const url of unpaidScreens(fees.items, yearId, start)) { const r = await get(url); void r?.body?.cancel().catch(() => undefined); if (!active) return; }
             lastUnpaid = Date.now();
+          }
+        }
+        if (p.includes('families.read')) {
+          for (let offset = 0; offset < 40 * FAMILY_PAGE; offset += FAMILY_PAGE) {
+            const page = await (await get(familyPageUrl(offset))).json().catch(() => null);
+            if (!active || !page?.has_more) break;
           }
         }
         for (const [permission, path, limit] of [

@@ -1,4 +1,4 @@
-import {filterStaffDirectory} from '../src/offline/directory';
+import {filterFamilies, filterStaffDirectory} from '../src/offline/directory';
 // Owner mission 2026-12-02: the pupil directory is searched on the device when the server cannot answer.
 import {describe, expect, it} from 'vitest';
 import {filterDirectory, keptDirectory, directoryPageUrl} from '../src/offline/directory';
@@ -50,4 +50,13 @@ it('filtre le personnel hors connexion seulement lorsque la copie est complète'
   const query = new URLSearchParams({q: 'emilie', category: 'ENSEIGNANT', status: 'ACTIVE', limit: '1', offset: '0'});
   expect(filterStaffDirectory({items, total: 2}, query)).toMatchObject({items: [items[0]], total: 1});
   expect(filterStaffDirectory({items, total: 3}, query)).toBeNull();
+});
+
+
+it('recherche un responsable dans une page suivante sans masquer une copie interrompue', () => {
+  const first = {items: [{display_name: 'Foyer A'}], offset: 0, has_more: true};
+  const last = {items: [{display_name: 'Foyer B', guardians: [{full_name: 'Émilie Exemple'}]}], offset: 50, has_more: false};
+  const query = new URLSearchParams({q: 'emilie', limit: '50'});
+  expect(filterFamilies([first], query)).toBeNull();
+  expect(filterFamilies([first,last], query)).toMatchObject({items: last.items, has_more: false});
 });
