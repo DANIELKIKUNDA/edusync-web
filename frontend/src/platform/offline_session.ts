@@ -1,6 +1,6 @@
 import {receiptQueuePage, RECEIPT_QUEUE_PAGE, registerScreen} from '../offline/screen_copies';
 import {readClassFollowup, readStudentAccount} from '../offline/class_followup';
-import {familyPageUrl, FAMILY_PAGE, filterDirectory, filterFamilies, filterReceiptQueue, filterSchoolRegister, filterStaffDirectory, keptDirectory, type DirectoryPage} from '../offline/directory';
+import {familyDetailPageUrl, FAMILY_DETAIL_PAGE, familyPageUrl, FAMILY_PAGE, filterDirectory, filterFamilies, filterReceiptQueue, filterSchoolRegister, filterStaffDirectory, keptDirectory, type DirectoryPage} from '../offline/directory';
 import type {PlatformMe, SchoolLoginResult} from '../api';
 import {clearPlatformSnapshots, platformSnapshot} from '../offline/store';
 
@@ -121,7 +121,7 @@ export function cacheableSchoolPath(path:string){
 // Largest answers kept on the device: the class packs and « Qui n'a pas payé ? » of a whole school (every pupil not in
 // order, measured ≈ 300 KB for 480 pupils) — the default 256 KB dropped the latter silently (2026-12-02).
 // The pupil directory too: a page of 200 pupils measured 283 KB and was dropped (2026-12-02).
-const LARGE_READS=/\/(class-offline-pack|direction-report|report-preview|journal|offline-copy|contribution-register|schooling\/students)$/;
+const LARGE_READS=/\/(class-offline-pack|direction-report|report-preview|journal|offline-copy|offline-details|contribution-register|schooling\/students)$/;
 export function cacheablePath(path:string, kind:OfflineContextKind|undefined=known?.kind){
   return kind==='PLATFORM'?cacheablePlatformPath(path):kind==='SCHOOL'?cacheableSchoolPath(path):false;
 }
@@ -170,6 +170,18 @@ export async function cachedPlatformRead(url:URL, expectedScope:string|null=know
       }
       const filtered = filterFamilies(pages, url.searchParams);
       if (filtered) entry = {at: oldest, body: JSON.stringify(filtered)};
+    }
+    const family = /^\/api\/v1\/schooling\/families\/([0-9a-f-]{36})$/i.exec(url.pathname);
+    if (!entry && family && context.kind === 'SCHOOL') {
+      for (let offset = 0; offset < 80 * FAMILY_DETAIL_PAGE; offset += FAMILY_DETAIL_PAGE) {
+        const page = await platformSnapshot(context.scope, familyDetailPageUrl(offset));
+        if (!page || Date.now() - page.at >= OFFLINE_POLICY.SCHOOL.ttlMs) break;
+        const data = JSON.parse(page.body) as DirectoryPage;
+        if (!Array.isArray(data.items) || data.offset !== offset) break;
+        const profile = data.items.find(item => item.id === family[1]);
+        if (profile) { entry = {at: page.at, body: JSON.stringify(profile)}; break; }
+        if (!data.has_more) break;
+      }
     }
     if (!entry && context.kind === 'SCHOOL' && url.pathname === '/api/v1/personnel') {
       const directory = await platformSnapshot(context.scope, '/api/v1/personnel?limit=200&offset=0');

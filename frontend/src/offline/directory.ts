@@ -57,6 +57,10 @@ export function filterStaffDirectory(directory: StaffList, params: URLSearchPara
 }
 
 
+export const FAMILY_DETAIL_PAGE = 25;
+export const familyDetailPageUrl = (offset: number) =>
+  `/api/v1/schooling/families/offline-details?limit=${FAMILY_DETAIL_PAGE}&offset=${offset}`;
+
 export const FAMILY_PAGE = 50;
 export const familyPageUrl = (offset: number) => `/api/v1/schooling/families?limit=${FAMILY_PAGE}&offset=${offset}`;
 

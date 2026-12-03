@@ -300,6 +300,19 @@ def merge_families(body:FamilyMergeBody,idempotency_key:str|None=Header(None,ali
         return _mutate(services=services,actor=actor,key=key,operation='SCHOOLING_MERGE_FAMILIES',payload=body.model_dump(mode='json'),action=action).body
     except Exception as exc:_error(exc)
 
+@router.get('/families/offline-details')
+def offline_family_details(limit: int = Query(25, ge=1, le=50), offset: int = Query(0, ge=0),
+                           actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services)):
+    _need(actor, 'families.read')
+    scopes = _scopes(actor, 'families.read')
+    with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as conn:
+        repo = PostgresSchoolingRepository(conn)
+        families = repo.list_families(actor.school_id, scopes=scopes, limit=limit + 1, offset=offset)
+        profiles = [repo.get_family(actor.school_id, family['id'], scopes=scopes) for family in families[:limit]]
+    return {'items': _jsonable([profile for profile in profiles if profile]), 'limit': limit,
+            'offset': offset, 'has_more': len(families) > limit}
+
+
 @router.get('/families/{family_id}')
 def family_profile(family_id:UUID,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
     _need(actor,'families.read');scopes=_scopes(actor,'families.read')
