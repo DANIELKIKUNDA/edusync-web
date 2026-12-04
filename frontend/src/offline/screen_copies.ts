@@ -17,6 +17,23 @@ export function periodicReportPath(profile: string, type: string, start: string,
   return `/finance/reports/periodic${q({profile_code: profile, period_type: type, start, end})}`;
 }
 
+export function headcountsCopyPath(format: 'pdf' | 'xlsx', group: string, scope: string, yearId?: string) {
+  return '/effectifs/counts/offline-copy'+q({format, group_by: group, scope, year_id: yearId});
+}
+
+export function depositsCopyPath(scope: string, yearId?: string) {
+  return '/effectifs/deposits/offline-copy'+q({scope, year_id: yearId});
+}
+
+function registerCopies(perms: string[], capability: string, scope: string, yearId: string) {
+  if (capability === 'contributions.register.read' && has(perms, 'contributions.register.export_xlsx')) {
+    return ['/api/v1'+depositsCopyPath(scope, yearId)];
+  }
+  const group = /^headcounts\.by_(class|section|option)\.read$/.exec(capability)?.[1];
+  if (!group || !has(perms, 'headcounts.export')) return [];
+  return (['pdf', 'xlsx'] as const).map(format => '/api/v1'+headcountsCopyPath(format, group, scope, yearId));
+}
+
 /** Fixed screens of the selected year and of today (same query strings as api.ts builds them). */
 export function dailyScreens(perms: string[], yearId: string, now = new Date()): string[] {
   const day = localDay(now), monthStart = localDay(new Date(now.getFullYear(), now.getMonth(), 1));
@@ -48,7 +65,7 @@ export function dailyScreens(perms: string[], yearId: string, now = new Date()):
   for (const capability of ['headcounts.movements.read', 'contributions.register.read']) {
     if (!has(perms, capability)) continue;
     u.push(`/api/v1/settings/structure/selector${q({capability, year_id: yearId})}`, registerScreen(capability, 'ALL', yearId));
-    if (capability === 'contributions.register.read') u.push('/api/v1' + contributionRegisterPath('ALL', yearId));
+    if (capability === 'contributions.register.read') u.push('/api/v1' + contributionRegisterPath('ALL', yearId), ...registerCopies(perms, capability, 'ALL', yearId));
   }
   if (has(perms, 'personnel.summary.read')) u.push('/api/v1/personnel/summary');
   if (has(perms, 'personnel.functions.read')) u.push('/api/v1/personnel/catalog/functions');
@@ -61,7 +78,7 @@ export function dailyScreens(perms: string[], yearId: string, now = new Date()):
       const capability = `headcounts.by_${group}.read`;
       if (!has(perms, capability)) continue;
       u.push(`/api/v1/settings/structure/selector${q({capability, year_id: yearId})}`,
-        `/api/v1/effectifs/counts${q({group_by: group, scope: 'ALL', year_id: yearId})}`);
+        `/api/v1/effectifs/counts${q({group_by: group, scope: 'ALL', year_id: yearId})}`, ...registerCopies(perms, capability, 'ALL', yearId));
     }
   }
   if (has(perms, 'students.account.read')) u.push(studentAccountScopePath(yearId));
@@ -89,7 +106,7 @@ export function registerScreen(capability: string, scope: string, yearId?: strin
 }
 
 /** Prépare les écrans de chaque section autorisée. */
-export function sectionScreens(selector: {school_wide?: boolean; sections?: {code?: string}[]} | null, yearId: string, capability: string): string[] {
+export function sectionScreens(selector: {school_wide?: boolean; sections?: {code?: string}[]} | null, yearId: string, capability: string, perms: string[] = []): string[] {
   if (!selector) return [];
   if (capability === 'students.account.read') return [];
   const isRegister = capability === 'headcounts.movements.read' || capability === 'contributions.register.read';
@@ -98,7 +115,8 @@ export function sectionScreens(selector: {school_wide?: boolean; sections?: {cod
     `/api/v1/effectifs/overview${q({scope: s.code, year_id: yearId})}`,
     ...(group ? [`/api/v1/effectifs/counts${q({group_by: group, scope: s.code, year_id: yearId})}`] : []),
     ...(isRegister ? [registerScreen(capability, s.code!, yearId)] : []),
-    ...(capability === 'contributions.register.read' ? ['/api/v1' + contributionRegisterPath(s.code!, yearId)] : [])]);
+    ...(capability === 'contributions.register.read' ? ['/api/v1' + contributionRegisterPath(s.code!, yearId)] : []),
+    ...registerCopies(perms, capability, s.code!, yearId)]);
 }
 
 type Fee = {id: string; periods?: {order: number; label: string}[]};

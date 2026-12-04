@@ -1,3 +1,4 @@
+import {depositsCopyPath,headcountsCopyPath} from './offline/screen_copies';
 import { explainHttpError, friendlyHttpMessage, reportTechnical, UserFacingError } from './platform/errors';
 
 export type School={id:string;name:string;code:string;status:'ACTIVE'|'SUSPENDED'|'DISABLED';logo_url?:string|null;email?:string|null;phone?:string|null;version:number};
@@ -248,8 +249,33 @@ export async function getEffectifsMovements(token:string,scope:EffectifsScope='A
 export async function getDepositRegister(token:string,scope:EffectifsScope='ALL',input:{yearId?:string;classId?:string;contributionTypeId?:string;q?:string;limit?:number;offset?:number}={}):Promise<{items:DepositRow[];total:number;limit:number;offset:number}>{const r=await fetch(`${API}/effectifs/deposits${qp({scope,year_id:input.yearId,class_id:input.classId,contribution_type_id:input.contributionTypeId,q:input.q,limit:input.limit??100,offset:input.offset??0})}`,{headers:auth(token)});if(!r.ok)throw new Error(await errorDetail(r,'Registre des dépôts indisponible'));return r.json()}
 export async function listContributionTypes(token:string):Promise<ContributionType[]>{const r=await fetch(`${API}/effectifs/contribution-types`,{headers:auth(token)});if(!r.ok)throw new Error(await errorDetail(r,'Contributions indisponibles'));return r.json()}
 export async function recordMaterialDeposit(token:string,input:{enrollment_id:string;contribution_type_id:string;quantity:number;deposited_on?:string;notes?:string|null;scope?:EffectifsScope}){const r=await fetch(`${API}/effectifs/deposits`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify(input)});if(!r.ok)throw new Error(await errorDetail(r,'Dépôt impossible à enregistrer'));const b=await r.json();return b.body??b}
-export async function fetchEffectifsExport(token:string,kind:'pdf'|'xlsx'|'print',groupBy:'class'|'section'|'option',scope:EffectifsScope,yearId?:string):Promise<Blob>{const path=kind==='print'?'print/counts.pdf':`exports/counts.${kind}`;const r=await fetch(`${API}/effectifs/${path}${qp({group_by:groupBy,scope,year_id:yearId})}`,{headers:{Authorization:`Bearer ${token}`}});if(!r.ok)throw new Error(await errorDetail(r,'Export impossible'));return r.blob()}
-export async function fetchDepositsExport(token:string,scope:EffectifsScope,yearId?:string):Promise<Blob>{const r=await fetch(`${API}/effectifs/exports/deposits.xlsx${qp({scope,year_id:yearId})}`,{headers:{Authorization:`Bearer ${token}`}});if(!r.ok)throw new Error(await errorDetail(r,'Export des dépôts impossible'));return r.blob()}
+async function registerDocument(token: string, livePath: string, copyPath: string, contentType: string): Promise<Blob> {
+  let response: Response | undefined;
+  try {
+    response = await fetch(API+livePath,{headers:auth(token)});
+  } catch (error) {
+    if (error instanceof UserFacingError && !['OFFLINE_NOT_CACHED','SESSION_RESTORING'].includes(error.code)) throw error;
+  }
+  if (response?.ok) return response.blob();
+  if (response && response.status < 500) throw new Error(await errorDetail(response,'Export impossible'));
+  const copy = await fetch(API+copyPath,{headers:auth(token)});
+  if (!copy.ok) throw new Error(await errorDetail(copy,'Copie locale du registre indisponible'));
+  const {data} = await copy.json() as {data:string};
+  return new Blob([Uint8Array.from(atob(data), character => character.charCodeAt(0))],{type:contentType});
+}
+
+const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+export function fetchEffectifsExport(token:string,kind:'pdf'|'xlsx'|'print',groupBy:'class'|'section'|'option',scope:EffectifsScope,yearId?:string):Promise<Blob>{
+  const format = kind==='xlsx' ? 'xlsx' : 'pdf';
+  const path = kind==='print' ? 'print/counts.pdf' : `exports/counts.${format}`;
+  return registerDocument(token,`/effectifs/${path}${qp({group_by:groupBy,scope,year_id:yearId})}`,
+    headcountsCopyPath(format,groupBy,scope,yearId),format==='xlsx'?XLSX_TYPE:'application/pdf');
+}
+
+export function fetchDepositsExport(token:string,scope:EffectifsScope,yearId?:string):Promise<Blob>{
+  return registerDocument(token,`/effectifs/exports/deposits.xlsx${qp({scope,year_id:yearId})}`,depositsCopyPath(scope,yearId),XLSX_TYPE);
+}
 
 // Point 5 — Centre documentaire
 export type DocumentCatalogItem={code:string;label:string;module:string;formats:string[];preservation:string;status:string;source:string;capability?:string|null;archive_codes?:string[]};

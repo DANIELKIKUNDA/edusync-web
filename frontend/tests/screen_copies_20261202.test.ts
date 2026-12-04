@@ -33,6 +33,17 @@ describe('écrans du jour', () => {
     expect(sectionScreens(sections, Y, 'contributions.register.read')).toContain(
       `/api/v1/effectifs/contribution-register?scope=SECONDAIRE&year_id=${Y}`);
   });
+  it('prépare les documents uniquement pour les formats et sections autorisés', () => {
+    const permissions = ['headcounts.read', 'headcounts.by_class.read', 'headcounts.export',
+      'contributions.register.read', 'contributions.register.export_xlsx'];
+    expect(dailyScreens(permissions, Y)).toContain(
+      `/api/v1/effectifs/counts/offline-copy?format=pdf&group_by=class&scope=ALL&year_id=${Y}`);
+    expect(dailyScreens(permissions, Y)).toContain(
+      `/api/v1/effectifs/deposits/offline-copy?scope=ALL&year_id=${Y}`);
+    expect(dailyScreens(['headcounts.read', 'headcounts.by_class.read'], Y).some(path => path.includes('offline-copy'))).toBe(false);
+    expect(sectionScreens({sections:[{code:'SECONDAIRE'}]}, Y, 'headcounts.by_class.read', permissions)).toContain(
+      `/api/v1/effectifs/counts/offline-copy?format=xlsx&group_by=class&scope=SECONDAIRE&year_id=${Y}`);
+  });
   it('le préfet limité au secondaire : les effectifs de sa section', () => {
     expect(sectionScreens({school_wide: false, sections: [{code: 'SECONDAIRE'}]}, Y, 'headcounts.by_class.read')).toEqual([
       `/api/v1/effectifs/overview?scope=SECONDAIRE&year_id=${Y}`, `/api/v1/effectifs/counts?group_by=class&scope=SECONDAIRE&year_id=${Y}`]);

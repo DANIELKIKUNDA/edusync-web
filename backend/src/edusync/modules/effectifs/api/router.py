@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from base64 import b64encode
 from dataclasses import replace
 from datetime import date, datetime
 from decimal import Decimal
@@ -129,7 +130,7 @@ def record_deposit(body:DepositBody,idempotency_key:str|None=Header(default=None
         except (ValueError,PermissionError) as exc:raise HTTPException(status_code=409 if isinstance(exc,ValueError) else 403,detail=str(exc)) from exc
 
 
-def _export_counts(group_by:str,scope:HeadcountScope,year_id:UUID|None,actor:ActorContext,services:AppServices,*,xlsx:bool,print_mode:bool=False):
+def _export_counts(group_by:str,scope:HeadcountScope,year_id:UUID|None,actor:ActorContext,services:AppServices,*,xlsx:bool,print_mode:bool=False,copy:bool=False):
     cap="headcounts.export"  # one business capability for PDF, Excel and print (formats are aliases)
     group_cap,title,sheet=_group_meta(group_by)
     _need(actor,cap);_need(actor,group_cap)
@@ -138,6 +139,8 @@ def _export_counts(group_by:str,scope:HeadcountScope,year_id:UUID|None,actor:Act
     with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
         repo=PostgresEffectifsRepository(conn);y=_year(repo,actor.school_id,year_id);rows=repo.counts(actor.school_id,y["id"],scopes=scopes,scope=scope.value,group_by=group_by);school=repo.school_identity(actor.school_id)
         data=headcounts_xlsx(school=school,rows=rows,title=title,scope_label=_scope_label(scope),year_label=y["label"],sheet_name=sheet) if xlsx else headcounts_pdf(school=school,rows=rows,title=title,scope_label=_scope_label(scope),year_label=y["label"])
+        if copy:
+            return {"data": b64encode(data).decode("ascii")}
         archive_generated(conn,actor,data=data,fmt="XLSX" if xlsx else "PDF",required_capability=group_cap,document_code=f"headcounts.{group_by}",title=title,file_name=f"effectifs_{group_by}.{'xlsx' if xlsx else 'pdf'}",academic_year_id=y["id"],filters={"scope":scope.value})
     media="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" if xlsx else "application/pdf";ext="xlsx" if xlsx else "pdf";disp="attachment" if xlsx else "inline"
     return StreamingResponse(BytesIO(data),media_type=media,headers={"Content-Disposition":f'{disp}; filename="effectifs_{group_by}.{ext}"'})
@@ -150,12 +153,31 @@ def export_counts_xlsx(group_by:Literal["class","section","option"]="class",year
 @router.get("/print/counts.pdf")
 def print_counts_pdf(group_by:Literal["class","section","option"]="class",year_id:UUID|None=None,scope:HeadcountScope=HeadcountScope.ALL,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):return _export_counts(group_by,scope,year_id,actor,services,xlsx=False,print_mode=True)
 
+@router.get("/counts/offline-copy")
+def copy_counts(format: Literal["pdf", "xlsx"], group_by: Literal["class", "section", "option"] = "class",
+                year_id: UUID | None = None, scope: HeadcountScope = HeadcountScope.ALL,
+                actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services)):
+    return _export_counts(group_by, scope, year_id, actor, services, xlsx=format == "xlsx", copy=True)
+
+
+@router.get("/deposits/offline-copy")
+def copy_deposits(year_id: UUID | None = None, scope: HeadcountScope = HeadcountScope.ALL,
+                  actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services)):
+    return _export_deposits(year_id, scope, None, None, None, actor, services, copy=True)
+
+
 @router.get("/exports/deposits.xlsx")
 def export_deposits(year_id:UUID|None=None,scope:HeadcountScope=HeadcountScope.ALL,class_id:UUID|None=None,contribution_type_id:UUID|None=None,q:str|None=None,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
+    return _export_deposits(year_id, scope, class_id, contribution_type_id, q, actor, services)
+
+
+def _export_deposits(year_id, scope, class_id, contribution_type_id, q, actor, services, *, copy=False):
     _need(actor,"contributions.register.export_xlsx");_need(actor,"contributions.register.read");scopes=_scopes(actor,"contributions.register.read")
     with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
         repo=PostgresEffectifsRepository(conn);y=_year(repo,actor.school_id,year_id);rows=repo.deposits(actor.school_id,y["id"],scopes=scopes,scope=scope.value,class_id=class_id,contribution_type_id=contribution_type_id,q=q,limit=5000,offset=0)["items"]
         data=deposits_xlsx(school=repo.school_identity(actor.school_id),rows=rows,scope_label=_scope_label(scope),year_label=y["label"])
+        if copy:
+            return {"data": b64encode(data).decode("ascii")}
         archive_generated(conn,actor,data=data,fmt="XLSX",required_capability="contributions.register.read",document_code="contributions.register",title="Registre des dépôts matériels",file_name="registre_depots_materiels.xlsx",academic_year_id=y["id"],filters={"scope":scope.value})
     return StreamingResponse(BytesIO(data),media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",headers={"Content-Disposition":'attachment; filename="registre_depots_materiels.xlsx"'})
 

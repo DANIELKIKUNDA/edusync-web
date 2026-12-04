@@ -52,7 +52,7 @@ export function useScreenCopies(token: string, yearId: string, permissions: stri
           const r = await get(url); if (!active) return;
           if (r?.ok && url.startsWith('/api/v1/settings/structure/selector?')) {
             const capability = new URLSearchParams(url.split('?')[1]).get('capability') ?? '';
-            for (const path of sectionScreens(await r.json().catch(() => null), yearId, capability)) {
+            for (const path of sectionScreens(await r.json().catch(() => null), yearId, capability, p)) {
               await copyScreen(path);
               if (!active) return;
             }
