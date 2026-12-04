@@ -8,7 +8,7 @@ import {listClassSelector, receiptOfflinePath} from '../api';
 import {receiptWorkstationFormat} from '../platform/receipt_print';
 import {DeviceOutbox} from './device_outbox';
 import {dailyScreens, headcountScreens, receiptQueuePage, RECEIPT_QUEUE_PAGE, registerScreen, sectionScreens, unpaidScreens} from './screen_copies';
-import {DIRECTORY_PAGE, directoryPageUrl, FAMILY_PAGE, familyPageUrl, FAMILY_DETAIL_PAGE, familyDetailPageUrl} from './directory';
+import {DIRECTORY_PAGE, directoryPageUrl, STUDENT_DETAIL_PAGE, studentDetailPageUrl, FAMILY_PAGE, familyPageUrl, FAMILY_DETAIL_PAGE, familyDetailPageUrl} from './directory';
 
 /** Daily screens kept on the device at the exact address each screen asks (owner mission 2026-12-02). Sequential, with
  *  a pause between requests (a phone stays responsive); stops as soon as the server stops answering — the previous copy
@@ -123,6 +123,12 @@ export function useScreenCopies(token: string, yearId: string, permissions: stri
         if (p.includes('families.read')) {
           for (let offset = 0; offset < 40 * FAMILY_PAGE; offset += FAMILY_PAGE) {
             const page = await (await get(familyPageUrl(offset))).json().catch(() => null);
+            if (!active || !page?.has_more) break;
+          }
+        }
+        if (p.includes('students.read')) {
+          for (let offset = 0; offset < 320 * STUDENT_DETAIL_PAGE; offset += STUDENT_DETAIL_PAGE) {
+            const page = await (await get(studentDetailPageUrl(offset))).json().catch(() => null);
             if (!active || !page?.has_more) break;
           }
         }

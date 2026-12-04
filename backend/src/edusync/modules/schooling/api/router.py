@@ -245,6 +245,19 @@ def students(q:str|None=None,class_id:UUID|None=None,section_id:UUID|None=None,a
     with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
         rows=PostgresSchoolingRepository(conn).list_students(actor.school_id,scopes=scopes,q=q,class_id=class_id,section_id=section_id,academic_year_id=academic_year_id,gender=gender,status=status,all_years=all_years,option_id=option_id,limit=min(limit+1,500),offset=offset); has_more=len(rows)>limit; return {'items':_jsonable(rows[:limit]),'limit':limit,'offset':offset,'has_more':has_more}
 
+@router.get('/students/offline-details')
+def offline_student_details(limit: int = Query(25, ge=1, le=50), offset: int = Query(0, ge=0),
+                            actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services)):
+    _need(actor, 'students.read')
+    scopes = _scopes(actor, 'students.read')
+    with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as conn:
+        repo = PostgresSchoolingRepository(conn)
+        students = repo.list_students(actor.school_id, scopes=scopes, all_years=True, limit=limit + 1, offset=offset)
+        profiles = [repo.get_student(actor.school_id, student['id'], scopes=scopes) for student in students[:limit]]
+    return {'items': _jsonable([profile for profile in profiles if profile]), 'limit': limit,
+            'offset': offset, 'has_more': len(students) > limit}
+
+
 @router.get('/students/{student_id}')
 def student_profile(student_id:UUID,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
     _need(actor,'students.read');scopes=_scopes(actor,'students.read')

@@ -342,7 +342,7 @@ class PostgresSchoolingRepository:
           {enrollment_join}
           LEFT JOIN academic_years ay ON ay.id=e.academic_year_id
           LEFT JOIN school_classes sc ON sc.id=e.class_id LEFT JOIN school_sections ss ON ss.id=sc.section_id
-          WHERE {' AND '.join(conditions)} ORDER BY s.last_name,s.middle_name,s.first_name LIMIT :limit OFFSET :offset""")
+          WHERE {' AND '.join(conditions)} ORDER BY s.last_name,s.middle_name,s.first_name,s.id LIMIT :limit OFFSET :offset""")
         if args["lateral_sections"] and lateral_scope != "TRUE":
             stmt=stmt.bindparams(bindparam("lateral_sections",expanding=True))
         if args["lateral_classes"] and lateral_scope != "TRUE":

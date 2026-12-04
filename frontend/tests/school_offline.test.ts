@@ -115,3 +115,20 @@ it('conserve FC et USD uniquement dans les classes autorisees', async()=>{
   expect(data.summary.map((row:{currency:string;paid:string})=>[row.currency,row.paid])).toEqual([['CDF','10000.00'],['USD','12.00']]);
   expect(new Set(data.charges.map((row:{id:string})=>row.id)).size).toBe(2);
 });
+
+
+it('ouvre une fiche complète de la deuxième page dans la session qui a préparé la copie', async()=>{
+  const m=await fresh();
+  m.rememberSchoolContext({...school, permissions:['students.read']});
+  const {studentDetailPageUrl,STUDENT_DETAIL_PAGE}=await import('../src/offline/directory');
+  const id='22222222-2222-4222-8222-222222222222';
+  const target=new URL('/api/v1/schooling/students/'+id,location.origin);
+  const data={id,enrollments:[{id:'inscription-fictive'}],history:[{id:'mouvement-fictif'}]};
+  const save=(offset:number, body:unknown)=>m.rememberPlatformRead(
+    new URL(studentDetailPageUrl(offset),location.origin),
+    new Response(JSON.stringify(body),{headers:{'Content-Type':'application/json'}}));
+  await save(0,{items:[],offset:0,has_more:true});
+  await save(STUDENT_DETAIL_PAGE,{items:[data],offset:STUDENT_DETAIL_PAGE,has_more:false});
+  expect(await (await m.cachedPlatformRead(target))?.json()).toEqual(data);
+  expect(await m.cachedPlatformRead(target,'autre-session')).toBeNull();
+});

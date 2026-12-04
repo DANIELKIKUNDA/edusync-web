@@ -1,6 +1,6 @@
 import {receiptQueuePage, RECEIPT_QUEUE_PAGE, registerScreen, studentAccountScopePath} from '../offline/screen_copies';
 import {readClassFollowup, readStudentAccount} from '../offline/class_followup';
-import {familyDetailPageUrl, FAMILY_DETAIL_PAGE, familyPageUrl, FAMILY_PAGE, filterDirectory, filterFamilies, filterReceiptQueue, filterSchoolRegister, filterStaffDirectory, keptDirectory, type DirectoryPage} from '../offline/directory';
+import {studentDetailPageUrl, STUDENT_DETAIL_PAGE, familyDetailPageUrl, FAMILY_DETAIL_PAGE, familyPageUrl, FAMILY_PAGE, filterDirectory, filterFamilies, filterReceiptQueue, filterSchoolRegister, filterStaffDirectory, keptDirectory, type DirectoryPage} from '../offline/directory';
 import type {PlatformMe, SchoolLoginResult} from '../api';
 import {clearPlatformSnapshots, platformSnapshot} from '../offline/store';
 
@@ -144,18 +144,12 @@ export async function cachedPlatformRead(url:URL, expectedScope:string|null=know
         if (view) entry={at:pack.at,body:JSON.stringify(view)};
       }
     }
-    // Pupil directory (2026-12-02): a search or a filter never seen online is answered from the whole directory kept on the
-    // device, and a pupil's record from his line in it.
-    if (!entry && context.kind==='SCHOOL' && /^\/api\/v1\/schooling\/students(\/[0-9a-f-]{36})?$/.test(url.pathname)) {
+    // L’annuaire reste interrogeable avec les filtres saisis sur l’appareil.
+    if (!entry && context.kind==='SCHOOL' && url.pathname==='/api/v1/schooling/students') {
       let oldest=Infinity;
       const all=await keptDirectory(async u=>{const e=await platformSnapshot(context.scope,u);if(!e||Date.now()-e.at>=OFFLINE_POLICY.SCHOOL.ttlMs)return null;oldest=Math.min(oldest,e.at);return e.body});
-      if (all) {
-        const id=url.pathname.split('/')[5];
-        const body=id?all.find(s=>s.id===id):filterDirectory(all,url.searchParams);
-        if (body) entry={at:oldest,body:JSON.stringify(body)};
-      }
+      if (all) entry={at:oldest,body:JSON.stringify(filterDirectory(all,url.searchParams))};
     }
-    // A pupil's financial situation (2026-12-02): rebuilt from his class copy (what is due and paid per period).
     if (!entry && context.kind === 'SCHOOL' && url.pathname === '/api/v1/schooling/families') {
       const pages: DirectoryPage[] = [];
       let oldest = Infinity;
@@ -171,14 +165,18 @@ export async function cachedPlatformRead(url:URL, expectedScope:string|null=know
       const filtered = filterFamilies(pages, url.searchParams);
       if (filtered) entry = {at: oldest, body: JSON.stringify(filtered)};
     }
-    const family = /^\/api\/v1\/schooling\/families\/([0-9a-f-]{36})$/i.exec(url.pathname);
-    if (!entry && family && context.kind === 'SCHOOL') {
-      for (let offset = 0; offset < 80 * FAMILY_DETAIL_PAGE; offset += FAMILY_DETAIL_PAGE) {
-        const page = await platformSnapshot(context.scope, familyDetailPageUrl(offset));
+    const profilePath = /^\/api\/v1\/schooling\/(students|families)\/([0-9a-f-]{36})$/i.exec(url.pathname);
+    if (!entry && profilePath && context.kind === 'SCHOOL') {
+      const isStudent = profilePath[1] === 'students';
+      const step = isStudent ? STUDENT_DETAIL_PAGE : FAMILY_DETAIL_PAGE;
+      const pages = isStudent ? 320 : 80;
+      const urlForPage = isStudent ? studentDetailPageUrl : familyDetailPageUrl;
+      for (let offset = 0; offset < pages * step; offset += step) {
+        const page = await platformSnapshot(context.scope, urlForPage(offset));
         if (!page || Date.now() - page.at >= OFFLINE_POLICY.SCHOOL.ttlMs) break;
         const data = JSON.parse(page.body) as DirectoryPage;
         if (!Array.isArray(data.items) || data.offset !== offset) break;
-        const profile = data.items.find(item => item.id === family[1]);
+        const profile = data.items.find(item => item.id === profilePath[2]);
         if (profile) { entry = {at: page.at, body: JSON.stringify(profile)}; break; }
         if (!data.has_more) break;
       }
