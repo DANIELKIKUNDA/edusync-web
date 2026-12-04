@@ -147,7 +147,8 @@ export async function cachedPlatformRead(url:URL, expectedScope:string|null=know
     // L’annuaire reste interrogeable avec les filtres saisis sur l’appareil.
     if (!entry && context.kind==='SCHOOL' && url.pathname==='/api/v1/schooling/students') {
       let oldest=Infinity;
-      const all=await keptDirectory(async u=>{const e=await platformSnapshot(context.scope,u);if(!e||Date.now()-e.at>=OFFLINE_POLICY.SCHOOL.ttlMs)return null;oldest=Math.min(oldest,e.at);return e.body});
+      const year={academicYearId:url.searchParams.get('academic_year_id')||undefined,allYears:url.searchParams.get('all_years')==='true'};
+      const all=await keptDirectory(async u=>{const e=await platformSnapshot(context.scope,u);if(!e||Date.now()-e.at>=OFFLINE_POLICY.SCHOOL.ttlMs)return null;oldest=Math.min(oldest,e.at);return e.body},year);
       if (all) entry={at:oldest,body:JSON.stringify(filterDirectory(all,url.searchParams))};
     }
     if (!entry && context.kind === 'SCHOOL' && url.pathname === '/api/v1/schooling/families') {

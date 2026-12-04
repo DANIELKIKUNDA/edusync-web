@@ -8,7 +8,7 @@ import {listClassSelector, receiptOfflinePath} from '../api';
 import {receiptWorkstationFormat} from '../platform/receipt_print';
 import {DeviceOutbox} from './device_outbox';
 import {dailyScreens, headcountScreens, receiptQueuePage, RECEIPT_QUEUE_PAGE, registerScreen, sectionScreens, unpaidScreens} from './screen_copies';
-import {DIRECTORY_PAGE, directoryPageUrl, STUDENT_DETAIL_PAGE, studentDetailPageUrl, STUDENT_DOCUMENT_PAGE, studentDocumentPageUrl, FAMILY_PAGE, familyPageUrl, FAMILY_DETAIL_PAGE, familyDetailPageUrl} from './directory';
+import {DIRECTORY_PAGE, directoryPageUrl, type DirectoryYear, STUDENT_DETAIL_PAGE, studentDetailPageUrl, STUDENT_DOCUMENT_PAGE, studentDocumentPageUrl, FAMILY_PAGE, familyPageUrl, FAMILY_DETAIL_PAGE, familyDetailPageUrl} from './directory';
 
 /** Daily screens kept on the device at the exact address each screen asks (owner mission 2026-12-02). Sequential, with
  *  a pause between requests (a phone stays responsive); stops as soon as the server stops answering — the previous copy
@@ -91,9 +91,12 @@ export function useScreenCopies(token: string, yearId: string, permissions: stri
             }
           } else await copyScreen(url, r);
         }
-        if (p.includes('headcounts.read') || p.includes('headcounts.movements.read')) {
+        const needsYears = p.some(cap => ['headcounts.read','headcounts.movements.read','students.read'].includes(cap));
+        const years = needsYears ? await (async () => {
           const response = await get('/api/v1/settings/academic-years/selector');
-          const years = response.ok ? await response.json().catch(() => null) : null;
+          return response.ok ? await response.json().catch(() => null) : null;
+        })() : null;
+        if (p.includes('headcounts.read') || p.includes('headcounts.movements.read')) {
           for (const year of Array.isArray(years) ? years : []) {
             if (typeof year?.id !== 'string' || year.id === yearId) continue;
             for (const path of headcountScreens(p, year.id)) {
@@ -104,11 +107,17 @@ export function useScreenCopies(token: string, yearId: string, permissions: stri
             }
           }
         }
-        // The whole pupil directory, page by page (a search offline is answered from it: offline/directory.ts).
         if (p.includes('students.read')) {
-          for (let offset = 0; offset < 40 * DIRECTORY_PAGE; offset += DIRECTORY_PAGE) {
-            const page = await (await get(directoryPageUrl(offset))).json().catch(() => null);
-            if (!active || !page?.has_more) break;
+          const versions: DirectoryYear[] = [{}, {allYears:true}];
+          for (const year of Array.isArray(years) ? years : []) {
+            if (typeof year?.id === 'string') versions.push({academicYearId:year.id});
+          }
+          for (const version of versions) {
+            for (let offset = 0; offset < 40 * DIRECTORY_PAGE; offset += DIRECTORY_PAGE) {
+              const response = await get(directoryPageUrl(offset,version));
+              const page = response.ok ? await response.json().catch(() => null) : null;
+              if (!active || !page?.has_more) break;
+            }
           }
         }
         if (p.includes('finance.recovery.monthly.read') && Date.now() - lastUnpaid > 30 * 60_000) {

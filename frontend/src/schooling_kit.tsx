@@ -128,7 +128,12 @@ export function ReenrollWizard({token, classes, refOrder, levelLabels, onClose, 
     if (!preview) return;
     try { setBusy(true); setError('');
       const target = classes.find(c => c.id === classId)?.label ?? 'nouvelle classe';
-      if (action.kind === 'DOSSIER') { await createEnrollmentDossier(token, input(true)!); toast.success(`Dossier de réinscription de ${fullName(pupil)} enregistré en attente de paiement`, {description: 'Le caissier encaissera et la réinscription deviendra effective en une seule opération.'}); await onDone(); onClose(); return; }
+      if (action.kind === 'DOSSIER') {
+        const dossier = await createEnrollmentDossier(token, input(true)!);
+        if ('offline_queued' in dossier && dossier.offline_queued) toast.success('Dossier de réinscription enregistré sur cet appareil', {description: 'Il sera envoyé au retour de la connexion.'});
+        else toast.success(`Dossier de réinscription de ${fullName(pupil)} enregistré en attente de paiement`, {description: 'Le caissier encaissera et la réinscription deviendra effective en une seule opération.'});
+        await onDone(); onClose(); return;
+      }
       const res = await enrollFamily(token, {...input(preview.can_waive)!, payment: action.kind === 'PAY' ? {mode: payment.mode, reference: (payment.reference ?? '').trim() || null} : null});
       const receipts = (res?.admission_payment?.lines ?? []).map((l: any) => l.receipt_number).filter(Boolean);
       if (res?.offline_queued) toast.success(`Hors connexion : réinscription de ${fullName(pupil)} en ${target} enregistrée sur cet appareil`, {description: 'Envoyée automatiquement au retour de la connexion.'});

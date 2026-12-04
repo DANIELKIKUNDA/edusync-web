@@ -4,7 +4,15 @@
 // answered here: same filters as the server (name, matricule, family, guardian phone, class, section, option, sex, status).
 export type DirectoryPage = {items: any[]; limit?: number; offset?: number; has_more?: boolean};
 export const DIRECTORY_PAGE = 200;
-export const directoryPageUrl = (offset: number) => `/api/v1/schooling/students?limit=${DIRECTORY_PAGE}&offset=${offset}`;
+export type DirectoryYear = {academicYearId?: string; allYears?: boolean};
+export function directoryPageUrl(offset: number, year: DirectoryYear = {}) {
+  const params = new URLSearchParams();
+  if (year.allYears) params.set('all_years','true');
+  else if (year.academicYearId) params.set('academic_year_id',year.academicYearId);
+  params.set('limit',String(DIRECTORY_PAGE));
+  params.set('offset',String(offset));
+  return `/api/v1/schooling/students?${params}`;
+}
 
 const fold = (v: unknown) => String(v ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const digits = (v: unknown) => String(v ?? '').replace(/\D/g, '');
@@ -16,23 +24,26 @@ export function filterDirectory(all: any[], params: URLSearchParams): DirectoryP
   const items = all.filter(s => {
     if (!eq('class_id', s.class_id) || !eq('section_id', s.section_id) || !eq('option_id', s.class_option_id) || !eq('gender', s.gender) || !eq('status', s.status)) return false;
     if (!q) return true;
-    const text = fold([s.matricule, s.last_name, s.middle_name, s.first_name, s.family_name, s.family_code, ...(s.guardians ?? []).map((g: any) => g.full_name)].join(' '));
-    const phones = [s.family_phone, ...(s.guardians ?? []).map((g: any) => g.phone)].map(digits).join(' ');
+    const text = fold([s.matricule, s.last_name, s.middle_name, s.first_name, s.family_name, s.family_code, s.primary_responsible, ...(s.guardians ?? []).map((g: any) => g.full_name)].join(' '));
+    const phones = [s.family_phone, s.primary_responsible_phone, ...(s.guardians ?? []).map((g: any) => g.phone)].map(digits).join(' ');
     return q.split(/\s+/).every(term => text.includes(term)) || (qd.length >= 6 && phones.includes(qd.slice(-9)));
   });
   const limit = Number(params.get('limit') || DIRECTORY_PAGE), offset = Number(params.get('offset') || 0);
   return {items: items.slice(offset, offset + limit), limit, offset, has_more: offset + limit < items.length};
 }
 
-/** Every page kept on the device, in order, until the first missing one. */
-export async function keptDirectory(read: (url: string) => Promise<string | null>): Promise<any[] | null> {
+/** Retourne uniquement la copie complète pour le périmètre demandé. */
+export async function keptDirectory(read: (url: string) => Promise<string | null>, year: DirectoryYear = {}): Promise<any[] | null> {
   const all: any[] = [];
   for (let offset = 0; offset < 40 * DIRECTORY_PAGE; offset += DIRECTORY_PAGE) {
-    const body = await read(directoryPageUrl(offset)); if (!body) break;
-    const page = JSON.parse(body) as DirectoryPage; all.push(...(page.items ?? []));
-    if (!page.has_more) break;
+    const body = await read(directoryPageUrl(offset,year));
+    if (!body) return null;
+    const page = JSON.parse(body) as DirectoryPage;
+    if (!Array.isArray(page.items) || typeof page.has_more !== 'boolean') return null;
+    all.push(...page.items);
+    if (!page.has_more) return all;
   }
-  return all.length ? all : null;
+  return null;
 }
 
 

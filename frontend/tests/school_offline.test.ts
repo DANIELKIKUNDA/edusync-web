@@ -151,3 +151,24 @@ it('réserve le PDF local de la fiche au droit d’impression', async()=>{
   await save(STUDENT_DOCUMENT_PAGE,{items:[entry],offset:STUDENT_DOCUMENT_PAGE,has_more:false});
   expect(await (await m.cachedPlatformRead(target))?.json()).toEqual(entry);
 });
+
+
+it('sépare l’année active, une année choisie, tout l’historique et les copies interrompues', async()=>{
+  const m=await fresh();
+  m.rememberSchoolContext({...school,permissions:['students.read']});
+  const {directoryPageUrl}=await import('../src/offline/directory');
+  const save=(year:Parameters<typeof directoryPageUrl>[1],items:unknown[],has_more=false)=>m.rememberPlatformRead(
+    new URL(directoryPageUrl(0,year),location.origin),
+    new Response(JSON.stringify({items,has_more}),{headers:{'Content-Type':'application/json'}}));
+  await save({},[{id:'active',primary_responsible:'Parent de recette'}]);
+  await save({academicYearId:'ancienne'},[{id:'ancien',primary_responsible:'Parent de recette'}]);
+  await save({academicYearId:'vide'},[]);
+  await save({academicYearId:'inachevee'},[{id:'partiel'}],true);
+  await save({allYears:true},[{id:'historique',primary_responsible:'Parent de recette'}]);
+  const load=(query:string)=>m.cachedPlatformRead(new URL('/api/v1/schooling/students?'+query,location.origin));
+  expect((await (await load('q=parent'))?.json()).items.map((r:{id:string})=>r.id)).toEqual(['active']);
+  expect((await (await load('q=parent&academic_year_id=ancienne'))?.json()).items.map((r:{id:string})=>r.id)).toEqual(['ancien']);
+  expect((await (await load('q=parent&all_years=true'))?.json()).items.map((r:{id:string})=>r.id)).toEqual(['historique']);
+  expect((await (await load('q=parent&academic_year_id=vide'))?.json()).items).toEqual([]);
+  expect(await load('q=parent&academic_year_id=inachevee')).toBeNull();
+});
