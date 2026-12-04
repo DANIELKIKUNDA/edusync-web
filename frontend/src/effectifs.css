@@ -46,3 +46,6 @@
 @media (max-width:640px){.fx2BarRow{grid-template-columns:minmax(0,1fr) 48px}.fx2Track{grid-column:1/-1;grid-row:2}.fx2Tip{right:8px}}
 @media (prefers-color-scheme:dark){:root:where(:not([data-theme="light"])) .fx2Key i,:root:where(:not([data-theme="light"])) .fx2Track i{background:#3987e5}}
 :root[data-theme="dark"] .fx2Key i,:root[data-theme="dark"] .fx2Track i{background:#3987e5}
+
+.fxRegisterPages{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin-block:.75rem}
+.fxRegisterPages button{min-height:44px}

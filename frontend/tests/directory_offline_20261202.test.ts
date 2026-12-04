@@ -68,6 +68,9 @@ it('filtre les mouvements et les depots sur les lignes deja autorisees', () => {
   const params = new URLSearchParams({q: 'demande', event_type: 'TRANSFER', class_id: '6a'});
   expect(filterSchoolRegister([first, second], 2, params, true)).toMatchObject({items: [first], total: 1});
   expect(filterSchoolRegister([first], 2, params, true)).toBeNull();
+  const pageTwo = new URLSearchParams({limit: '1', offset: '1'});
+  expect(filterSchoolRegister([first, second], 2, pageTwo, true))
+    .toEqual({items:[second], total:2, limit:1, offset:1});
   const deposit = {student_name: 'Eleve Alpha', contribution_label: 'Banc', contribution_type_id: 'banc'};
   expect(filterSchoolRegister([deposit], 1, new URLSearchParams({q: 'banc', contribution_type_id: 'banc'}), false))
     .toMatchObject({items: [deposit], total: 1});
