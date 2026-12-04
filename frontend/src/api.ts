@@ -1,4 +1,4 @@
-import {contributionRegisterPath,depositsCopyPath,headcountsCopyPath} from './offline/screen_copies';
+import {contributionRegisterPath,enrollmentRegisterCopyPath,depositsCopyPath,headcountsCopyPath} from './offline/screen_copies';
 import { explainHttpError, friendlyHttpMessage, reportTechnical, UserFacingError } from './platform/errors';
 
 export type School={id:string;name:string;code:string;status:'ACTIVE'|'SUSPENDED'|'DISABLED';logo_url?:string|null;email?:string|null;phone?:string|null;version:number};
@@ -250,7 +250,22 @@ export function studentDirectoryXlsx(token:string,filters:StudentFilters={}):Pro
   return studentDirectoryExport(token,'xlsx',filters);
 }
 // Enrollment register (enrollments.export): same year / section / class filters as the directory; the server applies the reader's scope.
-export async function enrollmentRegister(token:string,kind:'pdf'|'xlsx',filters:StudentFilters={}):Promise<Blob>{return fetchProtectedBlob(token,`${API}/schooling/exports/enrollments.${kind}${qp({academic_year_id:filters.academic_year_id||undefined,section_id:filters.section_id||undefined,class_id:filters.class_id||undefined})}`,kind==='pdf'?'Registre des inscriptions (PDF) impossible':'Registre des inscriptions (Excel) impossible');}
+export async function enrollmentRegister(token:string,kind:'pdf'|'xlsx',filters:StudentFilters={}):Promise<Blob>{
+  const year=filters.academic_year_id||undefined, section=filters.section_id||undefined, cls=filters.class_id||undefined;
+  let response: Response | undefined;
+  try {
+    response=await fetch(`${API}/schooling/exports/enrollments.${kind}${qp({academic_year_id:year,section_id:section,class_id:cls})}`,{headers:auth(token)});
+  } catch(error) {
+    if(error instanceof UserFacingError&&!['OFFLINE_NOT_CACHED','SESSION_RESTORING'].includes(error.code))throw error;
+  }
+  if(response?.ok)return response.blob();
+  if(response&&response.status<500)throw new Error(await errorDetail(response,'Registre des inscriptions indisponible'));
+  const copy=await fetch(API+enrollmentRegisterCopyPath(year,section,cls),{headers:auth(token)});
+  if(!copy.ok)throw new Error(await errorDetail(copy,'Copie du registre des inscriptions indisponible'));
+  const {items,school_name}=await copy.json() as {items:{cells:string[]}[];school_name?:string};
+  const {enrollmentRegisterDocument}=await import('./offline/student_exports');
+  return enrollmentRegisterDocument(kind,school_name||'EduSync',items.map(row=>row.cells));
+}
 export async function familyDirectoryPdf(token:string,q=''):Promise<Blob>{const qs=new URLSearchParams();if(q)qs.set('q',q);return fetchProtectedBlob(token,`${API}/schooling/exports/families.pdf?${qs}`,'PDF familles impossible');}
 export async function familyDirectoryXlsx(token:string,q=''):Promise<Blob>{const qs=new URLSearchParams();if(q)qs.set('q',q);return fetchProtectedBlob(token,`${API}/schooling/exports/families.xlsx?${qs}`,'Excel familles impossible');}
 export async function studentProfilePdf(token:string,id:string):Promise<Blob>{return documentWithLocalCopy(token,`/schooling/students/${id}/profile.pdf`,`/schooling/students/${id}/offline-copy`,'application/pdf');}

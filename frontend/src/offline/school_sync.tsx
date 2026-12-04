@@ -7,7 +7,7 @@ import {configureOutbox, savePack, subscribeOutbox, type OutboxState} from './ou
 import {listClassSelector, receiptOfflinePath} from '../api';
 import {receiptWorkstationFormat} from '../platform/receipt_print';
 import {DeviceOutbox} from './device_outbox';
-import {dailyScreens, headcountScreens, receiptQueuePage, RECEIPT_QUEUE_PAGE, registerScreen, sectionScreens, unpaidScreens} from './screen_copies';
+import {dailyScreens, headcountScreens, enrollmentRegisterCopyPath, receiptQueuePage, RECEIPT_QUEUE_PAGE, registerScreen, sectionScreens, unpaidScreens} from './screen_copies';
 import {DIRECTORY_PAGE, directoryPageUrl, type DirectoryYear, STUDENT_DETAIL_PAGE, studentDetailPageUrl, STUDENT_DOCUMENT_PAGE, studentDocumentPageUrl, FAMILY_PAGE, familyPageUrl, FAMILY_DETAIL_PAGE, familyDetailPageUrl} from './directory';
 
 /** Daily screens kept on the device at the exact address each screen asks (owner mission 2026-12-02). Sequential, with
@@ -91,7 +91,7 @@ export function useScreenCopies(token: string, yearId: string, permissions: stri
             }
           } else await copyScreen(url, r);
         }
-        const needsYears = p.some(cap => ['headcounts.read','headcounts.movements.read','students.read','students.directory.export'].includes(cap));
+        const needsYears = p.some(cap => ['headcounts.read','headcounts.movements.read','students.read','students.directory.export','enrollments.export'].includes(cap));
         const years = needsYears ? await (async () => {
           const response = await get('/api/v1/settings/academic-years/selector');
           return response.ok ? await response.json().catch(() => null) : null;
@@ -106,6 +106,10 @@ export function useScreenCopies(token: string, yearId: string, permissions: stri
               } else await copyScreen(path, copy);
             }
           }
+        }
+        if (p.includes('enrollments.export')) {
+          const registerYears=[undefined,...(Array.isArray(years) ? years.map(year=>year.id) : [])];
+          for (const id of registerYears) await copyScreen('/api/v1'+enrollmentRegisterCopyPath(id));
         }
         if (p.includes('students.read') || p.includes('students.directory.export')) {
           const versions: DirectoryYear[] = [{}, {allYears:true}];

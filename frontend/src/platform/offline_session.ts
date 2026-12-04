@@ -1,3 +1,4 @@
+import {enrollmentRegisterCopyPath} from '../offline/screen_copies';
 import {receiptQueuePage, RECEIPT_QUEUE_PAGE, registerScreen, studentAccountScopePath} from '../offline/screen_copies';
 import {readClassFollowup, readStudentAccount} from '../offline/class_followup';
 import {studentDocumentPageUrl, STUDENT_DOCUMENT_PAGE, studentDetailPageUrl, STUDENT_DETAIL_PAGE, familyDetailPageUrl, FAMILY_DETAIL_PAGE, familyPageUrl, FAMILY_PAGE, filterDirectory, filterFamilies, filterReceiptQueue, filterSchoolRegister, filterStaffDirectory, keptDirectory, type DirectoryPage} from '../offline/directory';
@@ -145,6 +146,19 @@ export async function cachedPlatformRead(url:URL, expectedScope:string|null=know
       }
     }
     // L’annuaire reste interrogeable avec les filtres saisis sur l’appareil.
+    if (!entry && context.kind==='SCHOOL' && context.session.permissions.includes('enrollments.export') &&
+        url.pathname==='/api/v1/schooling/enrollment-register/offline-copy') {
+      const year=url.searchParams.get('academic_year_id')||undefined;
+      const section=url.searchParams.get('section_id'), cls=url.searchParams.get('class_id');
+      const source=await platformSnapshot(context.scope,'/api/v1'+enrollmentRegisterCopyPath(year));
+      if (source && Date.now()-source.at<OFFLINE_POLICY.SCHOOL.ttlMs) {
+        const report=JSON.parse(source.body);
+        if (Array.isArray(report.items)) {
+          const items=report.items.filter((row:{section_id:string;class_id:string})=>(!section||row.section_id===section)&&(!cls||row.class_id===cls));
+          entry={at:source.at,body:JSON.stringify({...report,items})};
+        }
+      }
+    }
     const studentExport = url.pathname==='/api/v1/schooling/students/offline-export-rows';
     if (!entry && context.kind==='SCHOOL' && (url.pathname==='/api/v1/schooling/students' ||
         (studentExport && context.session.permissions.includes('students.directory.export')))) {

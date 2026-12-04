@@ -830,7 +830,7 @@ _ENROLL_STATUS = {'DRAFT': 'Brouillon', 'VALIDATED': 'Validée', 'CANCELLED': 'A
 _ENROLL_HEADERS = ['Matricule', 'Élève', 'Sexe', 'Classe', 'Section', 'Option', 'Type', "Date d'inscription", 'Statut']
 
 
-def _enrollment_register(conn, actor, academic_year_id, section_id, class_id, status):
+def _enrollment_register(conn, actor, academic_year_id, section_id, class_id, status, *, offline_copy=False):
     scopes = _scopes(actor, 'enrollments.export')
     params = {'sid': str(actor.school_id), 'y': str(academic_year_id) if academic_year_id else None,
               'sec': str(section_id) if section_id else None, 'cls': str(class_id) if class_id else None, 'st': status}
@@ -842,7 +842,7 @@ def _enrollment_register(conn, actor, academic_year_id, section_id, class_id, st
             raise HTTPException(status_code=403, detail='Périmètre d’export absent')
         scope_sql = '(upper(ss.code)=ANY(:secs) OR upper(sc.code)=ANY(:clss))'
     rows = conn.execute(text("""SELECT s.matricule, concat_ws(' ', s.last_name, s.middle_name, s.first_name) AS student, s.gender,
-            sc.label AS class_label, ss.label AS section_label, o.label AS option_label, e.enrollment_kind, e.enrolled_on, e.status, y.label AS year_label
+            sc.label AS class_label, ss.label AS section_label, o.label AS option_label, e.enrollment_kind, e.enrolled_on, e.status, y.label AS year_label, ss.id AS section_id, sc.id AS class_id
         FROM enrollments e
         JOIN students s ON s.id=e.student_id AND s.school_id=e.school_id
         JOIN school_classes sc ON sc.id=e.class_id AND sc.school_id=e.school_id
@@ -859,7 +859,19 @@ def _enrollment_register(conn, actor, academic_year_id, section_id, class_id, st
     table = [[r['matricule'], r['student'], r['gender'] or '', r['class_label'], r['section_label'], r['option_label'] or '',
               _ENROLL_KIND.get(r['enrollment_kind'], r['enrollment_kind'] or ''), r['enrolled_on'].strftime('%d/%m/%Y') if r['enrolled_on'] else '',
               _ENROLL_STATUS.get(r['status'], r['status'])] for r in rows]
+    if offline_copy:
+        return [{'section_id': str(r['section_id']), 'class_id': str(r['class_id']), 'cells': cells} for r, cells in zip(rows, table)]
     return filters, table
+
+
+@router.get('/enrollment-register/offline-copy')
+def offline_enrollment_register(academic_year_id: UUID | None = None, section_id: UUID | None = None,
+                                class_id: UUID | None = None, actor: ActorContext = Depends(require_school_actor),
+                                services: AppServices = Depends(get_services)):
+    _need(actor, 'enrollments.export')
+    with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
+        rows = _enrollment_register(conn, actor, academic_year_id, section_id, class_id, None, offline_copy=True)
+        return {'items': rows, 'school_name': _school_identity(conn, actor.school_id).get('name')}
 
 
 @router.get('/exports/enrollments.pdf')

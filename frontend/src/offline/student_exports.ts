@@ -34,15 +34,15 @@ function escapeXml(value: string) {
     .replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 }
 
-function workbook(school: string, rows: string[][]) {
-  const sheetRows = [[school],[TITLE],HEADERS,...rows].map((row,i)=>
+function workbook(school: string, title: string, headers: string[], widths: number[], rows: string[][]) {
+  const sheetRows = [[school],[title],headers,...rows].map((row,i)=>
     `<row r="${i+1}">${row.map((cell,j)=>
       `<c r="${String.fromCharCode(65+j)}${i+1}" t="inlineStr"><is><t xml:space="preserve">${escapeXml(cell)}</t></is></c>`).join('')}</row>`).join('');
-  const columns=WIDTHS.map((width,i)=>`<col min="${i+1}" max="${i+1}" width="${Math.max(6,Math.round(width/4))}" customWidth="1"/>`).join('');
+  const columns=widths.map((width,i)=>`<col min="${i+1}" max="${i+1}" width="${Math.max(6,Math.round(width/4))}" customWidth="1"/>`).join('');
   const files = {
     '[Content_Types].xml': '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>',
     '_rels/.rels': `<Relationships xmlns="${PKG_REL}"><Relationship Id="rId1" Type="${OFFICE_REL}/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
-    'xl/workbook.xml': `<workbook xmlns="${SPREADSHEET}" xmlns:r="${OFFICE_REL}"><sheets><sheet name="Élèves" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+    'xl/workbook.xml': `<workbook xmlns="${SPREADSHEET}" xmlns:r="${OFFICE_REL}"><sheets><sheet name="Registre" sheetId="1" r:id="rId1"/></sheets></workbook>`,
     'xl/_rels/workbook.xml.rels': `<Relationships xmlns="${PKG_REL}"><Relationship Id="rId1" Type="${OFFICE_REL}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`,
     'xl/worksheets/sheet1.xml': `<worksheet xmlns="${SPREADSHEET}"><cols>${columns}</cols><sheetData>${sheetRows}</sheetData></worksheet>`,
   };
@@ -68,7 +68,7 @@ function wrap(value: string, font: PDFFont, width: number, size: number) {
   return lines;
 }
 
-async function pdf(school: string, rows: string[][]) {
+async function pdf(school: string, title: string, columns: string[], widths: number[], rows: string[][]) {
   const pdf=await PDFDocument.create();
   const font=await pdf.embedFont(StandardFonts.Helvetica);
   const bold=await pdf.embedFont(StandardFonts.HelveticaBold);
@@ -76,7 +76,7 @@ async function pdf(school: string, rows: string[][]) {
   const addPage=()=>{
     const page=pdf.addPage([842,595]);
     page.drawText(wrap(school,bold,780,14)[0],{x:24,y:567,font:bold,size:14,color:blue});
-    page.drawText(TITLE,{x:24,y:545,font:bold,size:12,color:blue});
+    page.drawText(title,{x:24,y:545,font:bold,size:12,color:blue});
     page.drawText(String(pdf.getPageCount()),{x:800,y:17,font,size:9,color:blue});
     return page;
   };
@@ -85,16 +85,16 @@ async function pdf(school: string, rows: string[][]) {
     const height=Math.max(...cells.map(cell=>cell.length))*10+7;
     let x=24;
     for(let i=0;i<cells.length;i++){
-      page.drawRectangle({x,y:y-height,width:WIDTHS[i],height,borderWidth:0.35,borderColor:rgb(0.73,0.79,0.83),color:header?rgb(0.89,0.94,0.98):undefined});
+      page.drawRectangle({x,y:y-height,width:widths[i],height,borderWidth:0.35,borderColor:rgb(0.73,0.79,0.83),color:header?rgb(0.89,0.94,0.98):undefined});
       cells[i].forEach((line,j)=>page.drawText(line,{x:x+3,y:y-10-j*10,font:header?bold:font,size:7,color:blue}));
-      x+=WIDTHS[i];
+      x+=widths[i];
     }
     y-=height;
   }
-  const headers=HEADERS.map((header,i)=>wrap(header,bold,WIDTHS[i]-6,7));
+  const headers=columns.map((header,i)=>wrap(header,bold,widths[i]-6,7));
   draw(headers,true);
   for(const row of rows){
-    const cells=row.map((value,i)=>wrap(value,font,WIDTHS[i]-6,7));
+    const cells=row.map((value,i)=>wrap(value,font,widths[i]-6,7));
     const lines=Math.max(...cells.map(cell=>cell.length));
     for(let offset=0;offset<lines;){
       if(y<49){page=addPage();y=520;draw(headers,true);}
@@ -108,6 +108,16 @@ async function pdf(school: string, rows: string[][]) {
 
 export async function studentDirectoryDocument(format:'pdf'|'xlsx',school:string,students:Row[]) {
   const rows=tableRows(students);
-  const data=format==='pdf' ? await pdf(school,rows) : workbook(school,rows);
+  return tableDocument(format,school,TITLE,HEADERS,WIDTHS,rows);
+}
+
+async function tableDocument(format:'pdf'|'xlsx',school:string,title:string,headers:string[],widths:number[],rows:string[][]) {
+  const data=format==='pdf' ? await pdf(school,title,headers,widths,rows) : workbook(school,title,headers,widths,rows);
   return new Blob([Uint8Array.from(data)],{type:format==='pdf'?'application/pdf':XLSX});
+}
+
+export function enrollmentRegisterDocument(format:'pdf'|'xlsx',school:string,rows:string[][]) {
+  return tableDocument(format,school,'Registre des inscriptions',
+    ['Matricule','Élève','Sexe','Classe','Section','Option','Type','Date d’inscription','Statut'],
+    [77,148,38,100,78,90,88,82,78],rows);
 }

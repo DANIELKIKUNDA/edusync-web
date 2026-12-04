@@ -172,3 +172,22 @@ it('sépare l’année active, une année choisie, tout l’historique et les co
   expect((await (await load('q=parent&academic_year_id=vide'))?.json()).items).toEqual([]);
   expect(await load('q=parent&academic_year_id=inachevee')).toBeNull();
 });
+
+
+it('filtre le registre local des inscriptions dans le périmètre d’export', async()=>{
+  const m=await fresh();
+  const {enrollmentRegisterCopyPath}=await import('../src/offline/screen_copies');
+  const target=new URL('/api/v1'+enrollmentRegisterCopyPath('annee','secondaire','classe-2'),location.origin);
+  const source=new URL('/api/v1'+enrollmentRegisterCopyPath('annee'),location.origin);
+  const first={section_id:'secondaire',class_id:'classe-1',cells:['A']};
+  const second={section_id:'secondaire',class_id:'classe-2',cells:['B']};
+  const third={section_id:'primaire',class_id:'classe-2',cells:['C']};
+  const save=()=>m.rememberPlatformRead(source,new Response(JSON.stringify({items:[first,second,third]}),
+    {headers:{'Content-Type':'application/json'}}));
+  m.rememberSchoolContext({...school,permissions:['students.read']});
+  await save();
+  expect(await m.cachedPlatformRead(target)).toBeNull();
+  m.rememberSchoolContext({...school,permissions:['enrollments.export']});
+  await save();
+  expect(await (await m.cachedPlatformRead(target))?.json()).toEqual({items:[second]});
+});

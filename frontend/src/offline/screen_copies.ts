@@ -21,6 +21,10 @@ export function headcountsCopyPath(format: 'pdf' | 'xlsx', group: string, scope:
   return '/effectifs/counts/offline-copy'+q({format, group_by: group, scope, year_id: yearId});
 }
 
+export function enrollmentRegisterCopyPath(yearId?: string, sectionId?: string, classId?: string) {
+  return '/schooling/enrollment-register/offline-copy'+q({academic_year_id:yearId,section_id:sectionId,class_id:classId});
+}
+
 export function depositsCopyPath(scope: string, yearId?: string) {
   return '/effectifs/deposits/offline-copy'+q({scope, year_id: yearId});
 }
