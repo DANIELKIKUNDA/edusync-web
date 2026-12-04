@@ -225,8 +225,30 @@ export async function updateStudent(token:string,id:string,version:number,input:
 export async function studentLifecycle(token:string,id:string,version:number,eventType:'ABANDON'|'TRANSFER'|'REINTEGRATE'|'SUSPEND',input:{effective_date:string;reason:string;destination?:string|null}){const path=eventType==='ABANDON'?'abandon':eventType==='TRANSFER'?'transfer':eventType==='SUSPEND'?'suspend':'reintegrate';const r=await fetch(`${API}/schooling/students/${id}/${path}`,{method:'POST',headers:mutationHeaders(token,{'If-Match':String(version)}),body:JSON.stringify(input)});if(!r.ok)throw new Error(await errorDetail(r,'Opération scolaire impossible'));return r.json();}
 export async function listFamilies(token:string,q='',params:{limit?:number;offset?:number}={}):Promise<{items:SchoolFamily[];limit?:number;offset?:number;has_more?:boolean}>{const qs=new URLSearchParams();if(q)qs.set('q',q);qs.set('limit',String(params.limit??50));qs.set('offset',String(params.offset??0));const r=await fetch(`${API}/schooling/families?${qs}`,{headers:auth(token)});if(!r.ok)throw new Error(await errorDetail(r,'Répertoire familles indisponible'));return r.json();}
 export async function addFamilyGuardian(token:string,familyId:string,input:GuardianInput){const r=await fetch(`${API}/schooling/families/${familyId}/guardians`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify(input)});if(!r.ok)throw new Error(await errorDetail(r,'Responsable impossible à ajouter'));return r.json();}
-export async function studentDirectoryPdf(token:string,filters:StudentFilters={}):Promise<Blob>{const qs=studentQuery(filters);return fetchProtectedBlob(token,`${API}/schooling/exports/students.pdf?${qs}`,'PDF élèves impossible');}
-export async function studentDirectoryXlsx(token:string,filters:StudentFilters={}):Promise<Blob>{const qs=studentQuery(filters);return fetchProtectedBlob(token,`${API}/schooling/exports/students.xlsx?${qs}`,'Excel élèves impossible');}
+async function studentDirectoryExport(token:string,format:'pdf'|'xlsx',filters:StudentFilters):Promise<Blob>{
+  const params=studentQuery(filters);
+  let response: Response | undefined;
+  try {
+    response=await fetch(`${API}/schooling/exports/students.${format}?${params}`,{headers:auth(token)});
+  } catch (error) {
+    if (error instanceof UserFacingError && !['OFFLINE_NOT_CACHED','SESSION_RESTORING'].includes(error.code)) throw error;
+  }
+  if (response?.ok) return response.blob();
+  if (response && response.status<500) throw new Error(await errorDetail(response,'Export élèves impossible'));
+  params.set('limit','1000');
+  params.set('offset','0');
+  const copy=await fetch(`${API}/schooling/students/offline-export-rows?${params}`,{headers:auth(token)});
+  if(!copy.ok)throw new Error(await errorDetail(copy,'Copie locale de l’annuaire indisponible'));
+  const {items,school_name}=await copy.json();
+  const {studentDirectoryDocument}=await import('./offline/student_exports');
+  return studentDirectoryDocument(format,school_name||'EduSync',items);
+}
+export function studentDirectoryPdf(token:string,filters:StudentFilters={}):Promise<Blob>{
+  return studentDirectoryExport(token,'pdf',filters);
+}
+export function studentDirectoryXlsx(token:string,filters:StudentFilters={}):Promise<Blob>{
+  return studentDirectoryExport(token,'xlsx',filters);
+}
 // Enrollment register (enrollments.export): same year / section / class filters as the directory; the server applies the reader's scope.
 export async function enrollmentRegister(token:string,kind:'pdf'|'xlsx',filters:StudentFilters={}):Promise<Blob>{return fetchProtectedBlob(token,`${API}/schooling/exports/enrollments.${kind}${qp({academic_year_id:filters.academic_year_id||undefined,section_id:filters.section_id||undefined,class_id:filters.class_id||undefined})}`,kind==='pdf'?'Registre des inscriptions (PDF) impossible':'Registre des inscriptions (Excel) impossible');}
 export async function familyDirectoryPdf(token:string,q=''):Promise<Blob>{const qs=new URLSearchParams();if(q)qs.set('q',q);return fetchProtectedBlob(token,`${API}/schooling/exports/families.pdf?${qs}`,'PDF familles impossible');}

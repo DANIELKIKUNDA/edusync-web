@@ -246,6 +246,28 @@ def students(q:str|None=None,class_id:UUID|None=None,section_id:UUID|None=None,a
     with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
         rows=PostgresSchoolingRepository(conn).list_students(actor.school_id,scopes=scopes,q=q,class_id=class_id,section_id=section_id,academic_year_id=academic_year_id,gender=gender,status=status,all_years=all_years,option_id=option_id,limit=min(limit+1,500),offset=offset); has_more=len(rows)>limit; return {'items':_jsonable(rows[:limit]),'limit':limit,'offset':offset,'has_more':has_more}
 
+@router.get('/students/offline-export-rows')
+def offline_student_export_rows(academic_year_id: UUID | None = None, all_years: bool = False,
+                                q: str | None = None, section_id: UUID | None = None, class_id: UUID | None = None,
+                                option_id: UUID | None = None, gender: Literal['M','F'] | None = None,
+                                status: str | None = None, limit: int = Query(200, ge=1, le=1000), offset: int = Query(0, ge=0),
+                                actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services)):
+    _need(actor, 'students.directory.export')
+    scopes = _scopes(actor, 'students.directory.export')
+    with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as conn:
+        repo = PostgresSchoolingRepository(conn)
+        rows = repo.list_students(actor.school_id, scopes=scopes, academic_year_id=academic_year_id,
+                                  all_years=all_years, q=q, section_id=section_id, class_id=class_id,
+                                  option_id=option_id, gender=gender, status=status, limit=limit+1, offset=offset)
+        school_name = _school_identity(conn, actor.school_id).get('name')
+    fields = ('id', 'matricule', 'last_name', 'middle_name', 'first_name', 'gender', 'status',
+              'family_name', 'family_phone', 'primary_responsible', 'primary_responsible_phone',
+              'birth_date', 'birth_place', 'academic_year_label', 'section_label', 'class_label',
+              'class_id', 'section_id', 'class_option_id')
+    return {'items': _jsonable([{field: row.get(field) for field in fields} for row in rows[:limit]]),
+            'limit': limit, 'offset': offset, 'has_more': len(rows)>limit, 'school_name': school_name}
+
+
 @router.get('/students/offline-details')
 def offline_student_details(limit: int = Query(25, ge=1, le=50), offset: int = Query(0, ge=0),
                             actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services)):

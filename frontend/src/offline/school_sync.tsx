@@ -91,7 +91,7 @@ export function useScreenCopies(token: string, yearId: string, permissions: stri
             }
           } else await copyScreen(url, r);
         }
-        const needsYears = p.some(cap => ['headcounts.read','headcounts.movements.read','students.read'].includes(cap));
+        const needsYears = p.some(cap => ['headcounts.read','headcounts.movements.read','students.read','students.directory.export'].includes(cap));
         const years = needsYears ? await (async () => {
           const response = await get('/api/v1/settings/academic-years/selector');
           return response.ok ? await response.json().catch(() => null) : null;
@@ -107,16 +107,19 @@ export function useScreenCopies(token: string, yearId: string, permissions: stri
             }
           }
         }
-        if (p.includes('students.read')) {
+        if (p.includes('students.read') || p.includes('students.directory.export')) {
           const versions: DirectoryYear[] = [{}, {allYears:true}];
           for (const year of Array.isArray(years) ? years : []) {
             if (typeof year?.id === 'string') versions.push({academicYearId:year.id});
           }
-          for (const version of versions) {
-            for (let offset = 0; offset < 40 * DIRECTORY_PAGE; offset += DIRECTORY_PAGE) {
-              const response = await get(directoryPageUrl(offset,version));
-              const page = response.ok ? await response.json().catch(() => null) : null;
-              if (!active || !page?.has_more) break;
+          for (const forExport of [false,true]) {
+            if (!p.includes(forExport ? 'students.directory.export' : 'students.read')) continue;
+            for (const version of versions) {
+              for (let offset = 0; offset < 40 * DIRECTORY_PAGE; offset += DIRECTORY_PAGE) {
+                const response = await get(directoryPageUrl(offset,version,forExport));
+                const page = response.ok ? await response.json().catch(() => null) : null;
+                if (!active || !page?.has_more) break;
+              }
             }
           }
         }

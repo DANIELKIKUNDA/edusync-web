@@ -121,7 +121,7 @@ export function cacheableSchoolPath(path:string){
 // Largest answers kept on the device: the class packs and « Qui n'a pas payé ? » of a whole school (every pupil not in
 // order, measured ≈ 300 KB for 480 pupils) — the default 256 KB dropped the latter silently (2026-12-02).
 // The pupil directory too: a page of 200 pupils measured 283 KB and was dropped (2026-12-02).
-const LARGE_READS=/\/(class-offline-pack|direction-report|report-preview|journal|offline-copy|offline-details|contribution-register|schooling\/students)$/;
+const LARGE_READS=/\/(class-offline-pack|direction-report|report-preview|journal|offline-copy|offline-details|contribution-register|schooling\/students|offline-export-rows)$/;
 export function cacheablePath(path:string, kind:OfflineContextKind|undefined=known?.kind){
   return kind==='PLATFORM'?cacheablePlatformPath(path):kind==='SCHOOL'?cacheableSchoolPath(path):false;
 }
@@ -145,11 +145,16 @@ export async function cachedPlatformRead(url:URL, expectedScope:string|null=know
       }
     }
     // L’annuaire reste interrogeable avec les filtres saisis sur l’appareil.
-    if (!entry && context.kind==='SCHOOL' && url.pathname==='/api/v1/schooling/students') {
+    const studentExport = url.pathname==='/api/v1/schooling/students/offline-export-rows';
+    if (!entry && context.kind==='SCHOOL' && (url.pathname==='/api/v1/schooling/students' ||
+        (studentExport && context.session.permissions.includes('students.directory.export')))) {
       let oldest=Infinity;
       const year={academicYearId:url.searchParams.get('academic_year_id')||undefined,allYears:url.searchParams.get('all_years')==='true'};
-      const all=await keptDirectory(async u=>{const e=await platformSnapshot(context.scope,u);if(!e||Date.now()-e.at>=OFFLINE_POLICY.SCHOOL.ttlMs)return null;oldest=Math.min(oldest,e.at);return e.body},year);
-      if (all) entry={at:oldest,body:JSON.stringify(filterDirectory(all,url.searchParams))};
+      const all=await keptDirectory(async u=>{const e=await platformSnapshot(context.scope,u);if(!e||Date.now()-e.at>=OFFLINE_POLICY.SCHOOL.ttlMs)return null;oldest=Math.min(oldest,e.at);return e.body},year,studentExport);
+      if (all) {
+        const result=filterDirectory(all,url.searchParams);
+        entry={at:oldest,body:JSON.stringify(studentExport ? {...result,school_name:context.session.school.name} : result)};
+      }
     }
     if (!entry && context.kind === 'SCHOOL' && url.pathname === '/api/v1/schooling/families') {
       const pages: DirectoryPage[] = [];

@@ -5,13 +5,13 @@
 export type DirectoryPage = {items: any[]; limit?: number; offset?: number; has_more?: boolean};
 export const DIRECTORY_PAGE = 200;
 export type DirectoryYear = {academicYearId?: string; allYears?: boolean};
-export function directoryPageUrl(offset: number, year: DirectoryYear = {}) {
+export function directoryPageUrl(offset: number, year: DirectoryYear = {}, forExport = false) {
   const params = new URLSearchParams();
   if (year.allYears) params.set('all_years','true');
   else if (year.academicYearId) params.set('academic_year_id',year.academicYearId);
   params.set('limit',String(DIRECTORY_PAGE));
   params.set('offset',String(offset));
-  return `/api/v1/schooling/students?${params}`;
+  return `/api/v1/schooling/students${forExport ? '/offline-export-rows' : ''}?${params}`;
 }
 
 const fold = (v: unknown) => String(v ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -33,10 +33,10 @@ export function filterDirectory(all: any[], params: URLSearchParams): DirectoryP
 }
 
 /** Retourne uniquement la copie complète pour le périmètre demandé. */
-export async function keptDirectory(read: (url: string) => Promise<string | null>, year: DirectoryYear = {}): Promise<any[] | null> {
+export async function keptDirectory(read: (url: string) => Promise<string | null>, year: DirectoryYear = {}, forExport = false): Promise<any[] | null> {
   const all: any[] = [];
   for (let offset = 0; offset < 40 * DIRECTORY_PAGE; offset += DIRECTORY_PAGE) {
-    const body = await read(directoryPageUrl(offset,year));
+    const body = await read(directoryPageUrl(offset,year,forExport));
     if (!body) return null;
     const page = JSON.parse(body) as DirectoryPage;
     if (!Array.isArray(page.items) || typeof page.has_more !== 'boolean') return null;
