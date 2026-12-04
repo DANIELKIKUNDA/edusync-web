@@ -1,4 +1,4 @@
-import {depositsCopyPath,headcountsCopyPath} from './offline/screen_copies';
+import {contributionRegisterPath,depositsCopyPath,headcountsCopyPath} from './offline/screen_copies';
 import { explainHttpError, friendlyHttpMessage, reportTechnical, UserFacingError } from './platform/errors';
 
 export type School={id:string;name:string;code:string;status:'ACTIVE'|'SUSPENDED'|'DISABLED';logo_url?:string|null;email?:string|null;phone?:string|null;version:number};
@@ -248,6 +248,10 @@ export async function getEffectifsCounts(token:string,groupBy:'class'|'section'|
 export async function getEffectifsMovements(token:string,scope:EffectifsScope='ALL',input:{yearId?:string;classId?:string;eventType?:string;q?:string;limit?:number;offset?:number}={}):Promise<{items:EffectifsMovement[];total:number;limit:number;offset:number}>{const r=await fetch(`${API}/effectifs/movements${qp({scope,year_id:input.yearId,class_id:input.classId,event_type:input.eventType,q:input.q,limit:input.limit??50,offset:input.offset??0})}`,{headers:auth(token)});if(!r.ok)throw new Error(await errorDetail(r,'Mouvements indisponibles'));return r.json()}
 export async function getDepositRegister(token:string,scope:EffectifsScope='ALL',input:{yearId?:string;classId?:string;contributionTypeId?:string;q?:string;limit?:number;offset?:number}={}):Promise<{items:DepositRow[];total:number;limit:number;offset:number}>{const r=await fetch(`${API}/effectifs/deposits${qp({scope,year_id:input.yearId,class_id:input.classId,contribution_type_id:input.contributionTypeId,q:input.q,limit:input.limit??100,offset:input.offset??0})}`,{headers:auth(token)});if(!r.ok)throw new Error(await errorDetail(r,'Registre des dépôts indisponible'));return r.json()}
 export async function listContributionTypes(token:string):Promise<ContributionType[]>{const r=await fetch(`${API}/effectifs/contribution-types`,{headers:auth(token)});if(!r.ok)throw new Error(await errorDetail(r,'Contributions indisponibles'));return r.json()}
+export async function depositEnrollmentRows(token:string,scope:EffectifsScope,yearId?:string){
+  const response=await fetch(API+contributionRegisterPath(scope,yearId),{headers:auth(token)});
+  return json<{rows:{student_id:string;enrollment_id?:string}[]}>(response,'Registre des contributions indisponible');
+}
 export async function recordMaterialDeposit(token:string,input:{enrollment_id:string;contribution_type_id:string;quantity:number;deposited_on?:string;notes?:string|null;scope?:EffectifsScope}){const r=await fetch(`${API}/effectifs/deposits`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify(input)});if(!r.ok)throw new Error(await errorDetail(r,'Dépôt impossible à enregistrer'));const b=await r.json();return b.body??b}
 async function registerDocument(token: string, livePath: string, copyPath: string, contentType: string): Promise<Blob> {
   let response: Response | undefined;

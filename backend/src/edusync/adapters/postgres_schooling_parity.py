@@ -334,7 +334,7 @@ class PostgresSchoolingParityRepository:
         params = {"s": school_id, "y": y, "c": str(class_id) if class_id else None, **scope_params}
         items = [_plain(r) for r in self.c.execute(text("""SELECT id, code, label, unit, required_quantity FROM contribution_types WHERE school_id=:s AND enabled ORDER BY label"""),
                                                    {"s": school_id}).mappings().all()]
-        students = [_plain(r) for r in self.c.execute(_bind(text(f"""SELECT s.id AS student_id, s.matricule, s.last_name, s.middle_name, s.first_name, s.gender, sc.id AS class_id,
+        students = [_plain(r) for r in self.c.execute(_bind(text(f"""SELECT e.id AS enrollment_id, s.id AS student_id, s.matricule, s.last_name, s.middle_name, s.first_name, s.gender, sc.id AS class_id,
                 sc.label AS class_label, ss.label AS section_label
               FROM enrollments e JOIN students s ON s.id=e.student_id JOIN school_classes sc ON sc.id=e.class_id JOIN school_sections ss ON ss.id=sc.section_id
              WHERE e.school_id=:s AND e.academic_year_id=:y AND e.status='VALIDATED' AND (CAST(:c AS uuid) IS NULL OR e.class_id=CAST(:c AS uuid))

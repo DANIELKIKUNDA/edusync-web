@@ -1,3 +1,4 @@
+import {localDay} from './offline/screen_copies';
 import { toast } from 'sonner';
 import {ContributionRegister} from './schooling_parity_ui';
 import { friendlyError, reportTechnical } from './platform/errors';
@@ -6,7 +7,7 @@ import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {
   getStructureSelector,ContributionType,DepositRow,EffectifsCounts,EffectifsMovement,EffectifsOverview,EffectifsRow,EffectifsScope,
   fetchDepositsExport,fetchEffectifsExport,getDepositRegister,getEffectifsCounts,getEffectifsMovements,getEffectifsOverview,
-  getStudent,listContributionTypes,listStudents,recordMaterialDeposit,SchoolingStudent
+  getStudent,depositEnrollmentRows,listContributionTypes,listStudents,recordMaterialDeposit,SchoolingStudent
 } from './api';
 import './schooling_kit.css';
 import './effectifs.css';
@@ -188,7 +189,27 @@ function DepositDialog({token,scope,yearId,onClose,onSaved}:{token:string;scope:
  useEffect(()=>{const t=ds.trim();if(t.length<2){setStudents([]);return}setLooking(true);listStudents(token,{q:t,limit:8}).then(r=>setStudents(r.items)).catch(e=>setError(friendlyError(e))).finally(()=>setLooking(false))},[ds,token]);
  useEffect(()=>{const k=(e:KeyboardEvent)=>{if(e.key==='Escape')onClose()};window.addEventListener('keydown',k);return()=>window.removeEventListener('keydown',k)},[onClose]);
  const type=types.find(t=>t.id===typeId);const n=Number(qty);const ok=!!selected&&!!typeId&&n>0&&!!yearId;
- async function save(){if(!ok||saving)return;setSaving(true);setError('');try{const full=await getStudent(token,selected!.id);const enrollment=(full.enrollments||[]).find(e=>e.academic_year_id===yearId&&e.status!=='CANCELLED');if(!enrollment)throw new Error('Cet élève n’a pas d’inscription active dans l’année consultée');const result=await recordMaterialDeposit(token,{enrollment_id:enrollment.id,contribution_type_id:typeId,quantity:n,notes,scope});await onSaved(result?.offline_queued===true)}catch(e){setError(friendlyError(e))}finally{setSaving(false)}}
+ async function save(){
+   if(!ok||saving||!selected)return;
+   setSaving(true);
+   setError('');
+   const depositedOn=localDay(new Date());
+   try{
+     const register=await depositEnrollmentRows(token,scope,yearId).catch(()=>null);
+     let enrollmentId=register?.rows.find(row=>row.student_id===selected.id)?.enrollment_id;
+     if(!enrollmentId){
+       const full=await getStudent(token,selected.id);
+       enrollmentId=full.enrollments?.find(e=>e.academic_year_id===yearId&&e.status!=='CANCELLED')?.id;
+     }
+     if(!enrollmentId)throw new Error('Cet élève n’a pas d’inscription active dans l’année consultée');
+     const result=await recordMaterialDeposit(token,{
+       enrollment_id:enrollmentId, contribution_type_id:typeId, quantity:n, notes, scope, deposited_on:depositedOn
+     });
+     await onSaved(result?.offline_queued===true);
+   }catch(e){setError(friendlyError(e))}
+   finally{setSaving(false)}
+ }
+
  return <div className="kp-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)onClose()}}><div className="kp-dialog fx2Dialog" role="dialog" aria-modal="true" aria-labelledby="fx2-dep-title">
   <header className="kp-dhead"><span className="kp-dicon"><Icon name="box"/></span><div><h3 id="fx2-dep-title">Nouveau dépôt matériel</h3><p>Une ligne est ajoutée au registre. L’historique n’est jamais écrasé.</p></div><button type="button" className="kp-close" aria-label="Fermer" onClick={onClose}><Icon name="close"/></button></header>
   <div className="kp-dbody">
