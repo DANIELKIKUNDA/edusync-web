@@ -62,15 +62,26 @@ export function dailyScreens(perms: string[], yearId: string, now = new Date()):
     `/api/v1/finance/cash/sessions${q({start: monthStart, end: day, limit: 20, offset: 0})}`);
   if (has(perms, 'families.read')) u.push('/api/v1/schooling/families/overview');
   if (has(perms, 'contributions.read')) u.push('/api/v1/effectifs/contribution-types');
-  for (const capability of ['headcounts.movements.read', 'contributions.register.read']) {
-    if (!has(perms, capability)) continue;
-    u.push(`/api/v1/settings/structure/selector${q({capability, year_id: yearId})}`, registerScreen(capability, 'ALL', yearId));
-    if (capability === 'contributions.register.read') u.push('/api/v1' + contributionRegisterPath('ALL', yearId), ...registerCopies(perms, capability, 'ALL', yearId));
-  }
+  const deposits = 'contributions.register.read';
+  if (has(perms, deposits)) u.push(
+    `/api/v1/settings/structure/selector${q({capability: deposits, year_id: yearId})}`,
+    registerScreen(deposits, 'ALL', yearId), '/api/v1'+contributionRegisterPath('ALL', yearId),
+    ...registerCopies(perms, deposits, 'ALL', yearId));
   if (has(perms, 'personnel.summary.read')) u.push('/api/v1/personnel/summary');
   if (has(perms, 'personnel.functions.read')) u.push('/api/v1/personnel/catalog/functions');
   if (has(perms, 'personnel.history.read')) u.push('/api/v1/personnel/history/events?limit=100&offset=0');
   if (has(perms, 'personnel.assignments.read', 'personnel.assignments.add', 'personnel.create')) u.push('/api/v1/personnel/scope-options');
+  u.push(...headcountScreens(perms, yearId));
+  if (has(perms, 'students.account.read')) u.push(studentAccountScopePath(yearId));
+  if (has(perms, 'students.read')) u.push('/api/v1/schooling/summary', '/api/v1/settings/options/selector?capability=students.read', '/api/v1/schooling/students?limit=50&offset=0', '/api/v1/settings/classes/selector?capability=students.read',
+    '/api/v1/settings/reference-catalog');
+  if (has(perms, 'enrollments.create')) u.push('/api/v1/schooling/enrollment-dossiers');
+  return u;
+}
+
+/** Vues Effectifs à préparer pour chaque année visible dans le sélecteur. */
+export function headcountScreens(perms: string[], yearId: string): string[] {
+  const u: string[] = [];
   if (has(perms, 'headcounts.read')) {
     u.push(`/api/v1/effectifs/overview${q({scope: 'ALL', year_id: yearId})}`,
       `/api/v1/settings/structure/selector${q({capability: 'headcounts.read', year_id: yearId})}`);
@@ -81,10 +92,10 @@ export function dailyScreens(perms: string[], yearId: string, now = new Date()):
         `/api/v1/effectifs/counts${q({group_by: group, scope: 'ALL', year_id: yearId})}`, ...registerCopies(perms, capability, 'ALL', yearId));
     }
   }
-  if (has(perms, 'students.account.read')) u.push(studentAccountScopePath(yearId));
-  if (has(perms, 'students.read')) u.push('/api/v1/schooling/summary', '/api/v1/settings/options/selector?capability=students.read', '/api/v1/schooling/students?limit=50&offset=0', '/api/v1/settings/classes/selector?capability=students.read',
-    '/api/v1/settings/reference-catalog');
-  if (has(perms, 'enrollments.create')) u.push('/api/v1/schooling/enrollment-dossiers');
+  const movements = 'headcounts.movements.read';
+  if (has(perms, movements)) u.push(
+    `/api/v1/settings/structure/selector${q({capability: movements, year_id: yearId})}`,
+    registerScreen(movements, 'ALL', yearId));
   return u;
 }
 

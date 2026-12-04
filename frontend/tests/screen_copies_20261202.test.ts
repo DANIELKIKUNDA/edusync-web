@@ -1,6 +1,6 @@
 // Owner mission 2026-12-02: the device keeps the daily screens at the EXACT address each screen asks.
 import {describe, expect, it} from 'vitest';
-import {dailyScreens, sectionScreens, unpaidScreens} from '../src/offline/screen_copies';
+import {dailyScreens, headcountScreens, sectionScreens, unpaidScreens} from '../src/offline/screen_copies';
 
 const Y = '1410c757-8f23-41be-9b75-30c74a6c8257';
 const now = new Date(2026, 11, 2, 9, 0);
@@ -43,6 +43,16 @@ describe('écrans du jour', () => {
     expect(dailyScreens(['headcounts.read', 'headcounts.by_class.read'], Y).some(path => path.includes('offline-copy'))).toBe(false);
     expect(sectionScreens({sections:[{code:'SECONDAIRE'}]}, Y, 'headcounts.by_class.read', permissions)).toContain(
       `/api/v1/effectifs/counts/offline-copy?format=xlsx&group_by=class&scope=SECONDAIRE&year_id=${Y}`);
+  });
+  it('prépare chaque année d’effectifs avec ses droits et ses propres clés', () => {
+    const permissions = ['headcounts.read', 'headcounts.by_class.read', 'headcounts.movements.read', 'headcounts.export'];
+    const old = 'annee-de-recette';
+    const paths = headcountScreens(permissions, old);
+    expect(paths).toContain(`/api/v1/effectifs/overview?scope=ALL&year_id=${old}`);
+    expect(paths).toContain(`/api/v1/effectifs/movements?scope=ALL&year_id=${old}&limit=50&offset=0`);
+    expect(paths).toContain(`/api/v1/effectifs/counts/offline-copy?format=pdf&group_by=class&scope=ALL&year_id=${old}`);
+    expect(paths.every(path => path.includes('year_id='+old))).toBe(true);
+    expect(paths.some(path => path.includes('by_option'))).toBe(false);
   });
   it('le préfet limité au secondaire : les effectifs de sa section', () => {
     expect(sectionScreens({school_wide: false, sections: [{code: 'SECONDAIRE'}]}, Y, 'headcounts.by_class.read')).toEqual([
