@@ -231,7 +231,7 @@ export async function studentDirectoryXlsx(token:string,filters:StudentFilters={
 export async function enrollmentRegister(token:string,kind:'pdf'|'xlsx',filters:StudentFilters={}):Promise<Blob>{return fetchProtectedBlob(token,`${API}/schooling/exports/enrollments.${kind}${qp({academic_year_id:filters.academic_year_id||undefined,section_id:filters.section_id||undefined,class_id:filters.class_id||undefined})}`,kind==='pdf'?'Registre des inscriptions (PDF) impossible':'Registre des inscriptions (Excel) impossible');}
 export async function familyDirectoryPdf(token:string,q=''):Promise<Blob>{const qs=new URLSearchParams();if(q)qs.set('q',q);return fetchProtectedBlob(token,`${API}/schooling/exports/families.pdf?${qs}`,'PDF familles impossible');}
 export async function familyDirectoryXlsx(token:string,q=''):Promise<Blob>{const qs=new URLSearchParams();if(q)qs.set('q',q);return fetchProtectedBlob(token,`${API}/schooling/exports/families.xlsx?${qs}`,'Excel familles impossible');}
-export async function studentProfilePdf(token:string,id:string):Promise<Blob>{return fetchProtectedBlob(token,`${API}/schooling/students/${id}/profile.pdf`,'Fiche élève PDF impossible');}
+export async function studentProfilePdf(token:string,id:string):Promise<Blob>{return documentWithLocalCopy(token,`/schooling/students/${id}/profile.pdf`,`/schooling/students/${id}/offline-copy`,'application/pdf');}
 
 // Point 4D — Effectifs & dépôts (préservation Desktop)
 export type EffectifsScope='ALL'|'MATERNELLE'|'PRIMAIRE'|'SECONDAIRE';
@@ -253,7 +253,7 @@ export async function depositEnrollmentRows(token:string,scope:EffectifsScope,ye
   return json<{rows:{student_id:string;enrollment_id?:string}[]}>(response,'Registre des contributions indisponible');
 }
 export async function recordMaterialDeposit(token:string,input:{enrollment_id:string;contribution_type_id:string;quantity:number;deposited_on?:string;notes?:string|null;scope?:EffectifsScope}){const r=await fetch(`${API}/effectifs/deposits`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify(input)});if(!r.ok)throw new Error(await errorDetail(r,'Dépôt impossible à enregistrer'));const b=await r.json();return b.body??b}
-async function registerDocument(token: string, livePath: string, copyPath: string, contentType: string): Promise<Blob> {
+async function documentWithLocalCopy(token: string, livePath: string, copyPath: string, contentType: string): Promise<Blob> {
   let response: Response | undefined;
   try {
     response = await fetch(API+livePath,{headers:auth(token)});
@@ -263,7 +263,7 @@ async function registerDocument(token: string, livePath: string, copyPath: strin
   if (response?.ok) return response.blob();
   if (response && response.status < 500) throw new Error(await errorDetail(response,'Export impossible'));
   const copy = await fetch(API+copyPath,{headers:auth(token)});
-  if (!copy.ok) throw new Error(await errorDetail(copy,'Copie locale du registre indisponible'));
+  if (!copy.ok) throw new Error(await errorDetail(copy,'Copie locale du document indisponible'));
   const {data} = await copy.json() as {data:string};
   return new Blob([Uint8Array.from(atob(data), character => character.charCodeAt(0))],{type:contentType});
 }
@@ -273,12 +273,12 @@ const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.s
 export function fetchEffectifsExport(token:string,kind:'pdf'|'xlsx'|'print',groupBy:'class'|'section'|'option',scope:EffectifsScope,yearId?:string):Promise<Blob>{
   const format = kind==='xlsx' ? 'xlsx' : 'pdf';
   const path = kind==='print' ? 'print/counts.pdf' : `exports/counts.${format}`;
-  return registerDocument(token,`/effectifs/${path}${qp({group_by:groupBy,scope,year_id:yearId})}`,
+  return documentWithLocalCopy(token,`/effectifs/${path}${qp({group_by:groupBy,scope,year_id:yearId})}`,
     headcountsCopyPath(format,groupBy,scope,yearId),format==='xlsx'?XLSX_TYPE:'application/pdf');
 }
 
 export function fetchDepositsExport(token:string,scope:EffectifsScope,yearId?:string):Promise<Blob>{
-  return registerDocument(token,`/effectifs/exports/deposits.xlsx${qp({scope,year_id:yearId})}`,depositsCopyPath(scope,yearId),XLSX_TYPE);
+  return documentWithLocalCopy(token,`/effectifs/exports/deposits.xlsx${qp({scope,year_id:yearId})}`,depositsCopyPath(scope,yearId),XLSX_TYPE);
 }
 
 // Point 5 — Centre documentaire

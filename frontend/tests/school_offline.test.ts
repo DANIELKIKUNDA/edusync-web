@@ -132,3 +132,22 @@ it('ouvre une fiche complète de la deuxième page dans la session qui a prépar
   expect(await (await m.cachedPlatformRead(target))?.json()).toEqual(data);
   expect(await m.cachedPlatformRead(target,'autre-session')).toBeNull();
 });
+
+
+it('réserve le PDF local de la fiche au droit d’impression', async()=>{
+  const m=await fresh();
+  const {studentDocumentPageUrl,STUDENT_DOCUMENT_PAGE}=await import('../src/offline/directory');
+  const id='33333333-3333-4333-8333-333333333333';
+  const target=new URL('/api/v1/schooling/students/'+id+'/offline-copy',location.origin);
+  const entry={id,data:'JVBERg=='};
+  const save=(offset:number,body:unknown)=>m.rememberPlatformRead(
+    new URL(studentDocumentPageUrl(offset),location.origin),
+    new Response(JSON.stringify(body),{headers:{'Content-Type':'application/json'}}));
+  m.rememberSchoolContext({...school,permissions:['students.read']});
+  await save(0,{items:[entry],offset:0,has_more:false});
+  expect(await m.cachedPlatformRead(target)).toBeNull();
+  m.rememberSchoolContext({...school,permissions:['students.read','students.profile.print_pdf']});
+  await save(0,{items:[],offset:0,has_more:true});
+  await save(STUDENT_DOCUMENT_PAGE,{items:[entry],offset:STUDENT_DOCUMENT_PAGE,has_more:false});
+  expect(await (await m.cachedPlatformRead(target))?.json()).toEqual(entry);
+});

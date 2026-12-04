@@ -8,7 +8,7 @@ import {listClassSelector, receiptOfflinePath} from '../api';
 import {receiptWorkstationFormat} from '../platform/receipt_print';
 import {DeviceOutbox} from './device_outbox';
 import {dailyScreens, headcountScreens, receiptQueuePage, RECEIPT_QUEUE_PAGE, registerScreen, sectionScreens, unpaidScreens} from './screen_copies';
-import {DIRECTORY_PAGE, directoryPageUrl, STUDENT_DETAIL_PAGE, studentDetailPageUrl, FAMILY_PAGE, familyPageUrl, FAMILY_DETAIL_PAGE, familyDetailPageUrl} from './directory';
+import {DIRECTORY_PAGE, directoryPageUrl, STUDENT_DETAIL_PAGE, studentDetailPageUrl, STUDENT_DOCUMENT_PAGE, studentDocumentPageUrl, FAMILY_PAGE, familyPageUrl, FAMILY_DETAIL_PAGE, familyDetailPageUrl} from './directory';
 
 /** Daily screens kept on the device at the exact address each screen asks (owner mission 2026-12-02). Sequential, with
  *  a pause between requests (a phone stays responsive); stops as soon as the server stops answering — the previous copy
@@ -17,7 +17,7 @@ export function useScreenCopies(token: string, yearId: string, permissions: stri
   const perms = permissions.join(',');
   useEffect(() => {
     if (!yearId) return;
-    let active = true, busy = false, lastUnpaid = 0;
+    let active = true, busy = false, lastUnpaid = 0, lastStudentDocuments = 0;
     const UNREACHABLE = new Error('unreachable');
     // An answer from the device copy (server silent) ends this round; the next round tries again.
     const get = async (url: string) => {
@@ -136,6 +136,14 @@ export function useScreenCopies(token: string, yearId: string, permissions: stri
           for (let offset = 0; offset < 80 * FAMILY_DETAIL_PAGE; offset += FAMILY_DETAIL_PAGE) {
             const page = await (await get(familyDetailPageUrl(offset))).json().catch(() => null);
             if (!active || !page?.has_more) break;
+          }
+        }
+        if (p.includes('students.profile.print_pdf') && Date.now() - lastStudentDocuments > 60 * 60_000) {
+          for (let offset = 0; offset < 320 * STUDENT_DOCUMENT_PAGE; offset += STUDENT_DOCUMENT_PAGE) {
+            const response = await get(studentDocumentPageUrl(offset));
+            const page = response.ok ? await response.json().catch(() => null) : null;
+            if (!active || !page) break;
+            if (!page.has_more) { lastStudentDocuments = Date.now(); break; }
           }
         }
         if (p.includes('personnel.read')) {

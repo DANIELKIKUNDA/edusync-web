@@ -57,6 +57,10 @@ export function filterStaffDirectory(directory: StaffList, params: URLSearchPara
 }
 
 
+export const STUDENT_DOCUMENT_PAGE = 10;
+export const studentDocumentPageUrl = (offset: number) =>
+  `/api/v1/schooling/students/offline-copy?limit=${STUDENT_DOCUMENT_PAGE}&offset=${offset}`;
+
 export const STUDENT_DETAIL_PAGE = 25;
 export const studentDetailPageUrl = (offset: number) =>
   `/api/v1/schooling/students/offline-details?limit=${STUDENT_DETAIL_PAGE}&offset=${offset}`;

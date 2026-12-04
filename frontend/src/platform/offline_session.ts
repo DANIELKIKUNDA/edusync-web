@@ -1,6 +1,6 @@
 import {receiptQueuePage, RECEIPT_QUEUE_PAGE, registerScreen, studentAccountScopePath} from '../offline/screen_copies';
 import {readClassFollowup, readStudentAccount} from '../offline/class_followup';
-import {studentDetailPageUrl, STUDENT_DETAIL_PAGE, familyDetailPageUrl, FAMILY_DETAIL_PAGE, familyPageUrl, FAMILY_PAGE, filterDirectory, filterFamilies, filterReceiptQueue, filterSchoolRegister, filterStaffDirectory, keptDirectory, type DirectoryPage} from '../offline/directory';
+import {studentDocumentPageUrl, STUDENT_DOCUMENT_PAGE, studentDetailPageUrl, STUDENT_DETAIL_PAGE, familyDetailPageUrl, FAMILY_DETAIL_PAGE, familyPageUrl, FAMILY_PAGE, filterDirectory, filterFamilies, filterReceiptQueue, filterSchoolRegister, filterStaffDirectory, keptDirectory, type DirectoryPage} from '../offline/directory';
 import type {PlatformMe, SchoolLoginResult} from '../api';
 import {clearPlatformSnapshots, platformSnapshot} from '../offline/store';
 
@@ -164,6 +164,18 @@ export async function cachedPlatformRead(url:URL, expectedScope:string|null=know
       }
       const filtered = filterFamilies(pages, url.searchParams);
       if (filtered) entry = {at: oldest, body: JSON.stringify(filtered)};
+    }
+    const studentDocument = /^\/api\/v1\/schooling\/students\/([0-9a-f-]{36})\/offline-copy$/i.exec(url.pathname);
+    if (!entry && studentDocument && context.kind === 'SCHOOL' && context.session.permissions.includes('students.profile.print_pdf')) {
+      for (let offset = 0; offset < 320 * STUDENT_DOCUMENT_PAGE; offset += STUDENT_DOCUMENT_PAGE) {
+        const page = await platformSnapshot(context.scope, studentDocumentPageUrl(offset));
+        if (!page || Date.now() - page.at >= OFFLINE_POLICY.SCHOOL.ttlMs) break;
+        const data = JSON.parse(page.body) as DirectoryPage;
+        if (!Array.isArray(data.items) || data.offset !== offset) break;
+        const document = data.items.find(item => item.id === studentDocument[1]);
+        if (document?.data) { entry = {at: page.at, body: JSON.stringify(document)}; break; }
+        if (!data.has_more) break;
+      }
     }
     const profilePath = /^\/api\/v1\/schooling\/(students|families)\/([0-9a-f-]{36})$/i.exec(url.pathname);
     if (!entry && profilePath && context.kind === 'SCHOOL') {

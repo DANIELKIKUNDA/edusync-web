@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from base64 import b64encode
 from dataclasses import replace
 from datetime import date, datetime
 from io import BytesIO
@@ -256,6 +257,24 @@ def offline_student_details(limit: int = Query(25, ge=1, le=50), offset: int = Q
         profiles = [repo.get_student(actor.school_id, student['id'], scopes=scopes) for student in students[:limit]]
     return {'items': _jsonable([profile for profile in profiles if profile]), 'limit': limit,
             'offset': offset, 'has_more': len(students) > limit}
+
+
+@router.get('/students/offline-copy')
+def offline_student_documents(limit: int = Query(10, ge=1, le=20), offset: int = Query(0, ge=0),
+                              actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services)):
+    _need(actor, 'students.profile.print_pdf')
+    scopes = _scopes(actor, 'students.profile.print_pdf')
+    with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
+        repo = PostgresSchoolingRepository(conn)
+        rows = repo.list_students(actor.school_id, scopes=scopes, all_years=True, limit=limit+1, offset=offset)
+        school = _school_identity(conn, actor.school_id)
+        copies = []
+        for row in rows[:limit]:
+            student = repo.get_student(actor.school_id, row['id'], scopes=scopes)
+            if student:
+                document = student_profile_pdf(school=school, student=student)
+                copies.append({'id': str(row['id']), 'data': b64encode(document).decode('ascii')})
+    return {'items': copies, 'offset': offset, 'limit': limit, 'has_more': len(rows)>limit}
 
 
 @router.get('/students/{student_id}')
