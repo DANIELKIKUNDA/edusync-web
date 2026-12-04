@@ -63,7 +63,7 @@ export function readStudentAccount(pack:ClassFinancePack, pupil:{id:string;matri
     const cell = st.cells[p.key];
     if (!cell || cell[0] <= 0) return [];
     const [due, paid] = cell;
-    return [{id:`${st.student_id}:${p.key}`, fee_name:fee.label, label:fee.periods.length > 1 ? p.label : fee.label, currency:pack.currency,
+    return [{id:`${st.student_id}:${pack.currency}:${p.key}`, fee_name:fee.label, label:fee.periods.length > 1 ? p.label : fee.label, currency:pack.currency,
       net_amount:money(due), paid:money(paid), balance:money(Math.max(0, due - paid)), due_date:null, settlements:[]}];
   }));
   const due = charges.reduce((s, c) => s + Number(c.net_amount), 0), paid = charges.reduce((s, c) => s + Number(c.paid), 0);

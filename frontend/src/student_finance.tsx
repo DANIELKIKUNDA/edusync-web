@@ -40,7 +40,7 @@ export function StudentFinancePanel({token, studentId, can}: {token: string; stu
     <header className="sf-head"><h4 id="sf-title">Situation financière</h4>{data && <small>{data.student.year_label} · {data.student.class_label}</small>}
       {can('students.account.export') && data && !data.class_copy && <button type="button" className="sf-link" onClick={() => void statement()}>Relevé PDF</button>}</header>
     {err ? <p className="sf-empty" role="alert">{err}</p> : !data ? <div className="sf-skel"><i/><i/><i/></div> : <>
-      {data.class_copy && <p className="sf-empty">Copie des frais en francs congolais. L’historique détaillé et les reçus seront disponibles au retour de la connexion.</p>}
+      {data.class_copy && <p className="sf-empty">Copie des frais en {(data.class_copy_currencies ?? ['CDF']).map(currency => currency === 'CDF' ? 'francs congolais' : 'dollars').join(' et ')}. L’historique détaillé et les reçus seront disponibles au retour de la connexion.</p>}
       {data.summary.length === 0 ? <p className="sf-empty">Aucun frais n’est encore généré pour l’inscription de cette année.</p>
         : <div className="sf-sum">{data.summary.map(s => <div key={s.currency} className={Number(s.balance) > 0 ? 'due' : 'ok'}>
           <span>{s.currency === 'CDF' ? 'Francs congolais' : 'Dollars'}</span>

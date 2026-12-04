@@ -1,4 +1,4 @@
-import {receiptQueuePage, RECEIPT_QUEUE_PAGE, registerScreen} from '../offline/screen_copies';
+import {receiptQueuePage, RECEIPT_QUEUE_PAGE, registerScreen, studentAccountScopePath} from '../offline/screen_copies';
 import {readClassFollowup, readStudentAccount} from '../offline/class_followup';
 import {familyDetailPageUrl, FAMILY_DETAIL_PAGE, familyPageUrl, FAMILY_PAGE, filterDirectory, filterFamilies, filterReceiptQueue, filterSchoolRegister, filterStaffDirectory, keptDirectory, type DirectoryPage} from '../offline/directory';
 import type {PlatformMe, SchoolLoginResult} from '../api';
@@ -230,13 +230,35 @@ export async function cachedPlatformRead(url:URL, expectedScope:string|null=know
       if (filtered) entry = {at: oldest, body: JSON.stringify(filtered)};
     }
     const account=url.pathname.match(/^\/api\/v1\/finance\/reports\/students\/([0-9a-f-]{36})\/account$/);
-    if (!entry && account && context.kind==='SCHOOL') {
-      const all=await keptDirectory(async u=>(await platformSnapshot(context.scope,u))?.body??null);
-      const pupil=all?.find(s=>s.id===account[1]);
+    if (!entry && account && context.kind==='SCHOOL' && context.session.permissions.includes('students.account.read')) {
+      const ttl = OFFLINE_POLICY.SCHOOL.ttlMs;
+      const all = await keptDirectory(async path => {
+        const snapshot = await platformSnapshot(context.scope, path);
+        return snapshot && Date.now() - snapshot.at < ttl ? snapshot.body : null;
+      });
+      const pupil = all?.find(s => s.id === account[1]);
       if (pupil?.class_id && pupil.academic_year_id) {
-        const pack=await platformSnapshot(context.scope,'/api/v1/finance/recovery/class-offline-pack?'+new URLSearchParams({class_id:pupil.class_id,currency:'CDF',year_id:pupil.academic_year_id}));
-        const view=pack&&Date.now()-pack.at<OFFLINE_POLICY.SCHOOL.ttlMs?readStudentAccount(JSON.parse(pack.body),pupil):null;
-        if (view) entry={at:pack!.at,body:JSON.stringify(view)};
+        const access = await platformSnapshot(context.scope, studentAccountScopePath(pupil.academic_year_id));
+        const allowed = access && Date.now() - access.at < ttl ? JSON.parse(access.body) : null;
+        if (allowed?.school_wide || allowed?.classes?.some((item: {id: string}) => item.id === pupil.class_id)) {
+          const copies = [];
+          const currencies = [];
+          let oldest = access!.at;
+          for (const currency of ['CDF', 'USD']) {
+            const params = new URLSearchParams({class_id: pupil.class_id, currency, year_id: pupil.academic_year_id});
+            const pack = await platformSnapshot(context.scope, '/api/v1/finance/recovery/class-offline-pack?' + params);
+            if (!pack || Date.now() - pack.at >= ttl) continue;
+            const view = readStudentAccount(JSON.parse(pack.body), pupil);
+            if (!view) continue;
+            copies.push(view);
+            currencies.push(currency);
+            oldest = Math.min(oldest, pack.at);
+          }
+          if (copies.length) {
+            entry = {at: oldest, body: JSON.stringify({...copies[0], class_copy_currencies: currencies,
+              charges: copies.flatMap(copy => copy.charges), summary: copies.flatMap(copy => copy.summary)})};
+          }
+        }
       }
     }
     if(!entry||known?.scope!==expectedScope||Date.now()-entry.at>=OFFLINE_POLICY[context.kind].ttlMs)return null;lastRead=entry.at;

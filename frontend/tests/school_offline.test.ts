@@ -88,3 +88,30 @@ it('sign-out or a server revocation erases the school context and every cached r
   expect(await m.cachedPlatformRead(url)).toBeNull();
   expect((await fresh()).restoreOfflineContext()?.kind).toBe('SCHOOL');
 });
+
+
+it('conserve FC et USD uniquement dans les classes autorisees', async()=>{
+  const m=await fresh();
+  m.rememberSchoolContext({...school,permissions:['students.read','students.account.read']});
+  const {platformSnapshot}=await import('../src/offline/store');
+  const {studentAccountScopePath}=await import('../src/offline/screen_copies');
+  const scope=m.knownSchool()!.scope, year='annee-test', classId='classe-test';
+  const id='11111111-1111-4111-8111-111111111111';
+  const save=(path:string,body:unknown)=>platformSnapshot(scope,path,JSON.stringify(body),400);
+  await save('/api/v1/schooling/students?limit=200&offset=0',
+    {items:[{id,class_id:classId,academic_year_id:year}],has_more:false});
+  for(const [currency,due,paid] of [['CDF',1500000,1000000],['USD',2500,1200]] as const){
+    await save('/api/v1/finance/recovery/class-offline-pack?'+new URLSearchParams({class_id:classId,currency,year_id:year}),
+      {currency,class_label:'Classe de recette',fees:[{label:'Minerval',periods:[{key:'mois',label:'Mois de recette'}]}],
+        students:[{student_id:id,matricule:'M-1',student_name:'Eleve de recette',cells:{mois:[due,paid]}}]});
+  }
+  const account=new URL(`/api/v1/finance/reports/students/${id}/account`,location.origin);
+  await save(studentAccountScopePath(year),{school_wide:false,classes:[{id:'autre-classe'}]});
+  expect(await m.cachedPlatformRead(account)).toBeNull();
+  await save(studentAccountScopePath(year),{school_wide:false,classes:[{id:classId}]});
+  const response=await m.cachedPlatformRead(account);
+  const data=await response?.json();
+  expect(data?.class_copy_currencies).toEqual(['CDF','USD']);
+  expect(data.summary.map((row:{currency:string;paid:string})=>[row.currency,row.paid])).toEqual([['CDF','10000.00'],['USD','12.00']]);
+  expect(new Set(data.charges.map((row:{id:string})=>row.id)).size).toBe(2);
+});

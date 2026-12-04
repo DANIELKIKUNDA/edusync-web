@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import sys
 from datetime import datetime, timedelta, timezone
+from base64 import b64decode
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -42,6 +43,23 @@ def run(A: dict) -> None:
     check("1. un encaissement fait hier hors connexion, envoyé ce matin → accepté dans la caisse d'hier",
           r.status_code in (200, 201) and one("SELECT cash_session_id FROM finance_payments WHERE enrollment_id=:e ORDER BY created_at DESC LIMIT 1",
                                               e=f["enrollment"])[0] is not None, f"{r.status_code} {r.text[:160]}")
+    journal = c.get(f"/api/v1/finance/cash/{sid}/journal")
+    rows = journal.json().get("items", []) if journal.status_code == 200 else []
+    check("journal de session : élève, classe et ventilation du montant encaissé",
+          any(row["kind"] == "RECEIPT" and row["currency"] == "CDF" and float(row["amount"]) == 35000
+              and row["payment_id"] and row["party"] and row["class_label"] and row["allocation_detail"] for row in rows),
+          f"HTTP {journal.status_code}, {len(rows)} mouvement(s)")
+    receipt = next((row for row in rows if row.get("payment_id")), None)
+    if receipt:
+        pid = receipt["payment_id"]
+        status = one("SELECT status FROM finance_receipt_print_jobs WHERE payment_id=:p", p=pid)[0]
+        copy = c.get(f"/api/v1/finance/checkout/receipts/{pid}/offline-copy")
+        pdf = b64decode(copy.json().get("pdf", "")) if copy.status_code == 200 else b""
+        check("copie du reçu : PDF officiel disponible sans changement de la file d'impression",
+              pdf.startswith(b"%PDF") and status == one("SELECT status FROM finance_receipt_print_jobs WHERE payment_id=:p", p=pid)[0],
+              f"HTTP {copy.status_code}")
+    else:
+        check("copie du reçu : paiement de recette trouvé", False)
     now_ = datetime.now(timezone.utc).isoformat()
     r = pay([f["sep"]], 20000, {"X-EduSync-Replay": "outbox", "X-EduSync-Made-At": now_})
     check("1. un encaissement hors connexion fait aujourd'hui → refusé dans la caisse d'hier", r.status_code == 409, f"{r.status_code} {r.text[:160]}")

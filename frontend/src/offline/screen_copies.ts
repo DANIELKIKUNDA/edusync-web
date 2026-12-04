@@ -64,11 +64,15 @@ export function dailyScreens(perms: string[], yearId: string, now = new Date()):
         `/api/v1/effectifs/counts${q({group_by: group, scope: 'ALL', year_id: yearId})}`);
     }
   }
+  if (has(perms, 'students.account.read')) u.push(studentAccountScopePath(yearId));
   if (has(perms, 'students.read')) u.push('/api/v1/schooling/summary', '/api/v1/settings/options/selector?capability=students.read', '/api/v1/schooling/students?limit=50&offset=0', '/api/v1/settings/classes/selector?capability=students.read',
     '/api/v1/settings/reference-catalog');
   if (has(perms, 'enrollments.create')) u.push('/api/v1/schooling/enrollment-dossiers');
   return u;
 }
+
+export const studentAccountScopePath = (yearId: string) =>
+  `/api/v1/settings/structure/selector${q({capability: 'students.account.read', year_id: yearId})}`;
 
 export const RECEIPT_QUEUE_PAGE = 50;
 export function receiptQueuePage(status: 'ALL' | 'PENDING', offset = 0): string {
@@ -87,6 +91,7 @@ export function registerScreen(capability: string, scope: string, yearId?: strin
 /** The headcount screens of a section-scoped member (préfet of the secondary…): one per section he may read. */
 export function sectionScreens(selector: {school_wide?: boolean; sections?: {code?: string}[]} | null, yearId: string, capability: string): string[] {
   if (!selector) return [];
+  if (capability === 'students.account.read') return [];
   const isRegister = capability === 'headcounts.movements.read' || capability === 'contributions.register.read';
   if (selector.school_wide && !isRegister) return [];
   const group = /^headcounts\.by_(class|section|option)\.read$/.exec(capability)?.[1];

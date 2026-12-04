@@ -1,3 +1,4 @@
+import {CashMovementDetails} from './cash_movement_details';
 // N3-B — cash-desk integrity copied from the Desktop golden master (app/db/operations.py: record_expense, reverse_payment,
 // close_cash_day, reopen_cash_day, daily_financial_report; app/services/documents.py: cash journal and daily report PDFs).
 // Web transposition (owner decision 2026-10-15): individual sessions stay; the school's day is closed globally by the
@@ -104,7 +105,7 @@ export function SchoolDayPanel({token, can, day}: {token: string; can: (p: strin
   const normalize = (value: string) => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('fr');
   const terms = normalize(query).trim().split(/\s+/).filter(Boolean);
   const operations = (d.operations ?? []).map(operation =>
-    operation as typeof operation & {party?: string; allocation_detail?: string});
+    operation as typeof operation & {party?: string; class_label?: string; allocation_detail?: string});
   const filtered = operations.filter(operation => {
     if ((direction && operation.direction !== direction) || (currency && operation.currency !== currency)) return false;
     const searchable = normalize([operation.party, operation.reference, operation.user_name, operation.reason,
@@ -141,6 +142,9 @@ export function SchoolDayPanel({token, can, day}: {token: string; can: (p: strin
             {entry.allocation_detail && <><br/><small>{entry.direction === 'SORTIE' && 'Compte : '}{entry.allocation_detail}</small></>}
           </span>
           <b>{money(entry.amount, entry.currency)}</b>
+          <CashMovementDetails createdAt={entry.created_at} reference={entry.reference} description={entry.direction === 'ENTREE' ? 'Entrée' : 'Sortie'}
+            amount={entry.amount} currency={entry.currency} party={entry.party} classLabel={entry.class_label}
+            cashier={entry.user_name} reason={entry.reason} allocation={entry.allocation_detail} reversed={entry.reversed}/>
           {entry.reversed ? <small>Contre-opération faite</small> : canReverse && entry.payment_id && !d.closed && d.day === today &&
             <button type="button" className="ghost" onClick={() => askReversal(entry.payment_id!, [entry.party, money(entry.amount, entry.currency), entry.reference].filter(Boolean).join(' · '))}>Annuler le paiement</button>}
         </li>;
