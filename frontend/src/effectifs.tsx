@@ -150,16 +150,24 @@ function DepositsView({token,scope,deposits,busy,can,q,setQ,refresh,show,setShow
   <div className="fx2Bar"><label className="fx2Search"><Icon name="search"/><input value={q} onChange={e=>setQ(e.target.value)} placeholder="Élève, matricule, contribution…" aria-label="Rechercher un dépôt"/></label><small>{busy?'Recherche…':`${nf(deposits.total)} dépôt(s)`}</small></div>
   <div className="fxDepositTable"><div className="fxDepositRow head"><span>Date</span><span>Élève</span><span>Classe</span><span>Contribution</span><span>Quantité</span><span>Agent</span></div>{deposits.items.map(d=><div className="fxDepositRow" key={d.id}><span>{dateFr(d.deposited_on)}</span><span><b>{d.student_name}</b><small>{d.matricule}</small></span><span>{d.class_label}<small>{d.section_label}</small></span><span>{d.contribution_label}{d.notes&&<small>{d.notes}</small>}</span><span><b>{d.quantity}</b> {d.unit}</span><span>{d.recorded_by_name}</span></div>)}{!busy&&deposits.items.length===0&&<div className="fxEmpty">{q?`Aucun dépôt ne correspond à « ${q} ».`:'Aucun dépôt matériel dans ce périmètre.'}</div>}</div>
   {can('contributions.register.read')&&<><h3>Registre exigé / déposé / reste</h3><ContributionRegister key={scope + (yearId ?? "")} token={token} scope={scope} yearId={yearId}/></>}
-  {show&&<DepositDialog token={token} scope={scope} yearId={yearId} onClose={()=>setShow(false)} onSaved={async()=>{setShow(false);toast.success('Dépôt enregistré dans le registre.');await refresh()}}/>}</section>}
+  {show&&<DepositDialog token={token} scope={scope} yearId={yearId} onClose={()=>setShow(false)} onSaved={async queued=>{
+    setShow(false);
+    if(queued){
+      toast.success('Dépôt enregistré sur cet appareil.',{description:'Il sera envoyé au retour de la connexion.'});
+      return;
+    }
+    toast.success('Dépôt enregistré dans le registre.');
+    await refresh();
+  }}/>}</section>}
 
-function DepositDialog({token,scope,yearId,onClose,onSaved}:{token:string;scope:EffectifsScope;yearId?:string;onClose:()=>void;onSaved:()=>Promise<void>}){
+function DepositDialog({token,scope,yearId,onClose,onSaved}:{token:string;scope:EffectifsScope;yearId?:string;onClose:()=>void;onSaved:(queued:boolean)=>Promise<void>}){
  const [search,setSearch]=useState('');const [students,setStudents]=useState<SchoolingStudent[]>([]);const [selected,setSelected]=useState<SchoolingStudent|null>(null);const [types,setTypes]=useState<ContributionType[]>([]);const [typeId,setTypeId]=useState('');const [qty,setQty]=useState('1');const [notes,setNotes]=useState('');const [error,setError]=useState('');const [saving,setSaving]=useState(false);const [looking,setLooking]=useState(false);
  const ds=useDebounced(search,280);
  useEffect(()=>{void listContributionTypes(token).then(setTypes).catch(e=>setError(friendlyError(e)))},[token]);
  useEffect(()=>{const t=ds.trim();if(t.length<2){setStudents([]);return}setLooking(true);listStudents(token,{q:t,limit:8}).then(r=>setStudents(r.items)).catch(e=>setError(friendlyError(e))).finally(()=>setLooking(false))},[ds,token]);
  useEffect(()=>{const k=(e:KeyboardEvent)=>{if(e.key==='Escape')onClose()};window.addEventListener('keydown',k);return()=>window.removeEventListener('keydown',k)},[onClose]);
  const type=types.find(t=>t.id===typeId);const n=Number(qty);const ok=!!selected&&!!typeId&&n>0&&!!yearId;
- async function save(){if(!ok||saving)return;setSaving(true);setError('');try{const full=await getStudent(token,selected!.id);const enrollment=(full.enrollments||[]).find(e=>e.academic_year_id===yearId&&e.status!=='CANCELLED');if(!enrollment)throw new Error('Cet élève n’a pas d’inscription active dans l’année consultée');await recordMaterialDeposit(token,{enrollment_id:enrollment.id,contribution_type_id:typeId,quantity:n,notes,scope});await onSaved()}catch(e){setError(friendlyError(e))}finally{setSaving(false)}}
+ async function save(){if(!ok||saving)return;setSaving(true);setError('');try{const full=await getStudent(token,selected!.id);const enrollment=(full.enrollments||[]).find(e=>e.academic_year_id===yearId&&e.status!=='CANCELLED');if(!enrollment)throw new Error('Cet élève n’a pas d’inscription active dans l’année consultée');const result=await recordMaterialDeposit(token,{enrollment_id:enrollment.id,contribution_type_id:typeId,quantity:n,notes,scope});await onSaved(result?.offline_queued===true)}catch(e){setError(friendlyError(e))}finally{setSaving(false)}}
  return <div className="kp-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)onClose()}}><div className="kp-dialog fx2Dialog" role="dialog" aria-modal="true" aria-labelledby="fx2-dep-title">
   <header className="kp-dhead"><span className="kp-dicon"><Icon name="box"/></span><div><h3 id="fx2-dep-title">Nouveau dépôt matériel</h3><p>Une ligne est ajoutée au registre. L’historique n’est jamais écrasé.</p></div><button type="button" className="kp-close" aria-label="Fermer" onClick={onClose}><Icon name="close"/></button></header>
   <div className="kp-dbody">

@@ -88,12 +88,11 @@ export function registerScreen(capability: string, scope: string, yearId?: strin
   return `/api/v1/effectifs/${movements ? 'movements' : 'deposits'}${q({scope, year_id: yearId, limit: movements ? 50 : 100, offset})}`;
 }
 
-/** The headcount screens of a section-scoped member (préfet of the secondary…): one per section he may read. */
+/** Prépare les écrans de chaque section autorisée. */
 export function sectionScreens(selector: {school_wide?: boolean; sections?: {code?: string}[]} | null, yearId: string, capability: string): string[] {
   if (!selector) return [];
   if (capability === 'students.account.read') return [];
   const isRegister = capability === 'headcounts.movements.read' || capability === 'contributions.register.read';
-  if (selector.school_wide && !isRegister) return [];
   const group = /^headcounts\.by_(class|section|option)\.read$/.exec(capability)?.[1];
   return (selector.sections ?? []).filter(s => s.code).flatMap(s => [
     `/api/v1/effectifs/overview${q({scope: s.code, year_id: yearId})}`,

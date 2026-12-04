@@ -36,7 +36,8 @@ describe('écrans du jour', () => {
   it('le préfet limité au secondaire : les effectifs de sa section', () => {
     expect(sectionScreens({school_wide: false, sections: [{code: 'SECONDAIRE'}]}, Y, 'headcounts.by_class.read')).toEqual([
       `/api/v1/effectifs/overview?scope=SECONDAIRE&year_id=${Y}`, `/api/v1/effectifs/counts?group_by=class&scope=SECONDAIRE&year_id=${Y}`]);
-    expect(sectionScreens({school_wide: true, sections: [{code: 'SECONDAIRE'}]}, Y, 'headcounts.by_class.read')).toEqual([]);
+    expect(sectionScreens({school_wide: true, sections: [{code: 'SECONDAIRE'}]}, Y, 'headcounts.by_class.read')).toContain(
+      '/api/v1/effectifs/counts?group_by=class&scope=SECONDAIRE&year_id='+Y);
   });
 });
 
