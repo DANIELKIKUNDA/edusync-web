@@ -7,7 +7,7 @@ import {configureOutbox, savePack, subscribeOutbox, type OutboxState} from './ou
 import {listClassSelector, receiptOfflinePath} from '../api';
 import {receiptWorkstationFormat} from '../platform/receipt_print';
 import {DeviceOutbox} from './device_outbox';
-import {dailyScreens, headcountScreens, enrollmentRegisterCopyPath, studentImportTemplateCopyPath, receiptQueuePage, RECEIPT_QUEUE_PAGE, registerScreen, sectionScreens, unpaidScreens} from './screen_copies';
+import {dailyScreens, headcountScreens, enrollmentRegisterCopyPath, studentImportTemplateCopyPath, receiptQueuePage, RECEIPT_QUEUE_PAGE, registerScreen, sectionScreens, unpaidScreens, recoveryDetailScreens} from './screen_copies';
 import {DIRECTORY_PAGE, directoryPageUrl, type DirectoryYear, STUDENT_DETAIL_PAGE, studentDetailPageUrl, STUDENT_DOCUMENT_PAGE, studentDocumentPageUrl, FAMILY_PAGE, familyPageUrl, FAMILY_DETAIL_PAGE, familyDetailPageUrl} from './directory';
 
 /** Daily screens kept on the device at the exact address each screen asks (owner mission 2026-12-02). Sequential, with
@@ -145,8 +145,13 @@ export function useScreenCopies(token: string, yearId: string, permissions: stri
           const fees = await (await get(`/api/v1/finance/recovery/fees?year_id=${yearId}`))?.json().catch(() => null);
           if (start && Array.isArray(fees?.items)) {
             for (const url of unpaidScreens(fees.items, yearId, start)) { const r = await get(url); void r?.body?.cancel().catch(() => undefined); if (!active) return; }
-            lastUnpaid = Date.now();
           }
+          const classes = await (await get(`/api/v1/finance/recovery/classes?year_id=${yearId}`))?.json().catch(() => null);
+          const sections = await (await get(`/api/v1/finance/recovery/sections?year_id=${yearId}`))?.json().catch(() => null);
+          for (const url of recoveryDetailScreens(classes?.items ?? [], sections?.items ?? [], yearId)) {
+            const r = await get(url); void r?.body?.cancel().catch(() => undefined); if (!active) return;
+          }
+          if (start && Array.isArray(fees?.items)) lastUnpaid = Date.now();
         }
         if (p.includes('students.read')) {
           for (let offset = 0; offset < 320 * STUDENT_DETAIL_PAGE; offset += STUDENT_DETAIL_PAGE) {

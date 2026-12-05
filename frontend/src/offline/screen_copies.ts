@@ -49,7 +49,11 @@ export function dailyScreens(perms: string[], yearId: string, now = new Date()):
   if (has(perms, 'finance.recovery.monthly.read')) u.push(
     `/api/v1/finance/recovery/classes${q({year_id: yearId})}`, `/api/v1/finance/recovery/sections${q({year_id: yearId})}`,
     `/api/v1/finance/recovery/fees${q({year_id: yearId})}`, `/api/v1/finance/recovery/monthly${q({year_id: yearId, currency: 'USD'})}`,
-    '/api/v1/finance/recovery/unpaid-summary?currency=CDF');
+    '/api/v1/finance/recovery/unpaid-summary?currency=CDF',
+    `/api/v1/finance/recovery/summary/school${q({year_id: yearId, currency: 'CDF'})}`);
+  // « Suivi des frais » (2026-12-05, audit Finance sans réseau) : ses quatre lectures n'étaient jamais préparées.
+  if (has(perms, 'finance.analysis.by_fee.read')) u.push('/api/v1/settings/classes/selector?capability=finance.analysis.by_fee.read',
+    '/api/v1/finance/fees/taxonomy?currency=CDF', '/api/v1/finance/fees/overview?currency=CDF', '/api/v1/finance/fees/students?currency=CDF&limit=200');
   if (has(perms, 'finance.reports.periodic.generate')) {
     u.push('/api/v1/finance/reports/profiles');
     for (const profile of ['CONSOLIDE', 'FRAIS_SCOLAIRES', 'ARTICLES_SCOLAIRES']) {
@@ -146,6 +150,17 @@ export function sectionScreens(selector: {school_wide?: boolean; sections?: {cod
 type Fee = {id: string; periods?: {order: number; label: string}[]};
 /** « Qui n'a pas payé ? » as the panel asks it (year, currency, fee, period, date of the day). To spare mobile data, only the
  *  months already due are prepared per fee; every month is prepared for « all fees ». */
+/** Recovery screens of each class and each section (« Registre des classes », « Synthèse par classe / par section »), at the
+ *  address each screen asks — measured 13 KB per class register, 3 KB per summary (2026-12-05). */
+export function recoveryDetailScreens(classes: {id: string}[], sections: {id: string}[], yearId: string): string[] {
+  return [
+    ...classes.flatMap(c => [`/api/v1/finance/recovery/class-register${q({class_id: c.id, year_id: yearId, currency: 'CDF'})}`,
+      `/api/v1/finance/recovery/summary/class${q({year_id: yearId, currency: 'CDF', class_id: c.id})}`]),
+    ...sections.flatMap(s => [`/api/v1/finance/recovery/fees${q({year_id: yearId, section_id: s.id})}`,
+      `/api/v1/finance/recovery/summary/section${q({year_id: yearId, currency: 'CDF', section_id: s.id})}`]),
+  ];
+}
+
 export function unpaidScreens(fees: Fee[], yearId: string, yearStart: string, now = new Date()): string[] {
   const asOf = localDay(now);
   const url = (fee?: string, period?: number) => `/api/v1/finance/recovery/direction-report${q({year_id: yearId, currency: 'CDF', fee_type_id: fee, period_order: period, as_of: asOf})}`;
