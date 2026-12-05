@@ -170,11 +170,13 @@ export async function cachedPlatformRead(url:URL, expectedScope:string|null=know
         entry={at:oldest,body:JSON.stringify(studentExport ? {...result,school_name:context.session.school.name} : result)};
       }
     }
-    if (!entry && context.kind === 'SCHOOL' && url.pathname === '/api/v1/schooling/families') {
+    const familyExport = url.pathname==='/api/v1/schooling/families/offline-export-rows';
+    if (!entry && context.kind==='SCHOOL' && (url.pathname==='/api/v1/schooling/families' ||
+        (familyExport && context.session.permissions.includes('families.directory.export')))) {
       const pages: DirectoryPage[] = [];
       let oldest = Infinity;
       for (let offset = 0; offset < 40 * FAMILY_PAGE; offset += FAMILY_PAGE) {
-        const snapshot = await platformSnapshot(context.scope, familyPageUrl(offset));
+        const snapshot = await platformSnapshot(context.scope, familyPageUrl(offset,familyExport));
         if (!snapshot || Date.now() - snapshot.at >= OFFLINE_POLICY.SCHOOL.ttlMs) break;
         const page = JSON.parse(snapshot.body) as DirectoryPage;
         if (!Array.isArray(page.items) || page.offset !== offset || typeof page.has_more !== 'boolean') break;
@@ -183,7 +185,7 @@ export async function cachedPlatformRead(url:URL, expectedScope:string|null=know
         if (!page.has_more) break;
       }
       const filtered = filterFamilies(pages, url.searchParams);
-      if (filtered) entry = {at: oldest, body: JSON.stringify(filtered)};
+      if (filtered) entry = {at: oldest, body: JSON.stringify(familyExport ? {...filtered,school_name:context.session.school.name} : filtered)};
     }
     const studentDocument = /^\/api\/v1\/schooling\/students\/([0-9a-f-]{36})\/offline-copy$/i.exec(url.pathname);
     if (!entry && studentDocument && context.kind === 'SCHOOL' && context.session.permissions.includes('students.profile.print_pdf')) {

@@ -37,7 +37,7 @@ function escapeXml(value: string) {
 function workbook(school: string, title: string, headers: string[], widths: number[], rows: string[][]) {
   const sheetRows = [[school],[title],headers,...rows].map((row,i)=>
     `<row r="${i+1}">${row.map((cell,j)=>
-      `<c r="${String.fromCharCode(65+j)}${i+1}" t="inlineStr"><is><t xml:space="preserve">${escapeXml(cell)}</t></is></c>`).join('')}</row>`).join('');
+      `<c r="${String.fromCharCode(65+j)}${i+1}" t="inlineStr"><is><t xml:space="preserve">${escapeXml(String(cell??''))}</t></is></c>`).join('')}</row>`).join('');
   const columns=widths.map((width,i)=>`<col min="${i+1}" max="${i+1}" width="${Math.max(6,Math.round(width/4))}" customWidth="1"/>`).join('');
   const files = {
     '[Content_Types].xml': '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>',
@@ -94,7 +94,7 @@ async function pdf(school: string, title: string, columns: string[], widths: num
   const headers=columns.map((header,i)=>wrap(header,bold,widths[i]-6,7));
   draw(headers,true);
   for(const row of rows){
-    const cells=row.map((value,i)=>wrap(value,font,widths[i]-6,7));
+    const cells=row.map((value,i)=>wrap(String(value??''),font,widths[i]-6,7));
     const lines=Math.max(...cells.map(cell=>cell.length));
     for(let offset=0;offset<lines;){
       if(y<49){page=addPage();y=520;draw(headers,true);}
@@ -120,4 +120,10 @@ export function enrollmentRegisterDocument(format:'pdf'|'xlsx',school:string,row
   return tableDocument(format,school,'Registre des inscriptions',
     ['Matricule','Élève','Sexe','Classe','Section','Option','Type','Date d’inscription','Statut'],
     [77,148,38,100,78,90,88,82,78],rows);
+}
+
+export function familyDirectoryDocument(format:'pdf'|'xlsx',school:string,rows:string[][]) {
+  return tableDocument(format,school,'Répertoire des familles',
+    ['Code famille','Famille / foyer','Responsable principal','Téléphone','Adresse','Enfants inscrits'],
+    [93,145,153,100,185,98],rows);
 }

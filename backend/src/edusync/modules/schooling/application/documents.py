@@ -166,7 +166,7 @@ def student_directory_xlsx(*, school_name:str|None=None, school:dict[str,Any]|No
     return export_schooling_xlsx_bytes(school=_school_meta(school_name,school),title="LISTE DES ÉLÈVES",filters=fs,headers=headers,rows=_student_rows(rows))
 
 
-def _family_rows(rows:list[dict[str,Any]]) -> list[list[object]]:
+def family_directory_rows(rows:list[dict[str,Any]]) -> list[list[object]]:
     out=[]
     for r in rows:
         guardians=r.get('guardians') or []
@@ -178,13 +178,13 @@ def _family_rows(rows:list[dict[str,Any]]) -> list[list[object]]:
 def family_directory_pdf(*, school_name:str|None=None, school:dict[str,Any]|None=None, rows:list[dict[str,Any]], filters:str|list[str]="") -> bytes:
     headers=["Code famille","Famille / foyer","Responsable principal","Téléphone","Adresse","Enfants inscrits"]
     fs=[filters] if isinstance(filters,str) and filters else list(filters or [])
-    return export_schooling_pdf_bytes(school=_school_meta(school_name,school),title="RÉPERTOIRE DES FAMILLES",filters=fs,headers=headers,rows=_family_rows(rows))
+    return export_schooling_pdf_bytes(school=_school_meta(school_name,school),title="RÉPERTOIRE DES FAMILLES",filters=fs,headers=headers,rows=family_directory_rows(rows))
 
 
 def family_directory_xlsx(*, school_name:str|None=None, school:dict[str,Any]|None=None, rows:list[dict[str,Any]], filters:str|list[str]="") -> bytes:
     headers=["Code famille","Famille / foyer","Responsable principal","Téléphone","Adresse","Enfants inscrits"]
     fs=[filters] if isinstance(filters,str) and filters else list(filters or [])
-    return export_schooling_xlsx_bytes(school=_school_meta(school_name,school),title="RÉPERTOIRE DES FAMILLES",filters=fs,headers=headers,rows=_family_rows(rows))
+    return export_schooling_xlsx_bytes(school=_school_meta(school_name,school),title="RÉPERTOIRE DES FAMILLES",filters=fs,headers=headers,rows=family_directory_rows(rows))
 
 
 def student_profile_pdf(*, school_name:str|None=None, school:dict[str,Any]|None=None, student:dict[str,Any]) -> bytes:

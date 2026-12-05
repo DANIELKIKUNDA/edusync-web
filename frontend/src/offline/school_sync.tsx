@@ -51,6 +51,14 @@ export function useScreenCopies(token: string, yearId: string, permissions: stri
       busy = true;
       try {
         const p = perms.split(',');
+        for (const forExport of [false,true]) {
+          if (!p.includes(forExport ? 'families.directory.export' : 'families.read')) continue;
+          for (let offset = 0; offset < 40 * FAMILY_PAGE; offset += FAMILY_PAGE) {
+            const response = await get(familyPageUrl(offset,forExport));
+            const page = response.ok ? await response.json().catch(() => null) : null;
+            if (!active || !page?.has_more) break;
+          }
+        }
         const copiedCashSessions = new Set<string>();
         const copiedReceipts = new Set<string>();
         for (const url of dailyScreens(p, yearId)) {
@@ -134,12 +142,6 @@ export function useScreenCopies(token: string, yearId: string, permissions: stri
           if (start && Array.isArray(fees?.items)) {
             for (const url of unpaidScreens(fees.items, yearId, start)) { const r = await get(url); void r?.body?.cancel().catch(() => undefined); if (!active) return; }
             lastUnpaid = Date.now();
-          }
-        }
-        if (p.includes('families.read')) {
-          for (let offset = 0; offset < 40 * FAMILY_PAGE; offset += FAMILY_PAGE) {
-            const page = await (await get(familyPageUrl(offset))).json().catch(() => null);
-            if (!active || !page?.has_more) break;
           }
         }
         if (p.includes('students.read')) {

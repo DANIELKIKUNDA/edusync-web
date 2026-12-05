@@ -191,3 +191,22 @@ it('filtre le registre local des inscriptions dans le périmètre d’export', a
   await save();
   expect(await (await m.cachedPlatformRead(target))?.json()).toEqual({items:[second]});
 });
+
+
+it('filtre les familles à exporter dans une copie dédiée, y compris par responsable', async()=>{
+  const m=await fresh();
+  const {familyPageUrl,FAMILY_PAGE}=await import('../src/offline/directory');
+  const target=new URL('/api/v1/schooling/families/offline-export-rows?q=secondaire',location.origin);
+  const record={cells:['FICTIF'],guardians:[{full_name:'Contact secondaire'}]};
+  const save=(offset:number,items:unknown[],has_more:boolean)=>m.rememberPlatformRead(
+    new URL(familyPageUrl(offset,true),location.origin),
+    new Response(JSON.stringify({items,offset,has_more}),{headers:{'Content-Type':'application/json'}}));
+  m.rememberSchoolContext({...school,permissions:['families.read']});
+  await save(0,[record],false);
+  expect(await m.cachedPlatformRead(target)).toBeNull();
+  m.rememberSchoolContext({...school,permissions:['families.directory.export']});
+  await save(0,[],true);
+  expect(await m.cachedPlatformRead(target)).toBeNull();
+  await save(FAMILY_PAGE,[record],false);
+  expect(await (await m.cachedPlatformRead(target))?.json()).toMatchObject({items:[record]});
+});

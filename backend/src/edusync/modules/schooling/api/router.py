@@ -354,6 +354,27 @@ def merge_families(body:FamilyMergeBody,idempotency_key:str|None=Header(None,ali
         return _mutate(services=services,actor=actor,key=key,operation='SCHOOLING_MERGE_FAMILIES',payload=body.model_dump(mode='json'),action=action).body
     except Exception as exc:_error(exc)
 
+@router.get('/families/offline-export-rows')
+def offline_family_export_rows(q: str | None = None, limit: int = Query(100, ge=1, le=1000),
+                               offset: int = Query(0, ge=0), actor: ActorContext = Depends(require_school_actor),
+                               services: AppServices = Depends(get_services)):
+    from edusync.modules.schooling.application.documents import family_directory_rows
+
+    _need(actor, 'families.directory.export')
+    scopes = _scopes(actor, 'families.directory.export')
+    with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as conn:
+        repo = PostgresSchoolingRepository(conn)
+        rows = repo.list_families(actor.school_id, scopes=scopes, q=q, enrolled_only=True, limit=limit+1, offset=offset)
+        school = _school_identity(conn, actor.school_id)
+    items = []
+    for row, cells in zip(rows[:limit], family_directory_rows(rows[:limit])):
+        contacts = [{'full_name': g.get('full_name'), 'phone': g.get('phone')} for g in row.get('guardians') or []]
+        items.append({'cells': cells, 'code': row.get('code'), 'display_name': row.get('display_name'),
+                      'phone': row.get('phone'), 'guardians': contacts})
+    return {'items': _jsonable(items), 'limit': limit, 'offset': offset,
+            'has_more': len(rows) > limit, 'school_name': school.get('name')}
+
+
 @router.get('/families/offline-details')
 def offline_family_details(limit: int = Query(25, ge=1, le=50), offset: int = Query(0, ge=0),
                            actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services)):

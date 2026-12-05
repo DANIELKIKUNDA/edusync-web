@@ -81,7 +81,7 @@ export const familyDetailPageUrl = (offset: number) =>
   `/api/v1/schooling/families/offline-details?limit=${FAMILY_DETAIL_PAGE}&offset=${offset}`;
 
 export const FAMILY_PAGE = 50;
-export const familyPageUrl = (offset: number) => `/api/v1/schooling/families?limit=${FAMILY_PAGE}&offset=${offset}`;
+export const familyPageUrl = (offset: number, forExport = false) => `/api/v1/schooling/families${forExport ? '/offline-export-rows' : ''}?limit=${FAMILY_PAGE}&offset=${offset}`;
 
 export function filterFamilies(directory: DirectoryPage[], params: URLSearchParams): DirectoryPage | null {
   if (!directory.length || directory.at(-1)?.has_more !== false) return null;
