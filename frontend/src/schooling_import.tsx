@@ -42,6 +42,7 @@ export function ImportStepper({cfg, schoolName, canExecute, onDone}: {cfg: Confi
   const [q, setQ] = useState('');
   const [accept, setAccept] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [queued, setQueued] = useState(false);
   const draftScope=cfg.keepStudentDraft ? knownSchool()?.scope : undefined;
   const picked=useRef(false);
   const input = useRef<HTMLInputElement>(null);
@@ -97,14 +98,20 @@ export function ImportStepper({cfg, schoolName, canExecute, onDone}: {cfg: Confi
   }
   async function execute() {
     if (!analysis) return; setBusy(true); setErr('');
-    try { const r = await cfg.execute(analysis.batch_id, analysis.warning_rows > 0); const n = r?.imported_rows ?? r?.imported ?? analysis.valid_rows + analysis.warning_rows;
+    try { const r = await cfg.execute(analysis.batch_id, analysis.warning_rows > 0);
+      if(r?.offline_queued===true){
+        if(draftScope)await studentImportDraft(draftScope,null).catch(()=>{});
+        setSaved(false);setQueued(true);
+        return;
+      }
+      const n = r?.imported_rows ?? r?.imported ?? analysis.valid_rows + analysis.warning_rows;
       if(draftScope)await studentImportDraft(draftScope,null).catch(()=>{});
       setSaved(false); setDone({imported: n}); window.dispatchEvent(new CustomEvent('edusync:import-changed')); toast.success(`Import terminé : ${n} ${cfg.noun} enregistré(s)`); await onDone(); }
     catch (e) { const m = friendlyError(e); setErr(m); toast.error(m); } finally { setBusy(false); }
   }
   async function restart() {
     if(draftScope){try{await studentImportDraft(draftScope,null)}catch(e){setErr(friendlyError(e));return;}}
-    picked.current=true; setSaved(false); setFile(null); setAnalysis(null); setDone(null); setAccept(false); setErr(''); if (input.current) input.current.value = ''; }
+    picked.current=true; setSaved(false); setQueued(false); setFile(null); setAnalysis(null); setDone(null); setAccept(false); setErr(''); if (input.current) input.current.value = ''; }
 
   const rows = useMemo(() => (analysis?.preview ?? []).filter(r => (filter === 'ALL' || r.status === filter) && (!q.trim() || JSON.stringify(r.data).toLowerCase().includes(q.trim().toLowerCase()))), [analysis, filter, q]);
   const blocked = !!analysis && (analysis.error_rows > 0 || !analysis.can_execute);
@@ -125,7 +132,7 @@ export function ImportStepper({cfg, schoolName, canExecute, onDone}: {cfg: Confi
       <button type="button" className="kp-btn ghost" disabled={busy} onClick={()=>void restart()}>Retirer le fichier</button>
     </div>}
 
-    {!done && <div className={`ki-prepare${needsYear ? '' : ' noyear'}`}>
+    {!done && !queued && <div className={`ki-prepare${needsYear ? '' : ' noyear'}`}>
       {needsYear && <label className="ki-field"><span>Année scolaire de destination</span><select value={year} disabled={busy} onChange={e => { setYear(e.target.value); setAnalysis(null); }}>{cfg.years!.map(y => <option key={y.id} value={y.id}>{y.label}</option>)}</select></label>}
       <div className={`ki-drop${drag ? ' drag' : ''}${file ? ' has' : ''}`} role="button" tabIndex={0} aria-label="Choisir le fichier à importer"
         onClick={() => input.current?.click()} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.current?.click(); } }}
@@ -138,7 +145,7 @@ export function ImportStepper({cfg, schoolName, canExecute, onDone}: {cfg: Confi
       <button type="button" className="kp-btn primary" disabled={!file || !ready || busy} onClick={analyze}>{busy && !analysis ? 'Analyse en cours…' : analysis ? 'Analyser à nouveau' : 'Analyser le fichier'}</button>
     </div>}
 
-    {analysis && !done && <>
+    {analysis && !done && !queued && <>
       <div className="ki-stats" role="group" aria-label="Filtrer les lignes">
         {([['ALL', analysis.total_rows, 'Lignes lues', ''], ['VALID', analysis.valid_rows, 'Prêtes', 'ok'], ['WARNING', analysis.warning_rows, 'À vérifier', 'warn'], ['ERROR', analysis.error_rows, 'En erreur', 'bad']] as const).map(([k, v, l, c]) =>
           <button type="button" key={k} className={`${c}${filter === k ? ' on' : ''}`} aria-pressed={filter === k} onClick={() => setFilter(k)}><b>{v}</b><small>{l}</small></button>)}
@@ -164,6 +171,10 @@ export function ImportStepper({cfg, schoolName, canExecute, onDone}: {cfg: Confi
       </div>
     </>}
 
+    {queued && <div className="ki-done" role="status">
+      <div><b>Confirmation enregistrée sur cet appareil.</b><span>L’import sera envoyé au retour de la connexion. Suivez son résultat dans les opérations hors connexion.</span></div>
+      <button type="button" className="kp-btn ghost" onClick={()=>void restart()}>Préparer un autre fichier</button>
+    </div>}
     {done && <div className="ki-done" role="status">
       <span className="ki-dropIcon ok"><NavGlyph g="check" size={28}/></span>
       <div><b>Import terminé</b><span>{done.imported ?? 0} {cfg.noun} enregistré(s){needsYear ? ` dans ${cfg.years!.find(y => y.id === year)?.label ?? 'l’année choisie'}` : ''}. Le lot apparaît dans l’historique ci-dessous.</span></div>
