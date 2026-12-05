@@ -117,7 +117,9 @@ export function cacheableSchoolPath(path:string){
     && (!/\/(stream|avatar|sessions|mfa|import|imports|exports?|download|files?|pdf|branding)(?:[./]|$)|\.(pdf|csv|xlsx?|zip)$/.test(path)
       // 2026-12-02: the CASH DESK sessions (« Caisses du mois ») are business data, not sign-in sessions — the word excluded
       // them too, so « Caisse » showed « pas disponible hors connexion » to the finance officer.
-      || /^\/api\/v1\/finance\/cash\/sessions$/.test(path));
+      || /^\/api\/v1\/finance\/cash\/sessions$/.test(path))
+    // 2026-12-05: the HISTORY of import batches (a list to read) is kept; sending a file or a batch still needs the network.
+    || /^\/api\/v1\/import\/batches\/(students|staff|finance-history)$/.test(path);
 }
 // Largest answers kept on the device: the class packs and « Qui n'a pas payé ? » of a whole school (every pupil not in
 // order, measured ≈ 300 KB for 480 pupils) — the default 256 KB dropped the latter silently (2026-12-02).
