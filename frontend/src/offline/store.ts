@@ -16,7 +16,8 @@ export type OfflineOperation={
 
 const DB='edusync-local-web0c';
 const STORE='outbox';
-const VERSION=3;
+const VERSION=4;
+const IMPORT_DRAFTS='import_drafts';
 const READS='platform_reads';
 const scopeKey=(s:OfflineScope)=>`${s.schoolId}:${s.userId}:${s.deviceId}`;
 
@@ -25,6 +26,7 @@ function openDb():Promise<IDBDatabase>{
     const req=indexedDB.open(DB,VERSION);
     req.onupgradeneeded=()=>{
       const db=req.result;
+      if(!db.objectStoreNames.contains(IMPORT_DRAFTS))db.createObjectStore(IMPORT_DRAFTS,{keyPath:'scope'});
       const reads = db.objectStoreNames.contains(READS) ? req.transaction!.objectStore(READS) : db.createObjectStore(READS,{keyPath:'key'});
       if (!reads.indexNames.contains('at')) reads.createIndex('at','at');
       const store=db.objectStoreNames.contains(STORE)
@@ -76,7 +78,28 @@ export async function platformSnapshot(scope:string, path:string, value?:string,
 
 export async function clearPlatformSnapshots(){
   const db=await openDb();
-  try{await new Promise<void>((resolve,reject)=>{const tx=db.transaction(READS,'readwrite');tx.objectStore(READS).clear();tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);})}finally{db.close()}
+  try{await new Promise<void>((resolve,reject)=>{const tx=db.transaction([READS,IMPORT_DRAFTS],'readwrite');tx.objectStore(READS).clear();tx.objectStore(IMPORT_DRAFTS).clear();tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);})}finally{db.close()}
+}
+
+export type StudentImportDraft = {file:Blob;name:string;year:string;at:number};
+
+export async function studentImportDraft(scope:string,draft?:StudentImportDraft|null):Promise<StudentImportDraft|null>{
+  const db=await openDb();
+  try{
+    return await new Promise((resolve,reject)=>{
+      const tx=db.transaction(IMPORT_DRAFTS,draft===undefined?'readonly':'readwrite');
+      const store=tx.objectStore(IMPORT_DRAFTS);
+      let result:StudentImportDraft|null=null;
+      if(draft===undefined){
+        const request=store.get(scope);
+        request.onsuccess=()=>{result=request.result??null};
+      }else if(draft===null)store.delete(scope);
+      else store.put({...draft,scope});
+      tx.oncomplete=()=>resolve(result);
+      tx.onerror=()=>reject(tx.error);
+      tx.onabort=()=>reject(tx.error);
+    });
+  }finally{db.close()}
 }
 
 export async function queueOperation(op:OfflineOperation){

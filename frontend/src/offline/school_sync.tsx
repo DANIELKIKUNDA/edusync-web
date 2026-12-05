@@ -59,6 +59,15 @@ export function useScreenCopies(token: string, yearId: string, permissions: stri
             if (!active || !page?.has_more) break;
           }
         }
+        const needsYears = p.some(cap => ['headcounts.read','headcounts.movements.read','students.read','students.directory.export','enrollments.export','documents.student_import_template.export'].includes(cap));
+        const years = needsYears ? await (async () => {
+          const response = await get('/api/v1/settings/academic-years/selector');
+          return response.ok ? await response.json().catch(() => null) : null;
+        })() : null;
+        if (p.includes('documents.student_import_template.export')) {
+          const ids=[undefined,...(Array.isArray(years) ? years.map(year=>year.id) : [])];
+          for (const id of ids) await copyScreen('/api/v1'+studentImportTemplateCopyPath(id));
+        }
         const copiedCashSessions = new Set<string>();
         const copiedReceipts = new Set<string>();
         for (const url of dailyScreens(p, yearId)) {
@@ -99,11 +108,6 @@ export function useScreenCopies(token: string, yearId: string, permissions: stri
             }
           } else await copyScreen(url, r);
         }
-        const needsYears = p.some(cap => ['headcounts.read','headcounts.movements.read','students.read','students.directory.export','enrollments.export','documents.student_import_template.export'].includes(cap));
-        const years = needsYears ? await (async () => {
-          const response = await get('/api/v1/settings/academic-years/selector');
-          return response.ok ? await response.json().catch(() => null) : null;
-        })() : null;
         if (p.includes('headcounts.read') || p.includes('headcounts.movements.read')) {
           for (const year of Array.isArray(years) ? years : []) {
             if (typeof year?.id !== 'string' || year.id === yearId) continue;
@@ -114,10 +118,6 @@ export function useScreenCopies(token: string, yearId: string, permissions: stri
               } else await copyScreen(path, copy);
             }
           }
-        }
-        if (p.includes('documents.student_import_template.export')) {
-          const ids=[undefined,...(Array.isArray(years) ? years.map(year=>year.id) : [])];
-          for (const id of ids) await copyScreen('/api/v1'+studentImportTemplateCopyPath(id));
         }
         if (p.includes('enrollments.export')) {
           const registerYears=[undefined,...(Array.isArray(years) ? years.map(year=>year.id) : [])];
