@@ -1,4 +1,4 @@
-import {contributionRegisterPath,enrollmentRegisterCopyPath,depositsCopyPath,headcountsCopyPath} from './offline/screen_copies';
+import {studentImportTemplateCopyPath,contributionRegisterPath,enrollmentRegisterCopyPath,depositsCopyPath,headcountsCopyPath} from './offline/screen_copies';
 import { explainHttpError, friendlyHttpMessage, reportTechnical, UserFacingError } from './platform/errors';
 
 export type School={id:string;name:string;code:string;status:'ACTIVE'|'SUSPENDED'|'DISABLED';logo_url?:string|null;email?:string|null;phone?:string|null;version:number};
@@ -337,7 +337,10 @@ export function fetchDepositsExport(token:string,scope:EffectifsScope,yearId?:st
 // Point 5 — Centre documentaire
 export type DocumentCatalogItem={code:string;label:string;module:string;formats:string[];preservation:string;status:string;source:string;capability?:string|null;archive_codes?:string[]};
 export async function getDocumentCatalog(token:string):Promise<{items:DocumentCatalogItem[];families?:DocumentCatalogItem[];canonical_count:number;visible_count:number;doctrine:string}>{const r=await fetch(`${API}/documents/catalog`,{headers:auth(token)});if(!r.ok)throw new Error(await errorDetail(r,'Catalogue documentaire indisponible'));return r.json()}
-export async function studentImportTemplate(token:string,academicYearId?:string):Promise<Blob>{const q=academicYearId?`?academic_year_id=${encodeURIComponent(academicYearId)}`:'';return fetchProtectedBlob(token,`${API}/documents/student-import-template.xlsx${q}`,'Modèle d’import indisponible')}
+export function studentImportTemplate(token:string,academicYearId?:string):Promise<Blob>{
+  return documentWithLocalCopy(token,'/documents/student-import-template.xlsx'+qp({academic_year_id:academicYearId}),
+    studentImportTemplateCopyPath(academicYearId),XLSX_TYPE);
+}
 
 // Point 6A — Encaissement industriel
 export type CheckoutPerson={student_id:string;family_id:string;matricule:string;last_name:string;middle_name:string;first_name:string;family_name?:string;phone?:string;enrollment_id:string;class_label:string};

@@ -110,7 +110,7 @@ export function cacheablePlatformPath(path:string){
 // School screens already consulted (lists, records, settings, finance reports). Never accounts / sessions / MFA,
 // imports, exports, files, documents to print or streams.
 export function cacheableSchoolPath(path:string){
-  return (/^\/api\/v1\/(schooling|finance|personnel|settings|stewardship|effectifs|notifications|communications|audit|documents\/(?:history|catalog)|sync\/status)(?:\/|$)/.test(path)
+  return (/^\/api\/v1\/(schooling|finance|personnel|settings|stewardship|effectifs|notifications|communications|audit|documents\/(?:history|catalog|student-import-template\/offline-copy)|sync\/status)(?:\/|$)/.test(path)
     || /^\/api\/v1\/access\/(me|dashboard)$/.test(path))
     // "finance/recovery" is business recouvrement, not account recovery. Authentication routes are outside the
     // allow-list already; excluding the word recovery here accidentally disabled every finance recovery screen offline.
