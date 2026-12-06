@@ -9,12 +9,19 @@ Les versions suivent la **gestion sémantique de version** ([SemVer](https://sem
 
 La valeur unique se trouve dans le fichier `VERSION` ; `frontend/package.json` et `backend/pyproject.toml` portent la même
 (le test `backend/tests/test_release_version.py` le vérifie). Publier une version : mettre à jour ces trois valeurs et ce
-journal, fusionner, puis créer l'étiquette Git `vX.Y.Z` sur `main` — la CI refuse une étiquette différente de `VERSION`
-et publie les images Docker sous ce nom. Les utilisateurs voient « Version X.Y.Z » ; le code du commit reste visible
+journal, puis fusionner : depuis la 1.1.1, la CI de `main` publie les images Docker sous ce numéro et pose elle-même
+l'étiquette Git `vX.Y.Z` (une étiquette posée à la main doit toujours être égale à `VERSION`). Les utilisateurs voient « Version X.Y.Z » ; le code du commit reste visible
 seulement comme « compilation » pour le support.
 
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
+
+## [1.1.1] — 2026-12-06
+
+### Modifié
+- La version se publie toute seule : à chaque fusion sur `main` qui fait avancer `VERSION`, la CI publie les images
+  (`edusync-backend`, `edusync-frontend`, `edusync-backup`) sous ce numéro et pose l'étiquette Git `vX.Y.Z`.
+  Plus d'étiquette à poser à la main.
 
 ## [1.1.0] — 2026-12-06
 

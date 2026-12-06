@@ -38,3 +38,10 @@ def test_version_reaches_users_and_the_changelog():
 def test_a_release_tag_must_match_the_version_file():
     ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
     assert 'refs/tags/v' in ci and "cat VERSION" in ci
+
+
+def test_main_tags_a_new_version_by_itself():
+    """Owner 2026-12-06: a merge that moves VERSION is published and tagged vX.Y.Z without anyone doing it by hand."""
+    ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    assert "Étiquette Git de la nouvelle version (automatique)" in ci and "contents: write" in ci
+    assert 'git ls-remote --tags origin "refs/tags/${v}"' in ci and 'git push origin "refs/tags/$TAG"' in ci
