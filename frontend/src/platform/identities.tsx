@@ -48,7 +48,7 @@ function writeUrl(f: IdentityFilters, user: string | null, push = false) {
   }
   const url = `${window.location.pathname}${p.toString() ? `?${p}` : ''}`;
   const state = {...(history.state || {}), edusyncScope: 'platform', edusyncScreen: 'access', user: user || undefined};
-  if (push) history.pushState(state, '', url); else history.replaceState(state, '', url);
+  if (push) history.pushState({...state, edusyncPushed: true}, '', url);   // the top-bar « ‹ » walks back to the list else history.replaceState(state, '', url);
 }
 
 const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase() || '?';

@@ -93,7 +93,7 @@ export function HealthPanel({token, canMessaging, onOpenMessaging}: {token: stri
     const h = () => setOpen(new URLSearchParams(window.location.search).get('service'));
     window.addEventListener('popstate', h); return () => window.removeEventListener('popstate', h);
   }, []);
-  function openService(key: string) { setOpen(key); history.pushState({...(history.state || {}), service: key}, '', `${window.location.pathname}?service=${key}`); window.scrollTo(0, 0); }
+  function openService(key: string) { setOpen(key); history.pushState({...(history.state || {}), edusyncPushed: true, service: key}, '', `${window.location.pathname}?service=${key}`); window.scrollTo(0, 0); }
   function closeService() { if (history.state?.service) history.back(); else { setOpen(null); history.replaceState(history.state, '', window.location.pathname); } }
   function measureNow() {
     if (busy || cooldown) return;

@@ -56,7 +56,7 @@ function writeView(v: View, push = true) {
   if (v.kind === 'wallet') p.set('msg', `wallet:${v.id}`);
   if (v.kind === 'deliveries') { p.set('msg', 'deliveries'); Object.entries(v.filters).forEach(([k, val]) => val && p.set(`m_${k}`, String(val))); }
   const url = `${window.location.pathname}${p.toString() ? `?${p}` : ''}`;
-  if (push) history.pushState({...(history.state || {}), msg: true}, '', url); else history.replaceState(history.state, '', url);
+  if (push) history.pushState({...(history.state || {}), edusyncPushed: true, msg: true}, '', url); else history.replaceState(history.state, '', url);
 }
 function useOnline() { const [on, setOn] = useState(getConnectivity().state !== 'OFFLINE'); useEffect(() => subscribeConnectivity(s => setOn(s.state !== 'OFFLINE')), []); return on; }
 
