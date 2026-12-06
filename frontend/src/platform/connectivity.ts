@@ -147,7 +147,7 @@ export async function resilientFetch(input:RequestInfo|URL,init?:RequestInit):Pr
   const queueable=school && !read && !replay && !!offlineWriteKind(url.pathname) && hasKey && (typeof init?.body==='string' || (!(input instanceof Request)&&init?.body==null));
   if((offline||provisional) && queueable)return queueWrite(url,method,init);
   if(offline && !['GET','HEAD','OPTIONS'].includes(method) && !/\/auth\/(refresh|logout)$/.test(url.pathname))
-    throw new UserFacingError(school?'Hors connexion : cette action demande le réseau (comptes et accès, imports, annulations et clôture de la journée de caisse). Le reste de votre travail continue sans connexion.':'Hors connexion — lecture seule. Cette action nécessite une connexion au serveur.','OFFLINE_READ_ONLY');
+    throw new UserFacingError(school?'Hors connexion : cette action demande le réseau (comptes et accès, rôles, mots de passe, imports). Le reste de votre travail continue sans connexion.':'Hors connexion — lecture seule. Cette action nécessite une connexion au serveur.','OFFLINE_READ_ONLY');
   if((offline||provisional) && read && !/\/auth\//.test(url.pathname)){
     const local=school?await packRead(url):null;if(local)return local;
     const cached=await cachedPlatformRead(url,scope);if(cached)return cached;

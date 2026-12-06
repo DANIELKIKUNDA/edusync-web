@@ -214,7 +214,7 @@ export function useScreenCopies(token: string, yearId: string, permissions: stri
 }
 
 const PACK_EVERY_MS = 10 * 60_000;
-const SPEAKING_KINDS = new Set(['ENROLLMENT', 'PAYMENT', 'SALE', 'EXPENSE', 'CASH_OPEN', 'CASH_CLOSE', 'DEPOSIT', 'GRADE', 'CONDUCT']);
+const SPEAKING_KINDS = new Set(['ENROLLMENT', 'PAYMENT', 'SALE', 'EXPENSE', 'CASH_OPEN', 'CASH_CLOSE', 'DEPOSIT', 'GRADE', 'CONDUCT', 'DECISION', 'REVERSAL', 'CASH_DAY_CLOSE']);
 // marks: the grade sheet shows each row's state itself — one toast per mark would bury the teacher
 const QUIET_WHEN_SENT = new Set(['GRADE']);
 export function useSchoolOffline(session: {token: string; school: {id: string}; user: {id: string}; permissions: string[]}) {

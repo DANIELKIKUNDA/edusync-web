@@ -153,6 +153,11 @@ jobs:
         env:
           CI: "true"
         run: python ../tools/ci/enrollment_deferral_postgres_integration.py
+      - name: Actions hors connexion rejouées (décisions, reports, annulation, clôture de journée) — zéro doublon, PostgreSQL réel
+        working-directory: backend
+        env:
+          CI: "true"
+        run: python ../tools/ci/offline_actions_postgres_integration.py
       - name: Cartes par type de frais (reste à recouvrer, entrées du jour) — PostgreSQL réel
         working-directory: backend
         env:

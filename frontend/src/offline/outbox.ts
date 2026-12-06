@@ -56,8 +56,7 @@ const OFFLINE_WRITES: Array<[RegExp, string, string]> = [
   [/^\/api\/v1\/finance\/checkout\/(collect-with-fund|advance-funds)$/, 'PAYMENT', 'Fonds d’avance'],
   // 2026-10-31 (owner: « au niveau école tout le monde peut travailler offline »): every school role. Only operations the
   // server replays safely with their Idempotency-Key (tools/ci/offline_replay_postgres_integration.py). Kept online on
-  // purpose: accounts and access (/access), imports (/import), reversals, cash-day closing and financial decisions
-  // (cash integrity), document generation and devices — the screen says the network is needed.
+  // purpose: accounts and access (/access), imports (/import), document generation and devices — the screen says the network is needed.
   [/^\/api\/v1\/schooling\/students\/[0-9a-f-]{36}$/, 'STUDENT', 'Fiche élève'],
   [/^\/api\/v1\/schooling\/students\/[0-9a-f-]{36}\/(abandon|suspend|transfer|reintegrate|class-change)$/, 'STUDENT', 'Mouvement d’élève'],
   [/^\/api\/v1\/schooling\/families\/[0-9a-f-]{36}(\/guardians(\/[0-9a-f-]{36})?)?$/, 'FAMILY', 'Famille et responsables'],
@@ -70,6 +69,17 @@ const OFFLINE_WRITES: Array<[RegExp, string, string]> = [
   [/^\/api\/v1\/stewardship\/stock\/movements$/, 'STOCK', 'Mouvement de stock'],
   [/^\/api\/v1\/stewardship\/assets(\/[0-9a-f-]{36}(\/(status|repairs))?)?$/, 'ASSET', 'Patrimoine'],
   [/^\/api\/v1\/stewardship\/counts(\/[0-9a-f-]{36}\/(lines|validate))?$/, 'COUNT', 'Inventaire physique'],
+  // Owner 2026-12-06 (patterns Odoo / ERP): decisions that change what a family owes are recorded on the device, applied
+  // locally, then VALIDATED by the server on replay (rights, limits, conflicts) — accepted, or refused with its reason. The
+  // server keeps each one once (Idempotency-Key).
+  [/^\/api\/v1\/finance\/controls\/decisions(\/[0-9a-f-]{36}\/cancel)?$/, 'DECISION', 'Décision financière (en attente de validation)'],
+  [/^\/api\/v1\/finance\/controls\/(enrollments\/[0-9a-f-]{36}\/deferrals|deferrals\/[0-9a-f-]{36}\/end)$/, 'DECISION', 'Report d’un frais (en attente de validation)'],
+  [/^\/api\/v1\/schooling\/students\/[0-9a-f-]{36}\/benefits(\/(LARGE_FAMILY|STAFF_CHILD)\/end)?$/, 'DECISION', 'Avantage (en attente de validation)'],
+  // Owner 2026-12-06: a payment reversal and the school cash-day closing are PREPARED on the device and executed by the server
+  // on return (rights, receipt still reversible, sessions closed); one execution per key, the day closed is the day it was
+  // decided (X-EduSync-Made-At). Accounts, roles, passwords and second factor stay online.
+  [/^\/api\/v1\/finance\/cash\/payments\/[0-9a-f-]{36}\/reverse$/, 'REVERSAL', 'Annulation de paiement (sera exécutée au retour du réseau)'],
+  [/^\/api\/v1\/finance\/cash\/day\/close$/, 'CASH_DAY_CLOSE', 'Clôture de la journée (sera exécutée au retour du réseau)'],
   [/^\/api\/v1\/communications\/send$/, 'MESSAGE', 'Message aux familles'],
   // V2 lot 3b (owner 2026-11-22): a teacher marks without network; the server keeps the same mark once (same value =
   // no change) and reports a real conflict instead of overwriting (tools/ci/pedagogy_grades_postgres_integration.py).

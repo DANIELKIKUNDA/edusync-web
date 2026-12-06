@@ -40,6 +40,18 @@ def _audit(c,actor,action,entity_type,entity_id,old,new,reason=None):
   VALUES(:sid,:uid,:mid,:a,:et,:eid,'WEB',CAST(:o AS jsonb),CAST(:n AS jsonb))"""),{'sid':str(actor.school_id),'uid':str(actor.user_id),'mid':str(actor.membership_id),
   'a':action,'et':entity_type,'eid':str(entity_id),'o':_json.dumps(old,default=str) if old is not None else None,'n':_json.dumps({**(new or {}),**({'reason':reason} if reason else {})},default=str)})
 def _plain(v):return _json.loads(_json.dumps(v,default=str))
+from fastapi import Header as _IdemHeader
+from edusync.adapters.postgres_idempotency import PostgresIdempotencyRepository as _IdemRepo
+from edusync.shared.application.idempotency import IdempotencyConflict as _IdemConflict, IdempotencyInProgress as _IdemBusy, IdempotentExecutor as _IdemExec
+def _once(c,actor,key,operation,payload,run,status=200):
+ """Owner 2026-12-06 (décisions financières hors connexion): a decision or a report recorded on a phone without network is
+ replayed with its Idempotency-Key — a replay after a lost answer returns the first result, never a second decision."""
+ key=(key or '').strip()
+ if len(key)>180:raise HTTPException(400,'Idempotency-Key trop longue')
+ if not key:return run()
+ try:return _IdemExec(_IdemRepo(c)).execute(scope_key=str(actor.school_id),idempotency_key=key,operation=operation,payload=payload,
+   school_id=str(actor.school_id),actor_user_id=str(actor.user_id),action=lambda:(status,_plain(run()))).body
+ except (_IdemConflict,_IdemBusy) as e:raise HTTPException(409,str(e)) from e
 class DecisionBody(BaseModel):
  """Desktop create_financial_decision (N3-C). decision_type = nature; the former Web field names are kept."""
  enrollment_id:UUID;decision_type:str;scope_type:str='ALL_FEES';scope_ref:str|None=Field(default=None,max_length=80);charge_id:UUID|None=None
@@ -47,26 +59,30 @@ class DecisionBody(BaseModel):
  priority:int=Field(default=100,ge=0,le=10000);cumulative:bool=True;period_start:date|None=None;period_end:date|None=None
  effective_date:date|None=None;effective_to:date|None=None;reason:str=Field(min_length=3,max_length=500);reference:str|None=Field(default=None,max_length=120)
 @router.post('/decisions')
-def create_decision(b:DecisionBody,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
+def create_decision(b:DecisionBody,idempotency_key:str|None=_IdemHeader(None,alias='Idempotency-Key'),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
  need(actor,'finance.decisions.create')
  scope_type,scope_ref=(('CHARGE',str(b.charge_id)) if b.charge_id and b.scope_type in ('ALL_FEES','CHARGE') else (b.scope_type,b.scope_ref))
  try:
   with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as c:
-   r=PostgresFinancialDecisionsRepository(c).create_decision(actor.school_id,user_id=actor.user_id,enrollment_id=b.enrollment_id,decision_kind=b.decision_type,
+   def run():
+    r=PostgresFinancialDecisionsRepository(c).create_decision(actor.school_id,user_id=actor.user_id,enrollment_id=b.enrollment_id,decision_kind=b.decision_type,
      scope_type=scope_type,scope_ref=scope_ref,value_type=b.value_type or ('FIXED' if b.charge_id else 'PERCENT'),value_amount=b.amount,currency=b.currency,priority=b.priority,cumulative=b.cumulative,
      period_start=b.period_start,period_end=b.period_end,effective_from=b.effective_date,effective_to=b.effective_to,reason=b.reason,reference=b.reference)
-   _audit(c,actor,'CREATE_FINANCIAL_DECISION','FinancialDecision',r['id'],None,{'enrollment_id':str(b.enrollment_id),'scope':r['scope_type'],'kind':r['decision_type'],'value_type':r['value_type'],'value':str(r['value_amount'])},reason=b.reason)
-   return _plain(r)
+    _audit(c,actor,'CREATE_FINANCIAL_DECISION','FinancialDecision',r['id'],None,{'enrollment_id':str(b.enrollment_id),'scope':r['scope_type'],'kind':r['decision_type'],'value_type':r['value_type'],'value':str(r['value_amount'])},reason=b.reason)
+    return r
+   return _once(c,actor,idempotency_key,'FINANCE_CREATE_DECISION',b.model_dump(mode='json'),run)
  except ValueError as e:raise HTTPException(409,str(e)) from e
 class CancelBody(BaseModel):reason:str=Field(min_length=3,max_length=500)
 @router.post('/decisions/{decision_id}/cancel')
-def cancel_decision(decision_id:UUID,b:CancelBody,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
+def cancel_decision(decision_id:UUID,b:CancelBody,idempotency_key:str|None=_IdemHeader(None,alias='Idempotency-Key'),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
  need(actor,'finance.decisions.cancel')
  try:
   with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as c:
-   r=PostgresFinancialDecisionsRepository(c).cancel_decision(actor.school_id,decision_id,user_id=actor.user_id,reason=b.reason)
-   _audit(c,actor,'CANCEL_FINANCIAL_DECISION','FinancialDecision',decision_id,{'status':'ACTIVE'},{'status':'CANCELLED'},reason=b.reason)
-   return _plain(r)
+   def run():
+    r=PostgresFinancialDecisionsRepository(c).cancel_decision(actor.school_id,decision_id,user_id=actor.user_id,reason=b.reason)
+    _audit(c,actor,'CANCEL_FINANCIAL_DECISION','FinancialDecision',decision_id,{'status':'ACTIVE'},{'status':'CANCELLED'},reason=b.reason)
+    return r
+   return _once(c,actor,idempotency_key,'FINANCE_CANCEL_DECISION',{**b.model_dump(mode='json'),'id':str(decision_id)},run)
  except ValueError as e:raise HTTPException(409,str(e)) from e
 @router.post('/enrollments/{enrollment_id}/recalculate')
 def recalculate(enrollment_id:UUID,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
@@ -231,43 +247,47 @@ def list_deferrals(enrollment_id:UUID,actor:ActorContext=Depends(require_school_
   return _plain({'items':_deferrals(c,actor.school_id,enrollment_id),
                  'deferrable':[i for i in due['items'] if Decimal(i['balance'])>0]})
 @router.post('/enrollments/{enrollment_id}/deferrals')
-def create_deferral(enrollment_id:UUID,b:DeferralBody,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
+def create_deferral(enrollment_id:UUID,b:DeferralBody,idempotency_key:str|None=_IdemHeader(None,alias='Idempotency-Key'),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
  need(actor,'finance.decisions.create')
  from edusync.adapters.postgres_fee_schedules import PostgresFeeScheduleRepository
  with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as c:
-  e=c.execute(text("""SELECT e.student_id,y.end_date FROM enrollments e JOIN academic_years y ON y.id=e.academic_year_id AND y.status='ACTIVE'
-    WHERE e.school_id=:s AND e.id=:e AND e.status='VALIDATED'"""),{'s':str(actor.school_id),'e':str(enrollment_id)}).mappings().first()
-  if e is None:raise HTTPException(404,"Cet élève n'a pas d'inscription validée dans l'année en cours")
-  guard_student(c,actor,'finance.decisions.create',student_id=e['student_id'])
-  if b.until_date<date.today():raise HTTPException(409,'La date limite du report doit être aujourd’hui ou plus tard')
-  if e['end_date'] and b.until_date>e['end_date']:raise HTTPException(409,f"La date limite ne peut pas dépasser la fin de l'année scolaire ({e['end_date']:%d/%m/%Y})")
-  due=PostgresFeeScheduleRepository(c).registration_bundle_due(actor.school_id,enrollment_id)
-  item=next((i for i in [*due['items'],*due.get('deferred',[])] if i['charge_id']==str(b.charge_id)),None)
-  if item is None:raise HTTPException(409,"Seul un frais exigé à l'inscription (par exemple juin) peut être reporté")
-  if Decimal(item['balance'])<=0:raise HTTPException(409,'Ce frais est déjà payé : rien à reporter')
-  if c.execute(text("SELECT 1 FROM finance_charge_deferrals WHERE school_id=:s AND charge_id=:c AND ended_at IS NULL AND until_date>=CURRENT_DATE"),
-               {'s':str(actor.school_id),'c':str(b.charge_id)}).first():raise HTTPException(409,'Ce frais est déjà reporté : annulez d’abord le report en cours')
-  # a past report that simply expired is closed, so the new one can open (one open report per charge)
-  c.execute(text("""UPDATE finance_charge_deferrals SET ended_at=now(),ended_by=:u,end_reason='Date limite dépassée' WHERE school_id=:s AND charge_id=:c
-    AND ended_at IS NULL AND until_date<CURRENT_DATE"""),{'s':str(actor.school_id),'c':str(b.charge_id),'u':str(actor.user_id)})
-  reason=' '.join(b.reason.split())
-  r=c.execute(text("""INSERT INTO finance_charge_deferrals(school_id,charge_id,until_date,reason,created_by) VALUES(:s,:c,:d,:r,:u) RETURNING id"""),
-              {'s':str(actor.school_id),'c':str(b.charge_id),'d':b.until_date,'r':reason,'u':str(actor.user_id)}).scalar_one()
-  out={'id':str(r),'charge_id':str(b.charge_id),'label':item['label'],'balance':item['balance'],'until_date':str(b.until_date)}
-  _audit(c,actor,'DEFER_ENROLLMENT_CHARGE','FinanceCharge',b.charge_id,None,out,reason=reason)
-  return _plain(out)
+  def run():
+   e=c.execute(text("""SELECT e.student_id,y.end_date FROM enrollments e JOIN academic_years y ON y.id=e.academic_year_id AND y.status='ACTIVE'
+     WHERE e.school_id=:s AND e.id=:e AND e.status='VALIDATED'"""),{'s':str(actor.school_id),'e':str(enrollment_id)}).mappings().first()
+   if e is None:raise HTTPException(404,"Cet élève n'a pas d'inscription validée dans l'année en cours")
+   guard_student(c,actor,'finance.decisions.create',student_id=e['student_id'])
+   if b.until_date<date.today():raise HTTPException(409,'La date limite du report doit être aujourd’hui ou plus tard')
+   if e['end_date'] and b.until_date>e['end_date']:raise HTTPException(409,f"La date limite ne peut pas dépasser la fin de l'année scolaire ({e['end_date']:%d/%m/%Y})")
+   due=PostgresFeeScheduleRepository(c).registration_bundle_due(actor.school_id,enrollment_id)
+   item=next((i for i in [*due['items'],*due.get('deferred',[])] if i['charge_id']==str(b.charge_id)),None)
+   if item is None:raise HTTPException(409,"Seul un frais exigé à l'inscription (par exemple juin) peut être reporté")
+   if Decimal(item['balance'])<=0:raise HTTPException(409,'Ce frais est déjà payé : rien à reporter')
+   if c.execute(text("SELECT 1 FROM finance_charge_deferrals WHERE school_id=:s AND charge_id=:c AND ended_at IS NULL AND until_date>=CURRENT_DATE"),
+                {'s':str(actor.school_id),'c':str(b.charge_id)}).first():raise HTTPException(409,'Ce frais est déjà reporté : annulez d’abord le report en cours')
+   # a past report that simply expired is closed, so the new one can open (one open report per charge)
+   c.execute(text("""UPDATE finance_charge_deferrals SET ended_at=now(),ended_by=:u,end_reason='Date limite dépassée' WHERE school_id=:s AND charge_id=:c
+     AND ended_at IS NULL AND until_date<CURRENT_DATE"""),{'s':str(actor.school_id),'c':str(b.charge_id),'u':str(actor.user_id)})
+   reason=' '.join(b.reason.split())
+   r=c.execute(text("""INSERT INTO finance_charge_deferrals(school_id,charge_id,until_date,reason,created_by) VALUES(:s,:c,:d,:r,:u) RETURNING id"""),
+               {'s':str(actor.school_id),'c':str(b.charge_id),'d':b.until_date,'r':reason,'u':str(actor.user_id)}).scalar_one()
+   out={'id':str(r),'charge_id':str(b.charge_id),'label':item['label'],'balance':item['balance'],'until_date':str(b.until_date)}
+   _audit(c,actor,'DEFER_ENROLLMENT_CHARGE','FinanceCharge',b.charge_id,None,out,reason=reason)
+   return _plain(out)
+  return _once(c,actor,idempotency_key,'FINANCE_CREATE_DEFERRAL',{**b.model_dump(mode='json'),'enrollment_id':str(enrollment_id)},run)
 @router.post('/deferrals/{deferral_id}/end')
-def end_deferral(deferral_id:UUID,b:DeferralEndBody,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
+def end_deferral(deferral_id:UUID,b:DeferralEndBody,idempotency_key:str|None=_IdemHeader(None,alias='Idempotency-Key'),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
  need(actor,'finance.decisions.cancel')
  with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as c:
-  d=c.execute(text("SELECT charge_id FROM finance_charge_deferrals WHERE school_id=:s AND id=:i AND ended_at IS NULL"),{'s':str(actor.school_id),'i':str(deferral_id)}).scalar()
-  if d is None:raise HTTPException(404,'Report introuvable ou déjà terminé')
-  guard_student(c,actor,'finance.decisions.cancel',charge_id=d)
-  reason=' '.join(b.reason.split())
-  c.execute(text("UPDATE finance_charge_deferrals SET ended_at=now(),ended_by=:u,end_reason=:r WHERE school_id=:s AND id=:i"),
-            {'s':str(actor.school_id),'i':str(deferral_id),'u':str(actor.user_id),'r':reason})
-  _audit(c,actor,'END_ENROLLMENT_CHARGE_DEFERRAL','FinanceCharge',d,{'deferral_id':str(deferral_id),'active':True},{'active':False},reason=reason)
-  return {'id':str(deferral_id),'ended':True}
+  def run():
+   d=c.execute(text("SELECT charge_id FROM finance_charge_deferrals WHERE school_id=:s AND id=:i AND ended_at IS NULL"),{'s':str(actor.school_id),'i':str(deferral_id)}).scalar()
+   if d is None:raise HTTPException(404,'Report introuvable ou déjà terminé')
+   guard_student(c,actor,'finance.decisions.cancel',charge_id=d)
+   reason=' '.join(b.reason.split())
+   c.execute(text("UPDATE finance_charge_deferrals SET ended_at=now(),ended_by=:u,end_reason=:r WHERE school_id=:s AND id=:i"),
+             {'s':str(actor.school_id),'i':str(deferral_id),'u':str(actor.user_id),'r':reason})
+   _audit(c,actor,'END_ENROLLMENT_CHARGE_DEFERRAL','FinanceCharge',d,{'deferral_id':str(deferral_id),'active':True},{'active':False},reason=reason)
+   return {'id':str(deferral_id),'ended':True}
+  return _once(c,actor,idempotency_key,'FINANCE_END_DEFERRAL',{**b.model_dump(mode='json'),'id':str(deferral_id)},run)
 @router.get('/students/{student_id}/deferrals')
 def student_deferrals(student_id:UUID,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
  """Fiche élève : l'inscription de l'année en cours, ses reports et le frais d'inscription encore reportable."""
