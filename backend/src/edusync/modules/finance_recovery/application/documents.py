@@ -102,10 +102,6 @@ def _register_meta(data,year_label):
     parts+=[f"Année scolaire : {year_label}",f"Devise : {data.get('currency') or ''}"]
     return ' · '.join(parts)
 
-def _signatory(school):
-    from edusync.modules.documents.application.identity import signatory_line
-    return signatory_line(school)
-
 # ---------------------------------------------------------------- PDF
 def _register_canvas(school_name,printed):
     from reportlab.pdfgen import canvas as rl_canvas
@@ -159,7 +155,7 @@ def _pdf_widths(cols,data,usable):
 def _register_story(school,year_label,data,printed):
     from reportlab.lib.units import mm
     from reportlab.lib.enums import TA_CENTER,TA_LEFT
-    from reportlab.platypus import Image,PageBreak,KeepTogether
+    from reportlab.platypus import Image,PageBreak
     from reportlab.pdfbase.pdfmetrics import stringWidth
     from edusync.modules.documents.application.object_store import logo_stream
     import html
@@ -229,14 +225,8 @@ def _register_story(school,year_label,data,printed):
                 cell=st['cells'].get(c['key'])
                 if cell and cell.get('status_label'):style+=[('ALIGN',(j,r),(j,r),'CENTER'),('FONTNAME',(j,r),(j,r),'Helvetica-Oblique')]
         t.setStyle(TableStyle(style));story.append(t)
-    # Year summary + signature, kept together at the end of the class.
-    synth=Table([[Paragraph('Synthèse de l’année',flabel),'']]+[[label,_footer_text(kind,f.get(k))] for k,label,kind in FOOTER_LINES],colWidths=[45*mm,32*mm])
-    synth.setStyle(TableStyle([('GRID',(0,0),(-1,-1),0.6,colors.black),('BOX',(0,0),(-1,-1),1,colors.black),('SPAN',(0,0),(1,0)),('BACKGROUND',(0,0),(-1,0),colors.HexColor('#EDEDED')),
-                               ('FONTSIZE',(0,1),(-1,-1),8),('FONTNAME',(1,1),(1,-1),'Helvetica-Bold'),('ALIGN',(1,1),(1,-1),'RIGHT'),('VALIGN',(0,0),(-1,-1),'MIDDLE')]))
-    signer=_signatory(school);place=school.get('city') or ''
-    sign=Paragraph(('Fait à %s, le %s<br/><br/>' % (esc(place),printed[:10]) if place else f"Le {printed[:10]}<br/><br/>")+
-                   "Signature et cachet :<br/><br/><br/><br/>_______________________________<br/>"+(f"<b>{esc(signer)}</b>" if signer else 'Nom et fonction'),ParagraphStyle('rg-sg',parent=base,fontSize=8.5,leading=11))
-    story+=[Spacer(1,4*mm),KeepTogether([Table([[synth,'',sign]],colWidths=[80*mm,usable-160*mm,80*mm],style=[('VALIGN',(0,0),(-1,-1),'TOP'),('LEFTPADDING',(0,0),(-1,-1),0)])])]
+    # Owner, 2026-12-06: no separate « Synthèse de l’année » / signature block at the end (it spilled onto its own page);
+    # the year figures stay in the table footer and the « Total » column.
     return story
 
 def _register_pdf(school,year_label,registers):
@@ -326,9 +316,6 @@ def _register_sheet(ws,*,school,year_label,data,printed):
         for j in range(1,n+1):c=ws.cell(r,j);c.border=box;c.fill=light;c.font=Font(bold=True,size=9)
         ws.cell(r,1).alignment=Alignment(horizontal='left',vertical='center')
     foot_end=r
-    signer=_signatory(school)
-    r+=2;ws.merge_cells(start_row=r,start_column=1,end_row=r,end_column=n);ws.row_dimensions[r].height=30
-    ws.cell(r,1,f"Signature et cachet : ______________________   {signer}".rstrip()).alignment=Alignment(horizontal='right',vertical='bottom')
     for j,w in widths.items():ws.column_dimensions[get_column_letter(j)].width=w
     # Print exactly as on paper: A4 landscape, one page wide, as many pages tall as needed, header rows on every page.
     ws.page_setup.paperSize=ws.PAPERSIZE_A4;ws.page_setup.orientation='landscape'

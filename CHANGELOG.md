@@ -16,6 +16,13 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.3.3] — 2026-12-06
+
+### Modifié — registre de classe imprimé sans bloc de fin (demande du propriétaire)
+- Le cadre « Synthèse de l'année » et la zone « Fait à…, Signature et cachet » sont retirés du PDF et de l'Excel :
+  ils tombaient souvent seuls sur une page de plus. Les chiffres de l'année restent dans le pied du tableau
+  (dernière colonne « Total »). Une classe de 6 élèves tient maintenant sur une seule page.
+
 ## [1.3.2] — 2026-12-06
 
 ### Corrigé — boutons PDF / Excel du recouvrement qui semblaient ne rien faire
