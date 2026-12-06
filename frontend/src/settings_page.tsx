@@ -82,7 +82,7 @@ export function SettingsPage({session,onHome,links=[],onNavigate}:{session:Saved
   const can=(p:string)=>session.permissions.includes(p);
   // Phone: the section list is the home of the settings, a section opens as its own screen (Android back returns to the list).
   const [detail,setDetail]=useState(false);
-  const open=(key:TabKey)=>{setTab(key);if(phoneLayout()){history.pushState({...(history.state||{}),edusyncSettingsDetail:key},'');setDetail(true);window.scrollTo(0,0)}};
+  const open=(key:TabKey)=>{setTab(key);if(phoneLayout()){history.pushState({...(history.state||{}),edusyncSettingsDetail:key,edusyncPushed:true},'');setDetail(true);window.scrollTo(0,0)}};
   // A closed dialog may leave its own history entry above the section: unwind until the list entry.
   const back=()=>{if(!history.state?.edusyncSettingsDetail){setDetail(false);return}const unwind=()=>{if(history.state?.edusyncSettingsDetail)history.back();else window.removeEventListener('popstate',unwind)};window.addEventListener('popstate',unwind);history.back()};
   useEffect(()=>{const h=(e:Event)=>{if(!(e as CustomEvent).detail?.edusyncSettingsDetail)setDetail(false)};const r=()=>{if(!phoneLayout())setDetail(false)};window.addEventListener('edusync:android-back',h);window.addEventListener('resize',r);return()=>{window.removeEventListener('edusync:android-back',h);window.removeEventListener('resize',r)}},[]);

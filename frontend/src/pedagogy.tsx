@@ -1,4 +1,5 @@
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import {useBackLayer} from './platform/mobile_back';
 import {toast} from 'sonner';
 import {acceptClassSuggestions, getCalendars, getClassLinks, getProgrammes, getTeaching, getReferential, getRefProgramme, linkClass, unlinkClass,
   type ClassLink, type ClassLinks, type MaxKey, type RefClass, type Referential, type RefProgramme} from './api';
@@ -48,6 +49,7 @@ export default function PedagogyPage({token, permissions = []}: {token: string; 
   const [nonce, setNonce] = useState(0);
   const [entry, setEntry] = useState<null | {classId: string; course: string}>(null);
   useEffect(() => { getReferential(token).then(setRef).catch(e => setError(friendlyError(e))); }, [token]);
+  useBackLayer(!!entry, () => setEntry(null));   // marking a class: phone back / top-bar « ‹ » returns to « Mes classes » (2026-12-06)
   const go = (t: Tab) => { setEntry(null); setTab(t); try { sessionStorage.setItem('edusync.pedagogy.tab', t); } catch { /* private mode */ } window.scrollTo({top: 0}); };
   const changed = () => setNonce(n => n + 1);
   return <div className="ui-page pg">
