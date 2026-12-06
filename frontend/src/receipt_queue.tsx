@@ -2,7 +2,7 @@ import {printReceiptOnWorkstation, receiptWorkstationFormat} from './platform/re
 import React,{useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {confirmAction} from './platform/dialogs';
-import {receiptQueue,receiptQueuePdf,receiptQueueStatus,receiptQueueBatchStatus,receiptQueueClearOlder,type ReceiptQueueData,type ReceiptQueueItem,type ReceiptQueueStatus} from './api';
+import {isLocalReceiptPdf,receiptQueue,receiptQueuePdf,receiptQueueStatus,receiptQueueBatchStatus,receiptQueueClearOlder,type ReceiptQueueData,type ReceiptQueueItem,type ReceiptQueueStatus} from './api';
 import {friendlyError} from './platform/errors';
 import {formatDate,formatMoney} from './platform/format';
 import './checkout.css';
@@ -36,13 +36,19 @@ export default function ReceiptQueue({token,canPrint}:{token:string;canPrint:boo
    setBusy(true);setError('');setNotice('');
    // Owner 2026-12-01: printed through the browser too, the receipts leave « À imprimer » (→ « Envoyés »); a failed status
    // update only shows a message — it never prints a second time.
-   const sent=async()=>{try{await receiptQueueBatchStatus(token,idsToPrint,'SUBMITTED');setSelected([]);await load();}
-    catch{setError('Reçus envoyés à l’imprimante. La file n’a pas été mise à jour. Vérifiez les tickets avant de réimprimer.');}};
-   const notice=await printReceiptOnWorkstation(format=>receiptQueuePdf(token,idsToPrint,format),()=>{
+   let localCopy=false;
+   const sent=async()=>{if(localCopy)return;try{await receiptQueueBatchStatus(token,idsToPrint,'SUBMITTED');setSelected([]);await load();}
+    catch{setError('Impression acceptée par Windows. La file n’a pas été mise à jour ; vérifiez le papier avant de réimprimer.');}};
+   const notice=await printReceiptOnWorkstation(async format=>{
+    const pdf=await receiptQueuePdf(token,idsToPrint,format);
+    localCopy=isLocalReceiptPdf(pdf);
+    return pdf;
+   },()=>{
     setNotice('');setError('Le dialogue d’impression ne s’est pas ouvert. Utilisez « Ouvrir » pour imprimer.');
    },()=>void sent());
    if(notice)await sent();
-   setNotice(notice ?? 'Reçus envoyés à l’impression. Un ticket n’est pas sorti ? Ouvrez « Envoyés » pour le réimprimer.');
+   setNotice(localCopy ? 'Copie hors connexion envoyée à l’impression. Le statut du reçu sera à confirmer après reconnexion.'
+    : notice ?? 'Reçus envoyés à l’impression. Un ticket n’est pas sorti ? Ouvrez « Envoyés » pour le réimprimer.');
   }catch(e){setError(friendlyError(e))}finally{setBusy(false)}
  }
  async function openItem(item:ReceiptQueueItem){try{setBusy(true);const pdf=await receiptQueuePdf(token,[item.payment_id],receiptWorkstationFormat());setPreview({url:URL.createObjectURL(pdf),title:`Reçu ${item.receipt_number}`})}catch(e){setError(friendlyError(e))}finally{setBusy(false)}}

@@ -265,7 +265,9 @@ def _draw(pdf: canvas.Canvas, school: dict[str, Any], row: dict[str, Any],
     footer = "Merci pour votre confiance."
     if copies > 1:
         footer += f"  Copie {copy_index}/{copies}."
-    if row.get("copy_no", 1) > 1:
+    if row.get("offline_copy"):
+        footer += "  COPIE HORS CONNEXION."
+    elif row.get("copy_no", 1) > 1:
         footer += f"  DUPLICATA n° {row['copy_no'] - 1}."
     _text(pdf, f"* {footer} *", width / 2, max(bottom + 2.5 * mm, y - 5 * mm),
           4.4 if thermal else 6.8, font="Helvetica-Bold", align="center", width=usable - 4 * mm)
@@ -350,7 +352,9 @@ def _draw_thermal_80(pdf: canvas.Canvas, school: dict[str, Any], row: dict[str, 
     write(f"REÇU N° {row.get('receipt_number') or '—'}", 9.5, bold, "center")
     if copies > 1:
         write(f"Copie {copy_index}/{copies}", align="center")
-    if row.get("copy_no", 1) > 1:
+    if row.get("offline_copy"):
+        write("COPIE HORS CONNEXION", body, bold, "center")
+    elif row.get("copy_no", 1) > 1:
         write(f"DUPLICATA n° {row['copy_no'] - 1}", body, bold, "center")
     created = row.get("created_at")
     stamp = created.strftime("%d/%m/%Y %H:%M") if isinstance(created, datetime) else str(created or "—")

@@ -6,7 +6,10 @@
 // matricule blocks the batch.
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {analyzeStaffImport, analyzeStudentImport, executeStaffImport, executeStudentImport, staffImportTemplate, studentImportTemplate, type SchoolClass, type StudentImportAnalysis} from './api';
-import {friendlyError} from './platform/errors';
+import {friendlyError, UserFacingError} from './platform/errors';
+import {knownSchool, OFFLINE_POLICY} from './platform/offline_session';
+import {studentImportDraft} from './offline/store';
+import {isOfflineError} from './offline/admission_offline';
 import {NavGlyph} from './platform/nav_icons';
 import {exportManaged} from './document_io';
 import {toast} from 'sonner';
@@ -22,6 +25,7 @@ const person = (d: any) => [d.last_name, d.middle_name, d.first_name].filter(Boo
 type Config = {
   eyebrow: string; title: string; intro: string; noun: string; safety: string; module: string; templateName: string;
   years?: Array<{id: string; label: string}>;
+  keepStudentDraft?: boolean;
   template: (year: string) => Promise<Blob>; analyze: (file: File, year: string) => Promise<Analysis>; execute: (batch: string, acceptWarnings: boolean) => Promise<any>;
   columns: Column[];
 };
@@ -37,15 +41,38 @@ export function ImportStepper({cfg, schoolName, canExecute, onDone}: {cfg: Confi
   const [filter, setFilter] = useState<'ALL' | Row['status']>('ALL');
   const [q, setQ] = useState('');
   const [accept, setAccept] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [queued, setQueued] = useState(false);
+  const draftScope=cfg.keepStudentDraft ? knownSchool()?.scope : undefined;
+  const picked=useRef(false);
   const input = useRef<HTMLInputElement>(null);
   const needsYear = !!cfg.years;
   useEffect(() => { if (needsYear && !year && cfg.years?.[0]) setYear(cfg.years[0].id); }, [cfg.years, year, needsYear]);
+  useEffect(()=>{
+    if(!draftScope)return;
+    let active=true;
+    void studentImportDraft(draftScope).then(draft=>{
+      if(!active||picked.current||!draft)return;
+      if(Date.now()-draft.at>=OFFLINE_POLICY.SCHOOL.ttlMs){
+        void studentImportDraft(draftScope,null).catch(()=>{});
+        return;
+      }
+      setYear(draft.year);
+      setFile(new File([draft.file],draft.name,{type:draft.file.type}));
+      setSaved(true);
+    }).catch(()=>{});
+    return ()=>{active=false};
+  },[draftScope]);
   const step = done ? 4 : analysis ? 3 : file ? 2 : 1;
   const ready = !needsYear || !!year;
 
   function pick(f: File | null | undefined) {
-    if (!f) return;
+    if (!f || busy) return;
     if (!/\.xlsx$/i.test(f.name)) { setErr('Format non accepté : seul le modèle Excel officiel EduSync (.xlsx) est lu.'); return; }
+    if (f.size > 10*1024*1024) { setErr('Le fichier dépasse la taille maximale de 10 Mio.'); return; }
+    picked.current=true;
+    setSaved(false);
+    if(draftScope)void studentImportDraft(draftScope,null).catch(()=>{});
     setErr(''); setFile(f); setAnalysis(null); setDone(null); setAccept(false); setFilter('ALL'); setQ('');
   }
   async function template() {
@@ -56,15 +83,35 @@ export function ImportStepper({cfg, schoolName, canExecute, onDone}: {cfg: Confi
     if (!file || !ready) return; setBusy(true); setErr('');
     try { const a = await cfg.analyze(file, year); setAnalysis(a); window.dispatchEvent(new CustomEvent('edusync:import-changed')); setFilter(a.error_rows ? 'ERROR' : a.warning_rows ? 'WARNING' : 'ALL');
       toast[a.error_rows ? 'error' : 'success'](a.error_rows ? `${a.error_rows} ligne(s) en erreur : corrigez le fichier` : `${a.total_rows} ligne(s) analysée(s), prêtes à vérifier`); }
-    catch (e) { setErr(friendlyError(e)); } finally { setBusy(false); }
+    catch (error) {
+      if (draftScope && (isOfflineError(error) || (error instanceof UserFacingError && error.code==='SESSION_RESTORING'))) {
+        try {
+          const {checkStudentWorkbook}=await import('./offline/import_workbook');
+          await checkStudentWorkbook(file);
+          if(knownSchool()?.scope!==draftScope)throw new Error('Le compte EduSync a changé.');
+          await studentImportDraft(draftScope,{file,name:file.name,year,at:Date.now()});
+          setSaved(true);
+        }catch(saveError){setErr(friendlyError(saveError))}
+      } else setErr(friendlyError(error));
+    } finally { setBusy(false); }
+
   }
   async function execute() {
     if (!analysis) return; setBusy(true); setErr('');
-    try { const r = await cfg.execute(analysis.batch_id, analysis.warning_rows > 0); const n = r?.imported_rows ?? r?.imported ?? analysis.valid_rows + analysis.warning_rows;
-      setDone({imported: n}); window.dispatchEvent(new CustomEvent('edusync:import-changed')); toast.success(`Import terminé : ${n} ${cfg.noun} enregistré(s)`); await onDone(); }
+    try { const r = await cfg.execute(analysis.batch_id, analysis.warning_rows > 0);
+      if(r?.offline_queued===true){
+        if(draftScope)await studentImportDraft(draftScope,null).catch(()=>{});
+        setSaved(false);setQueued(true);
+        return;
+      }
+      const n = r?.imported_rows ?? r?.imported ?? analysis.valid_rows + analysis.warning_rows;
+      if(draftScope)await studentImportDraft(draftScope,null).catch(()=>{});
+      setSaved(false); setDone({imported: n}); window.dispatchEvent(new CustomEvent('edusync:import-changed')); toast.success(`Import terminé : ${n} ${cfg.noun} enregistré(s)`); await onDone(); }
     catch (e) { const m = friendlyError(e); setErr(m); toast.error(m); } finally { setBusy(false); }
   }
-  function restart() { setFile(null); setAnalysis(null); setDone(null); setAccept(false); setErr(''); if (input.current) input.current.value = ''; }
+  async function restart() {
+    if(draftScope){try{await studentImportDraft(draftScope,null)}catch(e){setErr(friendlyError(e));return;}}
+    picked.current=true; setSaved(false); setQueued(false); setFile(null); setAnalysis(null); setDone(null); setAccept(false); setErr(''); if (input.current) input.current.value = ''; }
 
   const rows = useMemo(() => (analysis?.preview ?? []).filter(r => (filter === 'ALL' || r.status === filter) && (!q.trim() || JSON.stringify(r.data).toLowerCase().includes(q.trim().toLowerCase()))), [analysis, filter, q]);
   const blocked = !!analysis && (analysis.error_rows > 0 || !analysis.can_execute);
@@ -80,13 +127,17 @@ export function ImportStepper({cfg, schoolName, canExecute, onDone}: {cfg: Confi
       {[needsYear ? 'Préparer' : 'Télécharger le modèle', 'Déposer le fichier', 'Vérifier les lignes', 'Importer'].map((l, i) => <li key={l} className={step > i + 1 ? 'done' : step === i + 1 ? 'on' : ''} aria-current={step === i + 1 ? 'step' : undefined}><span>{step > i + 1 ? '✓' : i + 1}</span>{l}</li>)}
     </ol>
     {err && <div className="kp-warn" role="alert">{err}</div>}
+    {saved&&!analysis&&<div className="kp-note" role="status">
+      <div><b>Fichier conservé sur cet appareil.</b><p>Au retour de la connexion, lancez l’analyse pour contrôler les élèves et les classes avant de confirmer l’import.</p></div>
+      <button type="button" className="kp-btn ghost" disabled={busy} onClick={()=>void restart()}>Retirer le fichier</button>
+    </div>}
 
-    {!done && <div className={`ki-prepare${needsYear ? '' : ' noyear'}`}>
-      {needsYear && <label className="ki-field"><span>Année scolaire de destination</span><select value={year} onChange={e => { setYear(e.target.value); setAnalysis(null); }}>{cfg.years!.map(y => <option key={y.id} value={y.id}>{y.label}</option>)}</select></label>}
+    {!done && !queued && <div className={`ki-prepare${needsYear ? '' : ' noyear'}`}>
+      {needsYear && <label className="ki-field"><span>Année scolaire de destination</span><select value={year} disabled={busy} onChange={e => { setYear(e.target.value); setAnalysis(null); }}>{cfg.years!.map(y => <option key={y.id} value={y.id}>{y.label}</option>)}</select></label>}
       <div className={`ki-drop${drag ? ' drag' : ''}${file ? ' has' : ''}`} role="button" tabIndex={0} aria-label="Choisir le fichier à importer"
         onClick={() => input.current?.click()} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.current?.click(); } }}
         onDragOver={e => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)} onDrop={e => { e.preventDefault(); setDrag(false); pick(e.dataTransfer.files?.[0]); }}>
-        <input ref={input} type="file" accept=".xlsx" hidden onChange={e => pick(e.target.files?.[0])}/>
+        <input ref={input} type="file" accept=".xlsx" disabled={busy} hidden onChange={e => pick(e.target.files?.[0])}/>
         <span className="ki-dropIcon"><NavGlyph g={file ? 'check' : 'upload'} size={26}/></span>
         {file ? <div><b>{file.name}</b><small>{kb(file.size)} · cliquez pour changer de fichier</small></div>
           : <div><b>Glissez le fichier ici ou cliquez pour le choisir</b><small>Modèle Excel officiel EduSync (.xlsx) · une ligne par {cfg.noun.replace('(s)', '')}</small></div>}
@@ -94,7 +145,7 @@ export function ImportStepper({cfg, schoolName, canExecute, onDone}: {cfg: Confi
       <button type="button" className="kp-btn primary" disabled={!file || !ready || busy} onClick={analyze}>{busy && !analysis ? 'Analyse en cours…' : analysis ? 'Analyser à nouveau' : 'Analyser le fichier'}</button>
     </div>}
 
-    {analysis && !done && <>
+    {analysis && !done && !queued && <>
       <div className="ki-stats" role="group" aria-label="Filtrer les lignes">
         {([['ALL', analysis.total_rows, 'Lignes lues', ''], ['VALID', analysis.valid_rows, 'Prêtes', 'ok'], ['WARNING', analysis.warning_rows, 'À vérifier', 'warn'], ['ERROR', analysis.error_rows, 'En erreur', 'bad']] as const).map(([k, v, l, c]) =>
           <button type="button" key={k} className={`${c}${filter === k ? ' on' : ''}`} aria-pressed={filter === k} onClick={() => setFilter(k)}><b>{v}</b><small>{l}</small></button>)}
@@ -120,6 +171,10 @@ export function ImportStepper({cfg, schoolName, canExecute, onDone}: {cfg: Confi
       </div>
     </>}
 
+    {queued && <div className="ki-done" role="status">
+      <div><b>Confirmation enregistrée sur cet appareil.</b><span>L’import sera envoyé au retour de la connexion. Suivez son résultat dans les opérations hors connexion.</span></div>
+      <button type="button" className="kp-btn ghost" onClick={()=>void restart()}>Préparer un autre fichier</button>
+    </div>}
     {done && <div className="ki-done" role="status">
       <span className="ki-dropIcon ok"><NavGlyph g="check" size={28}/></span>
       <div><b>Import terminé</b><span>{done.imported ?? 0} {cfg.noun} enregistré(s){needsYear ? ` dans ${cfg.years!.find(y => y.id === year)?.label ?? 'l’année choisie'}` : ''}. Le lot apparaît dans l’historique ci-dessous.</span></div>
@@ -131,7 +186,7 @@ export function ImportStepper({cfg, schoolName, canExecute, onDone}: {cfg: Confi
 export function StudentImportPro({token, classes, schoolName, canExecute, onDone}: {token: string; classes: SchoolClass[]; schoolName: string; canExecute: boolean; onDone: () => Promise<void>}) {
   const years = useMemo(() => [...new Map(classes.map(c => [c.academic_year_id, {id: c.academic_year_id, label: c.academic_year_label ?? c.academic_year_code ?? 'Année scolaire'}])).values()], [classes]);
   const cfg = useMemo<Config>(() => ({
-    eyebrow: 'Reprise des données', title: 'Importer des élèves', noun: 'élève(s)', module: 'Scolarité', templateName: 'modele_import_eleves.xlsx', years,
+    eyebrow: 'Reprise des données', title: 'Importer des élèves', noun: 'élève(s)', module: 'Scolarité', templateName: 'modele_import_eleves.xlsx', years, keepStudentDraft:true,
     intro: 'Le fichier est d’abord analysé sans rien écrire. Vous vérifiez chaque ligne, puis vous confirmez l’import. Tout est tracé dans le journal.',
     safety: 'Aucun foyer n’est fusionné silencieusement : les doublons possibles restent des foyers séparés.',
     template: year => studentImportTemplate(token, year), analyze: (file, year) => analyzeStudentImport(token, file, year), execute: (b, w) => executeStudentImport(token, b, w),

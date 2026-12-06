@@ -384,6 +384,19 @@ def receipt_queue_batch_status(body:ReceiptQueueBatchStatusBody,actor:ActorConte
 
 @router.post('/receipt-queue/pdf')
 def receipt_queue_pdf(body:ReceiptQueueBundleBody,format:str|None=Query(None,pattern='^(A4|A5|80MM|58MM)$'),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
+ return _receipt_queue_document(body, format, actor, services, offline_copy=False)
+
+
+@router.get('/receipts/{payment_id}/offline-copy')
+def receipt_offline_copy(payment_id: UUID, format: str | None = Query(None, pattern='^(A4|A5|80MM|58MM)$'),
+                         actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services)):
+ from base64 import b64encode
+ from fastapi.responses import JSONResponse
+ response = _receipt_queue_document(ReceiptQueueBundleBody(payment_ids=[payment_id]), format, actor, services, offline_copy=True)
+ return JSONResponse({'pdf': b64encode(response.body).decode('ascii')}, headers=_PDF_HEADERS)
+
+
+def _receipt_queue_document(body, format, actor, services, *, offline_copy):
  need(actor,'finance.receipts.print')
  if len(set(body.payment_ids))!=len(body.payment_ids):raise HTTPException(422,'Sélection de reçus invalide')
  with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
@@ -396,7 +409,7 @@ def receipt_queue_pdf(body:ReceiptQueueBundleBody,format:str|None=Query(None,pat
    if not facts:raise HTTPException(404,'Reçu introuvable')
    count=repo.receipt_copies(actor.school_id,pid)
    if count>=1:need(actor,'finance.receipts.reprint')
-   receipts.append({**_with_cashier(services,facts),'copy_no':count+1})
+   receipts.append({**_with_cashier(services,facts),'copy_no':count+1,'offline_copy':offline_copy})
   settings=repo.print_settings(actor.school_id)
   data=receipt_pdf(school=_school_for_receipt(conn,actor.school_id),receipts=receipts,fmt=format or settings['receipt_format'],copies=settings.get('receipt_copies') or 1)
  return Response(data,media_type='application/pdf',headers={**_PDF_HEADERS,'Content-Disposition':'inline; filename="recus_selection.pdf"'})

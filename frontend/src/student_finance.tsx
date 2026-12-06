@@ -38,8 +38,9 @@ export function StudentFinancePanel({token, studentId, can}: {token: string; stu
 
   return <section className="sf-root" aria-labelledby="sf-title">
     <header className="sf-head"><h4 id="sf-title">Situation financière</h4>{data && <small>{data.student.year_label} · {data.student.class_label}</small>}
-      {can('students.account.export') && data && <button type="button" className="sf-link" onClick={() => void statement()}>Relevé PDF</button>}</header>
+      {can('students.account.export') && data && !data.class_copy && <button type="button" className="sf-link" onClick={() => void statement()}>Relevé PDF</button>}</header>
     {err ? <p className="sf-empty" role="alert">{err}</p> : !data ? <div className="sf-skel"><i/><i/><i/></div> : <>
+      {data.class_copy && <p className="sf-empty">Copie des frais en {(data.class_copy_currencies ?? ['CDF']).map(currency => currency === 'CDF' ? 'francs congolais' : 'dollars').join(' et ')}. L’historique détaillé et les reçus seront disponibles au retour de la connexion.</p>}
       {data.summary.length === 0 ? <p className="sf-empty">Aucun frais n’est encore généré pour l’inscription de cette année.</p>
         : <div className="sf-sum">{data.summary.map(s => <div key={s.currency} className={Number(s.balance) > 0 ? 'due' : 'ok'}>
           <span>{s.currency === 'CDF' ? 'Francs congolais' : 'Dollars'}</span>
@@ -48,7 +49,7 @@ export function StudentFinancePanel({token, studentId, can}: {token: string; stu
           <small>{money(s.paid, s.currency)} payés sur {money(s.net_expected, s.currency)} · {s.recovery_rate.toLocaleString('fr-FR')} %</small></div>)}</div>}
       <div className="sf-tabs" role="tablist">
         <button role="tab" aria-selected={view === 'charges'} className={view === 'charges' ? 'on' : ''} onClick={() => setView('charges')}>Frais ({data.charges.length})</button>
-        <button role="tab" aria-selected={view === 'payments'} className={view === 'payments' ? 'on' : ''} onClick={() => setView('payments')}>Paiements ({data.payments.length})</button>
+        <button role="tab" aria-selected={view === 'payments'} className={view === 'payments' ? 'on' : ''} onClick={() => setView('payments')}>Paiements{data.class_copy ? '' : ` (${data.payments.length})`}</button>
         {view === 'charges' && <label className="sf-only"><input type="checkbox" checked={onlyOpen} onChange={e => setOnlyOpen(e.target.checked)}/> Seulement les impayés</label>}
       </div>
       {view === 'charges' ? <div className="sf-table" role="table" aria-label="Frais de l’élève">
@@ -68,7 +69,7 @@ export function StudentFinancePanel({token, studentId, can}: {token: string; stu
         {data.payments.map(p => <div className={`sf-row sf-pay${p.status !== 'VALIDE' ? ' void' : ''}`} role="row" key={p.payment_id ?? p.receipt_no}>
           <span>{can('finance.receipts.reprint') && p.payment_id ? <button type="button" className="sf-link" onClick={() => void receipt(p.payment_id, p.receipt_no)} title="Réimprimer le reçu">{p.receipt_no}</button> : <b>{p.receipt_no}</b>}</span>
           <span>{dt(p.paid_at)}</span><span>{MODE[p.mode] ?? p.mode}</span><span><b>{money(p.amount, p.currency)}</b></span><span><em className={`sf-chip ${p.status === 'VALIDE' ? 'ok' : 'due'}`}>{PAY[p.status] ?? p.status}</em></span></div>)}
-        {data.payments.length === 0 && <p className="sf-empty">Aucun paiement enregistré pour cette inscription.</p>}
+        {data.payments.length === 0 && <p className="sf-empty">{data.class_copy ? 'Historique indisponible dans la copie de classe.' : 'Aucun paiement enregistré pour cette inscription.'}</p>}
       </div>}
     </>}
   </section>;

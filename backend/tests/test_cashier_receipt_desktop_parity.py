@@ -150,3 +150,13 @@ def test_thermal_receipt_identifies_cashier_and_distinguishes_tranches_from_mont
     assert "Paiement de la 1re tranche" in content
     assert "09/2026" not in content
     assert content.count("Novembre 2026") == content.count("Juin 2027") == 1
+
+
+def test_offline_copy_identifies_the_original_payment_without_numbering_a_new_duplicate():
+    for fmt in ("58MM", "80MM", "A5", "A4"):
+        receipt = {**_receipt(), "copy_no": 3, "offline_copy": True}
+        pdf = PdfReader(BytesIO(receipt_pdf(school={"name": "École"}, receipts=[receipt], fmt=fmt)))
+        text = pdf.pages[0].extract_text()
+        assert "COPIE HORS CONNEXION" in text
+        assert "REC-2026-000123" in text
+        assert "DUPLICATA" not in text

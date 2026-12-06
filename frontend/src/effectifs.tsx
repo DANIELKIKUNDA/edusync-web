@@ -1,12 +1,13 @@
+import {localDay} from './offline/screen_copies';
 import { toast } from 'sonner';
 import {ContributionRegister} from './schooling_parity_ui';
 import { friendlyError, reportTechnical } from './platform/errors';
 import {exportManaged,previewPdf} from './document_io';
-import React,{useEffect,useMemo,useState} from 'react';
+import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {
   getStructureSelector,ContributionType,DepositRow,EffectifsCounts,EffectifsMovement,EffectifsOverview,EffectifsRow,EffectifsScope,
   fetchDepositsExport,fetchEffectifsExport,getDepositRegister,getEffectifsCounts,getEffectifsMovements,getEffectifsOverview,
-  getStudent,listContributionTypes,listStudents,recordMaterialDeposit,SchoolingStudent
+  getStudent,depositEnrollmentRows,listContributionTypes,listStudents,recordMaterialDeposit,SchoolingStudent
 } from './api';
 import './schooling_kit.css';
 import './effectifs.css';
@@ -41,7 +42,9 @@ export default function EffectifsPage({token,permissions,schoolName,yearId}:Prop
  const allowed=(t:Tab)=>t==='movements'?canMoves:can(t==='class'?'headcounts.by_class.read':t==='section'?'headcounts.by_section.read':'headcounts.by_option.read');
  const firstTab=(['class','section','option'] as Tab[]).find(allowed)??'section';
  const [tab,setTab]=useState<Tab>(firstTab);
- const [mode,setMode]=useState<Mode>('headcounts');
+ const canHeadcounts=can('headcounts.read');
+ const canDeposits=can('contributions.register.read');
+ const [mode,setMode]=useState<Mode>(canHeadcounts || !canDeposits ? 'headcounts' : 'deposits');
  const [scopeChoices,setScopeChoices]=useState<[EffectifsScope,string][]>([]);
  const detailCapability=tab==='movements'?'headcounts.movements.read':tab==='class'?'headcounts.by_class.read':tab==='section'?'headcounts.by_section.read':'headcounts.by_option.read';
  const scopeCapability=mode==='deposits'?'contributions.register.read':can(detailCapability)?detailCapability:'headcounts.read';
@@ -57,22 +60,40 @@ export default function EffectifsPage({token,permissions,schoolName,yearId}:Prop
  const [movementType,setMovementType]=useState('');
  const [showDeposit,setShowDeposit]=useState(false);
  const dq=useDebounced(q);
+ const registerKey=JSON.stringify([mode,scope,yearId,dq,movementType]);
+ const [registerPage,setRegisterPage]=useState({key:'',index:0});
+ const pageIndex=registerPage.key===registerKey?registerPage.index:0;
+ const pageSize=mode==='deposits'?100:50;
+ const changePage=(index:number)=>setRegisterPage({key:registerKey,index});
+
+ const requestVersion=useRef(0);
  useLive(['headcounts','students'],()=>refresh());   // live: what another member records here appears without reloading (2026-11-01)
  async function refresh(){
+   const version=++requestVersion.current;
    setBusy(true);setError('');
    try{
-     const o=await getEffectifsOverview(token,scope,yearId);setOverview(o);
-     if(mode==='headcounts'){
-       if(tab==='movements') setMovements(await getEffectifsMovements(token,scope,{yearId,q:dq,eventType:movementType||undefined}));
-       else if(allowed(tab))setCounts(await getEffectifsCounts(token,tab,scope,yearId));
-       else setCounts(null);
-     }else{
-       setDeposits(await getDepositRegister(token,scope,{yearId,q:dq}));
+     if(mode==='deposits'){
+       const value=await getDepositRegister(token,scope,{yearId,q:dq,limit:pageSize,offset:pageIndex*pageSize});
+       if(version===requestVersion.current)setDeposits(value);
+       return;
      }
-   }catch(e){setError(friendlyError(e))}
-   finally{setBusy(false)}
+     const overviewRead=canHeadcounts ? getEffectifsOverview(token,scope,yearId).then(value=>{
+       if(version===requestVersion.current)setOverview(value);
+     }).catch(error=>{
+       if(version===requestVersion.current){setOverview(null);setError(friendlyError(error))}
+     }) : Promise.resolve();
+     if(tab==='movements'){
+       const value=await getEffectifsMovements(token,scope,{yearId,q:dq,eventType:movementType||undefined,limit:pageSize,offset:pageIndex*pageSize});
+       if(version===requestVersion.current)setMovements(value);
+     }else{
+       const value=allowed(tab) ? await getEffectifsCounts(token,tab,scope,yearId) : null;
+       if(version===requestVersion.current)setCounts(value);
+     }
+     await overviewRead;
+   }catch(e){if(version===requestVersion.current)setError(friendlyError(e))}
+   finally{if(version===requestVersion.current)setBusy(false)}
  }
- useEffect(()=>{void refresh()},[token,scope,tab,mode,yearId,dq,movementType]);
+ useEffect(()=>{void refresh();return ()=>{requestVersion.current++}},[token,scope,tab,mode,yearId,dq,movementType,canHeadcounts,pageIndex,pageSize]);
  useEffect(()=>{setRowFilter('')},[tab,scope]);
  const allRows=counts?.items??[];const total=counts?.total;
  const rows=useMemo(()=>{const f=rowFilter.trim().toLowerCase();return f?allRows.filter(r=>`${r.section} ${r.label} ${r.code}`.toLowerCase().includes(f)):allRows},[allRows,rowFilter]);
@@ -81,15 +102,15 @@ export default function EffectifsPage({token,permissions,schoolName,yearId}:Prop
  async function exportNow(kind:'pdf'|'xlsx'|'print'){try{const group=tab==='movements'?'class':tab;const blob=await fetchEffectifsExport(token,kind,group,scope,overview?.academic_year.id);const name=`effectifs_${group}.${kind==='xlsx'?'xlsx':'pdf'}`;if(kind==='print')previewPdf(blob);else await exportManaged(blob,{school:schoolName,academicYear:overview?.academic_year.label,module:'Effectifs & dépôts',category:'Effectifs',filename:name})}catch(e){setError(friendlyError(e))}}
  const go=(m:Mode,t?:Tab)=>{setMode(m);if(t)setTab(allowed(t)?t:firstTab)};
  return <div className="effectifsPage">
-  <div className="fxHero"><div><div className="eyebrow">SCOLARITÉ</div><h2>Effectifs & dépôts</h2><p>Lecture annuelle certifiée F/G/T, mouvements et registre des contributions matérielles{overview?` · ${overview.academic_year.label}`:''}.</p></div><div className="fxMode" role="tablist"><button role="tab" aria-selected={mode==='headcounts'} className={mode==='headcounts'?'active':''} onClick={()=>setMode('headcounts')}><Icon name="students"/>Effectifs</button>{can('contributions.register.read')&&<button role="tab" aria-selected={mode==='deposits'} className={mode==='deposits'?'active':''} onClick={()=>setMode('deposits')}><Icon name="box"/>Dépôts matériels</button>}</div></div>
+  <div className="fxHero"><div><div className="eyebrow">SCOLARITÉ</div><h2>Effectifs & dépôts</h2><p>Lecture annuelle certifiée F/G/T, mouvements et registre des contributions matérielles{overview?` · ${overview.academic_year.label}`:''}.</p></div><div className="fxMode" role="tablist">{canHeadcounts&&<button role="tab" aria-selected={mode==='headcounts'} className={mode==='headcounts'?'active':''} onClick={()=>setMode('headcounts')}><Icon name="students"/>Effectifs</button>}{can('contributions.register.read')&&<button role="tab" aria-selected={mode==='deposits'} className={mode==='deposits'?'active':''} onClick={()=>setMode('deposits')}><Icon name="box"/>Dépôts matériels</button>}</div></div>
   <div className="fxScope" role="group" aria-label="Périmètre">{scopeChoices.map(([v,l])=><button key={v} aria-pressed={scope===v} className={scope===v?'active':''} onClick={()=>setScope(v)}>{l}</button>)}</div>
   {error&&<div className="error" role="alert">{error}</div>}
   <div className="fxKpis fx2Kpis">
-   <button type="button" onClick={()=>go('headcounts','class')}><i><Icon name="students"/></i><div><b>{overview?nf(overview.active_students):'—'}</b><span>Élèves actifs</span><small>{overview?`${nf(overview.active_girls)} filles • ${nf(overview.active_boys)} garçons`:'Chargement…'}</small></div></button>
+   {canHeadcounts&&<><button type="button" onClick={()=>go('headcounts','class')}><i><Icon name="students"/></i><div><b>{overview?nf(overview.active_students):'—'}</b><span>Élèves actifs</span><small>{overview?`${nf(overview.active_girls)} filles • ${nf(overview.active_boys)} garçons`:'Chargement…'}</small></div></button>
    <button type="button" onClick={()=>go('headcounts','class')}><i><Icon name="classes"/></i><div><b>{overview?nf(overview.active_classes):'—'}</b><span>Classes actives</span><small>{overview?.academic_year.label??'Année active'}</small></div></button>
    <button type="button" onClick={()=>go('headcounts','section')}><i><Icon name="average"/></i><div><b>{overview?.average_per_class??'—'}</b><span>Moyenne</span><small>élèves / classe · voir par section</small></div></button>
    <button type="button" onClick={()=>go('headcounts','class')}><i><Icon name="girl"/></i><div><b>{girlsShare===null?'—':`${girlsShare} %`}</b><span>Part des filles</span><small>parmi les élèves actifs</small></div></button>
-   <button type="button" onClick={()=>go('headcounts',canMoves?'movements':'class')}><i><Icon name="move"/></i><div><b>{moves===null?'—':nf(moves)}</b><span>Abandons & transferts</span><small>{moves===null?'ouvrez un tableau d’effectifs':canMoves?'voir les mouvements':'colonnes du tableau par classe'}</small></div></button>
+   <button type="button" onClick={()=>go('headcounts',canMoves?'movements':'class')}><i><Icon name="move"/></i><div><b>{moves===null?'—':nf(moves)}</b><span>Abandons & transferts</span><small>{moves===null?'ouvrez un tableau d’effectifs':canMoves?'voir les mouvements':'colonnes du tableau par classe'}</small></div></button></>}
    {can('contributions.register.read')&&<button type="button" onClick={()=>go('deposits')}><i><Icon name="box"/></i><div><b>{mode==='deposits'?nf(deposits.total):'›'}</b><span>Dépôts matériels</span><small>registre exigé / déposé / reste</small></div></button>}
   </div>
   {mode==='headcounts'?<section className="fxPanel">
@@ -103,7 +124,8 @@ export default function EffectifsPage({token,permissions,schoolName,yearId}:Prop
      {total&&!rowFilter&&<div className="fxDataRow total"><span/><strong>Total général</strong><FgtCell r={total.enrolled}/><FgtCell r={total.abandoned}/><FgtCell r={total.transferred}/><FgtCell r={total.active}/></div>}
      {!busy&&rows.length===0&&<div className="fxEmpty">{rowFilter?`Aucune ligne ne correspond à « ${rowFilter} ».`:'Aucun effectif dans ce périmètre pour l’année consultée.'}</div>}</div></div>
    </>:<MovementsView items={movements.items} total={movements.total} busy={busy} q={q} setQ={setQ} type={movementType} setType={setMovementType}/>}
-  </section>:<DepositsView token={token} scope={scope} deposits={deposits} busy={busy} can={can} q={q} setQ={setQ} refresh={refresh} show={showDeposit} setShow={setShowDeposit} yearId={overview?.academic_year.id} schoolName={schoolName}/>}
+   {tab==='movements'&&<RegisterPagination total={movements.total} index={pageIndex} size={pageSize} busy={busy} onChange={changePage}/>}
+  </section>:<DepositsView token={token} scope={scope} deposits={deposits} busy={busy} can={can} q={q} setQ={setQ} refresh={refresh} show={showDeposit} setShow={setShowDeposit} yearId={yearId || overview?.academic_year.id} schoolName={schoolName} pagination={<RegisterPagination total={deposits.total} index={pageIndex} size={pageSize} busy={busy} onChange={changePage}/>}/>}
  </div>
 }
 
@@ -130,7 +152,17 @@ function MovementsView({items,total,busy,q,setQ,type,setType}:{items:EffectifsMo
    {items.map(m=><div className="fxMoveRow" key={m.id}><span>{dateFr(m.effective_date)}</span><span><b>{m.student_name}</b><small>{m.matricule}</small></span><span>{m.class_label}<small>{m.section_label}</small></span><span><em className={`movement ${m.event_type.toLowerCase()}`}>{MOVE_FR[m.event_type]??m.event_type}</em></span><span>{m.reason}<small>{m.destination||''}</small></span></div>)}
    {!busy&&items.length===0&&<div className="fxEmpty">{q||type?'Aucun mouvement ne correspond à ces critères.':'Aucun mouvement enregistré dans ce périmètre pour l’année consultée.'}</div>}</div></div>}
 
-function DepositsView({token,scope,deposits,busy,can,q,setQ,refresh,show,setShow,yearId,schoolName}:{token:string;scope:EffectifsScope;deposits:{items:DepositRow[];total:number};busy:boolean;can:(p:string)=>boolean;q:string;setQ:(x:string)=>void;refresh:()=>Promise<void>;show:boolean;setShow:(v:boolean)=>void;yearId?:string;schoolName:string}){
+function RegisterPagination({total,index,size,busy,onChange}:{total:number;index:number;size:number;busy:boolean;onChange:(index:number)=>void}){
+ if(total<=size&&index===0)return null;
+ const last=Math.max(0,Math.ceil(total/size)-1);
+ return <nav className="fxActions fxRegisterPages" aria-label="Pagination du registre">
+   <button type="button" disabled={busy||index===0} onClick={()=>onChange(Math.min(last,index-1))}>Précédent</button>
+   <span aria-live="polite">Page {index+1} sur {last+1}</span>
+   <button type="button" disabled={busy||index>=last} onClick={()=>onChange(index+1)}>Suivant</button>
+ </nav>;
+}
+
+function DepositsView({token,scope,deposits,busy,can,q,setQ,refresh,show,setShow,yearId,schoolName,pagination}:{token:string;scope:EffectifsScope;deposits:{items:DepositRow[];total:number};busy:boolean;can:(p:string)=>boolean;q:string;setQ:(x:string)=>void;refresh:()=>Promise<void>;show:boolean;setShow:(v:boolean)=>void;yearId?:string;schoolName:string;pagination:React.ReactNode}){
  async function exportX(){try{await exportManaged(await fetchDepositsExport(token,scope,yearId),{school:schoolName,module:'Effectifs & dépôts',category:'Dépôts matériels',filename:'registre_depots_materiels.xlsx'})}catch(e){reportTechnical(e,'export dépôts');toast.error(friendlyError(e))}}
  // Totals of the rows shown, per contribution and unit (never mixes units).
  const totals=useMemo(()=>{const m=new Map<string,{label:string;unit:string;qty:number;n:number}>();for(const d of deposits.items){const k=`${d.contribution_label}|${d.unit}`;const c=m.get(k)??{label:d.contribution_label,unit:d.unit,qty:0,n:0};c.qty+=Number(d.quantity)||0;c.n++;m.set(k,c)}return [...m.values()].sort((a,b)=>b.n-a.n)},[deposits.items]);
@@ -138,17 +170,46 @@ function DepositsView({token,scope,deposits,busy,can,q,setQ,refresh,show,setShow
   {totals.length>0&&<div className="fx2Totals" aria-label="Totaux par contribution">{totals.slice(0,6).map(t=><div key={`${t.label}|${t.unit}`}><b>{nf(Math.round(t.qty*1000)/1000)} <small>{t.unit}</small></b><span>{t.label}</span><small>{t.n} dépôt(s) affiché(s)</small></div>)}</div>}
   <div className="fx2Bar"><label className="fx2Search"><Icon name="search"/><input value={q} onChange={e=>setQ(e.target.value)} placeholder="Élève, matricule, contribution…" aria-label="Rechercher un dépôt"/></label><small>{busy?'Recherche…':`${nf(deposits.total)} dépôt(s)`}</small></div>
   <div className="fxDepositTable"><div className="fxDepositRow head"><span>Date</span><span>Élève</span><span>Classe</span><span>Contribution</span><span>Quantité</span><span>Agent</span></div>{deposits.items.map(d=><div className="fxDepositRow" key={d.id}><span>{dateFr(d.deposited_on)}</span><span><b>{d.student_name}</b><small>{d.matricule}</small></span><span>{d.class_label}<small>{d.section_label}</small></span><span>{d.contribution_label}{d.notes&&<small>{d.notes}</small>}</span><span><b>{d.quantity}</b> {d.unit}</span><span>{d.recorded_by_name}</span></div>)}{!busy&&deposits.items.length===0&&<div className="fxEmpty">{q?`Aucun dépôt ne correspond à « ${q} ».`:'Aucun dépôt matériel dans ce périmètre.'}</div>}</div>
-  {can('contributions.register.read')&&<><h3>Registre exigé / déposé / reste</h3><ContributionRegister token={token}/></>}
-  {show&&<DepositDialog token={token} scope={scope} yearId={yearId} onClose={()=>setShow(false)} onSaved={async()=>{setShow(false);toast.success('Dépôt enregistré dans le registre.');await refresh()}}/>}</section>}
+  {pagination}
+  {can('contributions.register.read')&&<><h3>Registre exigé / déposé / reste</h3><ContributionRegister key={scope + (yearId ?? "")} token={token} scope={scope} yearId={yearId}/></>}
+  {show&&<DepositDialog token={token} scope={scope} yearId={yearId} onClose={()=>setShow(false)} onSaved={async queued=>{
+    setShow(false);
+    if(queued){
+      toast.success('Dépôt enregistré sur cet appareil.',{description:'Il sera envoyé au retour de la connexion.'});
+      return;
+    }
+    toast.success('Dépôt enregistré dans le registre.');
+    await refresh();
+  }}/>}</section>}
 
-function DepositDialog({token,scope,yearId,onClose,onSaved}:{token:string;scope:EffectifsScope;yearId?:string;onClose:()=>void;onSaved:()=>Promise<void>}){
+function DepositDialog({token,scope,yearId,onClose,onSaved}:{token:string;scope:EffectifsScope;yearId?:string;onClose:()=>void;onSaved:(queued:boolean)=>Promise<void>}){
  const [search,setSearch]=useState('');const [students,setStudents]=useState<SchoolingStudent[]>([]);const [selected,setSelected]=useState<SchoolingStudent|null>(null);const [types,setTypes]=useState<ContributionType[]>([]);const [typeId,setTypeId]=useState('');const [qty,setQty]=useState('1');const [notes,setNotes]=useState('');const [error,setError]=useState('');const [saving,setSaving]=useState(false);const [looking,setLooking]=useState(false);
  const ds=useDebounced(search,280);
  useEffect(()=>{void listContributionTypes(token).then(setTypes).catch(e=>setError(friendlyError(e)))},[token]);
  useEffect(()=>{const t=ds.trim();if(t.length<2){setStudents([]);return}setLooking(true);listStudents(token,{q:t,limit:8}).then(r=>setStudents(r.items)).catch(e=>setError(friendlyError(e))).finally(()=>setLooking(false))},[ds,token]);
  useEffect(()=>{const k=(e:KeyboardEvent)=>{if(e.key==='Escape')onClose()};window.addEventListener('keydown',k);return()=>window.removeEventListener('keydown',k)},[onClose]);
  const type=types.find(t=>t.id===typeId);const n=Number(qty);const ok=!!selected&&!!typeId&&n>0&&!!yearId;
- async function save(){if(!ok||saving)return;setSaving(true);setError('');try{const full=await getStudent(token,selected!.id);const enrollment=(full.enrollments||[]).find(e=>e.academic_year_id===yearId&&e.status!=='CANCELLED');if(!enrollment)throw new Error('Cet élève n’a pas d’inscription active dans l’année consultée');await recordMaterialDeposit(token,{enrollment_id:enrollment.id,contribution_type_id:typeId,quantity:n,notes,scope});await onSaved()}catch(e){setError(friendlyError(e))}finally{setSaving(false)}}
+ async function save(){
+   if(!ok||saving||!selected)return;
+   setSaving(true);
+   setError('');
+   const depositedOn=localDay(new Date());
+   try{
+     const register=await depositEnrollmentRows(token,scope,yearId).catch(()=>null);
+     let enrollmentId=register?.rows.find(row=>row.student_id===selected.id)?.enrollment_id;
+     if(!enrollmentId){
+       const full=await getStudent(token,selected.id);
+       enrollmentId=full.enrollments?.find(e=>e.academic_year_id===yearId&&e.status!=='CANCELLED')?.id;
+     }
+     if(!enrollmentId)throw new Error('Cet élève n’a pas d’inscription active dans l’année consultée');
+     const result=await recordMaterialDeposit(token,{
+       enrollment_id:enrollmentId, contribution_type_id:typeId, quantity:n, notes, scope, deposited_on:depositedOn
+     });
+     await onSaved(result?.offline_queued===true);
+   }catch(e){setError(friendlyError(e))}
+   finally{setSaving(false)}
+ }
+
  return <div className="kp-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)onClose()}}><div className="kp-dialog fx2Dialog" role="dialog" aria-modal="true" aria-labelledby="fx2-dep-title">
   <header className="kp-dhead"><span className="kp-dicon"><Icon name="box"/></span><div><h3 id="fx2-dep-title">Nouveau dépôt matériel</h3><p>Une ligne est ajoutée au registre. L’historique n’est jamais écrasé.</p></div><button type="button" className="kp-close" aria-label="Fermer" onClick={onClose}><Icon name="close"/></button></header>
   <div className="kp-dbody">

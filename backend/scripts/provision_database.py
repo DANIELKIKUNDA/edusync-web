@@ -255,6 +255,7 @@ def main() -> None:
             ("0137_finance_enrollment_deferrals", "0137_finance_enrollment_deferrals.sql"),
             # 2026-12-01: cancel one line of an executed finance-history takeover (append-only counter-entry).
             ("0138_finance_history_line_cancellations", "0138_finance_history_line_cancellations.sql"),
+            ("0139_rbac_school_role_guard", "0139_rbac_school_role_guard.sql"),
         ]
         # CI only (rbac-contract job): stop after a given migration to snapshot the state BEFORE a later one.
         until = os.environ.get("EDUSYNC_MIGRATE_UNTIL", "").strip()

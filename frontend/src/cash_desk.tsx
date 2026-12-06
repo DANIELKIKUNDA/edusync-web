@@ -1,3 +1,4 @@
+import {CashMovementDetails} from './cash_movement_details';
 // Caisse, industrialised (owner request 2026-10-25: « le ui et le ux sont tellement banals, inspire-toi du desktop ; il faut
 // voir les caisses passées et exporter la caisse »). Desktop CashPage (app/ui/operations_pages.py): state of the day,
 // entries / outflows / balance per currency, the journal of movements, expense, closing with the counted amounts, PDF.
@@ -5,7 +6,7 @@
 import React, {useEffect, useMemo, useState} from 'react';
 import {createPortal} from 'react-dom';
 import {toast} from 'sonner';
-import {cashClose, cashCurrent, cashDaySummary, cashJournal, cashOpen, cashSessionJournalFile, cashSessions, cashSessionsXlsx, type CashSession, type CashSessionRow, type CashSessionsPage} from './api';
+import {cashClose, cashCurrent, cashDaySummary, cashJournal, cashOpen, cashSessionJournalFile, cashSessions, cashSessionsXlsx, type CashJournalMovement, type CashSession, type CashSessionRow, type CashSessionsPage} from './api';
 import {CashExpenseForm, SchoolDayPanel, useReversal} from './cash_controls';
 import {listOutbox} from './offline/outbox';
 import {exportManaged, previewPdf} from './document_io';
@@ -25,7 +26,8 @@ const validAmount = (s: string) => /^\d+([.,]\d{1,2})?$/.test(s.trim());
 const hm = (v?: string | null) => v ? new Date(v).toLocaleTimeString('fr-FR', {hour: '2-digit', minute: '2-digit'}) : '—';
 const dayFr = (v: string) => new Date(`${v}T12:00:00`).toLocaleDateString('fr-FR', {weekday: 'short', day: '2-digit', month: 'short', year: 'numeric'});
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const KIND: Record<string, string> = {RECEIPT: 'Encaissement', EXPENSE: 'Dépense', REMBOURSEMENT: 'Remboursement', ANNULATION: 'Annulation'};
+const KIND: Record<string, string> = {RECEIPT: 'Encaissement', EXPENSE: 'Dépense', REMBOURSEMENT: 'Remboursement', ANNULATION: 'Annulation', ADVANCE_FUND: 'Fonds anticipé'};
+const isCashEntry = (kind: string) => kind === 'RECEIPT' || kind === 'ADVANCE_FUND';
 const outflow = (x: CashSession['cdf']) => fromCents(cents(x.expenses) + cents((x as any).reversals));
 const revealMobileField=(el:HTMLElement)=>{if(!window.matchMedia?.('(max-width: 800px)').matches)return;window.setTimeout(()=>el.scrollIntoView({block:'center',behavior:'smooth'}),180)};
 
@@ -56,9 +58,22 @@ export function CashDeskPro({token, can, schoolName}: {token: string; can: (p: s
     setCurrent(c); setErr(failed && !c && !lastCash ? friendlyError(failed) : '');
     let j: Awaited<ReturnType<typeof cashJournal>> | null = null;
     if (c && c.id !== 'offline') { try { j = await cashJournal(token, c.id); } catch { /* offline, not cached */ } }
-    if (c) { const local = pend.filter(r => r.kind === 'PAYMENT' || r.kind === 'SALE' || r.kind === 'EXPENSE').map(r => { const b = JSON.parse(r.body || '{}');
-        return {created_at: r.createdAt, kind: r.kind === 'EXPENSE' ? 'EXPENSE' : 'RECEIPT', reference: `En attente · ${r.label}`, amount: String(b.amount ?? (b.lines ?? []).reduce((t: number, l: any) => t + Number(l.amount || 0), 0)), currency: b.currency ?? b.lines?.[0]?.currency ?? 'CDF', pending: true}; });
-      j = {session: j?.session ?? c, items: [...(j?.items ?? []), ...local] as any}; }
+    if (c) {
+      const local = pend.filter(r => ['PAYMENT', 'SALE', 'EXPENSE'].includes(r.kind)).flatMap((row): CashJournalMovement[] => {
+        const body = JSON.parse(row.body || '{}');
+        const lines: {currency?: string; amount?: string}[] = Array.isArray(body.lines) ? body.lines : [body];
+        const amounts = new Map<Cur, bigint>();
+        for (const line of lines) {
+          if (line.currency !== 'CDF' && line.currency !== 'USD') continue;
+          amounts.set(line.currency, (amounts.get(line.currency) ?? 0n) + cents(line.amount));
+        }
+        return [...amounts].map(([currency, value]) => ({
+          created_at: row.createdAt, kind: row.kind === 'EXPENSE' ? 'EXPENSE' : 'RECEIPT',
+          reference: `En attente · ${row.label}`, amount: fromCents(value), currency, pending: true,
+        }));
+      });
+      j = {session: j?.session ?? c, items: [...(j?.items ?? []), ...local]};
+    }
     setJournal(j); setLoaded(true);
   }
   useEffect(() => { const h = () => { void refresh(); }; window.addEventListener('edusync:outbox', h); return () => window.removeEventListener('edusync:outbox', h); }, [token]);
@@ -111,17 +126,20 @@ async function exportSession(token: string, id: string, kind: 'pdf' | 'xlsx', sc
 
 function SessionJournal({items, canReverse, onReverse, title}: {items: Awaited<ReturnType<typeof cashJournal>>['items']; canReverse: boolean; onReverse?: (id: string, ref: string) => void; title: string}) {
   const [dir, setDir] = useState<'ALL' | 'IN' | 'OUT'>('ALL'); const [q, setQ] = useState('');
-  const rows = useMemo(() => items.filter((x: any) => (dir === 'ALL' || (dir === 'IN') === (x.kind === 'RECEIPT')) && (!q.trim() || `${x.reference} ${KIND[x.kind] ?? x.kind}`.toLowerCase().includes(q.trim().toLowerCase()))), [items, dir, q]);
-  const totals = useMemo(() => { const t: Record<string, {in: bigint; out: bigint}> = {}; for (const x of items as any[]) { const k = x.currency; t[k] ??= {in: 0n, out: 0n}; if (x.kind === 'RECEIPT') t[k].in += cents(x.amount); else t[k].out += cents(x.amount); } return t; }, [items]);
+  const rows = useMemo(() => items.filter((x) => (dir === 'ALL' || (dir === 'IN') === isCashEntry(x.kind)) && (!q.trim() || `${x.reference} ${KIND[x.kind] ?? x.kind}`.toLowerCase().includes(q.trim().toLowerCase()))), [items, dir, q]);
+  const totals = useMemo(() => { const t: Record<string, {in: bigint; out: bigint}> = {}; for (const x of items) { const k = x.currency; t[k] ??= {in: 0n, out: 0n}; if (isCashEntry(x.kind)) t[k].in += cents(x.amount); else t[k].out += cents(x.amount); } return t; }, [items]);
   return <section className="cd-card"><header className="cd-cardHead"><div><h4>{title}</h4><small>{items.length} mouvement(s){Object.entries(totals).map(([c, t]) => ` · ${c === 'CDF' ? 'FC' : c} : +${money(fromCents(t.in), c as Cur)} / −${money(fromCents(t.out), c as Cur)}`).join('')}</small></div>
     <div className="cd-tools"><div className="cd-seg" role="group" aria-label="Sens">{([['ALL', 'Tout'], ['IN', 'Entrées'], ['OUT', 'Sorties']] as const).map(([k, l]) => <button key={k} type="button" aria-pressed={dir === k} className={dir === k ? 'on' : ''} onClick={() => setDir(k)}>{l}</button>)}</div>
       <label className="cd-search"><NavGlyph g="search" size={15}/><input value={q} onFocus={e=>revealMobileField(e.currentTarget)} onChange={e => setQ(e.target.value)} placeholder="Reçu, libellé…" aria-label="Rechercher un mouvement"/></label></div></header>
     <div className="cd-table" role="table" aria-label={title}><div className="cd-row cd-th" role="row"><span>Heure</span><span>Opération</span><span>Référence</span><span>Montant</span><span/></div>
-      {rows.map((x: any, i) => <div className={`cd-row${x.reversed ? ' void' : ''}${x.pending ? ' cd-pending' : ''}`} role="row" key={i}>
+      {rows.map((x, i) => <div className={`cd-row${x.reversed ? ' void' : ''}${x.pending ? ' cd-pending' : ''}`} role="row" key={i}>
         <span>{new Date(x.created_at).toLocaleTimeString('fr-FR')}</span>
-        <span><em className={`cd-chip ${x.kind === 'RECEIPT' ? 'in' : 'out'}`}>{x.kind === 'RECEIPT' ? (x.reversed ? 'Entrée contre-opérée' : 'Entrée') : KIND[x.kind] ?? x.kind}</em></span>
-        <span>{x.reference}</span><span className={x.kind === 'RECEIPT' ? 'cd-in' : 'cd-out'}>{x.kind === 'RECEIPT' ? '+' : '−'}{money(x.amount, x.currency)}</span>
-        <span>{canReverse && onReverse && x.kind === 'RECEIPT' && !x.reversed && x.payment_id && <button type="button" className="cd-link" onClick={() => onReverse(x.payment_id, x.reference)}>Contre-opération</button>}</span></div>)}
+        <span><em className={`cd-chip ${isCashEntry(x.kind) ? 'in' : 'out'}`}>{x.kind === 'RECEIPT' ? (x.reversed ? 'Entrée contre-opérée' : 'Entrée') : KIND[x.kind] ?? x.kind}</em></span>
+        <span>{x.reference}</span><span className={isCashEntry(x.kind) ? 'cd-in' : 'cd-out'}>{isCashEntry(x.kind) ? '+' : '−'}{money(x.amount, x.currency)}</span>
+        <span>{canReverse && onReverse && x.kind === 'RECEIPT' && !x.reversed && x.payment_id && <button type="button" className="cd-link" onClick={() => { if (x.payment_id) onReverse(x.payment_id, x.reference); }}>Contre-opération</button>}</span>
+        <CashMovementDetails createdAt={x.created_at} reference={x.reference} description={KIND[x.kind] ?? x.kind}
+          amount={x.amount} currency={x.currency} party={x.party} classLabel={x.class_label} reason={x.reason}
+          allocation={x.allocation_detail} pending={x.pending} reversed={x.reversed}/></div>)}
       {rows.length === 0 && <p className="cd-empty">{items.length ? 'Aucun mouvement dans ce filtre.' : 'Aucun mouvement pour le moment.'}</p>}</div></section>;
 }
 
@@ -226,8 +244,8 @@ function SessionDrawer({token, can, session: row, schoolName, onClose}: {token: 
     foot={<>{can('finance.cash.journal.export') && <><button type="button" className="cd-btn" onClick={() => void exportSession(token, session.id, 'pdf', schoolName)}><NavGlyph g="doc" size={17}/>Journal PDF</button>
       <button type="button" className="cd-btn" onClick={() => void exportSession(token, session.id, 'xlsx', schoolName, session.business_date)}><NavGlyph g="sheet" size={17}/>Excel</button></>}<button type="button" className="cd-btn primary" onClick={onClose}>Fermer</button></>}>
     <div className="cd-sumTable" role="table" aria-label="Synthèse"><div className="cd-srow cd-th"><span>Devise</span><span>Fond</span><span>Entrées</span><span>Sorties</span><span>Théorique</span><span>Compté</span><span>Écart</span></div>
-      {(['CDF', 'USD'] as Cur[]).map(c => { const x = session[c.toLowerCase() as 'cdf']; return <div className="cd-srow" key={c}><span><b>{c === 'CDF' ? 'FC' : 'USD'}</b></span><span>{money(x.opening, c)}</span><span>{money(x.receipts, c)}</span><span>{money(outflow(x), c)}</span>
-        <span><b>{money(x.expected_cash, c)}</b></span><span>{x.counted != null ? money(x.counted, c) : '—'}</span><span className={x.variance && cents(x.variance) !== 0n ? 'cd-out' : ''}>{x.variance != null ? money(x.variance, c) : '—'}</span></div>; })}</div>
+      {(['CDF', 'USD'] as Cur[]).map(c => { const x = session[c.toLowerCase() as 'cdf']; return <div className="cd-srow" key={c}><span><b>{c === 'CDF' ? 'FC' : 'USD'}</b></span><span data-label="Fond">{money(x.opening, c)}</span><span data-label="Entrées">{money(x.receipts, c)}</span><span data-label="Sorties">{money(outflow(x), c)}</span>
+        <span data-label="Théorique"><b>{money(x.expected_cash, c)}</b></span><span data-label="Compté">{x.counted != null ? money(x.counted, c) : '—'}</span><span data-label="Écart" className={x.variance && cents(x.variance) !== 0n ? 'cd-out' : ''}>{x.variance != null ? money(x.variance, c) : '—'}</span></div>; })}</div>
     {session.close_note && <p className="cd-note"><b>Note de clôture :</b> {session.close_note}</p>}
     {err && <div className="error" role="alert">{err}</div>}
     {j ? <SessionJournal items={j.items} canReverse={false} title="Journal"/> : !err && <div className="cd-skel"><i/><i/></div>}
@@ -238,14 +256,14 @@ function SessionDrawer({token, can, session: row, schoolName, onClose}: {token: 
 function Supervision({token, can}: {token: string; can: (p: string) => boolean}) {
   const [day, setDay] = useState(iso(new Date())); const [global, setGlobal] = useState<any>(null); const [err, setErr] = useState('');
   useEffect(() => { if (!can('finance.cash.other.read')) return; setErr(''); cashDaySummary(token, day).then(setGlobal).catch(e => setErr(friendlyError(e))); }, [token, day]);
-  const row = (currency: Cur, x: any) => <tr key={currency}><th>{currency === 'CDF' ? 'FC' : currency}</th><td>{money(x.opening, currency)}</td><td>{money(x.receipts, currency)}</td>
-    <td>{money(fromCents(cents(x.expenses) + cents(x.reversals) + cents(x.supervisor_reversals)), currency)}</td><td><b>{money(x.expected_cash, currency)}</b></td></tr>;
+  const row = (currency: Cur, x: any) => <tr key={currency}><th data-label="Devise">{currency === 'CDF' ? 'FC' : currency}</th><td data-label="Fonds initiaux">{money(x.opening, currency)}</td><td data-label="Entrées">{money(x.receipts, currency)}</td>
+    <td data-label="Sorties">{money(fromCents(cents(x.expenses) + cents(x.reversals) + cents(x.supervisor_reversals)), currency)}</td><td data-label="Solde théorique"><b>{money(x.expected_cash, currency)}</b></td></tr>;
   return <section className="cd-card cd-superCard">
     <header className="cd-cardHead"><div><h4>Supervision des caisses</h4><small>Contrôle autorisé : toutes les caisses de l’école pour la journée choisie.</small></div>
       <label className="cd-field inline"><span>Journée</span><DateInput value={day} max={iso(new Date())} onChange={e => setDay(e.target.value)}/></label></header>
     {err && <div className="error" role="alert">{err}</div>}
     {can('finance.cash.other.read') && global && <div className="cashGlobal"><b>Situation globale des caisses</b> <small>{global.open_count} ouverte(s) · {global.closed_count} clôturée(s)</small>
-      <div className="cashTableWrap"><table className="cashSummaryTable"><thead><tr><th>Devise</th><th>Fonds initiaux</th><th>Entrées</th><th>Sorties</th><th>Solde théorique global</th></tr></thead>
+      <div className="cashTableWrap mobileCards"><table className="cashSummaryTable"><thead><tr><th>Devise</th><th>Fonds initiaux</th><th>Entrées</th><th>Sorties</th><th>Solde théorique global</th></tr></thead>
         <tbody>{row('CDF', global.currencies.CDF)}{row('USD', global.currencies.USD)}</tbody></table></div></div>}
     <SchoolDayPanel token={token} can={can} day={day}/>
   </section>;

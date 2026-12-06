@@ -8,6 +8,7 @@ import {ProductSalesReport} from './schooling_parity_ui';
 import {friendlyError} from './platform/errors';
 import {formatMoney,formatDate} from './platform/format';
 import {DateInput} from './platform/date_input';
+import {localDay, periodicReportPath} from './offline/screen_copies';
 
 const API = import.meta.env.VITE_API_BASE_URL ?? '/api/v1';
 const auth = (token: string) => ({'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json'});
@@ -24,18 +25,17 @@ type Row = {payment_id: string; paid_day: string; last_name?: string; middle_nam
 type CashLedger = {items: Array<{business_day:string;created_at:string;direction:'ENTREE'|'SORTIE';operation:string;justification?:string;reference?:string;amount:string;currency:string}>;totals:Record<string,{entries:string;outflows:string;net:string}>};
 type Report = {rows: Row[]; totals: Record<string, string>; partial_reporting_mode: string; profile: Profile; cash_ledger?: CashLedger};
 const MODE_LABEL: Record<string, string> = {SEPARATE: 'acomptes présentés à part', INCLUDE: 'acomptes inclus', EXCLUDE_UNTIL_SETTLED: 'reconnus une fois soldés'};
-const iso = (d: Date) => d.toISOString().slice(0, 10);
 function reportActorScope(token:string):string {try {const claims=JSON.parse(atob(token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));if(/^[0-9a-f-]{36}$/i.test(claims.sub)&&/^[0-9a-f-]{36}$/i.test(claims.school_id))return `${claims.school_id}.${claims.sub}`}catch{/* opaque session */}return 'current-session'}
 
 function bounds(type: string, ref: string): [string, string] {
   const d = new Date(ref + 'T00:00:00');
-  if (type === 'HEBDOMADAIRE') { const day = (d.getDay() + 6) % 7; const a = new Date(d); a.setDate(d.getDate() - day); const b = new Date(a); b.setDate(a.getDate() + 6); return [iso(a), iso(b)]; }
-  if (type === 'MENSUEL') { const a = new Date(d.getFullYear(), d.getMonth(), 1); const b = new Date(d.getFullYear(), d.getMonth() + 1, 0); return [iso(a), iso(b)]; }
+  if (type === 'HEBDOMADAIRE') { const day = (d.getDay() + 6) % 7; const a = new Date(d); a.setDate(d.getDate() - day); const b = new Date(a); b.setDate(a.getDate() + 6); return [localDay(a), localDay(b)]; }
+  if (type === 'MENSUEL') { const a = new Date(d.getFullYear(), d.getMonth(), 1); const b = new Date(d.getFullYear(), d.getMonth() + 1, 0); return [localDay(a), localDay(b)]; }
   return [ref, ref];
 }
 
 export function PeriodicReports({token, can, official = true}: {token: string; can: (p: string) => boolean; official?: boolean}) {
-  const today = iso(new Date());
+  const today = localDay(new Date());
   const [officialAllowed, setOfficialAllowed] = useState(false); const [historyAllowed, setHistoryAllowed] = useState(false);
   const [profiles, setProfiles] = useState<Profile[]>([]); const [profile, setProfile] = useState('CONSOLIDE'); const [type, setType] = useState('JOURNALIER');
   const [ref, setRef] = useState(today); const [start, setStart] = useState(today); const [end, setEnd] = useState(today);
@@ -52,7 +52,7 @@ export function PeriodicReports({token, can, official = true}: {token: string; c
             .then(y => setGenerated(y.items)).catch(() => undefined);
       }).catch(e => setError(friendlyError(e)));
   }, [token]);
-  async function run() { try { setError(''); setReport(await getJson<Report>(token, `/finance/reports/periodic${qs({profile_code: profile, period_type: type, start: a, end: b})}`, 'Rapport indisponible')); } catch (e) { setError(friendlyError(e)); } }
+  async function run() { try { setError(''); setReport(await getJson<Report>(token, periodicReportPath(profile, type, a, b), 'Rapport indisponible')); } catch (e) { setError(friendlyError(e)); } }
   async function officialPdf() {
     try { setBusy(true); const payload = JSON.stringify({profile_code: profile, period_type: type, start: a, end: b});
       const slot = `edusync.official-report.request.${reportActorScope(token)}`; const saved = JSON.parse(sessionStorage.getItem(slot) || 'null');

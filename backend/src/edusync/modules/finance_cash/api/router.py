@@ -104,8 +104,11 @@ def journal(session_id:UUID,actor:ActorContext=Depends(require_school_actor),ser
   r=one(c,'SELECT * FROM finance_cash_sessions WHERE id=:id AND school_id=:sid',{'id':str(session_id),'sid':str(actor.school_id)})
   if not r:raise HTTPException(404,'Caisse introuvable')
   if str(r['membership_id'])!=str(actor.membership_id) and 'finance.cash.other.read' not in actor.permissions:raise HTTPException(403,'Cette caisse appartient à un autre caissier')
-  items=c.execute(text("""SELECT p.created_at,'RECEIPT' kind,p.receipt_number reference,p.amount,p.currency,CAST(p.id AS text) payment_id,EXISTS(SELECT 1 FROM finance_payment_reversals x WHERE x.payment_id=p.id) reversed FROM finance_payments p WHERE p.cash_session_id=:id UNION ALL SELECT e.created_at,'EXPENSE',e.label,e.amount,e.currency,NULL,false FROM finance_cash_expenses e WHERE e.cash_session_id=:id UNION ALL SELECT r.performed_at,r.reversal_type,p.receipt_number,r.amount,r.currency,NULL,false FROM finance_payment_reversals r JOIN finance_payments p ON p.id=r.payment_id WHERE r.cash_session_id=:id UNION ALL SELECT f.received_at,'ADVANCE_FUND',f.receipt_number,f.amount,f.currency,NULL,false FROM finance_advance_funds f WHERE f.cash_session_id=:id ORDER BY created_at"""),{'id':str(session_id)}).mappings().all()
-  return {'session':projection(c,r),'items':[dict(x) for x in items]}
+  operations=PostgresCashIntegrityRepository(c).session_operations(actor.school_id,session_id)
+  kinds={'PAIEMENT_ELEVE':'RECEIPT','VENTE_ARTICLE':'RECEIPT','DEPENSE_JOURNALIERE':'EXPENSE','FONDS_ANTICIPE':'ADVANCE_FUND'}
+  fields=('created_at','reference','amount','currency','payment_id','reversed','party','class_label','reason','allocation_detail')
+  items=[{**{key:op.get(key) for key in fields},'kind':kinds.get(op['source'],op['source'])} for op in operations]
+  return {'session':projection(c,r),'items':items}
 
 
 # « Entrées du jour » de la caisse, par type de frais (propriétaire, 29/11/2026 : « quand il amène la souris, ça montre la
@@ -252,6 +255,18 @@ def day_journal_pdf(day:str|None=Query(None),actor:ActorContext=Depends(require_
  r['operations']=_names(services,r['operations']);data=cash_journal_pdf(school_name=name,report=r)
  archive_generated_tx(services,actor,data=data,fmt='PDF',required_capability='finance.cash.journal.export',document_code='finance.cash.journal',title=f"Journal de caisse du {r['day']}",file_name=f"journal_caisse_{r['day']}.pdf")
  return _Stream(_BytesIO(data),media_type='application/pdf',headers={'Content-Disposition':f'inline; filename="journal_caisse_{r["day"]}.pdf"'})
+@router.get('/day/report-preview')
+def day_report_preview(day: str | None = Query(None), actor: ActorContext = Depends(require_school_actor),
+                       services: AppServices = Depends(get_services)):
+    need(actor, 'finance.reports.daily.generate')
+    with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as conn:
+        report = _report(conn, actor, day)
+    fields = ('payment_id', 'party', 'class_label', 'allocation_detail', 'amount', 'currency', 'reference', 'reversed')
+    payments = [{key: operation.get(key) for key in fields} for operation in report['operations']
+                if operation['source'] == 'PAIEMENT_ELEVE' and operation.get('payment_id')]
+    return {**{key: report[key] for key in ('day', 'status', 'totals')}, 'payments': payments}
+
+
 @router.get('/day/report.pdf')
 def day_report_pdf(day:str|None=Query(None),preview:bool=Query(False),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
  """G-DOC-3 — Daily financial report. Preview is transient; an official generation is archived."""

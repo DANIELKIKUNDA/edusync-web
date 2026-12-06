@@ -151,7 +151,9 @@ export async function resilientFetch(input:RequestInfo|URL,init?:RequestInit):Pr
   if((offline||provisional) && read && !/\/auth\//.test(url.pathname)){
     const local=school?await packRead(url):null;if(local)return local;
     const cached=await cachedPlatformRead(url,scope);if(cached)return cached;
-    if(provisional&&!offline)throw new UserFacingError('Cette donnée sera disponible après la restauration de votre session.','SESSION_RESTORING');
+    // 2026-12-02: never « session » here — the screen boundary turned that word into « Votre session a expiré » while
+    // the session was fine and only the server was silent.
+    if(provisional&&!offline)throw new UserFacingError('Le serveur ne répond pas et cette donnée n’est pas encore copiée sur cet appareil. Elle s’affichera dès le retour du réseau.','OFFLINE_NOT_CACHED');
     throw new UserFacingError('Cette donnée n’est pas disponible hors connexion. Réessayez au retour du réseau.','OFFLINE_NOT_CACHED');
   }
   if(provisional)throw new UserFacingError('Cette action demande une session restaurée.','SESSION_RESTORING');

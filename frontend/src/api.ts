@@ -1,3 +1,4 @@
+import {studentImportTemplateCopyPath,contributionRegisterPath,enrollmentRegisterCopyPath,depositsCopyPath,headcountsCopyPath} from './offline/screen_copies';
 import { explainHttpError, friendlyHttpMessage, reportTechnical, UserFacingError } from './platform/errors';
 
 export type School={id:string;name:string;code:string;status:'ACTIVE'|'SUSPENDED'|'DISABLED';logo_url?:string|null;email?:string|null;phone?:string|null;version:number};
@@ -224,13 +225,66 @@ export async function updateStudent(token:string,id:string,version:number,input:
 export async function studentLifecycle(token:string,id:string,version:number,eventType:'ABANDON'|'TRANSFER'|'REINTEGRATE'|'SUSPEND',input:{effective_date:string;reason:string;destination?:string|null}){const path=eventType==='ABANDON'?'abandon':eventType==='TRANSFER'?'transfer':eventType==='SUSPEND'?'suspend':'reintegrate';const r=await fetch(`${API}/schooling/students/${id}/${path}`,{method:'POST',headers:mutationHeaders(token,{'If-Match':String(version)}),body:JSON.stringify(input)});if(!r.ok)throw new Error(await errorDetail(r,'Opération scolaire impossible'));return r.json();}
 export async function listFamilies(token:string,q='',params:{limit?:number;offset?:number}={}):Promise<{items:SchoolFamily[];limit?:number;offset?:number;has_more?:boolean}>{const qs=new URLSearchParams();if(q)qs.set('q',q);qs.set('limit',String(params.limit??50));qs.set('offset',String(params.offset??0));const r=await fetch(`${API}/schooling/families?${qs}`,{headers:auth(token)});if(!r.ok)throw new Error(await errorDetail(r,'Répertoire familles indisponible'));return r.json();}
 export async function addFamilyGuardian(token:string,familyId:string,input:GuardianInput){const r=await fetch(`${API}/schooling/families/${familyId}/guardians`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify(input)});if(!r.ok)throw new Error(await errorDetail(r,'Responsable impossible à ajouter'));return r.json();}
-export async function studentDirectoryPdf(token:string,filters:StudentFilters={}):Promise<Blob>{const qs=studentQuery(filters);return fetchProtectedBlob(token,`${API}/schooling/exports/students.pdf?${qs}`,'PDF élèves impossible');}
-export async function studentDirectoryXlsx(token:string,filters:StudentFilters={}):Promise<Blob>{const qs=studentQuery(filters);return fetchProtectedBlob(token,`${API}/schooling/exports/students.xlsx?${qs}`,'Excel élèves impossible');}
+async function studentDirectoryExport(token:string,format:'pdf'|'xlsx',filters:StudentFilters):Promise<Blob>{
+  const params=studentQuery(filters);
+  let response: Response | undefined;
+  try {
+    response=await fetch(`${API}/schooling/exports/students.${format}?${params}`,{headers:auth(token)});
+  } catch (error) {
+    if (error instanceof UserFacingError && !['OFFLINE_NOT_CACHED','SESSION_RESTORING'].includes(error.code)) throw error;
+  }
+  if (response?.ok) return response.blob();
+  if (response && response.status<500) throw new Error(await errorDetail(response,'Export élèves impossible'));
+  params.set('limit','1000');
+  params.set('offset','0');
+  const copy=await fetch(`${API}/schooling/students/offline-export-rows?${params}`,{headers:auth(token)});
+  if(!copy.ok)throw new Error(await errorDetail(copy,'Copie locale de l’annuaire indisponible'));
+  const {items,school_name}=await copy.json();
+  const {studentDirectoryDocument}=await import('./offline/student_exports');
+  return studentDirectoryDocument(format,school_name||'EduSync',items);
+}
+export function studentDirectoryPdf(token:string,filters:StudentFilters={}):Promise<Blob>{
+  return studentDirectoryExport(token,'pdf',filters);
+}
+export function studentDirectoryXlsx(token:string,filters:StudentFilters={}):Promise<Blob>{
+  return studentDirectoryExport(token,'xlsx',filters);
+}
 // Enrollment register (enrollments.export): same year / section / class filters as the directory; the server applies the reader's scope.
-export async function enrollmentRegister(token:string,kind:'pdf'|'xlsx',filters:StudentFilters={}):Promise<Blob>{return fetchProtectedBlob(token,`${API}/schooling/exports/enrollments.${kind}${qp({academic_year_id:filters.academic_year_id||undefined,section_id:filters.section_id||undefined,class_id:filters.class_id||undefined})}`,kind==='pdf'?'Registre des inscriptions (PDF) impossible':'Registre des inscriptions (Excel) impossible');}
-export async function familyDirectoryPdf(token:string,q=''):Promise<Blob>{const qs=new URLSearchParams();if(q)qs.set('q',q);return fetchProtectedBlob(token,`${API}/schooling/exports/families.pdf?${qs}`,'PDF familles impossible');}
-export async function familyDirectoryXlsx(token:string,q=''):Promise<Blob>{const qs=new URLSearchParams();if(q)qs.set('q',q);return fetchProtectedBlob(token,`${API}/schooling/exports/families.xlsx?${qs}`,'Excel familles impossible');}
-export async function studentProfilePdf(token:string,id:string):Promise<Blob>{return fetchProtectedBlob(token,`${API}/schooling/students/${id}/profile.pdf`,'Fiche élève PDF impossible');}
+export async function enrollmentRegister(token:string,kind:'pdf'|'xlsx',filters:StudentFilters={}):Promise<Blob>{
+  const year=filters.academic_year_id||undefined, section=filters.section_id||undefined, cls=filters.class_id||undefined;
+  let response: Response | undefined;
+  try {
+    response=await fetch(`${API}/schooling/exports/enrollments.${kind}${qp({academic_year_id:year,section_id:section,class_id:cls})}`,{headers:auth(token)});
+  } catch(error) {
+    if(error instanceof UserFacingError&&!['OFFLINE_NOT_CACHED','SESSION_RESTORING'].includes(error.code))throw error;
+  }
+  if(response?.ok)return response.blob();
+  if(response&&response.status<500)throw new Error(await errorDetail(response,'Registre des inscriptions indisponible'));
+  const copy=await fetch(API+enrollmentRegisterCopyPath(year,section,cls),{headers:auth(token)});
+  if(!copy.ok)throw new Error(await errorDetail(copy,'Copie du registre des inscriptions indisponible'));
+  const {items,school_name}=await copy.json() as {items:{cells:string[]}[];school_name?:string};
+  const {enrollmentRegisterDocument}=await import('./offline/student_exports');
+  return enrollmentRegisterDocument(kind,school_name||'EduSync',items.map(row=>row.cells));
+}
+async function familyDirectoryExport(token:string,kind:'pdf'|'xlsx',query:string):Promise<Blob>{
+  const q=query||undefined;
+  let response:Response|undefined;
+  try {
+    response=await fetch(`${API}/schooling/exports/families.${kind}${qp({q})}`,{headers:auth(token)});
+  } catch(error) {
+    if(error instanceof UserFacingError&&!['OFFLINE_NOT_CACHED','SESSION_RESTORING'].includes(error.code))throw error;
+  }
+  if(response?.ok)return response.blob();
+  if(response&&response.status<500)throw new Error(await errorDetail(response,'Export familles impossible'));
+  const copy=await fetch(`${API}/schooling/families/offline-export-rows${qp({q,limit:1000,offset:0})}`,{headers:auth(token)});
+  if(!copy.ok)throw new Error(await errorDetail(copy,'Copie locale du répertoire des familles indisponible'));
+  const {items,school_name}=await copy.json() as {items:{cells:string[]}[];school_name?:string};
+  const {familyDirectoryDocument}=await import('./offline/student_exports');
+  return familyDirectoryDocument(kind,school_name||'EduSync',items.map(row=>row.cells));
+}
+export function familyDirectoryPdf(token:string,q=''):Promise<Blob>{return familyDirectoryExport(token,'pdf',q);}
+export function familyDirectoryXlsx(token:string,q=''):Promise<Blob>{return familyDirectoryExport(token,'xlsx',q);}
+export async function studentProfilePdf(token:string,id:string):Promise<Blob>{return documentWithLocalCopy(token,`/schooling/students/${id}/profile.pdf`,`/schooling/students/${id}/offline-copy`,'application/pdf');}
 
 // Point 4D — Effectifs & dépôts (préservation Desktop)
 export type EffectifsScope='ALL'|'MATERNELLE'|'PRIMAIRE'|'SECONDAIRE';
@@ -247,14 +301,46 @@ export async function getEffectifsCounts(token:string,groupBy:'class'|'section'|
 export async function getEffectifsMovements(token:string,scope:EffectifsScope='ALL',input:{yearId?:string;classId?:string;eventType?:string;q?:string;limit?:number;offset?:number}={}):Promise<{items:EffectifsMovement[];total:number;limit:number;offset:number}>{const r=await fetch(`${API}/effectifs/movements${qp({scope,year_id:input.yearId,class_id:input.classId,event_type:input.eventType,q:input.q,limit:input.limit??50,offset:input.offset??0})}`,{headers:auth(token)});if(!r.ok)throw new Error(await errorDetail(r,'Mouvements indisponibles'));return r.json()}
 export async function getDepositRegister(token:string,scope:EffectifsScope='ALL',input:{yearId?:string;classId?:string;contributionTypeId?:string;q?:string;limit?:number;offset?:number}={}):Promise<{items:DepositRow[];total:number;limit:number;offset:number}>{const r=await fetch(`${API}/effectifs/deposits${qp({scope,year_id:input.yearId,class_id:input.classId,contribution_type_id:input.contributionTypeId,q:input.q,limit:input.limit??100,offset:input.offset??0})}`,{headers:auth(token)});if(!r.ok)throw new Error(await errorDetail(r,'Registre des dépôts indisponible'));return r.json()}
 export async function listContributionTypes(token:string):Promise<ContributionType[]>{const r=await fetch(`${API}/effectifs/contribution-types`,{headers:auth(token)});if(!r.ok)throw new Error(await errorDetail(r,'Contributions indisponibles'));return r.json()}
+export async function depositEnrollmentRows(token:string,scope:EffectifsScope,yearId?:string){
+  const response=await fetch(API+contributionRegisterPath(scope,yearId),{headers:auth(token)});
+  return json<{rows:{student_id:string;enrollment_id?:string}[]}>(response,'Registre des contributions indisponible');
+}
 export async function recordMaterialDeposit(token:string,input:{enrollment_id:string;contribution_type_id:string;quantity:number;deposited_on?:string;notes?:string|null;scope?:EffectifsScope}){const r=await fetch(`${API}/effectifs/deposits`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify(input)});if(!r.ok)throw new Error(await errorDetail(r,'Dépôt impossible à enregistrer'));const b=await r.json();return b.body??b}
-export async function fetchEffectifsExport(token:string,kind:'pdf'|'xlsx'|'print',groupBy:'class'|'section'|'option',scope:EffectifsScope,yearId?:string):Promise<Blob>{const path=kind==='print'?'print/counts.pdf':`exports/counts.${kind}`;const r=await fetch(`${API}/effectifs/${path}${qp({group_by:groupBy,scope,year_id:yearId})}`,{headers:{Authorization:`Bearer ${token}`}});if(!r.ok)throw new Error(await errorDetail(r,'Export impossible'));return r.blob()}
-export async function fetchDepositsExport(token:string,scope:EffectifsScope,yearId?:string):Promise<Blob>{const r=await fetch(`${API}/effectifs/exports/deposits.xlsx${qp({scope,year_id:yearId})}`,{headers:{Authorization:`Bearer ${token}`}});if(!r.ok)throw new Error(await errorDetail(r,'Export des dépôts impossible'));return r.blob()}
+async function documentWithLocalCopy(token: string, livePath: string, copyPath: string, contentType: string): Promise<Blob> {
+  let response: Response | undefined;
+  try {
+    response = await fetch(API+livePath,{headers:auth(token)});
+  } catch (error) {
+    if (error instanceof UserFacingError && !['OFFLINE_NOT_CACHED','SESSION_RESTORING'].includes(error.code)) throw error;
+  }
+  if (response?.ok) return response.blob();
+  if (response && response.status < 500) throw new Error(await errorDetail(response,'Export impossible'));
+  const copy = await fetch(API+copyPath,{headers:auth(token)});
+  if (!copy.ok) throw new Error(await errorDetail(copy,'Copie locale du document indisponible'));
+  const {data} = await copy.json() as {data:string};
+  return new Blob([Uint8Array.from(atob(data), character => character.charCodeAt(0))],{type:contentType});
+}
+
+const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+export function fetchEffectifsExport(token:string,kind:'pdf'|'xlsx'|'print',groupBy:'class'|'section'|'option',scope:EffectifsScope,yearId?:string):Promise<Blob>{
+  const format = kind==='xlsx' ? 'xlsx' : 'pdf';
+  const path = kind==='print' ? 'print/counts.pdf' : `exports/counts.${format}`;
+  return documentWithLocalCopy(token,`/effectifs/${path}${qp({group_by:groupBy,scope,year_id:yearId})}`,
+    headcountsCopyPath(format,groupBy,scope,yearId),format==='xlsx'?XLSX_TYPE:'application/pdf');
+}
+
+export function fetchDepositsExport(token:string,scope:EffectifsScope,yearId?:string):Promise<Blob>{
+  return documentWithLocalCopy(token,`/effectifs/exports/deposits.xlsx${qp({scope,year_id:yearId})}`,depositsCopyPath(scope,yearId),XLSX_TYPE);
+}
 
 // Point 5 — Centre documentaire
 export type DocumentCatalogItem={code:string;label:string;module:string;formats:string[];preservation:string;status:string;source:string;capability?:string|null;archive_codes?:string[]};
 export async function getDocumentCatalog(token:string):Promise<{items:DocumentCatalogItem[];families?:DocumentCatalogItem[];canonical_count:number;visible_count:number;doctrine:string}>{const r=await fetch(`${API}/documents/catalog`,{headers:auth(token)});if(!r.ok)throw new Error(await errorDetail(r,'Catalogue documentaire indisponible'));return r.json()}
-export async function studentImportTemplate(token:string,academicYearId?:string):Promise<Blob>{const q=academicYearId?`?academic_year_id=${encodeURIComponent(academicYearId)}`:'';return fetchProtectedBlob(token,`${API}/documents/student-import-template.xlsx${q}`,'Modèle d’import indisponible')}
+export function studentImportTemplate(token:string,academicYearId?:string):Promise<Blob>{
+  return documentWithLocalCopy(token,'/documents/student-import-template.xlsx'+qp({academic_year_id:academicYearId}),
+    studentImportTemplateCopyPath(academicYearId),XLSX_TYPE);
+}
 
 // Point 6A — Encaissement industriel
 export type CheckoutPerson={student_id:string;family_id:string;matricule:string;last_name:string;middle_name:string;first_name:string;family_name?:string;phone?:string;enrollment_id:string;class_label:string};
@@ -288,7 +374,7 @@ export async function checkoutProducts(token:string,q=''):Promise<{items:SalePro
 export async function checkoutSellProduct(token:string,body:{student_id?:string|null;enrollment_id?:string|null;product_id:string;quantity:string},key:string){const r=await fetch(`${API}/finance/checkout/products/sell`,{method:'POST',headers:{...auth(token),'Content-Type':'application/json','Idempotency-Key':key},body:JSON.stringify(body)});if(!r.ok)throw new Error(await errorDetail(r,'Vente refusée'));return r.json()}
 // Point 6C — Recouvrement / suivi mensuel
 export type RecoveryMonthlyRow={ord?:number;month_label:string;debtors:number|null;in_order:number|null;not_in_order:number|null;expected:string;cash_collected:string;outside_cash:string;regularized_total:string;remaining:string;recovery_rate:string|number};
-export async function recoveryMonthly(token:string,yearId?:string,currency='CDF'):Promise<{academic_year:{id:string;label:string};currency:string;items:RecoveryMonthlyRow[];total:RecoveryMonthlyRow}>{const r=await fetch(`${API}/finance/recovery/monthly${qp({year_id:yearId,currency})}`,{headers:auth(token)});if(!r.ok)throw new Error(await errorDetail(r,'Suivi mensuel indisponible'));return r.json()}
+export async function recoveryMonthly(token:string,yearId?:string,currency='CDF'):Promise<{academic_year:{id:string;label:string;start_date:string};currency:string;items:RecoveryMonthlyRow[];total:RecoveryMonthlyRow}>{const r=await fetch(`${API}/finance/recovery/monthly${qp({year_id:yearId,currency})}`,{headers:auth(token)});if(!r.ok)throw new Error(await errorDetail(r,'Suivi mensuel indisponible'));return r.json()}
 // Executive money view (owner, 2026-11-08): money received today / week / month / since the start of the year, and what remains to recover.
 type PilotagePeriods={today:string;week:string;month:string;year:string;today_receipts?:string;today_cancellations?:string;today_expenses?:string;year_history?:string};
 export type FeeShare={fee:string;amount:string};
@@ -310,7 +396,12 @@ export type FollowupResponse={academic_year:{id:string;label:string};class_label
 type FollowupQuery={class_id:string;column?:string;cumulative?:boolean;currency?:string;year_id?:string;all_students?:boolean};
 const followupQs=(f:FollowupQuery)=>qp({...f,cumulative:f.cumulative===false?'false':undefined,all_students:f.all_students?'true':undefined} as any);
 /** Suivi financier (2026-10-25): pupils in order / not in order for a fee up to a period, per class. */
-export async function fetchFollowup(token:string,f:FollowupQuery):Promise<FollowupResponse>{const r=await fetch(`${API}/finance/recovery/followup${followupQs(f)}`,{headers:auth(token)});if(!r.ok)throw new Error(await errorDetail(r,'Suivi financier indisponible'));return r.json()}
+export async function fetchFollowup(token:string,f:FollowupQuery):Promise<FollowupResponse & {cachedAt?: number}> {
+  const response = await fetch(`${API}/finance/recovery/followup${followupQs(f)}`, {headers:auth(token)});
+  if (!response.ok) throw new Error(await errorDetail(response,'Suivi financier indisponible'));
+  const cachedAt = Number(response.headers.get('X-EduSync-Cached-At'));
+  return {...await response.json(), cachedAt: cachedAt > 0 ? cachedAt : undefined};
+}
 export async function followupFile(token:string,kind:'pdf'|'xlsx',f:FollowupQuery):Promise<Blob>{return fetchProtectedBlob(token,`${API}/finance/recovery/followup.${kind}${followupQs(f)}`,'Liste indisponible')}
 export async function recoverySummary(token:string,kind:'class'|'section'|'school',yearId?:string,currency='CDF',classId?:string,sectionId?:string,periodOrder?:number,feeTypeId?:string):Promise<any>{const r=await fetch(`${API}/finance/recovery/summary/${kind}${qp({year_id:yearId,currency,class_id:classId,section_id:sectionId,period_order:periodOrder,fee_type_id:feeTypeId})}`,{headers:auth(token)});if(!r.ok)throw new Error(await errorDetail(r,'Synthèse indisponible'));return r.json()}
 export async function recoverySummaryExport(token:string,kind:'class'|'section'|'school',fmt:'pdf'|'xlsx',yearId?:string,currency='CDF',classId?:string,sectionId?:string,periodOrder?:number,feeTypeId?:string):Promise<Blob>{return fetchProtectedBlob(token,`${API}/finance/recovery/summary/${kind}.${fmt}${qp({year_id:yearId,currency,class_id:classId,section_id:sectionId,period_order:periodOrder,fee_type_id:feeTypeId})}`,'Export de la synthèse impossible')}
@@ -331,7 +422,12 @@ export async function cashOpen(token:string,opening_cdf='0',opening_usd='0',conf
   if(!r.ok)throw new Error(await errorDetail(r,'Ouverture de caisse impossible'));return r.json()}
 export async function cashClose(token:string,counted_cdf:string,counted_usd:string,note?:string):Promise<CashSession>{const r=await fetch(`${API}/finance/cash/close`,{method:'POST',headers:{...mutationHeaders(token),'Content-Type':'application/json'},body:JSON.stringify({counted_cdf,counted_usd,note})});if(!r.ok)throw new Error(await errorDetail(r,'Clôture de caisse impossible'));return r.json()}
 export async function cashHistory(token:string,day:string):Promise<{items:CashSession[]}>{const r=await fetch(`${API}/finance/cash/history${qp({day})}`,{headers:auth(token)});if(!r.ok)throw new Error(await errorDetail(r,'Historique de caisse indisponible'));return r.json()}
-export async function cashJournal(token:string,id:string):Promise<{session:CashSession;items:Array<{created_at:string;kind:'RECEIPT'|'EXPENSE';reference:string;amount:string;currency:string}>}>{const r=await fetch(`${API}/finance/cash/${id}/journal`,{headers:auth(token)});if(!r.ok)throw new Error(await errorDetail(r,'Journal de caisse indisponible'));return r.json()}
+export type CashJournalMovement = {
+  created_at: string; kind: string; reference: string; amount: string; currency: 'CDF' | 'USD';
+  payment_id?: string | null; reversed?: boolean; pending?: boolean; party?: string | null;
+  class_label?: string | null; reason?: string | null; allocation_detail?: string | null;
+};
+export async function cashJournal(token:string,id:string):Promise<{session:CashSession;items:CashJournalMovement[]}>{const r=await fetch(`${API}/finance/cash/${id}/journal`,{headers:auth(token)});if(!r.ok)throw new Error(await errorDetail(r,'Journal de caisse indisponible'));return r.json()}
 
 export type CashSessionRow=CashSession&{cashier_name:string;counted_cdf?:string|null;counted_usd?:string|null;close_note?:string|null};
 export type CashSessionsPage={start:string;end:string;total:number;items:CashSessionRow[];all_cashiers:boolean;page_totals:Record<'CDF'|'USD',{receipts:string;expenses:string;reversals:string;expected_cash:string}>};
@@ -452,11 +548,39 @@ export async function documentHistory(token:string,offset=0,scope:'mine'|'school
 export async function documentLink(token:string,id:string){return json<{url:string;expires_at:number}>(await fetch(`${API}/documents/history/${id}/link`,{method:'POST',headers:mutationHeaders(token)}),'Lien indisponible')}
 // Quand et comment chaque mois a été payé (propriétaire, 30/11/2026) : reçu de caisse, reprise, retenue, hors caisse.
 export type AccountSettlement={date:string|null;proof:string|null;amount:string;kind:'CAISSE'|'REPRISE'|'HORS_CAISSE'|'RETENUE';payment_id:string|null;cancelled:boolean;ledger_id?:string};
-export type StudentAccount={student:{id:string;matricule:string;last_name:string;middle_name?:string|null;first_name:string;class_label:string;section_label?:string|null;year_label:string};summary:Array<{currency:string;net_expected:string;paid:string;balance:string;recovery_rate:number}>;charges:Array<{id:string;fee_name:string;label:string;currency:string;net_amount:string;paid:string;balance:string;due_date?:string|null;settlements?:AccountSettlement[]}>;payments:Array<{payment_id:string;receipt_no:string;paid_at:string;mode:string;amount:string;currency:string;status:'VALIDE'|'ANNULE'|'REMBOURSE'}>};
+export type StudentAccount={class_copy?:true;class_copy_currencies?:string[];student:{id:string;matricule:string;last_name:string;middle_name?:string|null;first_name:string;class_label:string;section_label?:string|null;year_label:string};summary:Array<{currency:string;net_expected:string;paid:string;balance:string;recovery_rate:number}>;charges:Array<{id:string;fee_name:string;label:string;currency:string;net_amount:string;paid:string;balance:string;due_date?:string|null;settlements?:AccountSettlement[]}>;payments:Array<{payment_id:string;receipt_no:string;paid_at:string;mode:string;amount:string;currency:string;status:'VALIDE'|'ANNULE'|'REMBOURSE'}>};
 /** Desktop student_account (relevé du compte élève): fees of the current enrollment and every payment. */
 export async function getStudentAccount(token:string,studentId:string):Promise<StudentAccount>{const r=await fetch(`${API}/finance/reports/students/${studentId}/account`,{headers:auth(token)});if(!r.ok)throw new Error(await errorDetail(r,'Situation financière indisponible'));return r.json()}
 export async function studentAccountPdf(token:string,studentId:string):Promise<Blob>{const r=await fetch(`${API}/finance/reports/students/${studentId}/account.pdf`,{headers:auth(token)});if(!r.ok)throw new Error(await errorDetail(r,'Relevé indisponible'));return r.blob()}
-export async function printReceipt(token:string,paymentId:string,format?:ReceiptFormat):Promise<Blob>{const r=await fetch(`${API}/finance/checkout/receipts/${paymentId}/print${format?qp({format}):''}`,{method:'POST',headers:mutationHeaders(token)});if(!r.ok)throw new UserFacingError(await serverDetail(r,'Impression impossible'));return r.blob()}
+const localReceiptPdfs = new WeakSet<Blob>();
+export const isLocalReceiptPdf = (pdf: Blob) => localReceiptPdfs.has(pdf);
+
+export function receiptOfflinePath(paymentId: string, format?: ReceiptFormat): string {
+  return `/finance/checkout/receipts/${paymentId}/offline-copy${format ? qp({format}) : ''}`;
+}
+
+async function receiptPdfWithLocalCopy(url: string, init: RequestInit, token: string, paymentId?: string, format?: ReceiptFormat): Promise<Blob> {
+  let response: Response | undefined;
+  try { response = await fetch(url, init); }
+  catch (error) {
+    if (!paymentId || (error instanceof UserFacingError && !['OFFLINE_READ_ONLY', 'SESSION_RESTORING'].includes(error.code))) throw error;
+  }
+  if (response?.ok) return response.blob();
+  if (response && (!paymentId || response.status < 500)) throw new UserFacingError(await serverDetail(response, 'Reçu indisponible'));
+  if (!paymentId) throw new UserFacingError('Reçu indisponible');
+  const copy = await fetch(`${API}${receiptOfflinePath(paymentId, format)}`, {headers: auth(token)});
+  if (!copy.ok) throw new UserFacingError(await serverDetail(copy, 'Copie locale du reçu indisponible'));
+  const {pdf} = await copy.json() as {pdf?: string};
+  if (!pdf) throw new UserFacingError('Copie locale du reçu indisponible');
+  const blob = new Blob([Uint8Array.from(atob(pdf), value => value.charCodeAt(0))], {type: 'application/pdf'});
+  localReceiptPdfs.add(blob);
+  return blob;
+}
+
+export async function printReceipt(token: string, paymentId: string, format?: ReceiptFormat): Promise<Blob> {
+  return receiptPdfWithLocalCopy(`${API}/finance/checkout/receipts/${paymentId}/print${format ? qp({format}) : ''}`,
+    {method: 'POST', headers: mutationHeaders(token)}, token, paymentId, format);
+}
 export async function printBasketReceipts(token:string,basketId:string,format?:ReceiptFormat):Promise<Blob>{const r=await fetch(`${API}/finance/checkout/family-baskets/${basketId}/receipts/print${format?qp({format}):''}`,{method:'POST',headers:mutationHeaders(token)});if(!r.ok)throw new UserFacingError(await serverDetail(r,'Impression impossible'));return r.blob()}
 export type ReceiptQueueStatus='PENDING'|'SUBMITTED'|'PRINTED'|'FAILED';
 export type ReceiptQueueItem={payment_id:string;status:ReceiptQueueStatus;queued_at:string;printed_at:string|null;failed_at:string|null;failure_reason:string|null;attempts:number;receipt_number:string;amount:string;currency:string;actor_user_id:string;student:string};
@@ -469,7 +593,11 @@ export async function receiptQueueBatchStatus(token:string,ids:string[],status:'
  const response=await fetch(`${API}/finance/checkout/receipt-queue/status`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify({payment_ids:ids,status})});
  return json<{items:{payment_id:string;status:ReceiptQueueStatus}[]}>(response,'Mise à jour des reçus impossible');
 }
-export async function receiptQueuePdf(token:string,ids:string[],format?:ReceiptFormat):Promise<Blob>{const r=await fetch(`${API}/finance/checkout/receipt-queue/pdf${format?qp({format}):''}`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify({payment_ids:ids})});if(!r.ok)throw new UserFacingError(await serverDetail(r,'Reçus indisponibles'));return r.blob()}
+export async function receiptQueuePdf(token: string, ids: string[], format?: ReceiptFormat): Promise<Blob> {
+  return receiptPdfWithLocalCopy(`${API}/finance/checkout/receipt-queue/pdf${format ? qp({format}) : ''}`,
+    {method: 'POST', headers: mutationHeaders(token), body: JSON.stringify({payment_ids: ids})}, token,
+    ids.length === 1 ? ids[0] : undefined, format);
+}
 export async function getPrintSettings(token:string){return json<PrintSettings>(await fetch(`${API}/finance/checkout/print-settings`,{headers:auth(token)}),'Réglages indisponibles')}
 export async function putPrintSettings(token:string,body:{receipt_policy:PrintSettings['receipt_policy'];receipt_format:PrintSettings['receipt_format'];receipt_prefix:string;receipt_copies:number;report_prefix?:string}){return json<PrintSettings>(await fetch(`${API}/finance/checkout/print-settings`,{method:'PUT',headers:mutationHeaders(token),body:JSON.stringify(body)}),'Enregistrement impossible')}
 export async function familyCollect(token:string,body:{family_id:string;lines:BasketLineInput[];mode:string;reference:string|null},key:string){return json<BasketResult>(await fetch(`${API}/finance/checkout/family-collect`,{method:'POST',headers:{...auth(token),'Idempotency-Key':key},body:JSON.stringify(body)}),'Encaissement du panier refusé')}

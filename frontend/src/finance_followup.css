@@ -39,7 +39,10 @@
 @media(max-width:720px){
   .ff-root{gap:11px}.ff-head h3{font-size:21px}.ff-head p{font-size:12.5px;line-height:1.45}
   .ff-filters{display:grid;grid-template-columns:1fr 1fr;gap:9px;padding:12px}.ff-field,.ff-field.grow{min-width:0}.ff-field.grow{grid-column:1/-1}.ff-field select{width:100%;min-width:0;min-height:48px}
-  .ff-chips{flex-wrap:nowrap;overflow-x:auto;padding-bottom:3px;scroll-snap-type:x proximity}.ff-chips button{flex:0 0 auto;min-height:42px;scroll-snap-align:start}
+  /* 2026-12-02: the month row scrolls INSIDE the screen — without min-width:0 the flex item took the width of the ten
+     months (≈ 800 px) and the whole page was zoomed out on a 360 px phone. */
+  .ff-periods{min-width:0}.ff-periods>*{min-width:0;max-width:100%}
+  .ff-chips{flex:1 1 100%;max-width:100%;flex-wrap:nowrap;overflow-x:auto;padding-bottom:3px;scroll-snap-type:x proximity}.ff-chips button{flex:0 0 auto;min-height:42px;scroll-snap-align:start}
   .ff-search{position:sticky;top:116px;z-index:12;min-height:48px;box-shadow:0 6px 18px rgba(15,23,42,.06)}
   .ff-table{border:0;overflow:visible;max-height:none;gap:9px;background:transparent}.ff-th{display:none}
   .ff-row{min-width:0;display:grid;grid-template-columns:1fr auto;gap:8px 12px;padding:13px;border:1px solid #e3e8f0;border-radius:14px;background:#fff;box-shadow:0 3px 10px rgba(15,23,42,.035)}
