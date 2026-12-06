@@ -3,8 +3,8 @@
 import {describe,expect,it} from 'vitest';
 import {studentEditParts} from '../src/schooling';
 
-const pupil={last_name:'ALEXIA',middle_name:'LUHWEKA',first_name:'À COMPLÉTER',gender:'F',birth_date:null,birth_place:null,nationality:'congolaise',address:null,previous_school:'RIZIKI'};
-const form=(x:Record<string,string>={})=>({last_name:'ALEXIA',middle_name:'LUHWEKA',first_name:'À COMPLÉTER',gender:'F',birth_date:'',birth_place:'',nationality:'congolaise',address:'',previous_school:'RIZIKI',...x});
+const pupil={last_name:'EXEMPLE',middle_name:'ELEVE',first_name:'À COMPLÉTER',gender:'F',birth_date:null,birth_place:null,nationality:'congolaise',address:null,previous_school:'RIZIKI'};
+const form=(x:Record<string,string>={})=>({last_name:'EXEMPLE',middle_name:'ELEVE',first_name:'À COMPLÉTER',gender:'F',birth_date:'',birth_place:'',nationality:'congolaise',address:'',previous_school:'RIZIKI',...x});
 
 describe('fiche élève : seuls les champs modifiés partent',()=>{
   it('le prénom seul → une demande d’identité, rien du profil',()=>{

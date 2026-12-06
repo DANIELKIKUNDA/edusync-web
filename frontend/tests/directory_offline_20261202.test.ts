@@ -5,7 +5,7 @@ import {filterDirectory, keptDirectory, directoryPageUrl} from '../src/offline/d
 
 const pupils = [
   {id: '1', matricule: 'IMP-1', last_name: 'ILUNGA', middle_name: 'KABUDJI', first_name: 'Élève', class_id: 'c1', section_id: 's1', status: 'ACTIVE', gender: 'M', family_phone: '+243 812 345 678'},
-  {id: '2', matricule: 'IMP-2', last_name: 'MWEPU', middle_name: 'LUHWEKA', first_name: 'Grâce', class_id: 'c2', section_id: 's1', status: 'ACTIVE', gender: 'F', guardians: [{full_name: 'Maman Sheka', phone: '0990000001'}]},
+  {id: '2', matricule: 'IMP-2', last_name: 'KALALA', middle_name: 'TSHIMBE', first_name: 'Grâce', class_id: 'c2', section_id: 's1', status: 'ACTIVE', gender: 'F', guardians: [{full_name: 'Maman Sheka', phone: '0990000001'}]},
   {id: '3', matricule: 'IMP-3', last_name: 'KASONGO', middle_name: 'ILUNGA', first_name: '', class_id: 'c3', section_id: 's2', status: 'ABANDON', gender: 'M'},
 ];
 const f = (q: string) => filterDirectory(pupils, new URLSearchParams(q)).items.map(p => p.id);
@@ -13,7 +13,7 @@ const f = (q: string) => filterDirectory(pupils, new URLSearchParams(q)).items.m
 describe('recherche dans l’annuaire sans réseau', () => {
   it('par nom, sans tenir compte des accents ni des majuscules', () => {
     expect(f('q=ilunga')).toEqual(['1', '3']);
-    expect(f('q=grace mwepu')).toEqual(['2']);
+    expect(f('q=grace kalala')).toEqual(['2']);
   });
   it('par matricule, par responsable, par téléphone', () => {
     expect(f('q=IMP-2')).toEqual(['2']);
