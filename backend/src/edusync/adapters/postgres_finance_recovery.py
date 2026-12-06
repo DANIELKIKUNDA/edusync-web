@@ -3,7 +3,7 @@ from uuid import UUID
 from psycopg.rows import dict_row
 
 class PostgresFinanceRecoveryRepository:
-    def __init__(self,conn): self.conn=conn.connection.driver_connection
+    def __init__(self,conn): self.sa=conn; self.conn=conn.connection.driver_connection
     def year(self,school_id:UUID,year_id:UUID|None):
         with self.conn.cursor(row_factory=dict_row) as c:
             if year_id:c.execute("SELECT id,label,start_date,end_date,status,enrollment_start FROM academic_years WHERE school_id=%s AND id=%s",(school_id,year_id))
@@ -12,6 +12,13 @@ class PostgresFinanceRecoveryRepository:
     def school_identity(self,school_id):
         with self.conn.cursor(row_factory=dict_row) as c:
             c.execute("SELECT name,code FROM schools WHERE id=%s",(school_id,));r=c.fetchone();return dict(r) if r else {'name':'École'}
+    def register_identity(self,school_id):
+        """Printed class register only (owner, 2026-12-06): logo, address, phone, motto and signatory, like the other school documents."""
+        with self.conn.cursor(row_factory=dict_row) as c:
+            c.execute("SELECT s.id,s.name,s.code,s.email,s.phone,s.address,s.city,s.province,b.logo_object_key FROM schools s LEFT JOIN school_branding b ON b.school_id=s.id WHERE s.id=%s",(school_id,));r=c.fetchone()
+        if not r:return {'name':'École'}
+        from edusync.modules.documents.application.identity import apply_document_preferences
+        return apply_document_preferences(self.sa,dict(r))
     def monthly(self,school_id,year_id,currency='CDF',*,scopes=()):
         # Dashboard/recovery reads must never widen an actor scope. A SCHOOL grant sees all;
         # SECTION/CYCLE and CLASS grants are intersected at SQL level.
@@ -116,7 +123,7 @@ class PostgresFinanceRecoveryRepository:
 
     def class_register(self,school_id,year_id,class_id,currency='CDF'):
         with self.conn.cursor(row_factory=dict_row) as c:
-            c.execute("""SELECT sc.label class_label FROM school_classes sc WHERE sc.school_id=%s AND sc.id=%s""",(school_id,class_id)); cr=c.fetchone()
+            c.execute("""SELECT sc.label class_label,sec.label section_label FROM school_classes sc LEFT JOIN school_sections sec ON sec.id=sc.section_id AND sec.school_id=sc.school_id WHERE sc.school_id=%s AND sc.id=%s""",(school_id,class_id)); cr=c.fetchone()
             if not cr:return None
             # Paid = cash + outside cash (payments taken over from the previous system, regularizations) — owner, 2026-11-16:
             # « Qui est en ordre ? » showed APN pupils who had paid September and October as « Non payé ».
@@ -154,7 +161,7 @@ class PostgresFinanceRecoveryRepository:
         
         from edusync.modules.finance_recovery.domain.summaries import register_footer
         student_rows=list(students.values())
-        return {'class_label':cr['class_label'],'columns':cols,'students':student_rows,'currency':currency,'footer':register_footer(student_rows,cols)}
+        return {'class_label':cr['class_label'],'section_label':cr['section_label'] or '','columns':cols,'students':student_rows,'currency':currency,'footer':register_footer(student_rows,cols)}
 
     def class_monthly(self,school_id,year_id,class_id,currency='CDF'):
         sql="""WITH base AS (

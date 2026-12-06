@@ -55,7 +55,7 @@ def _register_load(actor,services,year_id,class_id,currency):
         _guard_class(repo,actor,class_id)
         d=repo.class_register(actor.school_id,y['id'],class_id,currency)
         if not d:raise HTTPException(404,'Classe introuvable')
-        return y,repo.school_identity(actor.school_id),d
+        return y,repo.register_identity(actor.school_id),d
 @router.get('/class-register')
 def class_register(class_id:UUID,year_id:UUID|None=None,currency:str=Query('CDF',pattern='^(CDF|USD)$'),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
     need(actor,'finance.recovery.monthly.read');y,_,d=_register_load(actor,services,year_id,class_id,currency);return {'academic_year':{'id':str(y['id']),'label':y['label']},**d}
@@ -74,7 +74,7 @@ def class_register_bundle(fmt:str,scope:str=Query('section',pattern='^(section|s
     with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
         repo=PostgresFinanceRecoveryRepository(conn);y=repo.year(actor.school_id,year_id)
         if not y:raise HTTPException(409,'Année scolaire introuvable')
-        school=repo.school_identity(actor.school_id);classes=repo.classes(actor.school_id,y['id'])
+        school=repo.register_identity(actor.school_id);classes=repo.classes(actor.school_id,y['id'])
         if scope=='section':classes=[c for c in classes if c['section_id']==section_id]
         v=_visible(repo,actor);classes=[c for c in classes if v is None or c['id'] in v]
         registers=[repo.class_register(actor.school_id,y['id'],c['id'],currency) for c in classes]
