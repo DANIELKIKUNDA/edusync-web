@@ -116,8 +116,10 @@ def test_pdf_is_a4_landscape_with_labels_dates_logo_and_page_numbers(school):
     assert (round(float(page.mediabox.width)), round(float(page.mediabox.height))) == (842, 595)     # A4 landscape, not A3
     text = "\n".join(_pdf_text(pdf))
     for label in ("REGISTRE FINANCIER DE CLASSE", "Élèves redevables", "Montant attendu", "Montant régularisé", "Reste à recouvrer",
-                  "Élèves en ordre", "Élèves non en ordre", "Taux de recouvrement", "Total", "Page 1 / ", "Section fictive", "Signataire fictif"):
+                  "Élèves en ordre", "Élèves non en ordre", "Taux de recouvrement", "Total", "Page 1 / ", "Section fictive"):
         assert label in text, label
+    # Owner, 2026-12-06: no separate year summary / signature block at the end (the figures stay in the table footer).
+    assert "Synthèse de l’année" not in text and "Signature et cachet" not in text and "Signataire fictif" not in text
     assert "à l’ordre" not in text and "à l'ordre" not in text
     assert "15/09/2026" in text and "10/11/2026" in text and "2026-09-15" not in text
     assert "88,9 %" in text and "100,0 %" in text                     # October and September rates, under their column
@@ -167,6 +169,7 @@ def test_xlsx_prints_on_a4_landscape_one_page_wide_with_repeated_header(school):
     assert abs(ws.page_margins.left * 25.4 - 5) < 0.1 and abs(ws.page_margins.right * 25.4 - 5) < 0.1
     assert "&P" in ws.oddFooter.right.text and "&N" in ws.oddFooter.right.text
     assert len(ws._images) == 1                                         # the school logo
+    assert not any("Signature" in str(c.value or "") for row in ws.iter_rows() for c in row)   # no signature line at the end
 
 
 def test_xlsx_every_pupil_and_footer_cell_is_framed_with_real_dates_and_numbers(school):
