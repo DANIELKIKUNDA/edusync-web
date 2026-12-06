@@ -16,6 +16,30 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.3.0] — 2026-12-06
+
+### Ajouté — registre financier de classe imprimable (Finances › Recouvrement › Registre des classes)
+- PDF en **A4 paysage pleine largeur** (au lieu d'A3, réduit d'environ 30 % à l'impression sur A4) : marges de 5 mm,
+  colonnes réparties sur 287 mm, **toutes les cases encadrées** de noir, lignes d'au moins 7,5 mm pour écrire au stylo,
+  en-tête du tableau sur deux niveaux (frais, puis mois / tranche) **répété à chaque page**, « Page x / y », date
+  d'impression, synthèse de l'année encadrée et zone de signature (nom et fonction du signataire de l'école).
+- En-tête de l'école : logo, nom, adresse, téléphone, devise ; classe, section, année scolaire, devise monétaire.
+- Pied du registre calculé **pour chaque mois et chaque frais** (élèves redevables, montant attendu, montant régularisé,
+  reste à recouvrer, élèves en ordre, élèves non en ordre, taux), aligné sous sa colonne, et colonne **« Total »** :
+  ce que chaque élève a régularisé sur l'année, et les chiffres de l'année. Calcul fait une seule fois par le serveur :
+  l'écran, le PDF et l'Excel donnent exactement les mêmes chiffres.
+- Excel imprimable tel quel : A4 paysage, une page de large et autant de pages que nécessaire (au lieu de tout tasser
+  sur une page), lignes d'en-tête répétées, toutes les cases encadrées, montants « 1 250 000 », dates réelles
+  JJ/MM/AAAA, logo, « Page x / y ». L'export de plusieurs classes garde cette mise en page sur chaque feuille.
+- Écran : « Imprimer les registres — cette classe · la section · toute l'école », en PDF et en Excel, visible sans
+  ouvrir une classe (avant : caché dans un menu replié).
+
+### Corrigé
+- « Élèves en ordre » / « Élèves non en ordre » (et non « à l'ordre »).
+- Dates d'inscription au format JJ/MM/AAAA (et non AAAA-MM-JJ).
+- Un élève qui abandonne en janvier n'est plus marqué « Abandon » dès septembre, et un élève transféré en décembre
+  est marqué jusqu'en juin : l'impression suit la même règle que le calcul (date d'échéance de chaque frais).
+
 ## [1.2.0] — 2026-12-06
 
 ### Ajouté — bouton retour sur téléphone
