@@ -436,7 +436,7 @@ jobs:
     runs-on: ${{ vars.CI_RUNS_ON && fromJSON(vars.CI_RUNS_ON) || 'ubuntu-24.04' }}
     timeout-minutes: 90
     permissions:
-      contents: read
+      contents: write   # propriétaire 06/12/2026 : l'étiquette vX.Y.Z est posée automatiquement (dernière étape)
       packages: write
     steps:
       - uses: actions/checkout@v4
@@ -466,9 +466,16 @@ jobs:
         run: |
           owner=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
           echo "registry=ghcr.io/${owner}" >> "$GITHUB_OUTPUT"
-          extra=""
+          extra=""; release=""
           if [[ "${GITHUB_REF}" == refs/tags/* ]]; then extra="${GITHUB_REF#refs/tags/}"; fi
+          # Propriétaire, 06/12/2026 (« est-ce que la version sera automatique ? ») : sur main, une version qui n'a pas
+          # encore son étiquette est publiée sous son numéro, puis l'étiquette Git vX.Y.Z est posée à la fin du job.
+          if [[ "${GITHUB_REF}" == refs/heads/main ]]; then
+            v="v$(tr -d '[:space:]' < VERSION)"
+            if [[ -z "$(git ls-remote --tags origin "refs/tags/${v}")" ]]; then extra="$v"; release="$v"; fi
+          fi
           echo "extra=${extra}" >> "$GITHUB_OUTPUT"
+          echo "release=${release}" >> "$GITHUB_OUTPUT"
       - name: Image backend (API, migrateur, workers)
         uses: docker/build-push-action@v6
         with:
@@ -506,4 +513,14 @@ jobs:
           labels: org.opencontainers.image.revision=${{ github.sha }}
           cache-from: type=gha,scope=backup
           cache-to: type=gha,mode=max,scope=backup
+      - name: Étiquette Git de la nouvelle version (automatique)
+        if: steps.tags.outputs.release != ''
+        env:
+          TAG: ${{ steps.tags.outputs.release }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$TAG" "$GITHUB_SHA" -m "EduSync ${TAG#v} — voir CHANGELOG.md"
+          git push origin "refs/tags/$TAG"
+          echo "Version publiée : $TAG (images edusync-backend, edusync-frontend, edusync-backup:$TAG)." >> "$GITHUB_STEP_SUMMARY"
 
