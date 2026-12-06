@@ -16,6 +16,19 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.2.0] — 2026-12-06
+
+### Ajouté — bouton retour sur téléphone
+- Sur téléphone, chaque écran sous l'Accueil a une flèche **‹** en haut à gauche (modèle Material 3 de Google et barre de
+  navigation d'Apple) : elle ramène à l'écran précédent, exactement comme le bouton retour du téléphone (une seule pile).
+  Indispensable sur iPhone, où une application installée n'a ni bouton retour ni geste de retour fiable.
+- Un écran ouvert directement (notification, lien, rechargement) revient à l'Accueil au lieu de quitter EduSync.
+- La barre du haut affiche le titre de la page réellement ouverte (« Tarifs & barèmes ») ; une seule flèche et un seul
+  titre par écran. Le menu reste à un toucher dans « Plus ».
+- La visionneuse de documents, l'aperçu d'un reçu et la saisie des cotes se ferment avec la flèche ou le retour du
+  téléphone, au lieu de quitter tout le module.
+- Ordinateur : inchangé (fil d'Ariane « Accueil › Module »).
+
 ## [1.1.1] — 2026-12-06
 
 ### Modifié

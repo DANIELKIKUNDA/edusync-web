@@ -1,4 +1,5 @@
 import {printReceiptOnWorkstation, receiptWorkstationFormat} from './platform/receipt_print';
+import {useBackLayer} from './platform/mobile_back';
 import React,{useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {confirmAction} from './platform/dialogs';
@@ -25,6 +26,7 @@ export default function ReceiptQueue({token,canPrint}:{token:string;canPrint:boo
  async function load(){const seq=++latestLoad.current;try{const result=await receiptQueue(token,filter,search,page*50);if(seq!==latestLoad.current)return;if(!result.items.length&&page>0){setPage(page-1);return}setData(result);setLoadedView(viewKey);setError('')}catch(e){if(seq===latestLoad.current)setError(friendlyError(e))}}
  useEffect(()=>{void load();const update=()=>void load();window.addEventListener('edusync:receipt-created',update);window.addEventListener('focus',update);const timer=window.setInterval(update,60000);return()=>{window.removeEventListener('edusync:receipt-created',update);window.removeEventListener('focus',update);window.clearInterval(timer)}},[token,filter,search,page]);
  useEffect(()=>()=>{if(preview)URL.revokeObjectURL(preview.url)},[preview?.url]);
+ useBackLayer(!!preview,()=>setPreview(null));   // phone back / top-bar « ‹ » closes the receipt preview (2026-12-06)
  useEffect(()=>{if(!open)return;const close=(e:KeyboardEvent)=>{if(e.key==='Escape'){if(preview)setPreview(null);else setOpen(false)}};window.addEventListener('keydown',close);return()=>window.removeEventListener('keydown',close)},[open,preview]);
  const chosen=data.items.filter(item=>selected.includes(item.payment_id));
  const printable=data.items.filter(item=>item.status==='PENDING'||item.status==='FAILED');
