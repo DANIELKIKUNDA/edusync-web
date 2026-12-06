@@ -16,6 +16,15 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.3.2] — 2026-12-06
+
+### Corrigé — boutons PDF / Excel du recouvrement qui semblaient ne rien faire
+- Le bouton touché affiche tout de suite « Préparation… » avec un petit cercle qui tourne ; les autres boutons attendent
+  (plus de double clic qui lance deux fois le même document).
+- Si le serveur ne peut pas préparer le document, un message clair s'affiche en haut de l'écran, sous les onglets.
+  Avant, l'erreur était avalée en silence, ou affichée tout en bas, sous le long registre, hors de vue.
+- Valable pour le registre (cette classe, la section, toute l'école), le suivi mensuel et les synthèses.
+
 ## [1.3.1] — 2026-12-06
 
 ### Corrigé — flèche « ‹ » aussi dans l'espace plateforme
