@@ -36,7 +36,7 @@ def current(actor:ActorContext=Depends(require_school_actor),services:AppService
 class OpenBody(BaseModel):
  opening_cdf:Decimal=Field(default=0,ge=0);opening_usd:Decimal=Field(default=0,ge=0)
  confirm_reopen:bool=False      # 2026-11-27: « Vous avez déjà clôturé votre caisse aujourd'hui… Ouvrir une 2e caisse ? »
-SQL_LAST_CLOSE_TODAY="""SELECT closed_at,to_char(closed_at,'HH24" h "MI') AS hm FROM finance_cash_sessions WHERE school_id=:sid AND membership_id=:mid
+SQL_LAST_CLOSE_TODAY="""SELECT closed_at,to_char(closed_at AT TIME ZONE 'Africa/Lubumbashi','HH24" h "MI') AS hm FROM finance_cash_sessions WHERE school_id=:sid AND membership_id=:mid
  AND status='CLOSED' AND business_date=CURRENT_DATE ORDER BY closed_at DESC LIMIT 1"""
 @router.post('/open')
 def open_cash(b:OpenBody,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):

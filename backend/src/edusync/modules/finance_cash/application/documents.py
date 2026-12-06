@@ -2,6 +2,7 @@
 (app/services/documents.py::export_cash_journal_pdf and ::export_daily_financial_report_pdf). Currencies are never added
 together; every amount keeps its own currency."""
 from __future__ import annotations
+from edusync.shared.infrastructure.school_time import school_fmt, school_now
 
 from decimal import Decimal
 from io import BytesIO
@@ -60,7 +61,7 @@ def cash_journal_pdf(*, school_name: str, report: dict[str, Any], title: str | N
         if y < 14 * mm:
             c.showPage(); y = height - 12 * mm; header(); table_head()
         at = op.get("created_at")
-        vals = [at.strftime("%H:%M:%S") if hasattr(at, "strftime") else str(at or "")[11:19], "Entrée" if op.get("direction") == "ENTREE" else "Sortie",
+        vals = [school_fmt(at, "%H:%M:%S"), "Entrée" if op.get("direction") == "ENTREE" else "Sortie",
                 SOURCES.get(op.get("source"), str(op.get("source") or "").replace("_", " ").title()), _money(op.get("amount")),
                 CURRENCY.get(op.get("currency"), op.get("currency")), op.get("mode") or "—", op.get("reference") or "—", op.get("reason") or "—",
                 op.get("user_name") or "—"]
@@ -196,7 +197,7 @@ def daily_report_pdf(*, school_name: str, report: dict[str, Any], prepared_by: s
         rows = [[p(h, HEAD) for h in ("Heure", "Opération", "Élève / justification", "Référence", "Montant", "Opérateur")]]
         for op in items:
             at = op.get("created_at")
-            hour = at.strftime("%H:%M") if hasattr(at, "strftime") else str(at or "")[11:16]
+            hour = school_fmt(at)
             why = " — ".join(str(v) for v in (op.get("party"), op.get("class_label"), op.get("reason"), op.get("allocation_detail")) if v) or "—"
             rows.append([p(hour), p(SOURCES.get(op.get("source"), str(op.get("source") or "").replace("_", " ").title())), p(why),
                          p(op.get("reference")), p(_amount(op.get("amount"), op.get("currency")), RIGHT), p(op.get("user_name"))])
@@ -213,7 +214,7 @@ def daily_report_pdf(*, school_name: str, report: dict[str, Any], prepared_by: s
     # Owner, 2026-11-21: « pourquoi établi par, le système ne connaît pas celui qui l'a établi ? » — the system writes
     # who generated the report and which cashiers worked that day; only the signatures stay handwritten.
     cashiers = sorted({str(op.get("user_name")) for op in ops if op.get("user_name")})
-    stamp = datetime.now().strftime("%d/%m/%Y %H:%M")
+    stamp = school_now().strftime("%d/%m/%Y %H:%M")
     made = [Paragraph("<b>Établi par</b>", CELL), p(f"{prepared_by or '—'}, le {stamp}", TXT),
             p("Caissier(s) de la journée : " + (", ".join(cashiers) if cashiers else "—"), SMALL)]
     sig = Table([[made, [Paragraph("<b>Vérifié par</b>", CELL), p("Responsable financier", SMALL)],
@@ -255,7 +256,7 @@ def advance_receipt_pdf(*, school: dict[str, Any], fund: dict[str, Any]) -> byte
     lines = [("Élève", name), ("Matricule", fund.get("matricule") or "—"), ("Classe", fund.get("class_label") or "—"),
              ("Montant reçu", f"{_money(fund['amount'])} {cur}"), ("Déjà imputé", f"{_money(fund.get('allocated_amount'))} {cur}"),
              ("Disponible", f"{_money(fund.get('available_amount'))} {cur}"), ("Mode", fund.get("mode") or "—"), ("Référence", fund.get("reference") or "—"),
-             ("Caissier", fund.get("cashier") or "—"), ("Date", at.strftime("%Y-%m-%d %H:%M:%S") if hasattr(at, "strftime") else str(at or "")[:19]),
+             ("Caissier", fund.get("cashier") or "—"), ("Date", school_fmt(at, "%Y-%m-%d %H:%M:%S", str(at or "")[:19])),
              ("Statut", fund.get("status") or "—")]
     for label, value in lines:
         c.setFont("Helvetica-Bold", 9); c.drawString(14 * mm, y, f"{label} :"); c.setFont("Helvetica", 9); c.drawString(47 * mm, y, str(value)); y -= 5.5 * mm
@@ -297,7 +298,7 @@ def session_journal_xlsx(*, school_name: str, session: dict[str, Any], cashier: 
     i = 6
     for op in operations:
         at = op.get("created_at")
-        vals = [at.strftime("%H:%M:%S") if hasattr(at, "strftime") else str(at or "")[11:19], "Entrée" if op.get("direction") == "ENTREE" else "Sortie",
+        vals = [school_fmt(at, "%H:%M:%S"), "Entrée" if op.get("direction") == "ENTREE" else "Sortie",
                 SOURCES.get(op.get("source"), str(op.get("source") or "").replace("_", " ").title()), op.get("party") or "",
                 _num(op.get("amount")), CURRENCY.get(op.get("currency"), op.get("currency")), op.get("mode") or "",
                 op.get("reference") or "", op.get("reason") or "", "Oui" if op.get("reversed") else ""]
@@ -328,7 +329,7 @@ def sessions_xlsx(*, school_name: str, start: str, end: str, sessions: list[dict
                "Entrées USD", "Sorties USD", "Solde USD", "Compté USD", "Écart USD"]
     _sheet_head(ws, school_name, "HISTORIQUE DES CAISSES", f"Du {start} au {end}", headers)
     for i, s_ in enumerate(sessions, 6):
-        row: list[Any] = [str(s_.get("business_date")), s_.get("cashier_name") or "—", str(s_.get("opened_at") or "")[11:16], str(s_.get("closed_at") or "")[11:16],
+        row: list[Any] = [str(s_.get("business_date")), s_.get("cashier_name") or "—", school_fmt(s_.get("opened_at")), school_fmt(s_.get("closed_at")),
                           "Clôturée" if s_.get("status") == "CLOSED" else "Ouverte"]
         for cur in ("cdf", "usd"):
             x = s_.get(cur) or {}

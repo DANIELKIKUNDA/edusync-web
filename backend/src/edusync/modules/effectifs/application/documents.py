@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from edusync.shared.infrastructure.school_time import school_now
 from edusync.shared.infrastructure.xlsx_safety import XLSXWRITER_OPTIONS
 from datetime import datetime
 from io import BytesIO
@@ -67,7 +68,7 @@ def headcounts_pdf(*,school:dict[str,Any],rows:list[HeadcountRow],title:str,scop
     styles=getSampleStyleSheet();h=ParagraphStyle("h",parent=styles["Normal"],fontName="Helvetica-Bold",fontSize=6.6,leading=7.5,textColor=colors.white,alignment=TA_CENTER)
     c=ParagraphStyle("c",parent=styles["Normal"],fontName="Helvetica",fontSize=6.4,leading=7.5,alignment=TA_CENTER)
     total=total_headcount(rows)
-    ctx=f"Année scolaire : {year_label}  |  Périmètre : {scope_label}  |  Édité le {datetime.now():%d/%m/%Y %H:%M}"
+    ctx=f"Année scolaire : {year_label}  |  Périmètre : {scope_label}  |  Édité le {school_now():%d/%m/%Y %H:%M}"
     story=_header_block(school,title,ctx,avail)
     top=["Section","Classe / regroupement","Inscrits","","","Abandons","","","Transférés","","","Élèves actifs","",""]
     sub=["","","F","G","T","F","G","T","F","G","T","F","G","T"]
@@ -103,7 +104,7 @@ def headcounts_xlsx(*,school:dict[str,Any],rows:list[HeadcountRow],title:str,sco
     meta=" | ".join(_identity_lines(school))
     ws.merge_range(1,0,1,13,meta or "Document officiel EduSync",f_meta)
     ws.merge_range(2,0,2,13,title,f_title)
-    ws.merge_range(3,0,3,13,f"Année scolaire : {year_label} | Périmètre : {scope_label} | Édité le {datetime.now():%d/%m/%Y %H:%M}",f_meta)
+    ws.merge_range(3,0,3,13,f"Année scolaire : {year_label} | Périmètre : {scope_label} | Édité le {school_now():%d/%m/%Y %H:%M}",f_meta)
     ws.merge_range(4,0,5,0,"Section",f_group);ws.merge_range(4,1,5,1,"Classe / regroupement",f_group)
     for col,label in ((2,"Inscrits"),(5,"Abandons"),(8,"Transférés"),(11,"Élèves actifs")):
         ws.merge_range(4,col,4,col+2,label,f_group)

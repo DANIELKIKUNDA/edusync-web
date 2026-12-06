@@ -2,6 +2,7 @@
 export_periodic_financial_report_pdf (official, numbered), export_periodic_financial_report_xlsx (companion, no number),
 export_student_account_pdf (relevé du compte élève). FC and USD are never added together."""
 from __future__ import annotations
+from edusync.shared.infrastructure.school_time import school_fmt
 
 from decimal import Decimal
 from io import BytesIO
@@ -140,8 +141,7 @@ def periodic_report_xlsx(*, school: dict[str, Any], report: dict[str, Any], peri
         cash.append(["Date", "Heure", "Sens", "Opération", "Justification", "Référence", "Montant", "Devise"])
         for cell in cash[1]: cell.fill = PatternFill("solid", fgColor=blue); cell.font = Font(bold=True, color="FFFFFF")
         for r in ledger.get("items", []):
-            created = str(r.get("created_at") or "")
-            cash.append([r.get("business_day"), created[11:16], "Entrée" if r.get("direction") == "ENTREE" else "Sortie",
+            cash.append([r.get("business_day"), school_fmt(r.get("created_at")), "Entrée" if r.get("direction") == "ENTREE" else "Sortie",
                          r.get("operation"), r.get("justification"), r.get("reference"), float(Decimal(r.get("amount") or 0)), r.get("currency")])
         cash.append([]); cash.append(["SYNTHÈSE", None, None, None, None, "Devise", "Entrées", "Sorties", "Solde net"])
         for cur in ("CDF", "USD"):
