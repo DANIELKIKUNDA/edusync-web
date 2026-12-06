@@ -1,15 +1,28 @@
+; One source, two editions (build.ps1 -Edition Staging|Production). Production trusts only https://app.myeducsync.com.
+#ifdef Production
+  #define Id "EduSyncPrintConnector"
+  #define Name "EduSync Print Connector"
+  #define Dir "EduSync Print Connector"
+  #define Out "EduSync-Print-Setup"
+#else
+  #define Id "EduSyncPrintConnectorStaging"
+  #define Name "EduSync Print Connector (staging)"
+  #define Dir "EduSync Print Connector Staging"
+  #define Out "EduSync-Print-Setup-Staging"
+#endif
+
 [Setup]
-AppId=EduSyncPrintConnectorStaging
-AppMutex=Local\EduSyncPrintConnectorStaging
-AppName=EduSync Print Connector (staging)
+AppId={#Id}
+AppMutex=Local\{#Id}
+AppName={#Name}
 AppVersion=0.1.0
 AppPublisher=Volcano Tech
-DefaultDirName={localappdata}\Programs\EduSync Print Connector Staging
-DefaultGroupName=EduSync Print Connector (staging)
+DefaultDirName={localappdata}\Programs\{#Dir}
+DefaultGroupName={#Name}
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 OutputDir=dist
-OutputBaseFilename=EduSync-Print-Setup-Staging
+OutputBaseFilename={#Out}
 WizardStyle=modern
 UninstallDisplayIcon={app}\EduSyncPrintConnector.exe
 #ifdef SignStaging
@@ -22,8 +35,8 @@ Source: "payload\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs creat
 Source: "..\server.mjs"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{userprograms}\EduSync Print Connector (staging)"; Filename: "{app}\EduSyncPrintConnector.exe"
-Name: "{userstartup}\EduSync Print Connector (staging)"; Filename: "{app}\EduSyncPrintConnector.exe"
+Name: "{userprograms}\{#Name}"; Filename: "{app}\EduSyncPrintConnector.exe"
+Name: "{userstartup}\{#Name}"; Filename: "{app}\EduSyncPrintConnector.exe"
 
 [Run]
-Filename: "{app}\EduSyncPrintConnector.exe"; Description: "Ouvrir EduSync Print Connector"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\EduSyncPrintConnector.exe"; Description: "Ouvrir {#Name}"; Flags: nowait postinstall skipifsilent
