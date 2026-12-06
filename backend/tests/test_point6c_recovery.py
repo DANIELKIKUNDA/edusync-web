@@ -7,4 +7,4 @@ def test_total_empty_safe():
  t=monthly_total([]);assert t['expected']==0 and t['recovery_rate']==0
 
 def test_frontend_has_per_tab_exports_and_modern_labels():
- s=open('../frontend/src/recovery.tsx',encoding='utf8').read();assert 'Suivi mensuel' in s and 'Synthèse par classe' in s and "exp('pdf')" in s and "exp('xlsx')" in s
+ s=open('../frontend/src/recovery.tsx',encoding='utf8').read();assert 'Suivi mensuel' in s and 'Synthèse par classe' in s and "exportButtons(exp)" in s and "Exporter en ${label}" in s and "fn(k)" in s
