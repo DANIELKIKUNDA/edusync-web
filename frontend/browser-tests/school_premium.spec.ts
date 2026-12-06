@@ -70,7 +70,8 @@ for(const vp of [{name:'bureau',width:1280,height:850},{name:'mobile',width:375,
       await expect(trail.locator('.pf-trail-desktop [aria-current="page"]')).toHaveText('Types de frais');
       await trail.getByRole('button',{name:'Paramètres'}).click();
     }else{
-      await trail.getByRole('button',{name:'Retour : Paramètres'}).click();            // premium phone back, not only Android's
+      await expect(trail).toBeHidden();                                                // 1.2.0: one back only, the top-bar arrow
+      await page.locator('.es-top-back').click();                                     // premium phone back, not only Android's
     }
     await expect(page.getByRole('heading',{name:'Paramètres de l’établissement'})).toBeVisible();
     await expect(page.getByText('Votre parcours de paramétrage')).toBeVisible();
