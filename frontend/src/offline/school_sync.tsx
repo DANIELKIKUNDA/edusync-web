@@ -7,7 +7,7 @@ import {configureOutbox, savePack, subscribeOutbox, type OutboxState} from './ou
 import {listClassSelector, receiptOfflinePath} from '../api';
 import {receiptWorkstationFormat} from '../platform/receipt_print';
 import {DeviceOutbox} from './device_outbox';
-import {dailyScreens, headcountScreens, enrollmentRegisterCopyPath, studentImportTemplateCopyPath, receiptQueuePage, RECEIPT_QUEUE_PAGE, registerScreen, sectionScreens, unpaidScreens, recoveryDetailScreens} from './screen_copies';
+import {dailyScreens, headcountScreens, enrollmentRegisterCopyPath, studentImportTemplateCopyPath, receiptQueuePage, RECEIPT_QUEUE_PAGE, registerScreen, sectionScreens, unpaidScreens, recoveryDetailScreens, feeSectionScreens} from './screen_copies';
 import {DIRECTORY_PAGE, directoryPageUrl, type DirectoryYear, STUDENT_DETAIL_PAGE, studentDetailPageUrl, STUDENT_DOCUMENT_PAGE, studentDocumentPageUrl, FAMILY_PAGE, familyPageUrl, FAMILY_DETAIL_PAGE, familyDetailPageUrl} from './directory';
 
 /** Daily screens kept on the device at the exact address each screen asks (owner mission 2026-12-02). Sequential, with
@@ -152,6 +152,12 @@ export function useScreenCopies(token: string, yearId: string, permissions: stri
             const r = await get(url); void r?.body?.cancel().catch(() => undefined); if (!active) return;
           }
           if (start && Array.isArray(fees?.items)) lastUnpaid = Date.now();
+        }
+        if (p.includes('finance.analysis.by_fee.read')) {
+          const feeClasses = await (await get('/api/v1/settings/classes/selector?capability=finance.analysis.by_fee.read'))?.json().catch(() => null);
+          for (const url of feeSectionScreens(Array.isArray(feeClasses) ? feeClasses : [])) {
+            const r = await get(url); void r?.body?.cancel().catch(() => undefined); if (!active) return;
+          }
         }
         if (p.includes('students.read')) {
           for (let offset = 0; offset < 320 * STUDENT_DETAIL_PAGE; offset += STUDENT_DETAIL_PAGE) {

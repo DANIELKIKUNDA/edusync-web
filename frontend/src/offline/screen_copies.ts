@@ -152,6 +152,14 @@ type Fee = {id: string; periods?: {order: number; label: string}[]};
  *  months already due are prepared per fee; every month is prepared for « all fees ». */
 /** Recovery screens of each class and each section (« Registre des classes », « Synthèse par classe / par section »), at the
  *  address each screen asks — measured 13 KB per class register, 3 KB per summary (2026-12-05). */
+/** « Suivi des frais » of a member limited to sections (direction de section…): the screen asks each read WITH his section
+ *  (measured 2026-12-06 with a section-scoped account: the school-wide copies were never used, the screen stayed empty). */
+export function feeSectionScreens(classes: {section_id?: string | null}[]): string[] {
+  const sections = [...new Set(classes.map(c => c.section_id).filter((s): s is string => !!s))];
+  return sections.flatMap(s => [`/api/v1/finance/fees/taxonomy${q({currency: 'CDF', section_id: s})}`,
+    `/api/v1/finance/fees/overview${q({currency: 'CDF', section_id: s})}`, `/api/v1/finance/fees/students${q({currency: 'CDF', section_id: s, limit: 200})}`]);
+}
+
 export function recoveryDetailScreens(classes: {id: string}[], sections: {id: string}[], yearId: string): string[] {
   return [
     ...classes.flatMap(c => [`/api/v1/finance/recovery/class-register${q({class_id: c.id, year_id: yearId, currency: 'CDF'})}`,

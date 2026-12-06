@@ -76,3 +76,12 @@ describe('« Qui n’a pas payé ? »', () => {
     expect(u.filter(x => !x.includes('fee_type_id') && x.includes('period_order'))).toHaveLength(5);
   });
 });
+
+describe('« Suivi des frais » d’un membre limité à une section', () => {
+  it('chaque lecture est préparée avec sa section, une seule fois par section', async () => {
+    const {feeSectionScreens} = await import('../src/offline/screen_copies');
+    const u = feeSectionScreens([{section_id: 'prim'}, {section_id: 'prim'}, {section_id: null}]);
+    expect(u).toEqual(['/api/v1/finance/fees/taxonomy?currency=CDF&section_id=prim', '/api/v1/finance/fees/overview?currency=CDF&section_id=prim',
+      '/api/v1/finance/fees/students?currency=CDF&section_id=prim&limit=200']);
+  });
+});
