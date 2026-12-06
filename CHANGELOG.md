@@ -13,6 +13,43 @@ journal, fusionner, puis créer l'étiquette Git `vX.Y.Z` sur `main` — la CI r
 et publie les images Docker sous ce nom. Les utilisateurs voient « Version X.Y.Z » ; le code du commit reste visible
 seulement comme « compilation » pour le support.
 
+**Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
+(au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
+
+## [1.1.0] — 2026-12-06
+
+Première version numérotée depuis la mise en production (14/11/2026, app.myeducsync.com ; écoles APN et EXCELLENCIA
+COLLEGE RIZIKI). La 1.0.0 n'a jamais été étiquetée : cette entrée reprend tout ce qui a été livré depuis la 1.0.0-rc.2.
+
+### Ajouté — 100 % hors connexion, y compris les actions
+- Toutes les fonctionnalités de l'école restent utilisables sans réseau ou quand le réseau « trompe » (4G affichée,
+  serveur muet) : Élèves (historique, familles, cartes enfants d'agents et familles nombreuses), Finance, Personnel
+  (fiche agent), Effectifs, sur téléphone 360 px.
+- Décisions financières, reports de frais et avantages enregistrés sans réseau, **en attente de validation** par le
+  serveur au retour (accepté, ou refusé avec sa raison).
+- Annulation / remboursement d'un paiement et clôture de la journée de caisse **préparés** sans réseau, exécutés au
+  retour ; la clôture ferme la journée où elle a été décidée. Zéro doublon, même si l'appareil renvoie deux fois.
+- Seuls les comptes, rôles, mots de passe, accès et imports demandent encore le réseau.
+
+### Ajouté — depuis la 1.0.0-rc.2
+- Production sur Coolify et supervision (alertes e-mail, santé des services et de la sauvegarde).
+- Reprise des écoles réelles : date d'inscription réelle à l'import, annulation d'une ligne de reprise, report de juin,
+  avantages après inscription, regroupement des frères et sœurs.
+- Rapports : rapport financier journalier professionnel, rapports de la semaine et du mois envoyés automatiquement par
+  e-mail, rapport de recouvrement de direction par type de frais.
+- Caisse et reçus : impression directe (EduSync Print Connector, ticket 80 mm), file des reçus qui diminue,
+  encaissement mobile avec confirmation, plus d'encaissement dans la caisse d'un jour passé.
+- « Nouvelle décision » en parcours guidé ; exonération en groupe ; décisions pour toute l'année.
+- Mobile premium : Impayés, filtres « Qui n'a pas payé ? », alertes, démarrage plus rapide, bascule de rôle.
+- Périmètres par section (préfet, directeurs) sur Élèves, Effectifs, Finance et Personnel.
+- Module Pédagogie (V2, vendu à part, en préparation sur staging) : référentiel MINEDUC, programmes, enseignants,
+  cotes, conduite, délibérations, bulletins.
+
+### Corrigé
+- Reçus, rapports, journaux de caisse et exports affichent l'**heure de Lubumbashi** (UTC+2) et non plus l'heure
+  universelle (un paiement de 11 h 33 s'imprimait 09:33).
+- Sessions : plus de « Session expirée » ni de « Hors connexion » à tort après une coupure.
+
 ## [1.0.0-rc.2] — 2026-11-01
 
 ### Ajouté — moteur d'exigibilité financière annuelle (PR #33)

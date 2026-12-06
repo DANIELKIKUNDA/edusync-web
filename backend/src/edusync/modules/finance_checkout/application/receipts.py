@@ -4,6 +4,7 @@ Generated from committed ledger facts on demand.  No printer or browser action i
 part of the payment transaction; signature and stamp areas stay genuinely blank.
 """
 from __future__ import annotations
+from edusync.shared.infrastructure.school_time import school_time
 
 from datetime import datetime
 from decimal import Decimal
@@ -141,7 +142,7 @@ def _draw(pdf: canvas.Canvas, school: dict[str, Any], row: dict[str, Any],
     # Year / class / date / time band.
     band_h = (14 if thermal else 16) * mm
     y = y0 - band_h
-    created = row.get("created_at")
+    created = school_time(row.get("created_at"))
     if isinstance(created, datetime):
         date_value, time_value = created.strftime("%d/%m/%Y"), created.strftime("%H:%M:%S")
     else:
@@ -356,7 +357,7 @@ def _draw_thermal_80(pdf: canvas.Canvas, school: dict[str, Any], row: dict[str, 
         write("COPIE HORS CONNEXION", body, bold, "center")
     elif row.get("copy_no", 1) > 1:
         write(f"DUPLICATA n° {row['copy_no'] - 1}", body, bold, "center")
-    created = row.get("created_at")
+    created = school_time(row.get("created_at")) or row.get("created_at")
     stamp = created.strftime("%d/%m/%Y %H:%M") if isinstance(created, datetime) else str(created or "—")
     field("DATE / HEURE", stamp)
     name = " ".join(str(row[k]) for k in ("last_name", "middle_name", "first_name") if row.get(k))

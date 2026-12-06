@@ -36,7 +36,7 @@ def current(actor:ActorContext=Depends(require_school_actor),services:AppService
 class OpenBody(BaseModel):
  opening_cdf:Decimal=Field(default=0,ge=0);opening_usd:Decimal=Field(default=0,ge=0)
  confirm_reopen:bool=False      # 2026-11-27: « Vous avez déjà clôturé votre caisse aujourd'hui… Ouvrir une 2e caisse ? »
-SQL_LAST_CLOSE_TODAY="""SELECT closed_at,to_char(closed_at,'HH24" h "MI') AS hm FROM finance_cash_sessions WHERE school_id=:sid AND membership_id=:mid
+SQL_LAST_CLOSE_TODAY="""SELECT closed_at,to_char(closed_at AT TIME ZONE 'Africa/Lubumbashi','HH24" h "MI') AS hm FROM finance_cash_sessions WHERE school_id=:sid AND membership_id=:mid
  AND status='CLOSED' AND business_date=CURRENT_DATE ORDER BY closed_at DESC LIMIT 1"""
 @router.post('/open')
 def open_cash(b:OpenBody,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
@@ -196,22 +196,31 @@ def _jsonable_out(out:dict)->dict:
 class ReversalBody(BaseModel):
  reversal_type:str=Field(pattern='^(ANNULATION|REMBOURSEMENT)$');reason:str=Field(min_length=3,max_length=500)
 @router.post('/payments/{payment_id}/reverse')
-def reverse_payment(payment_id:UUID,b:ReversalBody,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
+def reverse_payment(payment_id:UUID,b:ReversalBody,idempotency_key:str|None=_HeaderE(None,alias='Idempotency-Key'),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
  """G-REV-1 — Desktop reverse_payment as an append-only counter-operation. Own payment in an open session: cashier;
  any other payment or a closed session: superior authority (GESTIONNAIRE)."""
  can_own='finance.payments.reverse' in actor.permissions;can_sup='finance.payments.reverse.supervisor' in actor.permissions
  if not (can_own or can_sup):need(actor,'finance.payments.reverse')
  try:
   with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as c:
-   out=PostgresCashIntegrityRepository(c).reverse_payment(actor.school_id,payment_id,user_id=actor.user_id,membership_id=actor.membership_id,reversal_type=b.reversal_type,reason=b.reason,can_own=can_own,can_supervisor=can_sup)
-   old=out.pop('old');_audit(c,actor,f'PAYMENT_{b.reversal_type}','FinancePayment',payment_id,old,{'status':out['status'],'reversal_id':out['id'],'authority':out['authority']},reason=b.reason)
-   from edusync.modules.alerts.application.school_alerts import payment_reversed
-   name=c.execute(text("SELECT coalesce(nullif(trim(full_name),''),email) FROM users WHERE id=:u"),{'u':str(actor.user_id)}).scalar() or 'un membre'
-   payment_reversed(c,services=services,school_id=actor.school_id,receipt=out.get('receipt_number'),amount=out.get('amount'),currency=out.get('currency') or 'CDF',kind=b.reversal_type,reason=b.reason,actor_name=name,actor_user_id=actor.user_id,reversal_id=out['id'])
-   return out
+   def run():
+    out=PostgresCashIntegrityRepository(c).reverse_payment(actor.school_id,payment_id,user_id=actor.user_id,membership_id=actor.membership_id,reversal_type=b.reversal_type,reason=b.reason,can_own=can_own,can_supervisor=can_sup)
+    old=out.pop('old');_audit(c,actor,f'PAYMENT_{b.reversal_type}','FinancePayment',payment_id,old,{'status':out['status'],'reversal_id':out['id'],'authority':out['authority']},reason=b.reason)
+    from edusync.modules.alerts.application.school_alerts import payment_reversed
+    name=c.execute(text("SELECT coalesce(nullif(trim(full_name),''),email) FROM users WHERE id=:u"),{'u':str(actor.user_id)}).scalar() or 'un membre'
+    payment_reversed(c,services=services,school_id=actor.school_id,receipt=out.get('receipt_number'),amount=out.get('amount'),currency=out.get('currency') or 'CDF',kind=b.reversal_type,reason=b.reason,actor_name=name,actor_user_id=actor.user_id,reversal_id=out['id'])
+    return out
+   # Owner 2026-12-06: a reversal PREPARED offline is replayed with its Idempotency-Key — the replay after a lost answer returns
+   # the first counter-operation; a second reversal of the same receipt stays refused (unique counter-operation).
+   key=(idempotency_key or '').strip()
+   if not key:return run()
+   if len(key)>180:raise HTTPException(400,'Idempotency-Key trop longue')
+   return IdempotentExecutor(PostgresIdempotencyRepository(c)).execute(scope_key=str(actor.school_id),idempotency_key=key,operation='FINANCE_REVERSE_PAYMENT',
+     payload={**b.model_dump(mode='json'),'payment_id':str(payment_id)},school_id=str(actor.school_id),actor_user_id=str(actor.user_id),action=lambda:(200,_jsonable_out(run()))).body
  except SupervisorRequired as e:raise HTTPException(403,str(e)) from e
  except LookupError as e:raise HTTPException(404,str(e)) from e
  except ValueError as e:raise HTTPException(409,str(e)) from e
+ except (IdempotencyConflict,IdempotencyInProgress) as e:raise HTTPException(409,str(e)) from e
  except IntegrityError as e:raise HTTPException(409,"Ce paiement a déjà fait l'objet d'une contre-opération") from e
 
 @router.get('/day')
@@ -222,18 +231,37 @@ def school_day(day:str|None=Query(None),actor:ActorContext=Depends(require_schoo
   r=_report(c,actor,day)
  r['operations']=_names(services,r['operations']);return r
 @router.post('/day/close')
-def close_school_day(actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
- """G-CAI-3/4 — global closure of the school's cash day (Desktop close_cash_day), individual sessions kept."""
+def close_school_day(idempotency_key:str|None=_HeaderE(None,alias='Idempotency-Key'),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
+ """G-CAI-3/4 — global closure of the school's cash day (Desktop close_cash_day), individual sessions kept.
+ Owner 2026-12-06: a closure PREPARED offline is replayed by the outbox with its Idempotency-Key and the moment it was
+ really made (X-EduSync-Made-At, same rule as the cash sessions): a closure decided yesterday evening and sent this morning
+ closes YESTERDAY, once."""
  need(actor,'finance.cash.day.close')
  try:
   with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as c:
-   r,changed=PostgresCashIntegrityRepository(c).close_day(actor.school_id,user_id=actor.user_id)
-   if changed:
-    _audit(c,actor,'CLOSE_CASH_DAY','CashDay',actor.school_id,None,{'day':r['day'],'totals':r['totals'],'sessions':r['sessions']})
-    from edusync.modules.alerts.application.school_alerts import cash_day_closed
-    cash_day_closed(c,services=services,school_id=actor.school_id,report=r,actor_user_id=actor.user_id)
-   return {k:v for k,v in r.items() if k!='operations'}
+   repo=PostgresCashIntegrityRepository(c);target=None
+   from edusync.shared.infrastructure.replay import is_replay,made_at
+   if is_replay() and made_at() is not None:
+    target=c.execute(text("SELECT CAST(CAST(:t AS timestamptz) AS date)"),{'t':made_at()}).scalar_one()
+    if target>repo.today():target=None
+   def run():
+    r,changed=repo.close_day(actor.school_id,user_id=actor.user_id,day=target)
+    if changed:
+     _audit(c,actor,'CLOSE_CASH_DAY','CashDay',actor.school_id,None,{'day':r['day'],'totals':r['totals'],'sessions':r['sessions']})
+     from edusync.modules.alerts.application.school_alerts import cash_day_closed
+     cash_day_closed(c,services=services,school_id=actor.school_id,report=r,actor_user_id=actor.user_id)
+    return {k:v for k,v in r.items() if k!='operations'}
+   key=(idempotency_key or '').strip()
+   if not key:return run()
+   if len(key)>180:raise HTTPException(400,'Idempotency-Key trop longue')
+   return IdempotentExecutor(PostgresIdempotencyRepository(c)).execute(scope_key=str(actor.school_id),idempotency_key=key,operation='FINANCE_CLOSE_CASH_DAY',
+     payload={'day':str(target) if target else None},school_id=str(actor.school_id),actor_user_id=str(actor.user_id),action=lambda:(200,_plain_json(run()))).body
+ except (IdempotencyConflict,IdempotencyInProgress) as e:raise HTTPException(409,str(e)) from e
  except ValueError as e:raise HTTPException(409,str(e)) from e
+def _plain_json(v):
+ """Nested report (totals list, dates, Decimals) made JSON-safe for the idempotency store."""
+ import json
+ return json.loads(json.dumps(v,default=str))
 class ReopenBody(BaseModel):reason:str=Field(min_length=5,max_length=500)
 @router.post('/day/reopen')
 def reopen_school_day(b:ReopenBody,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):

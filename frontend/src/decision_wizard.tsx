@@ -65,17 +65,21 @@ export function DecisionWizard({token, who, whoDetail, enrollmentId, charges, on
     months: c.months.filter(id => !groups.find(g => g.key === key)?.months.some(m => m.id === id))}));
 
   async function save() {
-    setBusy(true); setError(''); let done = 0;
+    setBusy(true); setError(''); let done = 0, queued = 0;
     try {
       for (const t of list) {
         try {
-          await createDecision(token, {enrollment_id: enrollmentId, decision_type: kind, scope_type: t.scope_type, scope_ref: t.scope_ref,
+          const saved = await createDecision(token, {enrollment_id: enrollmentId, decision_type: kind, scope_type: t.scope_type, scope_ref: t.scope_ref,
             value_type: full ? 'PERCENT' : valueType, amount: full ? '100' : value.replace(',', '.'), currency, priority: Number(priority) || 100, cumulative,
             period_start: null, period_end: null, effective_date: effective || null, reason: reason.trim(), reference: reference.trim() || null});
-          done++;
+          done++; if ((saved as {offline_queued?: boolean})?.offline_queued) queued++;
         } catch (e) { throw new Error(`${t.label} : ${friendlyError(e)}${done ? ` (${done} déjà enregistrée${done > 1 ? 's' : ''})` : ''}`); }
       }
-      toast.success(done > 1 ? `${done} décisions enregistrées` : 'Décision enregistrée'); await onDone();
+      // Offline (owner 2026-12-06): recorded on the device and applied locally; the server validates it when the network is back.
+      if (queued) toast.info(queued > 1 ? `${queued} décisions enregistrées sur cet appareil` : 'Décision enregistrée sur cet appareil',
+        {description: 'En attente de validation : elle sera vérifiée et appliquée par le serveur dès le retour du réseau.'});
+      else toast.success(done > 1 ? `${done} décisions enregistrées` : 'Décision enregistrée');
+      await onDone();
     } catch (e) { setError(e instanceof Error ? e.message : friendlyError(e)); } finally { setBusy(false); }
   }
 

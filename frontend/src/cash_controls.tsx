@@ -55,8 +55,10 @@ export function useReversal(token: string, onDone: () => Promise<void> | void): 
   async function submit() {
     if (!target) return;
     if (reason.trim().length < 3) { setError('Le motif est obligatoire (3 caractères au moins).'); return; }
-    try { setBusy(true); setError(''); await reversePayment(token, target.id, {reversal_type: kind, reason: reason.trim()});
-      toast.success(kind === 'REMBOURSEMENT' ? 'Remboursement enregistré' : 'Annulation enregistrée'); setTarget(null); await onDone(); }
+    try { setBusy(true); setError(''); const out = await reversePayment(token, target.id, {reversal_type: kind, reason: reason.trim()});
+      // Owner 2026-12-06: without network the counter-operation is PREPARED on this device and executed by the server on return.
+      if (out?.offline_queued) toast.info(kind === 'REMBOURSEMENT' ? 'Remboursement préparé sur cet appareil' : 'Annulation préparée sur cet appareil', {description: 'Elle sera exécutée au retour du réseau ; le serveur vérifie vos droits et le reçu.'});
+      else toast.success(kind === 'REMBOURSEMENT' ? 'Remboursement enregistré' : 'Annulation enregistrée'); setTarget(null); await onDone(); }
     catch (e) { setError(friendlyError(e)); } finally { setBusy(false); }
   }
   const node = target ? createPortal(<div className="es-modal-backdrop" onMouseDown={e => e.currentTarget === e.target && setTarget(null)}>
@@ -93,7 +95,9 @@ export function SchoolDayPanel({token, can, day}: {token: string; can: (p: strin
   async function close() {
     if (!d) return;
     if (!await confirmAction({title: 'Clôturer la journée de l’école ?', message: 'Les totaux du jour sont figés par devise. Plus aucune caisse ne pourra être ouverte ni aucun encaissement fait aujourd’hui sans réouverture motivée.', confirmLabel: 'Clôturer la journée'})) return;
-    try { setBusy(true); await closeSchoolCashDay(token); toast.success('Journée de caisse clôturée'); await load(); } catch (e) { setError(friendlyError(e)); } finally { setBusy(false); }
+    try { setBusy(true); const out = await closeSchoolCashDay(token) as SchoolCashDay & {offline_queued?: boolean};
+      if (out?.offline_queued) toast.info('Clôture de la journée préparée sur cet appareil', {description: 'Elle sera exécutée au retour du réseau, pour la journée d’aujourd’hui.'});
+      else toast.success('Journée de caisse clôturée'); await load(); } catch (e) { setError(friendlyError(e)); } finally { setBusy(false); }
   }
   async function reopen() {
     const reason = await promptText({title: 'Rouvrir la journée de caisse', label: 'Motif (obligatoire, 5 caractères au moins)', required: true, minLength: 5, confirmLabel: 'Rouvrir'});

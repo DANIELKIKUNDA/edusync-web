@@ -51,6 +51,19 @@ export function useScreenCopies(token: string, yearId: string, permissions: stri
       busy = true;
       try {
         const p = perms.split(',');
+        // FIRST, the directories (owner 2026-12-06, measured with a cut after 25 s): search, « Historique », the pupil and
+        // agent records all answer from them, and they used to come after dozens of heavier copies — a real phone on a weak
+        // network lost the connection before. Three or four small requests, done before anything else.
+        let directoryDone = false;
+        if (p.includes('students.read')) {
+          for (let offset = 0; offset < 40 * DIRECTORY_PAGE; offset += DIRECTORY_PAGE) {
+            const response = await get(directoryPageUrl(offset));
+            const page = response.ok ? await response.json().catch(() => null) : null;
+            if (!active) return;
+            if (!page?.has_more) { directoryDone = !!page; break; }
+          }
+        }
+        if (p.includes('personnel.read')) void (await get('/api/v1/personnel?limit=200&offset=0')).body?.cancel().catch(() => undefined);
         for (const forExport of [false,true]) {
           if (!p.includes(forExport ? 'families.directory.export' : 'families.read')) continue;
           for (let offset = 0; offset < 40 * FAMILY_PAGE; offset += FAMILY_PAGE) {
@@ -131,6 +144,7 @@ export function useScreenCopies(token: string, yearId: string, permissions: stri
           for (const forExport of [false,true]) {
             if (!p.includes(forExport ? 'students.directory.export' : 'students.read')) continue;
             for (const version of versions) {
+              if (!forExport && directoryDone && !version.allYears && !version.academicYearId) continue;   // copied first, above
               for (let offset = 0; offset < 40 * DIRECTORY_PAGE; offset += DIRECTORY_PAGE) {
                 const response = await get(directoryPageUrl(offset,version,forExport));
                 const page = response.ok ? await response.json().catch(() => null) : null;
@@ -200,7 +214,7 @@ export function useScreenCopies(token: string, yearId: string, permissions: stri
 }
 
 const PACK_EVERY_MS = 10 * 60_000;
-const SPEAKING_KINDS = new Set(['ENROLLMENT', 'PAYMENT', 'SALE', 'EXPENSE', 'CASH_OPEN', 'CASH_CLOSE', 'DEPOSIT', 'GRADE', 'CONDUCT']);
+const SPEAKING_KINDS = new Set(['ENROLLMENT', 'PAYMENT', 'SALE', 'EXPENSE', 'CASH_OPEN', 'CASH_CLOSE', 'DEPOSIT', 'GRADE', 'CONDUCT', 'DECISION', 'REVERSAL', 'CASH_DAY_CLOSE']);
 // marks: the grade sheet shows each row's state itself — one toast per mark would bury the teacher
 const QUIET_WHEN_SENT = new Set(['GRADE']);
 export function useSchoolOffline(session: {token: string; school: {id: string}; user: {id: string}; permissions: string[]}) {

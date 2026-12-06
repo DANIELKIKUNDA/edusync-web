@@ -21,6 +21,33 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Propriétaire, 06/12/2026 : « quand on fait une grande amélioration, la version doit évoluer » (restée à 1.0.0-rc.2
+  # pendant 69 fusions). Toute pull request qui change le code fait avancer VERSION et ajoute son entrée au journal.
+  version:
+    name: Version — elle avance à chaque livraison
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: VERSION plus grande que sur main, avec son entrée dans CHANGELOG.md
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          new="$(tr -d '[:space:]' < VERSION)"
+          old="$(git show "$BASE:VERSION" | tr -d '[:space:]')"
+          if git diff --quiet "$BASE" HEAD -- backend/src backend/migrations frontend/src frontend/public; then
+            echo "Aucun changement de code : la version peut rester $new."; exit 0
+          fi
+          if [ "$new" = "$old" ] || [ "$(printf '%s\n%s\n' "$old" "$new" | sort -V | tail -1)" != "$new" ]; then
+            echo "::error::Le code change mais VERSION reste $old. Faire avancer VERSION (correctif X.Y.Z+1, fonctionnalité X.Y+1.0), frontend/package.json, package-lock.json, backend/pyproject.toml et CHANGELOG.md."
+            exit 1
+          fi
+          grep -q "^## \[$new\]" CHANGELOG.md || { echo "::error::CHANGELOG.md n'a pas d'entrée « ## [$new] »."; exit 1; }
+          echo "Version $old → $new."
+
   # Machine d'exécution : runners GitHub (gratuits, dépôt public) par défaut. Pour revenir au PC (WSL) :
   # variable de dépôt CI_RUNS_ON = ["self-hosted","linux","x64","volcano-ci"] (docs/CI_SANS_MINUTES_GITHUB.md).
   backend:
@@ -153,6 +180,11 @@ jobs:
         env:
           CI: "true"
         run: python ../tools/ci/enrollment_deferral_postgres_integration.py
+      - name: Actions hors connexion rejouées (décisions, reports, annulation, clôture de journée) — zéro doublon, PostgreSQL réel
+        working-directory: backend
+        env:
+          CI: "true"
+        run: python ../tools/ci/offline_actions_postgres_integration.py
       - name: Cartes par type de frais (reste à recouvrer, entrées du jour) — PostgreSQL réel
         working-directory: backend
         env:

@@ -74,7 +74,9 @@ export function dailyScreens(perms: string[], yearId: string, now = new Date()):
     `/api/v1/finance/cash/sessions${q({start: monthStart, end: day, limit: 20, offset: 0})}`);
   // 2026-12-05 (audit Élèves sur téléphone sans réseau) : l'onglet « Familles & responsables » lit aussi le diagnostic des
   // contacts, et l'onglet « Import » l'historique des lots — tous deux restaient vides hors connexion.
-  if (has(perms, 'families.read')) u.push('/api/v1/schooling/families/overview', '/api/v1/schooling/families/diagnostics');
+  if (has(perms, 'families.read')) u.push('/api/v1/schooling/families/overview', '/api/v1/schooling/families/diagnostics',
+    // the three cards of « Familles & responsables » (owner 2026-12-06): each opens its own list
+    ...['LARGE_ELIGIBLE', 'BENEFICIARIES', 'STAFF_CHILDREN'].map(k => `/api/v1/schooling/families/kpi/${k}`));
   for (const [kind, cap] of [['students', 'migration.students.analyze'], ['staff', 'migration.staff.analyze'],
     ['finance-history', 'migration.finance_history.analyze']] as const)
     if (has(perms, cap)) u.push(`/api/v1/import/batches/${kind}?offset=0&limit=20`);

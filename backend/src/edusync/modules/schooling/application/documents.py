@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from edusync.shared.infrastructure.school_time import school_now
 from edusync.shared.infrastructure.xlsx_safety import neutralize_formulas
 from datetime import datetime
 from io import BytesIO
@@ -95,7 +96,7 @@ def export_schooling_pdf_bytes(*, school: dict[str, Any], title: str, filters: l
     else:
         brand = Table([[identity]], colWidths=[landscape(A4)[0]-18*mm])
     brand.setStyle(TableStyle([("VALIGN",(0,0),(-1,-1),"MIDDLE"),("LINEBELOW",(0,0),(-1,-1),0.4,colors.HexColor("#D0D5DD")),("BOTTOMPADDING",(0,0),(-1,-1),4)]))
-    context = " | ".join([*filters, f"Édité le {datetime.now():%d/%m/%Y %H:%M}", f"Total : {len(rows)}"])
+    context = " | ".join([*filters, f"Édité le {school_now():%d/%m/%Y %H:%M}", f"Total : {len(rows)}"])
     story=[brand,Spacer(1,3*mm),Paragraph(title,heading),Paragraph(context,center),Spacer(1,5*mm)]
     import html
     def esc(v: object) -> str: return html.escape(str(v if v not in (None,"") else "—"))
@@ -127,7 +128,7 @@ def export_schooling_xlsx_bytes(*, school: dict[str, Any], title: str, filters: 
     ws.merge_cells(start_row=2,start_column=identity_start,end_row=2,end_column=width)
     c=ws.cell(2,identity_start," | ".join(_contact_lines(school)) or "Document officiel EduSync"); c.font=Font(size=9,color="475467"); c.alignment=Alignment(horizontal="center",vertical="center")
     ws.merge_cells(start_row=3,start_column=1,end_row=3,end_column=width); c=ws.cell(3,1,title); c.font=Font(bold=True,size=12,color="123A8C"); c.alignment=Alignment(horizontal="center",vertical="center")
-    ws.merge_cells(start_row=4,start_column=1,end_row=4,end_column=width); ws.cell(4,1," | ".join([*filters,f"Édité le {datetime.now():%d/%m/%Y %H:%M}",f"Total : {len(rows)}"])).alignment=Alignment(horizontal="center",vertical="center")
+    ws.merge_cells(start_row=4,start_column=1,end_row=4,end_column=width); ws.cell(4,1," | ".join([*filters,f"Édité le {school_now():%d/%m/%Y %H:%M}",f"Total : {len(rows)}"])).alignment=Alignment(horizontal="center",vertical="center")
     thin=Side(style="thin",color="D0D5DD")
     for col,value in enumerate(headers,start=1):
         c=ws.cell(5,col,value); c.font=Font(bold=True,color="FFFFFF"); c.fill=PatternFill("solid",fgColor="175CD3"); c.alignment=Alignment(horizontal="center",vertical="center",wrap_text=True); c.border=Border(top=thin,bottom=thin,left=thin,right=thin)

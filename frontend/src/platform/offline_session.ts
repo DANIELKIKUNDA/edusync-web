@@ -224,6 +224,16 @@ export async function cachedPlatformRead(url:URL, expectedScope:string|null=know
         if (filtered) entry = {at: directory.at, body: JSON.stringify(filtered)};
       }
     }
+    // Agent record (owner, 2026-12-06: « la fiche d'un agent ne s'affiche pas sans connexion »): the full record is copied
+    // at the END of a preparation round, which a real phone on a weak network often does not reach before the cut. The
+    // record then opens from the agent's line of the staff directory, already on the device.
+    const agent = /^\/api\/v1\/personnel\/([0-9a-f-]{36})$/.exec(url.pathname);
+    if (!entry && agent && context.kind === 'SCHOOL') {
+      const directory = await platformSnapshot(context.scope, '/api/v1/personnel?limit=200&offset=0');
+      const row = directory && Date.now() - directory.at < OFFLINE_POLICY.SCHOOL.ttlMs
+        ? (JSON.parse(directory.body).items ?? []).find((s: {id?: string}) => s.id === agent[1]) : null;
+      if (row) entry = {at: directory!.at, body: JSON.stringify({assignments: [], children: [], history: [], ...row})};
+    }
     const register = /^\/api\/v1\/effectifs\/(movements|deposits)$/.exec(url.pathname);
     if ((!entry || Date.now() - entry.at >= OFFLINE_POLICY.SCHOOL.ttlMs) && register && context.kind === 'SCHOOL') {
       const movements = register[1] === 'movements';

@@ -1,6 +1,7 @@
 """PDF of the weekly / monthly report (owner, 2026-11-19): the letter first (same sentences as the e-mail), then the
 recovery by class of the reader's scope. Same visual identity as the direction recovery report."""
 from __future__ import annotations
+from edusync.shared.infrastructure.school_time import school_fmt
 
 from decimal import Decimal
 from io import BytesIO
@@ -41,7 +42,7 @@ def _cash_section(story: list[Any], cash_in: dict[str, Any] | None, cur: str, ti
             day = row.get("d")
             stamp = (day.strftime("%d/%m/%Y") if hasattr(day, "strftime") else str(day or ""))
             if hasattr(at, "strftime"):
-                stamp += " " + at.strftime("%H:%M")
+                stamp += " " + school_fmt(at)
             detail = " — ".join(str(x) for x in (row.get("operation"), row.get("party"), row.get("reason")) if x)
             data.append([stamp, "Entrée" if row.get("direction") == "ENTREE" else "Sortie",
                          Paragraph(escape(detail or "—"), CEL), row.get("reference") or "—",
