@@ -41,7 +41,7 @@ function writeUrl(f: SchoolFilters, page: number, school: string | null, push = 
   }
   const url = `${window.location.pathname}${p.toString() ? `?${p}` : ''}`;
   const state = {...(history.state || {}), edusyncScope: 'platform', edusyncScreen: 'schools', school: school || undefined};
-  if (push) history.pushState(state, '', url); else history.replaceState(state, '', url);
+  if (push) history.pushState({...state, edusyncPushed: true}, '', url);   // the top-bar « ‹ » walks back to the list else history.replaceState(state, '', url);
 }
 
 export function StatusBadge({status}: {status: SchoolStatus}) {

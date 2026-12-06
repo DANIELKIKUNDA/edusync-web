@@ -16,6 +16,14 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.3.1] — 2026-12-06
+
+### Corrigé — flèche « ‹ » aussi dans l'espace plateforme
+- Sur téléphone, l'espace **Plateforme** affiche maintenant la flèche « ‹ » en haut à gauche, comme l'espace école :
+  absente sur le tableau de bord, présente sur Écoles, Accès, Équipe, Santé, Messagerie, Campagnes, Journal…
+- Depuis une fiche (école, identité, entrée du journal…), « ‹ » revient à la liste, puis au tableau de bord ; elle suit
+  la même pile que le bouton retour du téléphone et ne fait jamais sortir d'EduSync.
+
 ## [1.3.0] — 2026-12-06
 
 ### Ajouté — registre financier de classe imprimable (Finances › Recouvrement › Registre des classes)
