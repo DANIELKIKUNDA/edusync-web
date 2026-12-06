@@ -16,6 +16,14 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.4.0] — 2026-12-06
+
+### Ajouté — connecteur d'impression directe pour la production
+- Le connecteur Windows existe maintenant en deux éditions tirées du même code : **staging** (inchangée) et **production**
+  (`EduSync-Print-Setup.exe`), qui n'accepte que `https://app.myeducsync.com`. Le site de production l'autorisait déjà.
+- La CI fabrique et essaie les deux installateurs, et vérifie que chacun ne fait confiance qu'à sa propre adresse.
+- Les deux écoutent le même port local : sur un poste, une seule édition tourne à la fois (une école installe la production).
+
 ## [1.3.3] — 2026-12-06
 
 ### Modifié — registre de classe imprimé sans bloc de fin (demande du propriétaire)

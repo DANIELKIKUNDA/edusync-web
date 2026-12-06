@@ -11,7 +11,18 @@ using System.Windows.Forms;
 
 internal static class Connector
 {
+    // One source, two editions (build.ps1 -Edition): each one trusts ONLY its own EduSync address.
+#if PRODUCTION
+    private const string Origin = "https://app.myeducsync.com";
+    private const string Id = "EduSyncPrintConnector";
+    private const string Label = "EduSync Print Connector";
+    private const string Space = "EduSync";
+#else
     private const string Origin = "https://staging.myeducsync.com";
+    private const string Id = "EduSyncPrintConnectorStaging";
+    private const string Label = "EduSync Print Connector (staging)";
+    private const string Space = "EduSync staging";
+#endif
     private static readonly string Root = AppDomain.CurrentDomain.BaseDirectory;
 
     [STAThread]
@@ -24,7 +35,7 @@ internal static class Connector
             {
                 owner.Show();
                 var answer = MessageBox.Show(owner,
-                    "Autoriser EduSync staging à imprimer les reçus sur ce poste ?",
+                    "Autoriser " + Space + " à imprimer les reçus sur ce poste ?",
                     "EduSync Print Connector", MessageBoxButtons.YesNo,
                     MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
                 return answer == DialogResult.Yes ? 0 : 2;
@@ -32,7 +43,7 @@ internal static class Connector
         }
 
         bool firstInstance;
-        using (var mutex = new Mutex(true, @"Local\EduSyncPrintConnectorStaging", out firstInstance))
+        using (var mutex = new Mutex(true, @"Local\" + Id, out firstInstance))
         {
             if (!firstInstance) return 0;
             try { return StartAgent(); }
@@ -47,7 +58,7 @@ internal static class Connector
     private static int StartAgent()
     {
         string data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "EduSyncPrintConnectorStaging");
+            Id);
         Directory.CreateDirectory(data);
         string config = Path.Combine(data, "config.json");
         if (!File.Exists(config))
@@ -78,7 +89,7 @@ internal static class Connector
             bool stopped = false;
             using (var menu = new ContextMenuStrip())
             using (var tray = new NotifyIcon { Icon = SystemIcons.Application,
-                Text = "EduSync Print Connector (staging)", ContextMenuStrip = menu, Visible = true })
+                Text = Label, ContextMenuStrip = menu, Visible = true })
             using (var timer = new Timer { Interval = 1000 })
             {
                 menu.Items.Add("Quitter le connecteur", null, delegate {
