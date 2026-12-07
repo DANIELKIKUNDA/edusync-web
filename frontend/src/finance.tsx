@@ -306,7 +306,7 @@ function QuickCheckout({token,can,onOpenCash,schoolName=''}:{token:string;can:(p
   }
   // 07/12/2026: ticking November brings December up here at once (no need to open « À venir »); 1re tranche → 2e tranche.
   const upNext=nextCharge?[nextCharge.id,...(nextCharge.together??[])]:[];
-  const payable=charges.filter(c=>Number(c.remaining)>0&&(c.eligible||selected.includes(c.id)||upNext.includes(c.id)));
+  const payable=charges.filter(c=>Number(c.remaining)>0&&(c.eligible||upNext.includes(c.id)||(selected.includes(c.id)&&selectable(c))));
   const conditional=charges.filter(c=>Number(c.remaining)>0&&!payable.includes(c));
   const renderCharge=(c:CheckoutCharge)=><button type="button" key={c.id} className={`chargeRow ${selected.includes(c.id)?'selected':''} ${!selectable(c)&&!selected.includes(c.id)?'locked':''} ${upNext.includes(c.id)?'upNext':''}`} onClick={()=>selected.includes(c.id)||selectable(c)?toggle(c):choosePrerequisites(c)}><span className="check">{selected.includes(c.id)?<NavGlyph g="check" size={15}/>:selectable(c)?'':<NavGlyph g="lock" size={14}/>}</span><span><b>{c.label}</b><small>{upNext.includes(c.id)?'Ensuite · ':''}{c.period_label||'Frais ponctuel'}{c.lock_reason&&!upNext.includes(c.id)?` · ${c.lock_reason}`:''}</small></span><span><small>Payé</small>{money(c.paid_amount,c.currency)}</span><span><small>Reste</small><b>{money(c.remaining,c.currency)}</b></span></button>;
 
