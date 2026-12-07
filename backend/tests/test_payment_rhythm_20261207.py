@@ -29,3 +29,18 @@ def test_only_the_direction_sets_or_ends_a_plan_and_everything_is_traced():
 def test_the_cash_desk_receives_the_plan_with_the_charges():
     c = (ROOT / "backend/src/edusync/modules/finance_checkout/api/router.py").read_text(encoding="utf-8")
     assert "'rhythm':open_rhythm(conn,actor.school_id,enrollment_id)" in c.split("def balance(")[1].split("@router")[0]
+
+
+def test_the_school_plan_part_joins_the_month_at_the_main_cash_desk():
+    ui = (ROOT / "frontend/src/finance.tsx").read_text(encoding="utf-8")
+    pay = ui.split("async function pay(o?:")[1].split("const sig=JSON.stringify(body)")[0]
+    assert "if(planMode&&partHere)" in pay and "checkoutCollectPlan(token,pb" in pay   # paid through the plan, once (same key)
+    assert "!planMode?" in ui                                                          # never spread AND plan part together
+    assert "Part du plan · " in ui and "onPreview={setSchoolPart}" in ui
+
+
+def test_the_plan_schedule_warns_before_saving():
+    panel = (ROOT / "frontend/src/payment_rhythm_panel.tsx").read_text(encoding="utf-8")
+    assert "Répartir également" in panel and "export function rhythmSchedule" in panel
+    r = ROUTER.read_text(encoding="utf-8")
+    assert "'owed':" in r.split("def student_rhythm(")[1].split("@router")[0]

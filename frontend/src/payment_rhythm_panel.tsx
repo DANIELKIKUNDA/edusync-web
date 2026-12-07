@@ -17,6 +17,26 @@ export function monthsUntil(end:string|null|undefined,today=new Date()):string[]
   return out;
 }
 
+export type ScheduleLine={ym:string;amount:number;last:boolean};
+export type Schedule={lines:ScheduleLine[];fits:boolean;evenAmount:number|null;balloon:number};
+/** Payment-plan preview (Klarna / Zip timelines; university plans that rebalance so the last instalment clears the balance):
+ *  one line per passage from the current month. With an end month, the last passage takes whatever is left ("balloon");
+ *  `fits` says whether the planned amount is enough, `evenAmount` is the equal amount that finishes on time. */
+export function rhythmSchedule(owed:number,amount:number,until:string|null|undefined,today=new Date(),currency='CDF'):Schedule{
+  const lines:ScheduleLine[]=[];if(!(owed>0)||!(amount>0))return {lines,fits:true,evenAmount:null,balloon:0};
+  let y=today.getFullYear(),m=today.getMonth()+1,left=owed;
+  for(let i=0;i<36&&left>0;i++){
+    const ym=`${y}-${String(m).padStart(2,'0')}`;const end=!!until&&ym>=until;
+    const pay=end?left:Math.min(amount,left);left=Math.round((left-pay)*100)/100;
+    lines.push({ym,amount:pay,last:left<=0});if(end)break;m++;if(m>12){m=1;y++}
+  }
+  const n=lines.length;const balloon=n?lines[n-1].amount:0;
+  const fits=!until||balloon<=amount;
+  /* cash-friendly: francs rounded UP to the hundred (the last passage completes), dollars to the unit */
+  const step=currency==='CDF'&&owed>=1000?100:1;
+  return {lines,fits,evenAmount:fits?null:Math.ceil(owed/n/step)*step,balloon};
+}
+
 export function PaymentRhythmPanel({token,studentId,canCreate,canCancel}:{token:string;studentId:string;canCreate:boolean;canCancel:boolean}){
   const [v,setV]=useState<StudentRhythm|null>(null);const [busy,setBusy]=useState(false);const [editing,setEditing]=useState(false);
   const [amount,setAmount]=useState('');const [currency,setCurrency]=useState('CDF');const [until,setUntil]=useState('');const [reason,setReason]=useState('');
@@ -26,6 +46,7 @@ export function PaymentRhythmPanel({token,studentId,canCreate,canCancel}:{token:
   const item=v.item;
   if(!item&&!canCreate)return null;
   const months=monthsUntil(v.year_end);
+  const owed=Number(v.owed?.[editing?currency:(item?.currency||'CDF')]||0);
   function edit(){setAmount(item?String(Number(item.amount)):'');setCurrency(item?.currency||'CDF');setUntil(item?.until_month||'');setReason(item?.reason||'');setEditing(true)}
   async function save(){
     if(!(Number(amount)>0)){toast.error('Indiquez le montant que la famille apporte à chaque passage.');return}
@@ -44,7 +65,8 @@ export function PaymentRhythmPanel({token,studentId,canCreate,canCancel}:{token:
   return <section className="studentBenefit rhythmPanel" aria-label="Plan de paiement de la famille">
     <h4 className="drawerSubtitle">Plan de paiement</h4>
     {item&&!editing&&<div className="studentBenefitNow"><div><b>{money(item.amount,item.currency)} à chaque passage{item.until_month?` · tout soldé en ${monthName(item.until_month)}`:''}</b>
-      <small>{item.reason}{item.created_by_name?` · décidé par ${item.created_by_name}`:''}</small></div>
+      <small>{item.reason}{item.created_by_name?` · décidé par ${item.created_by_name}`:''}</small>
+      {owed>0&&<SchedulePreview owed={owed} amount={Number(item.amount)} until={item.until_month} currency={item.currency}/>}</div>
       <div className="rhythmActions">{canCreate&&<button type="button" className="softBtn" disabled={busy} onClick={edit}>Modifier</button>}
       {canCancel&&<button type="button" className="softBtn" disabled={busy} onClick={stop}>Arrêter</button>}</div></div>}
     {!item&&!editing&&<div className="studentBenefitChoices"><small>La famille ne paie pas mois par mois ? Fixez le montant qu’elle apporte à chaque passage : la caisse le proposera et le répartira seule.</small>
@@ -54,8 +76,20 @@ export function PaymentRhythmPanel({token,studentId,canCreate,canCancel}:{token:
         <select value={currency} onChange={e=>setCurrency(e.target.value)} aria-label="Devise"><option value="CDF">FC</option><option value="USD">USD</option></select></span></label>
       <label>Tout soldé au plus tard en<select value={until} onChange={e=>setUntil(e.target.value)}><option value="">Pas de mois fixé</option>{months.map(m=><option key={m} value={m}>{monthName(m)}</option>)}</select></label>
       <label>Motif<input value={reason} onChange={e=>setReason(e.target.value)} placeholder="Ex. accord avec la famille du 07/12"/></label>
+      {owed>0&&<SchedulePreview owed={owed} amount={Number(amount)} until={until} currency={currency} onEven={v=>setAmount(String(v))}/>}
       <small>À partir du mois de fin, la caisse proposera tout le reste dû.</small>
       <div className="rhythmActions"><button type="button" className="softBtn" disabled={busy} onClick={()=>setEditing(false)}>Annuler</button><button type="submit" className="primaryBtn" disabled={busy}>Enregistrer le plan</button></div>
     </form>}
   </section>
+}
+
+function SchedulePreview({owed,amount,until,currency,onEven}:{owed:number;amount:number;until:string|null;currency:string;onEven?:(v:number)=>void}){
+  const sc=rhythmSchedule(owed,amount,until,new Date(),currency);if(!sc.lines.length)return null;
+  const end=sc.lines[sc.lines.length-1].ym;
+  return <div className={`rhythmSchedule ${sc.fits?'':'warn'}`} aria-label="Échéancier prévu">
+    <div className="rhythmHead"><b>{money(owed,currency)} restent dus</b><span>{sc.lines.length} versement{sc.lines.length>1?'s':''} · tout soldé en {monthName(end)}</span></div>
+    <ol>{sc.lines.map(l=><li key={l.ym} className={l.last?'last':''}><span>{monthName(l.ym)}</span><b>{money(l.amount,currency)}</b></li>)}</ol>
+    {!sc.fits&&<div className="rhythmWarn" role="status"><span>À ce rythme, le dernier versement ({monthName(end)}) serait de <b>{money(sc.balloon,currency)}</b>.</span>
+      {onEven&&sc.evenAmount&&<button type="button" className="softBtn" onClick={()=>onEven(sc.evenAmount!)}>Répartir également : {money(sc.evenAmount,currency)} par passage</button>}</div>}
+  </div>
 }

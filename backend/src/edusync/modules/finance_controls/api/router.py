@@ -318,7 +318,12 @@ def student_rhythm(student_id:UUID,actor:ActorContext=Depends(require_school_act
   guard_student(c,actor,'finance.decisions.read',student_id=student_id)
   e=_active_enrollment(c,actor,student_id)
   if e is None:return {'enrollment_id':None,'item':None}
-  return {'enrollment_id':str(e['id']),'item':open_rhythm(c,actor.school_id,e['id']),
+  # what the plan must cover: the periodic fees still owed (months, tranches), per currency — the schedule preview
+  from edusync.adapters.postgres_finance_checkout import PostgresFinanceCheckoutRepository
+  owed:dict={}
+  for ch in PostgresFinanceCheckoutRepository(c).charges(actor.school_id,e['id']):
+   if ch['periodicity'] in ('MONTHLY','PERIODIC','INSTALLMENT'):owed[ch['currency']]=owed.get(ch['currency'],Decimal(0))+Decimal(ch['remaining'])
+  return {'enrollment_id':str(e['id']),'item':open_rhythm(c,actor.school_id,e['id']),'owed':{k:str(v) for k,v in owed.items()},
           'year_start':str(e['start_date']) if e['start_date'] else None,'year_end':str(e['end_date']) if e['end_date'] else None}
 @router.post('/students/{student_id}/payment-rhythm')
 def set_rhythm(student_id:UUID,b:RhythmBody,idempotency_key:str|None=_IdemHeader(None,alias='Idempotency-Key'),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
