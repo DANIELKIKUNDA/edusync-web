@@ -679,3 +679,13 @@ button.personMetric.clickable:focus-visible{outline:2px solid #2563eb;outline-of
 .amountChips button:hover{background:#dbeafe}
 .advanceBlocked[role=status]{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;justify-content:space-between}
 .advanceBlocked[role=status] button{border:1px solid #fdba74;background:#fff;color:#9a3412;border-radius:10px;padding:8px 12px;font-weight:800;cursor:pointer;min-height:40px}
+/* Plan de paiement d'un élève (07/12/2026) — fiche élève et caisse */
+.rhythmActions{display:flex;gap:8px;flex-wrap:wrap}
+.rhythmForm{display:flex;flex-direction:column;gap:10px;border:1px solid #e0e7ff;background:#f8faff;border-radius:12px;padding:12px}
+.rhythmForm label{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:#334155}
+.rhythmForm input,.rhythmForm select{min-height:40px;border:1px solid #cbd5e1;border-radius:10px;padding:0 10px;font-size:14px;background:#fff}
+.rhythmAmount{display:flex;gap:6px}.rhythmAmount input{flex:1;font-size:16px;font-weight:700}
+.rhythmForm small{color:#64748b}
+.rhythmForm .rhythmActions{justify-content:flex-end}
+.rhythmLine{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0 2px;padding:8px 10px;border-radius:10px;background:#eef2ff;color:#3730a3;font-size:12px}
+.rhythmLine b{font-weight:700}.rhythmLine button{margin-left:auto}

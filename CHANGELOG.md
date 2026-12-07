@@ -27,6 +27,15 @@ seulement comme « compilation » pour le support.
 - L'aperçu de la transaction et la fenêtre de confirmation montrent chaque mois rempli (« partiel · reste … »).
 - Au-delà de tout ce qui est dû : bouton « Rendre X au parent », ou fonds anticipé si l'école l'autorise.
 
+### Ajouté — plan de paiement d'un élève (fiche élève)
+- La direction (droit « décisions financières ») fixe sur la fiche le montant que la famille apporte à chaque passage
+  (ex. 69 000 FC) et, si elle veut, le mois où tout doit être soldé. Un nouveau plan termine l'ancien, rien n'est effacé ;
+  chaque plan est tracé (qui, quand, pourquoi) et peut être décidé sans internet.
+- À la caisse, le montant du plan est pré-rempli et réparti seul ; une ligne « Plan de la famille » le rappelle. Le dernier
+  versement complète : jamais plus que le reste dû ; à partir du mois de fin, la caisse propose tout le reste.
+- La caisse sans internet connaît aussi les plans (paquet hors ligne).
+- Migration additive `0140_finance_payment_rhythms` (table isolée par école, jamais supprimée).
+
 ## [1.4.0] — 2026-12-06
 
 ### Ajouté — connecteur d'impression directe pour la production

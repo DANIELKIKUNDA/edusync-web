@@ -197,7 +197,7 @@ async function packRead(url:URL):Promise<Response|null>{
   const pack=await loadPack().catch(()=>null);if(!pack)return null;
   const json=(v:unknown)=>new Response(JSON.stringify(v),{status:200,headers:{'Content-Type':'application/json','X-EduSync-Offline':'pack'}});
   if(url.pathname==='/api/v1/finance/checkout/search')return json({items:searchPack(pack,url.searchParams.get('q')||'')});
-  const m=url.pathname.match(/^\/api\/v1\/finance\/checkout\/balance\/([0-9a-f-]{36})$/);if(m)return json({items:pack.balances[m[1]]??[]});
+  const m=url.pathname.match(/^\/api\/v1\/finance\/checkout\/balance\/([0-9a-f-]{36})$/);if(m)return json({items:pack.balances[m[1]]??[],rhythm:pack.rhythms?.[m[1]]??null});
   // « Action conseillée » offline (proof on a phone, 2026-10-31): same order as the server — the oldest charge that may be
   // paid now (sequential eligibility kept in the pack). The admission bundle needs the server and is not guessed here; the
   // server re-checks everything when the payment is replayed.

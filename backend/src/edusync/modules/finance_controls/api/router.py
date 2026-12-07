@@ -298,6 +298,66 @@ def student_deferrals(student_id:UUID,actor:ActorContext=Depends(require_school_
  if e is None:return {'enrollment_id':None,'items':[],'deferrable':[]}
  return {'enrollment_id':str(e),**list_deferrals(e,actor,services)}
 
+# Plan de paiement d'un élève (propriétaire, 07/12/2026) : la famille apporte un montant fixe à chaque passage (ex. 69 000 FC)
+# jusqu'à un mois de fin facultatif. Décidé par la direction ; la caisse pré-remplit le montant et le répartit seule.
+class RhythmBody(BaseModel):
+ amount:Decimal=Field(gt=0,max_digits=14,decimal_places=2);currency:str=Field(pattern='^(CDF|USD)$')
+ until_month:str|None=Field(default=None,pattern=r'^\d{4}-(0[1-9]|1[0-2])$');reason:str=Field(min_length=3,max_length=700)
+def open_rhythm(c,school_id,enrollment_id):
+ r=c.execute(text("""SELECT r.id,r.amount,r.currency,to_char(r.until_month,'YYYY-MM') until_month,r.reason,r.created_at,u.full_name created_by_name
+   FROM finance_payment_rhythms r LEFT JOIN users u ON u.id=r.created_by WHERE r.school_id=:s AND r.enrollment_id=:e AND r.ended_at IS NULL"""),
+   {'s':str(school_id),'e':str(enrollment_id)}).mappings().first()
+ return _plain(dict(r)) if r else None
+def _active_enrollment(c,actor,student_id):
+ return c.execute(text("""SELECT e.id,y.start_date,y.end_date FROM enrollments e JOIN academic_years y ON y.id=e.academic_year_id AND y.status='ACTIVE'
+   WHERE e.school_id=:s AND e.student_id=:st AND e.status='VALIDATED'"""),{'s':str(actor.school_id),'st':str(student_id)}).mappings().first()
+@router.get('/students/{student_id}/payment-rhythm')
+def student_rhythm(student_id:UUID,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
+ need(actor,'finance.decisions.read')
+ with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as c:
+  guard_student(c,actor,'finance.decisions.read',student_id=student_id)
+  e=_active_enrollment(c,actor,student_id)
+  if e is None:return {'enrollment_id':None,'item':None}
+  return {'enrollment_id':str(e['id']),'item':open_rhythm(c,actor.school_id,e['id']),
+          'year_start':str(e['start_date']) if e['start_date'] else None,'year_end':str(e['end_date']) if e['end_date'] else None}
+@router.post('/students/{student_id}/payment-rhythm')
+def set_rhythm(student_id:UUID,b:RhythmBody,idempotency_key:str|None=_IdemHeader(None,alias='Idempotency-Key'),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
+ """Fixe (ou remplace) le plan : l'ancien plan en cours est terminé, jamais effacé."""
+ need(actor,'finance.decisions.create')
+ with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as c:
+  def run():
+   guard_student(c,actor,'finance.decisions.create',student_id=student_id)
+   e=_active_enrollment(c,actor,student_id)
+   if e is None:raise HTTPException(404,"Cet élève n'a pas d'inscription validée dans l'année en cours")
+   until=date.fromisoformat(b.until_month+'-01') if b.until_month else None
+   if until and e['end_date'] and until>e['end_date']:raise HTTPException(409,"Le mois de fin ne peut pas dépasser la fin de l'année scolaire")
+   if until and until<date.today().replace(day=1):raise HTTPException(409,'Le mois de fin est déjà passé')
+   reason=' '.join(b.reason.split())
+   old=open_rhythm(c,actor.school_id,e['id'])
+   if old:c.execute(text("UPDATE finance_payment_rhythms SET ended_at=now(),ended_by=:u,end_reason='Remplacé par un nouveau plan' WHERE school_id=:s AND id=:i"),
+                    {'s':str(actor.school_id),'i':old['id'],'u':str(actor.user_id)})
+   rid=c.execute(text("""INSERT INTO finance_payment_rhythms(school_id,enrollment_id,amount,currency,until_month,reason,created_by)
+     VALUES(:s,:e,:a,:cur,:m,:r,:u) RETURNING id"""),{'s':str(actor.school_id),'e':str(e['id']),'a':b.amount,'cur':b.currency,'m':until,'r':reason,'u':str(actor.user_id)}).scalar_one()
+   out={'id':str(rid),'enrollment_id':str(e['id']),'amount':str(b.amount),'currency':b.currency,'until_month':b.until_month}
+   _audit(c,actor,'SET_PAYMENT_RHYTHM','Enrollment',e['id'],old,out,reason=reason)
+   return _plain(out)
+  return _once(c,actor,idempotency_key,'FINANCE_SET_PAYMENT_RHYTHM',{**b.model_dump(mode='json'),'student_id':str(student_id)},run)
+@router.post('/payment-rhythms/{rhythm_id}/end')
+def end_rhythm(rhythm_id:UUID,b:DeferralEndBody,idempotency_key:str|None=_IdemHeader(None,alias='Idempotency-Key'),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
+ need(actor,'finance.decisions.cancel')
+ with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as c:
+  def run():
+   r=c.execute(text("""SELECT r.enrollment_id,e.student_id FROM finance_payment_rhythms r JOIN enrollments e ON e.id=r.enrollment_id AND e.school_id=r.school_id
+     WHERE r.school_id=:s AND r.id=:i AND r.ended_at IS NULL"""),{'s':str(actor.school_id),'i':str(rhythm_id)}).mappings().first()
+   if r is None:raise HTTPException(404,'Plan introuvable ou déjà terminé')
+   guard_student(c,actor,'finance.decisions.cancel',student_id=r['student_id'])
+   reason=' '.join(b.reason.split())
+   c.execute(text("UPDATE finance_payment_rhythms SET ended_at=now(),ended_by=:u,end_reason=:r WHERE school_id=:s AND id=:i"),
+             {'s':str(actor.school_id),'i':str(rhythm_id),'u':str(actor.user_id),'r':reason})
+   _audit(c,actor,'END_PAYMENT_RHYTHM','Enrollment',r['enrollment_id'],{'rhythm_id':str(rhythm_id),'active':True},{'active':False},reason=reason)
+   return {'id':str(rhythm_id),'ended':True}
+  return _once(c,actor,idempotency_key,'FINANCE_END_PAYMENT_RHYTHM',{**b.model_dump(mode='json'),'id':str(rhythm_id)},run)
+
 # Annuler UNE ligne de reprise (propriétaire, 01/12/2026, Riziki : l'octobre d'un enfant avait été repris sur
 # son frère). Même autorité que la contre-opération d'un encaissement d'une caisse clôturée (responsable). Rien n'est effacé :
 # une contre-écriture négative annule le règlement hors caisse, la ligne reste visible « annulée », tout est tracé.

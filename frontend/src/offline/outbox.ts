@@ -14,7 +14,7 @@ export type OutboxRequest = {
   provisionalReceipt?: ProvisionalReceipt;
   ifMatch?: string;   // the version the user edited: replayed as is, the server answers the first result (same key) or a real conflict
 };
-export type OfflinePack = {scope: string; generatedAt: string; people: any[]; balances: Record<string, any[]>};
+export type OfflinePack = {scope: string; generatedAt: string; people: any[]; balances: Record<string, any[]>; rhythms?: Record<string, any>};
 
 const DB = 'edusync-outbox-v1';
 const REQ = 'requests';
@@ -74,6 +74,7 @@ const OFFLINE_WRITES: Array<[RegExp, string, string]> = [
   // server keeps each one once (Idempotency-Key).
   [/^\/api\/v1\/finance\/controls\/decisions(\/[0-9a-f-]{36}\/cancel)?$/, 'DECISION', 'Décision financière (en attente de validation)'],
   [/^\/api\/v1\/finance\/controls\/(enrollments\/[0-9a-f-]{36}\/deferrals|deferrals\/[0-9a-f-]{36}\/end)$/, 'DECISION', 'Report d’un frais (en attente de validation)'],
+  [/^\/api\/v1\/finance\/controls\/(students\/[0-9a-f-]{36}\/payment-rhythm|payment-rhythms\/[0-9a-f-]{36}\/end)$/, 'DECISION', 'Plan de paiement d’un élève (en attente de validation)'],
   [/^\/api\/v1\/schooling\/students\/[0-9a-f-]{36}\/benefits(\/(LARGE_FAMILY|STAFF_CHILD)\/end)?$/, 'DECISION', 'Avantage (en attente de validation)'],
   // Owner 2026-12-06: a payment reversal and the school cash-day closing are PREPARED on the device and executed by the server
   // on return (rights, receipt still reversible, sessions closed); one execution per key, the day closed is the day it was
