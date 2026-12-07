@@ -36,3 +36,12 @@ describe('répartition automatique à la caisse',()=>{
     expect(nextUnlocked(months,[])).toBeUndefined();
   });
 });
+
+describe('bloc « À venir » intelligent',()=>{
+  it('1re tranche cochée : la 2e tranche est proposée directement',()=>{
+    const tr=(id:string,label:string,requires:string[]=[])=>ch(id,label,100000,requires,{periodicity:'TRANCHE',label:'Frais scolaires'});
+    const tranches=[tr('t1','1re tranche'),tr('t2','2e tranche',['t1']),tr('t3','3e tranche',['t1','t2'])];
+    expect(nextUnlocked(tranches,['t1'])?.id).toBe('t2');
+    expect(nextUnlocked(tranches,['t1','t2'])?.id).toBe('t3');
+  });
+});

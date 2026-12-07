@@ -36,6 +36,17 @@ seulement comme « compilation » pour le support.
 - La caisse sans internet connaît aussi les plans (paquet hors ligne).
 - Migration additive `0140_finance_payment_rhythms` (table isolée par école, jamais supprimée).
 
+### Modifié — mois étalé (plans anticipés de l'école, ex. juin réparti sur janvier → mai)
+- Le moteur existait déjà (obligatoire ou facultatif, portée école/section/classe). Décisions du propriétaire ajoutées :
+  le reste d'arrondi va sur la DERNIÈRE part (un montant en francs reste en francs entiers) ; un élève arrivé tard, ou
+  qui a manqué une part, paie les parts manquées avec la dernière paie du plan.
+- À la caisse, une ligne « Cet élève suit un plan de l'école » rappelle d'encaisser le mois avec sa part, avec un bouton
+  « Aller au plan ».
+
+### Ajouté — bloc « À venir » plus intelligent
+- Le mois suivant (ou la tranche suivante) s'affiche directement dès que le précédent est coché : novembre → décembre,
+  1re tranche → 2e tranche, sans ouvrir « À venir ».
+
 ## [1.4.0] — 2026-12-06
 
 ### Ajouté — connecteur d'impression directe pour la production
