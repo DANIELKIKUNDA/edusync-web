@@ -16,6 +16,17 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.5.0] — 2026-12-07
+
+### Ajouté — la caisse répartit seule le montant donné par le parent (demande du propriétaire)
+- Paiement normal inchangé : le montant est pré-rempli et la caissière confirme.
+- Si le parent donne plus que les mois cochés, la caisse remplit seule les mois suivants dans l'ordre (frais liés
+  ensemble) ; le dernier mois rempli peut rester partiel, même quand l'école exige un acompte minimum.
+- Le mois suivant s'affiche directement dans « À payer maintenant » (« Ensuite · Décembre ») avec un bouton
+  « + Décembre · total … » : plus besoin d'ouvrir « À venir ».
+- L'aperçu de la transaction et la fenêtre de confirmation montrent chaque mois rempli (« partiel · reste … »).
+- Au-delà de tout ce qui est dû : bouton « Rendre X au parent », ou fonds anticipé si l'école l'autorise.
+
 ## [1.4.0] — 2026-12-06
 
 ### Ajouté — connecteur d'impression directe pour la production

@@ -118,9 +118,15 @@ class PostgresFinanceCheckoutRepository:
    raise ValueError("Le paiement d'un mois futur est désactivé par la politique de l'école")
   if use_anticipation:return
   left=Decimal(str(amount));minimum=Decimal(str(policy['partial_min_amount'] or 0))
+  # Owner 2026-12-07: money beyond the months paid in full spills onto the next month of the same sequence, which may stay
+  # partly paid (« le dernier mois rempli peut rester partiel ») even where the school refuses partial payments or sets a
+  # minimum deposit: the parent paid MORE than the month, never less. A partial first month keeps the school's rules.
+  settled_before:dict={}
   for c in sorted((x for x in charges if x.id in selected),key=lambda x:(x.chain or '',x.order,str(x.id))):
    if left<=0:break
    n=min(left,c.remaining);left-=n
+   if n>=c.remaining and c.chain:settled_before[c.chain]=min(settled_before.get(c.chain,c.order),c.order)
+   if 0<n<c.remaining and c.chain and settled_before.get(c.chain,c.order)<c.order:continue
    if 0<n<c.remaining:
     if not policy['partial_payments_enabled']:raise ValueError("Les paiements partiels ne sont pas autorisés par la politique de l'école")
     if minimum>0 and n<minimum:raise ValueError(f"L'acompte minimum autorisé est de {minimum:,.2f}".replace(',',' '))

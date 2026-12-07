@@ -669,3 +669,13 @@ button.personMetric.clickable:focus-visible{outline:2px solid #2563eb;outline-of
 .exportSpin{display:inline-block;width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:exportSpin .8s linear infinite;flex:none}
 @keyframes exportSpin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.exportSpin{animation-duration:2.4s}}
+/* 07/12/2026 — caisse qui répartit seule : mois proposé « Ensuite », mois payé avec le surplus, bouton « + mois suivant ». */
+.chargeRow.upNext:not(.selected){border-style:dashed!important;border-color:#93c5fd!important;background:#f8fbff}
+.chargeRow.upNext:not(.selected) small{color:#1d4ed8;font-weight:700}
+.posSelection li.spreadLine span{display:grid;gap:1px}.posSelection li.spreadLine small{color:#047857;font-weight:700;font-size:11px}
+.posSelection li.spreadLine strong{color:#047857}
+.amountChips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.amountChips button{border:1px solid #bfdbfe;background:#eff6ff;color:#1d4ed8;border-radius:999px;padding:8px 13px;font-weight:800;font-size:13px;cursor:pointer;min-height:40px}
+.amountChips button:hover{background:#dbeafe}
+.advanceBlocked[role=status]{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;justify-content:space-between}
+.advanceBlocked[role=status] button{border:1px solid #fdba74;background:#fff;color:#9a3412;border-radius:10px;padding:8px 12px;font-weight:800;cursor:pointer;min-height:40px}
