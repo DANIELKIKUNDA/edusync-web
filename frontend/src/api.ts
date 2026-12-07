@@ -352,7 +352,7 @@ export async function checkoutRegistrationBundle(token:string,id:string):Promise
  const r=await fetch(`${API}/finance/checkout/registration-bundle/${id}`,{headers:auth(token)});
  if(!r.ok)throw new Error(await errorDetail(r,'Obligations d’inscription indisponibles'));return r.json();
 }
-export async function checkoutBalance(token:string,id:string):Promise<{items:CheckoutCharge[]}>{const r=await fetch(`${API}/finance/checkout/balance/${id}`,{headers:auth(token)});if(!r.ok)throw new Error(await errorDetail(r,'Situation financière indisponible'));return r.json()}
+export async function checkoutBalance(token:string,id:string):Promise<{items:CheckoutCharge[];rhythm?:PaymentRhythm|null}>{const r=await fetch(`${API}/finance/checkout/balance/${id}`,{headers:auth(token)});if(!r.ok)throw new Error(await errorDetail(r,'Situation financière indisponible'));return r.json()}
 export type PaymentOptions={accepted_modes:string[];partial_payments_enabled:boolean;partial_min_amount:string;future_charge_payments_enabled:boolean;advance_payments_enabled:boolean};
 export async function paymentOptions(token:string):Promise<PaymentOptions|null>{const r=await fetch(`${API}/finance/checkout/payment-options`,{headers:auth(token)});return r.ok?r.json():null}
 export type PaymentPolicy=PaymentOptions&{partial_reporting_mode:string;version:number|null};
@@ -877,6 +877,12 @@ export async function createDeferral(token:string,enrollmentId:string,input:{cha
 /** Owner 2026-12-01: cancel ONE line taken over from the previous system (append-only counter-entry, reason required). */
 export async function cancelHistoryLine(token:string,ledgerId:string,reason:string){const r=await fetch(`${API}/finance/controls/history-lines/${ledgerId}/cancel`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify({reason})});if(!r.ok)throw new Error(await errorDetail(r,'Annulation impossible'));return r.json()}
 export async function endDeferral(token:string,id:string,reason:string){const r=await fetch(`${API}/finance/controls/deferrals/${id}/end`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify({reason})});if(!r.ok)throw new Error(await errorDetail(r,'Annulation impossible'));return r.json();}
+// Plan de paiement d'un élève (propriétaire, 07/12/2026) : montant apporté à chaque passage, mois de fin facultatif.
+export type PaymentRhythm={id:string;amount:string;currency:string;until_month:string|null;reason:string;created_at?:string;created_by_name?:string|null};
+export type StudentRhythm={enrollment_id:string|null;item:PaymentRhythm|null;owed?:Record<string,string>;year_start?:string|null;year_end?:string|null};
+export async function studentRhythm(token:string,studentId:string):Promise<StudentRhythm>{const r=await fetch(`${API}/finance/controls/students/${studentId}/payment-rhythm`,{headers:auth(token)});if(!r.ok)throw new Error(await errorDetail(r,'Plan indisponible'));return r.json();}
+export async function setRhythm(token:string,studentId:string,input:{amount:string;currency:string;until_month:string|null;reason:string}){const r=await fetch(`${API}/finance/controls/students/${studentId}/payment-rhythm`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify(input)});if(!r.ok)throw new Error(await errorDetail(r,'Plan impossible'));return r.json();}
+export async function endRhythm(token:string,id:string,reason:string){const r=await fetch(`${API}/finance/controls/payment-rhythms/${id}/end`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify({reason})});if(!r.ok)throw new Error(await errorDetail(r,'Arrêt impossible'));return r.json();}
 // Entrées de la caisse par type de frais (propriétaire, 29/11/2026).
 export async function cashSessionByFee(token:string,id:string):Promise<{items:{currency:string;fee:string;amount:string}[]}>{const r=await fetch(`${API}/finance/cash/${id}/by-fee`,{headers:auth(token)});if(!r.ok)throw new Error(await errorDetail(r,'Répartition indisponible'));return r.json();}
 // Badge « Impayés » (propriétaire, 30/11/2026) : le nombre d'élèves de la liste « Qui n'a pas payé ? » aujourd'hui.

@@ -33,7 +33,10 @@ def offline_pack(actor:ActorContext=Depends(require_school_actor),services:AppSe
  from datetime import datetime,timezone
  with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
   people,balances=PostgresFinanceCheckoutRepository(conn).offline_pack(actor.school_id)
- return _jsonable_any({'generated_at':datetime.now(timezone.utc).isoformat(),'people':people,'balances':balances})
+  # family payment plans (07/12/2026): the cash desk without network still proposes the plan amount
+  rhythms={str(r['enrollment_id']):{'id':str(r['id']),'amount':str(r['amount']),'currency':r['currency'],'until_month':r['until_month'],'reason':r['reason']}
+           for r in conn.execute(text("SELECT id,enrollment_id,amount,currency,to_char(until_month,'YYYY-MM') until_month,reason FROM finance_payment_rhythms WHERE school_id=:s AND ended_at IS NULL"),{'s':str(actor.school_id)}).mappings()}
+ return _jsonable_any({'generated_at':datetime.now(timezone.utc).isoformat(),'people':people,'balances':balances,'rhythms':rhythms})
 @router.get('/family/{family_id}/children')
 def children(family_id:UUID,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
  need(actor,'finance.checkout.search')
@@ -41,7 +44,10 @@ def children(family_id:UUID,actor:ActorContext=Depends(require_school_actor),ser
 @router.get('/balance/{enrollment_id}')
 def balance(enrollment_id:UUID,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
  need(actor,'finance.checkout.balance.read');need_pupil(services,actor,'finance.checkout.balance.read',enrollment_id=enrollment_id)
- with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:return {'items':PostgresFinanceCheckoutRepository(conn).charges(actor.school_id,enrollment_id)}
+ with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
+  # 'rhythm': the family's payment plan decided by the direction (owner 2026-12-07) — the cash desk prefills its amount.
+  from edusync.modules.finance_controls.api.router import open_rhythm
+  return {'items':PostgresFinanceCheckoutRepository(conn).charges(actor.school_id,enrollment_id),'rhythm':open_rhythm(conn,actor.school_id,enrollment_id)}
 def _audit(conn,actor,action,entity_type,entity_id,new):
  import json as _json
  from sqlalchemy import text as _t

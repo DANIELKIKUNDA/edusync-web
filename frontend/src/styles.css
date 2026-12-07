@@ -669,3 +669,30 @@ button.personMetric.clickable:focus-visible{outline:2px solid #2563eb;outline-of
 .exportSpin{display:inline-block;width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:exportSpin .8s linear infinite;flex:none}
 @keyframes exportSpin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.exportSpin{animation-duration:2.4s}}
+/* 07/12/2026 — caisse qui répartit seule : mois proposé « Ensuite », mois payé avec le surplus, bouton « + mois suivant ». */
+.chargeRow.upNext:not(.selected){border-style:dashed!important;border-color:#93c5fd!important;background:#f8fbff}
+.chargeRow.upNext:not(.selected) small{color:#1d4ed8;font-weight:700}
+.posSelection li.spreadLine span{display:grid;gap:1px}.posSelection li.spreadLine small{color:#047857;font-weight:700;font-size:11px}
+.posSelection li.spreadLine strong{color:#047857}
+.amountChips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.amountChips button{border:1px solid #bfdbfe;background:#eff6ff;color:#1d4ed8;border-radius:999px;padding:8px 13px;font-weight:800;font-size:13px;cursor:pointer;min-height:40px}
+.amountChips button:hover{background:#dbeafe}
+.advanceBlocked[role=status]{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;justify-content:space-between}
+.advanceBlocked[role=status] button{border:1px solid #fdba74;background:#fff;color:#9a3412;border-radius:10px;padding:8px 12px;font-weight:800;cursor:pointer;min-height:40px}
+/* Plan de paiement d'un élève (07/12/2026) — fiche élève et caisse */
+.rhythmActions{display:flex;gap:8px;flex-wrap:wrap}
+.rhythmForm{display:flex;flex-direction:column;gap:10px;border:1px solid #e0e7ff;background:#f8faff;border-radius:12px;padding:12px}
+.rhythmForm label{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:#334155}
+.rhythmForm input,.rhythmForm select{min-height:40px;border:1px solid #cbd5e1;border-radius:10px;padding:0 10px;font-size:14px;background:#fff}
+.rhythmAmount{display:flex;gap:6px}.rhythmAmount input{flex:1;font-size:16px;font-weight:700}
+.rhythmForm small{color:#64748b}
+.rhythmForm .rhythmActions{justify-content:flex-end}
+.rhythmLine{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0 2px;padding:8px 10px;border-radius:10px;background:#eef2ff;color:#3730a3;font-size:12px}
+.rhythmLine b{font-weight:700}.rhythmLine button{margin-left:auto}
+.rhythmSchedule{display:flex;flex-direction:column;gap:6px;width:100%;margin-top:6px;padding:10px;border-radius:10px;background:#fff;border:1px solid #e0e7ff}
+.rhythmSchedule .rhythmHead{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12px;color:#334155}
+.rhythmSchedule ol{list-style:none;margin:0;padding:0;display:flex;gap:6px;overflow-x:auto}
+.rhythmSchedule li{flex:0 0 auto;display:flex;flex-direction:column;gap:2px;min-width:84px;padding:6px 8px;border-radius:8px;background:#f1f5f9;font-size:11px;color:#475569}
+.rhythmSchedule li b{font-size:13px;color:#0f172a}.rhythmSchedule li.last{background:#dcfce7}.rhythmSchedule li.last b{color:#166534}
+.rhythmSchedule.warn li.last{background:#fef3c7}.rhythmSchedule.warn li.last b{color:#92400e}
+.rhythmWarn{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:#92400e}

@@ -259,7 +259,11 @@ def test_anticipation_plans_copy_the_desktop():
     # Parity lot L6 (owner decision 2026-10-14): Plan anticipé ≠ Fonds anticipé. Live: certification/n2-20261014/anticipation_probe.py.
     from decimal import Decimal
     from edusync.adapters.postgres_anticipation import split_equal, month_list
-    assert split_equal(Decimal("100.00"), 3) == [Decimal("33.34"), Decimal("33.33"), Decimal("33.33")]  # Desktop _split_equal
+    # owner 2026-12-07: the rounding remainder goes on the LAST part; whole francs stay whole (Desktop put it first)
+    assert split_equal(Decimal("100.00"), 3) == [Decimal("33.00"), Decimal("33.00"), Decimal("34.00")]
+    assert split_equal(Decimal("55000"), 3) == [Decimal("18333.00"), Decimal("18333.00"), Decimal("18334.00")]
+    assert split_equal(Decimal("100.50"), 3) == [Decimal("33.50"), Decimal("33.50"), Decimal("33.50")]
+    assert split_equal(Decimal("100.01"), 3) == [Decimal("33.33"), Decimal("33.33"), Decimal("33.35")]
     assert sum(split_equal(Decimal("10.01"), 4)) == Decimal("10.01")
     assert month_list(["9", "10", "10"]) == ["09", "10"]
     repo = (ROOT / "backend/src/edusync/adapters/postgres_anticipation.py").read_text(encoding="utf-8")

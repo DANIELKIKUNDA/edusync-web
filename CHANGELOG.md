@@ -16,6 +16,41 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.5.0] — 2026-12-07
+
+### Ajouté — la caisse répartit seule le montant donné par le parent (demande du propriétaire)
+- Paiement normal inchangé : le montant est pré-rempli et la caissière confirme.
+- Si le parent donne plus que les mois cochés, la caisse remplit seule les mois suivants dans l'ordre (frais liés
+  ensemble) ; le dernier mois rempli peut rester partiel, même quand l'école exige un acompte minimum.
+- Le mois suivant s'affiche directement dans « À payer maintenant » (« Ensuite · Décembre ») avec un bouton
+  « + Décembre · total … » : plus besoin d'ouvrir « À venir ».
+- L'aperçu de la transaction et la fenêtre de confirmation montrent chaque mois rempli (« partiel · reste … »).
+- Au-delà de tout ce qui est dû : bouton « Rendre X au parent », ou fonds anticipé si l'école l'autorise.
+
+### Ajouté — plan de paiement d'un élève (fiche élève)
+- La direction (droit « décisions financières ») fixe sur la fiche le montant que la famille apporte à chaque passage
+  (ex. 69 000 FC) et, si elle veut, le mois où tout doit être soldé. Un nouveau plan termine l'ancien, rien n'est effacé ;
+  chaque plan est tracé (qui, quand, pourquoi) et peut être décidé sans internet.
+- À la caisse, le montant du plan est pré-rempli et réparti seul ; une ligne « Plan de la famille » le rappelle. Le dernier
+  versement complète : jamais plus que le reste dû ; à partir du mois de fin, la caisse propose tout le reste.
+- La caisse sans internet connaît aussi les plans (paquet hors ligne).
+- Échéancier visible avant d'enregistrer (modèle Klarna / plans des universités) : chaque versement avec son mois et son
+  montant. Si le montant ne suffit pas pour finir au mois choisi, EduSync le dit (« le dernier versement serait de … ») et
+  propose « Répartir également : X par passage ». À la caisse : « après ce versement : reste … ».
+- Migration additive `0140_finance_payment_rhythms` (table isolée par école, jamais supprimée).
+
+### Modifié — mois étalé (plans anticipés de l'école, ex. juin réparti sur janvier → mai)
+- Le moteur existait déjà (obligatoire ou facultatif, portée école/section/classe). Décisions du propriétaire ajoutées :
+  le reste d'arrondi va sur la DERNIÈRE part (un montant en francs reste en francs entiers) ; un élève arrivé tard, ou
+  qui a manqué une part, paie les parts manquées avec la dernière paie du plan.
+- À la caisse, la part du plan s'ajoute toute seule au mois payé (plan obligatoire, ou parent qui a adhéré) : montant
+  pré-rempli « mois + part », ligne « Part du plan · Mai » dans l'aperçu, la confirmation et le reçu ; un seul paiement.
+  Si le parent donne davantage, la répartition normale reprend et la part manquée ira sur la dernière paie.
+
+### Ajouté — bloc « À venir » plus intelligent
+- Le mois suivant (ou la tranche suivante) s'affiche directement dès que le précédent est coché : novembre → décembre,
+  1re tranche → 2e tranche, sans ouvrir « À venir ».
+
 ## [1.4.0] — 2026-12-06
 
 ### Ajouté — connecteur d'impression directe pour la production

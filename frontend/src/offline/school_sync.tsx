@@ -237,7 +237,7 @@ export function useSchoolOffline(session: {token: string; school: {id: string}; 
     const pull = async () => { if (controller.signal.aborted || pulling || navigator.onLine === false) return;
       pulling = true;
       try { const r = await fetch('/api/v1/finance/checkout/offline-pack', {signal: controller.signal, headers: {Authorization: `Bearer ${tokenRef.current}`}});
-        if (r.ok && r.headers.get('X-EduSync-Offline') !== 'pack') { const j = await r.json(); if (controller.signal.aborted) return; await savePack({generatedAt: j.generated_at, people: j.people, balances: j.balances}); } }
+        if (r.ok && r.headers.get('X-EduSync-Offline') !== 'pack') { const j = await r.json(); if (controller.signal.aborted) return; await savePack({generatedAt: j.generated_at, people: j.people, balances: j.balances, rhythms: j.rhythms ?? {}}); } }
       catch { /* offline: keep the previous pack */ } finally { pulling = false; } };
     const after = () => { void pull(); };
     window.addEventListener('online', after);
