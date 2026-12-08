@@ -16,6 +16,15 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.6.1] — 2026-12-08
+
+### Corrigé
+- **Caisse : le plan de la famille est le montant par défaut** (propriétaire, 08/12/2026). Quand la caissière cochait le
+  mois elle-même, la caisse remplissait le montant du mois (ex. 26 000 FC) et il fallait penser à cliquer « Proposer
+  69 000 FC ». Maintenant, avec un plan, le montant est toujours celui du plan, quelle que soit la façon dont le mois est
+  coché ; un champ vidé compte aussi le plan. Le montant du mois reste à un clic : « Seulement avril : 26 000 FC »
+  (et « Revenir au plan » pour annuler).
+
 ## [1.6.0] — 2026-12-08
 
 ### Ajouté
