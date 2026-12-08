@@ -26,7 +26,8 @@ seulement comme « compilation » pour le support.
   reçu de fonds anticipé, rapports financiers, relevé élève, personnel, intendance, listes d'élèves et de familles,
   registre des inscriptions, effectifs.
 - **Sans réseau**, l'annuaire, le registre des inscriptions et le répertoire des familles portent le même en-tête et le
-  même pied de page (l'identité de l'école est gardée avec la copie locale).
+  même pied de page (l'identité de l'école est gardée avec la copie locale, même quand l'appareil recolle les pages
+  gardées de l'annuaire et des familles).
 
 ### Corrigé
 - **Mise en page A4** : les tableaux prennent toute la largeur de la page (la synthèse et les effectifs restaient

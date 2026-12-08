@@ -169,10 +169,11 @@ export async function cachedPlatformRead(url:URL, expectedScope:string|null=know
         (studentExport && context.session.permissions.includes('students.directory.export')))) {
       let oldest=Infinity;
       const year={academicYearId:url.searchParams.get('academic_year_id')||undefined,allYears:url.searchParams.get('all_years')==='true'};
-      const all=await keptDirectory(async u=>{const e=await platformSnapshot(context.scope,u);if(!e||Date.now()-e.at>=OFFLINE_POLICY.SCHOOL.ttlMs)return null;oldest=Math.min(oldest,e.at);return e.body},year,studentExport);
+      let school: unknown;   // letterhead identity kept with the first page (owner, 2026-12-08)
+      const all=await keptDirectory(async u=>{const e=await platformSnapshot(context.scope,u);if(!e||Date.now()-e.at>=OFFLINE_POLICY.SCHOOL.ttlMs)return null;oldest=Math.min(oldest,e.at);if(school===undefined)school=JSON.parse(e.body).school??null;return e.body},year,studentExport);
       if (all) {
         const result=filterDirectory(all,url.searchParams);
-        entry={at:oldest,body:JSON.stringify(studentExport ? {...result,school_name:context.session.school.name} : result)};
+        entry={at:oldest,body:JSON.stringify(studentExport ? {...result,school_name:context.session.school.name,school} : result)};
       }
     }
     const familyExport = url.pathname==='/api/v1/schooling/families/offline-export-rows';
@@ -190,7 +191,8 @@ export async function cachedPlatformRead(url:URL, expectedScope:string|null=know
         if (!page.has_more) break;
       }
       const filtered = filterFamilies(pages, url.searchParams);
-      if (filtered) entry = {at: oldest, body: JSON.stringify(familyExport ? {...filtered,school_name:context.session.school.name} : filtered)};
+      const school = (pages[0] as DirectoryPage & {school?: unknown} | undefined)?.school;   // letterhead identity (owner, 2026-12-08)
+      if (filtered) entry = {at: oldest, body: JSON.stringify(familyExport ? {...filtered,school_name:context.session.school.name,school} : filtered)};
     }
     const studentDocument = /^\/api\/v1\/schooling\/students\/([0-9a-f-]{36})\/offline-copy$/i.exec(url.pathname);
     if (!entry && studentDocument && context.kind === 'SCHOOL' && context.session.permissions.includes('students.profile.print_pdf')) {
