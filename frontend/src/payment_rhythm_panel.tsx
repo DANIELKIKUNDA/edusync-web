@@ -19,16 +19,38 @@ export function monthsSince(start:string|null|undefined,today=new Date()):string
   for(let i=0;i<24&&ym<=now;i++){out.push(ym);ym=nextYm(ym)}
   return out;
 }
-export type PlanHistory={paid:(RhythmPassage&{ym:string})[];missed:string[];total:number;paidThisMonth:boolean;from:string};
-/** What the family already brought since the plan started (every source: reprise, caisse, hors caisse, retenue),
- *  the months of that period without any passage, and the month the coming passages start from. */
-export function planHistory(passages:RhythmPassage[]|undefined,start:string|null|undefined,currency:string,today=new Date()):PlanHistory{
-  const now=ymOf(today);
-  const paid=(start?(passages||[]):[]).filter(p=>p.currency===currency&&p.date.slice(0,7)>=start!&&Number(p.amount)>0).map(p=>({...p,ym:p.date.slice(0,7)}));
-  const months=new Set(paid.map(p=>p.ym));const missed:string[]=[];
-  if(start)for(let ym=start,i=0;ym<now&&i<24;ym=nextYm(ym),i++)if(!months.has(ym))missed.push(ym);
-  const paidThisMonth=months.has(now);
-  return {paid,missed,total:paid.reduce((s,p)=>s+Number(p.amount),0),paidThisMonth,from:paidThisMonth?nextYm(now):now};
+export type PlanSlot={ym:string;planned:number;paid:number;due:number;dates:string[];status:'paid'|'partial'|'late'|'now'|'future';last:boolean};
+export type PlanStatement={slots:PlanSlot[];paidTotal:number;late:number;fits:boolean;evenAmount:number|null;balloon:number;end:string|null};
+/** Plan statement (tuition payment plans, loan schedules): ONE SLOT PER MONTH from the start month — no month is ever
+ *  skipped. Everything the family brought since the start (reprise, caisse, hors caisse, retenue) fills the slots in order,
+ *  oldest first; a past slot not filled is late and stays to pay. What is still owed fills the next slots; with an end
+ *  month, the slot of that month takes whatever is left. Without a start month, the slots start this month. */
+export function planStatement(owed:number,amount:number,until:string|null|undefined,start:string|null|undefined,passages:RhythmPassage[]|undefined,
+                              currency='CDF',today=new Date()):PlanStatement{
+  const now=ymOf(today);const slots:PlanSlot[]=[];
+  if(!(amount>0))return {slots,paidTotal:0,late:0,fits:true,evenAmount:null,balloon:0,end:null};
+  const first=start&&start<=now?start:now;
+  const paidList=(start?(passages||[]):[]).filter(p=>p.currency===currency&&p.date.slice(0,7)>=first&&Number(p.amount)>0)
+    .map(p=>({date:p.date,left:Number(p.amount)})).sort((a,b)=>a.date.localeCompare(b.date));
+  const paidTotal=paidList.reduce((s,p)=>s+p.left,0);
+  let owedLeft=Math.max(0,owed),k=0;
+  for(let ym=first,i=0;i<48;ym=nextYm(ym),i++){
+    const paidLeft=paidList.slice(k).reduce((s,p)=>s+p.left,0);
+    if(paidLeft<=0&&owedLeft<=0)break;
+    const endHere=!!until&&ym>=until&&ym>=now;
+    const s:PlanSlot={ym,planned:amount,paid:0,due:0,dates:[],status:'future',last:false};
+    while(k<paidList.length&&s.paid<amount){const take=Math.min(amount-s.paid,paidList[k].left);s.paid+=take;paidList[k].left-=take;
+      if(!s.dates.includes(paidList[k].date))s.dates.push(paidList[k].date);if(paidList[k].left<=0.0001)k++}
+    if(paidLeft-s.paid<=0){ // nothing paid ahead anymore: what is still owed fills this slot
+      s.due=endHere?owedLeft:Math.min(amount-s.paid,owedLeft);owedLeft=Math.round((owedLeft-s.due)*100)/100}
+    s.status=s.due<=0?'paid':s.paid>0?'partial':ym<now?'late':ym===now?'now':'future';
+    slots.push(s);if(endHere&&paidList.slice(k).every(p=>p.left<=0))break;
+  }
+  const open=slots.filter(s=>s.due>0);if(open.length)open[open.length-1].last=true;
+  const balloon=open.length?open[open.length-1].due:0;const fits=!until||balloon<=amount;
+  const step=currency==='CDF'&&owed>=1000?100:1;
+  return {slots,paidTotal,late:slots.filter(s=>s.due>0&&s.ym<now).reduce((t,s)=>t+s.due,0),fits,
+    evenAmount:fits||!open.length?null:Math.ceil(owed/open.length/step)*step,balloon,end:open.length?open[open.length-1].ym:null};
 }
 /** Months from the current one to the end of the school year, as YYYY-MM. */
 export function monthsUntil(end:string|null|undefined,today=new Date()):string[]{
@@ -112,19 +134,16 @@ export function PaymentRhythmPanel({token,studentId,canCreate,canCancel}:{token:
 }
 
 function SchedulePreview({owed,amount,until,currency,start,passages,onEven}:{owed:number;amount:number;until:string|null;currency:string;start?:string|null;passages?:RhythmPassage[];onEven?:(v:number)=>void}){
-  const h=planHistory(passages,start,currency);
-  const sc=rhythmSchedule(owed,amount,until,new Date(),currency,h.from);
-  if(!sc.lines.length&&!h.paid.length)return null;
-  const end=sc.lines.length?sc.lines[sc.lines.length-1].ym:null;
-  /* plan statement (tuition plans, Klarna/Zip timelines): paid passages first, then months without a passage, then what comes */
-  const past=[...h.paid.map(p=>({key:'p'+p.date,ym:p.ym,node:<li key={'p'+p.date} className="paid"><span>✓ {shortDate(p.date)}</span><b>{money(p.amount,currency)}</b></li>})),
-    ...h.missed.map(m=>({key:'m'+m,ym:m,node:<li key={'m'+m} className="missed"><span>{monthName(m)}</span><em>pas de versement</em></li>}))].sort((a,b)=>a.ym.localeCompare(b.ym)||a.key.localeCompare(b.key));
+  const sc=planStatement(owed,amount,until,start,passages,currency);if(!sc.slots.length)return null;
+  const open=sc.slots.filter(s=>s.due>0).length;
   return <div className={`rhythmSchedule ${sc.fits?'':'warn'}`} aria-label="Échéancier du plan">
-    {h.paid.length>0&&<div className="rhythmHead"><b>Déjà versé depuis {monthName(start)} : {money(h.total,currency)}</b><span>{h.paid.length} versement{h.paid.length>1?'s':''}{h.missed.length?` · ${h.missed.length} mois sans versement`:''}</span></div>}
-    {past.length>0&&<ol className="rhythmPast">{past.map(x=>x.node)}</ol>}
-    {sc.lines.length>0&&<div className="rhythmHead"><b>{money(owed,currency)} restent dus</b><span>{sc.lines.length} versement{sc.lines.length>1?'s':''} à venir · tout soldé en {monthName(end)}</span></div>}
-    {sc.lines.length>0&&<ol>{sc.lines.map(l=><li key={l.ym} className={l.last?'last':''}><span>{monthName(l.ym)}</span><b>{money(l.amount,currency)}</b></li>)}</ol>}
-    {!sc.fits&&end&&<div className="rhythmWarn" role="status"><span>À ce rythme, le dernier versement ({monthName(end)}) serait de <b>{money(sc.balloon,currency)}</b>.</span>
+    {sc.paidTotal>0&&<div className="rhythmHead"><b>Déjà versé depuis {monthName(start)} : {money(sc.paidTotal,currency)}</b>{sc.late>0&&<span className="rhythmLate">En retard : {money(sc.late,currency)}</span>}</div>}
+    <ol>{sc.slots.map(s=><li key={s.ym} className={`${s.status}${s.last?' last':''}`}>
+      <span>{s.status==='paid'?'✓ ':''}{monthName(s.ym)}</span>
+      {s.status==='paid'?<b>{money(s.paid,currency)}</b>:<b>{money(s.due,currency)}</b>}
+      <small>{s.status==='paid'?`payé le ${s.dates.map(shortDate).join(', ')}`:s.status==='partial'?`${money(s.paid,currency)} déjà payés · reste`:s.status==='late'?'en retard':s.status==='now'?'ce mois-ci':s.last?'dernier versement':'à venir'}</small></li>)}</ol>
+    {open>0&&sc.end&&<div className="rhythmHead"><b>{money(owed,currency)} restent dus</b><span>{open} versement{open>1?'s':''} · tout soldé en {monthName(sc.end)}</span></div>}
+    {!sc.fits&&sc.end&&<div className="rhythmWarn" role="status"><span>À ce rythme, le dernier versement ({monthName(sc.end)}) serait de <b>{money(sc.balloon,currency)}</b>.</span>
       {onEven&&sc.evenAmount&&<button type="button" className="softBtn" onClick={()=>onEven(sc.evenAmount!)}>Répartir également : {money(sc.evenAmount,currency)} par passage</button>}</div>}
   </div>
 }

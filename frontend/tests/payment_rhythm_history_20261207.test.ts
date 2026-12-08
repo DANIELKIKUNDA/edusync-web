@@ -1,28 +1,34 @@
-// Owner, 2026-12-07: a family already paying 69 000 FC since September (reprise) — the plan shows what was paid,
-// the months without a passage, and the coming passages; the « Suivi depuis » list covers the school year.
+// Owner, 2026-12-07/08: a family already paying 69 000 FC since September (reprise). The plan has ONE SLOT PER MONTH from
+// September — November, not paid, is late and stays to pay (never skipped); what was paid fills the slots in order.
 import {describe,expect,it} from 'vitest';
-import {monthsSince,planHistory,rhythmSchedule} from '../src/payment_rhythm_panel';
+import {monthsSince,planStatement} from '../src/payment_rhythm_panel';
 const P=(date:string,amount:string,kind='REPRISE',currency='CDF')=>({date,amount,currency,kind});
 const passages=[P('2026-08-31','55000'),P('2026-09-25','69000'),P('2026-10-26','69000'),P('2026-10-26','20','HORS_CAISSE','USD')];
-const dec=new Date(2026,11,7);
+const dec=new Date(2026,11,8);
+const view=(s:ReturnType<typeof planStatement>)=>s.slots.map(x=>`${x.ym}:${x.status}:${x.status==='paid'?x.paid:x.due}`);
 
-describe('historique du plan d’une famille',()=>{
-  it('montre les versements depuis le mois de départ, le mois sans versement, et commence l’avenir ce mois-ci',()=>{
-    const h=planHistory(passages,'2026-09','CDF',dec);
-    expect(h.paid.map(p=>p.date)).toEqual(['2026-09-25','2026-10-26']);          // août (avant le plan) et USD exclus
-    expect(h.total).toBe(138000);expect(h.missed).toEqual(['2026-11']);expect(h.from).toBe('2026-12');
+describe('échéancier du plan d’une famille',()=>{
+  it('novembre non payé reste à payer (en retard) : aucun mois sauté',()=>{
+    const s=planStatement(357000,69000,null,'2026-09',passages,'CDF',dec);
+    expect(view(s)).toEqual(['2026-09:paid:69000','2026-10:paid:69000','2026-11:late:69000','2026-12:now:69000',
+      '2027-01:future:69000','2027-02:future:69000','2027-03:future:69000','2027-04:future:12000']);
+    expect(s.paidTotal).toBe(138000);expect(s.late).toBe(69000);expect(s.end).toBe('2027-04');
+    expect(s.slots[0].dates).toEqual(['2026-09-25']);                                   // août (avant le plan) et USD exclus
   });
-  it('si la famille a déjà versé ce mois-ci, le prochain versement est le mois suivant',()=>{
-    const h=planHistory([...passages,P('2026-12-07','69000','CAISSE')],'2026-09','CDF',dec);
-    expect(h.paidThisMonth).toBe(true);expect(h.from).toBe('2027-01');
-    expect(rhythmSchedule(150000,69000,null,dec,'CDF',h.from).lines.map(l=>l.ym)).toEqual(['2027-01','2027-02','2027-03']);
+  it('un versement plus gros remplit novembre puis une partie de décembre',()=>{
+    const s=planStatement(264000,69000,null,'2026-09',[...passages,P('2026-12-07','93000','CAISSE')],'CDF',dec);
+    expect(view(s).slice(0,5)).toEqual(['2026-09:paid:69000','2026-10:paid:69000','2026-11:paid:69000','2026-12:now:45000','2027-01:future:69000'].map((v,i)=>i===3?'2026-12:partial:45000':v));
+    expect(s.slots[2].dates).toEqual(['2026-12-07']);expect(s.late).toBe(0);
   });
-  it('sans mois de départ : rien de passé, l’échéancier commence ce mois-ci comme avant',()=>{
-    const h=planHistory(passages,null,'CDF',dec);
-    expect(h.paid).toEqual([]);expect(h.missed).toEqual([]);expect(h.from).toBe('2026-12');
+  it('avec un mois de fin, ce mois prend tout le reste (alerte si trop lourd)',()=>{
+    const s=planStatement(357000,69000,'2027-02','2026-09',passages,'CDF',dec);
+    expect(s.end).toBe('2027-02');expect(s.balloon).toBe(150000);expect(s.fits).toBe(false);expect(s.evenAmount).toBe(89300);
+  });
+  it('sans mois de départ : les cases commencent ce mois-ci',()=>{
+    const s=planStatement(120000,69000,null,null,passages,'CDF',dec);
+    expect(view(s)).toEqual(['2026-12:now:69000','2027-01:future:51000']);expect(s.paidTotal).toBe(0);
   });
   it('« Suivi depuis » propose les mois de l’année scolaire jusqu’à ce mois-ci',()=>{
     expect(monthsSince('2026-09-01',dec)).toEqual(['2026-09','2026-10','2026-11','2026-12']);
-    expect(monthsSince(null,dec)).toEqual([]);
   });
 });

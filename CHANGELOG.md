@@ -20,10 +20,10 @@ seulement comme « compilation » pour le support.
 
 ### Ajouté
 - **Plan de paiement : ce que la famille a déjà versé** (propriétaire, 07/12/2026, cas d'une famille qui paie 69 000 FC
-  depuis septembre). Le plan a un mois de départ (« Suivi depuis ») ; son échéancier montre d'abord les versements déjà
-  faits depuis ce mois, quelle que soit leur source (reprise de l'ancien système, caisse, hors caisse, retenue), puis les
-  mois sans versement, puis les versements à venir. Si la famille a déjà versé ce mois-ci, le prochain versement est le
-  mois suivant. Migration `0141_finance_payment_rhythm_start.sql` (colonne ajoutée, rien n'est effacé).
+  depuis septembre). Le plan a un mois de départ (« Suivi depuis ») et une case par mois depuis ce mois : aucun mois
+  n'est sauté. Tout ce que la famille a versé (reprise de l'ancien système, caisse, hors caisse, retenue) remplit les
+  cases dans l'ordre ; un mois passé non rempli est « en retard » et reste à payer ; le reste dû remplit les mois suivants
+  (le dernier versement complète). Migration `0141_finance_payment_rhythm_start.sql` (colonne ajoutée, rien n'est effacé).
 - **Rythme reconnu tout seul** : quand une famille a apporté au moins deux fois le même montant, autre qu'un mois normal,
   la fiche propose « EduSync a reconnu un rythme : 69 000 FC à chaque passage » avec « Utiliser ce plan » (tout pré-rempli).
 - **Finances → Décisions financières → Plans détectés** : la liste des familles de l'année qui paient déjà à leur propre
