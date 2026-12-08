@@ -1,7 +1,7 @@
 import {enrollmentRegisterCopyPath} from '../offline/screen_copies';
 import {receiptQueuePage, RECEIPT_QUEUE_PAGE, registerScreen, studentAccountScopePath} from '../offline/screen_copies';
 import {readClassFollowup, readStudentAccount} from '../offline/class_followup';
-import {studentDocumentPageUrl, STUDENT_DOCUMENT_PAGE, studentDetailPageUrl, STUDENT_DETAIL_PAGE, familyDetailPageUrl, FAMILY_DETAIL_PAGE, familyPageUrl, FAMILY_PAGE, filterDirectory, filterFamilies, filterReceiptQueue, filterSchoolRegister, filterStaffDirectory, keptDirectory, type DirectoryPage} from '../offline/directory';
+import {DIRECTORY_PAGE, directoryPageUrl, studentDocumentPageUrl, STUDENT_DOCUMENT_PAGE, studentDetailPageUrl, STUDENT_DETAIL_PAGE, familyDetailPageUrl, FAMILY_DETAIL_PAGE, familyPageUrl, FAMILY_PAGE, filterDirectory, filterFamilies, filterReceiptQueue, filterSchoolRegister, filterStaffDirectory, keptDirectory, type DirectoryPage} from '../offline/directory';
 import type {PlatformMe, SchoolLoginResult} from '../api';
 import {clearPlatformSnapshots, platformSnapshot} from '../offline/store';
 
@@ -214,6 +214,19 @@ export async function cachedPlatformRead(url:URL, expectedScope:string|null=know
         if (!Array.isArray(data.items) || data.offset !== offset) break;
         const profile = data.items.find(item => item.id === profilePath[2]);
         if (profile) { entry = {at: page.at, body: JSON.stringify(profile)}; break; }
+        if (!data.has_more) break;
+      }
+    }
+    // Pupil record (owner, 2026-12-08: « il y a toujours des données qui nécessitent le réseau »): when its full copy was not
+    // reached before the cut, the record opens from the pupil's line of the directory, already on the device (same rule as
+    // the agent record below). Guardians and history appear at the return of the network.
+    if (!entry && profilePath && profilePath[1] === 'students' && context.kind === 'SCHOOL') {
+      for (let offset = 0; offset < 40 * DIRECTORY_PAGE; offset += DIRECTORY_PAGE) {
+        const page = await platformSnapshot(context.scope, directoryPageUrl(offset));
+        if (!page || Date.now() - page.at >= OFFLINE_POLICY.SCHOOL.ttlMs) break;
+        const data = JSON.parse(page.body) as DirectoryPage;
+        const row = (data.items ?? []).find((s: {id?: string}) => s.id === profilePath[2]);
+        if (row) { entry = {at: page.at, body: JSON.stringify({guardians: [], enrollments: [], history: [], ...row})}; break; }
         if (!data.has_more) break;
       }
     }

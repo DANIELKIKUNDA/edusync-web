@@ -63,6 +63,20 @@ export function useScreenCopies(token: string, yearId: string, permissions: stri
             if (!page?.has_more) { directoryDone = !!page; break; }
           }
         }
+        // 2026-12-08 (owner): the pupil and family records come RIGHT AFTER the directory — at the end of the round, a weak
+        // network often cut before them and « open a pupil » asked for the network.
+        if (p.includes('students.read')) {
+          for (let offset = 0; offset < 320 * STUDENT_DETAIL_PAGE; offset += STUDENT_DETAIL_PAGE) {
+            const page = await (await get(studentDetailPageUrl(offset))).json().catch(() => null);
+            if (!active || !page?.has_more) break;
+          }
+        }
+        if (p.includes('families.read')) {
+          for (let offset = 0; offset < 80 * FAMILY_DETAIL_PAGE; offset += FAMILY_DETAIL_PAGE) {
+            const page = await (await get(familyDetailPageUrl(offset))).json().catch(() => null);
+            if (!active || !page?.has_more) break;
+          }
+        }
         if (p.includes('personnel.read')) void (await get('/api/v1/personnel?limit=200&offset=0')).body?.cancel().catch(() => undefined);
         for (const forExport of [false,true]) {
           if (!p.includes(forExport ? 'families.directory.export' : 'families.read')) continue;
@@ -171,18 +185,6 @@ export function useScreenCopies(token: string, yearId: string, permissions: stri
           const feeClasses = await (await get('/api/v1/settings/classes/selector?capability=finance.analysis.by_fee.read'))?.json().catch(() => null);
           for (const url of feeSectionScreens(Array.isArray(feeClasses) ? feeClasses : [])) {
             const r = await get(url); void r?.body?.cancel().catch(() => undefined); if (!active) return;
-          }
-        }
-        if (p.includes('students.read')) {
-          for (let offset = 0; offset < 320 * STUDENT_DETAIL_PAGE; offset += STUDENT_DETAIL_PAGE) {
-            const page = await (await get(studentDetailPageUrl(offset))).json().catch(() => null);
-            if (!active || !page?.has_more) break;
-          }
-        }
-        if (p.includes('families.read')) {
-          for (let offset = 0; offset < 80 * FAMILY_DETAIL_PAGE; offset += FAMILY_DETAIL_PAGE) {
-            const page = await (await get(familyDetailPageUrl(offset))).json().catch(() => null);
-            if (!active || !page?.has_more) break;
           }
         }
         if (p.includes('students.profile.print_pdf') && Date.now() - lastStudentDocuments > 60 * 60_000) {

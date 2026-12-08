@@ -128,16 +128,17 @@ def _summary_load(actor,services,kind,year_id,currency,class_id=None,section_id=
             if v is not None:title=("SYNTHÈSE MENSUELLE DE VOTRE PÉRIMÈTRE" if period_order is not None else "SYNTHÈSE DE VOTRE PÉRIMÈTRE")
             else:title=("SYNTHÈSE MENSUELLE GLOBALE DE L'ÉCOLE" if period_order is not None else "SYNTHÈSE GLOBALE DE L'ÉCOLE")
         return y,school,rows,total,title
-@router.get('/summary/{kind}')
-def summary(kind:str,year_id:UUID|None=None,class_id:UUID|None=None,section_id:UUID|None=None,fee_type_id:UUID|None=None,period_order:int|None=Query(None,ge=1,le=12),currency:str=Query('CDF',pattern='^(CDF|USD)$'),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
-    if kind not in ('class','section','school'):raise HTTPException(404,'Synthèse inconnue')
-    need(actor,'finance.recovery.monthly.read');y,_,rows,total,title=_summary_load(actor,services,kind,year_id,currency,class_id,section_id,period_order,fee_type_id);return {'academic_year':{'id':str(y['id']),'label':y['label']},'title':title,'items':rows,'total':total,'currency':currency}
+# 08/12/2026: the export route must come FIRST — otherwise « /summary/school.pdf » reaches summary() as kind='school.pdf' (« Synthèse inconnue »).
 @router.get('/summary/{kind}.{fmt}')
 def summary_export(kind:str,fmt:str,year_id:UUID|None=None,class_id:UUID|None=None,section_id:UUID|None=None,fee_type_id:UUID|None=None,period_order:int|None=Query(None,ge=1,le=12),currency:str=Query('CDF',pattern='^(CDF|USD)$'),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
     if kind not in ('class','section','school') or fmt not in ('pdf','xlsx'):raise HTTPException(404,'Export inconnu')
     need(actor,'finance.recovery.monthly.read');need(actor,'finance.views.vf01.export');y,s,rows,total,title=_summary_load(actor,services,kind,year_id,currency,class_id,section_id,period_order,fee_type_id);data=summary_pdf(school=s,title=title,year_label=y['label'],currency=currency,rows=rows,total=total) if fmt=='pdf' else summary_xlsx(school=s,title=title,year_label=y['label'],currency=currency,rows=rows,total=total);archive_generated_tx(services,actor,data=data,fmt='PDF' if fmt=='pdf' else 'XLSX',required_capability='finance.recovery.monthly.read',document_code=f'finance.recovery.summary.{kind}.{currency}',title=title.capitalize(),file_name=f'synthese_{kind}_{currency}.{fmt}',academic_year_id=y['id']);return StreamingResponse(BytesIO(data),media_type='application/pdf' if fmt=='pdf' else 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
 
 
+@router.get('/summary/{kind}')
+def summary(kind:str,year_id:UUID|None=None,class_id:UUID|None=None,section_id:UUID|None=None,fee_type_id:UUID|None=None,period_order:int|None=Query(None,ge=1,le=12),currency:str=Query('CDF',pattern='^(CDF|USD)$'),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
+    if kind not in ('class','section','school'):raise HTTPException(404,'Synthèse inconnue')
+    need(actor,'finance.recovery.monthly.read');y,_,rows,total,title=_summary_load(actor,services,kind,year_id,currency,class_id,section_id,period_order,fee_type_id);return {'academic_year':{'id':str(y['id']),'label':y['label']},'title':title,'items':rows,'total':total,'currency':currency}
 # ---------------------------------------------------------------- 2026-10-25 — Suivi financier d'un frais (en ordre / non en ordre)
 from edusync.modules.finance_recovery.domain.followup import class_followup as _followup, default_column as _default_column, fee_groups as _fee_groups, offline_pack
 from edusync.modules.finance_recovery.application.documents import followup_pdf as _followup_pdf, followup_xlsx as _followup_xlsx
