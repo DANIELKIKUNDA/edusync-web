@@ -42,6 +42,29 @@ function registerCopies(perms: string[], capability: string, scope: string, year
   return (['pdf', 'xlsx'] as const).map(format => '/api/v1'+headcountsCopyPath(format, group, scope, yearId));
 }
 
+/** « Journal de l’établissement » : from the START of the day, N days back — the same address all day, so the screen
+ *  finds its copy offline (it used the exact time of the click: a new address at every opening, never copied). */
+export function journalSince(days: number, now = new Date()): string {
+  const d = new Date(now); d.setHours(0, 0, 0, 0); return new Date(d.getTime() - days * 864e5).toISOString();
+}
+
+/** Audit hors ligne de TOUS les rôles (propriétaire, 08/12/2026) : un robot a ouvert chaque écran et chaque onglet des 13
+ *  rôles sans réseau. Ces lectures fixes n'étaient jamais copiées : Paramètres (12 rôles), Surveillance (13),
+ *  Communication, Synchronisation, Logo et impression, Journal. Le serveur continue d'appliquer les droits. */
+/** [address, family of rights that opens it] — nothing is prepared for a role that cannot read it (« Accès & rôles » is
+ *  never kept on the device: identities). */
+export const FIXED_SCREENS: [string, string][] = [
+  ['/api/v1/settings/overview', ''], ['/api/v1/settings/academic-years', ''], ['/api/v1/settings/sections', ''],
+  ['/api/v1/settings/classes', ''], ['/api/v1/settings/classes/selector', ''], ['/api/v1/settings/fee-types', 'finance.'],
+  ['/api/v1/settings/tariffs', 'finance.'], ['/api/v1/settings/contributions', ''], ['/api/v1/settings/products', 'finance.'],
+  ['/api/v1/supervision/incidents?state=active&domain=', ''], ['/api/v1/sync/status', ''], ['/api/v1/sync/devices', 'sync.'],
+  ['/api/v1/sync/outbox/pending?limit=50', 'sync.'], ['/api/v1/sync/conflicts?limit=50', 'sync.'], ['/api/v1/sync/review-conflicts', 'sync.'], ['/api/v1/communications/templates', 'communications.'],
+  ['/api/v1/communications/wallet/ledger', 'communications.'], ['/api/v1/notifications/push-subscriptions', ''],
+  ['/api/v1/documents/branding/logo', 'settings.documents.'], ['/api/v1/finance/checkout/payment-options', 'finance.checkout.'],
+  ['/api/v1/finance/checkout/print-settings', 'finance.'], ['/api/v1/finance/checkout/products?q=', 'finance.checkout.'],
+  ['/api/v1/schooling/enrollment-dossiers', 'enrollments.'], ['/api/v1/schooling/families?limit=50&offset=0', 'families.'],
+];
+
 /** Fixed screens of the selected year and of today (same query strings as api.ts builds them). */
 export function dailyScreens(perms: string[], yearId: string, now = new Date()): string[] {
   const day = localDay(now), monthStart = localDay(new Date(now.getFullYear(), now.getMonth(), 1));
@@ -95,6 +118,9 @@ export function dailyScreens(perms: string[], yearId: string, now = new Date()):
   if (has(perms, 'students.read')) u.push('/api/v1/schooling/summary', '/api/v1/settings/options/selector?capability=students.read', '/api/v1/schooling/students?limit=50&offset=0', '/api/v1/settings/classes/selector?capability=students.read',
     '/api/v1/settings/reference-catalog');
   if (has(perms, 'enrollments.create')) u.push('/api/v1/schooling/enrollment-dossiers');
+  // Journal de l'établissement, default view (30 days)
+  if (perms.some(p => p.startsWith('audit.'))) u.push(`/api/v1/audit/events?limit=50&date_from=${encodeURIComponent(journalSince(30, now))}`);
+  for (const [url, family] of FIXED_SCREENS) if (perms.some(p => p.startsWith(family)) && !u.includes(url)) u.push(url);
   return u;
 }
 

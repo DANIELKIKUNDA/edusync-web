@@ -154,6 +154,8 @@ export async function resilientFetch(input:RequestInfo|URL,init?:RequestInit):Pr
     // 2026-12-02: never « session » here — the screen boundary turned that word into « Votre session a expiré » while
     // the session was fine and only the server was silent.
     if(provisional&&!offline)throw new UserFacingError('Le serveur ne répond pas et cette donnée n’est pas encore copiée sur cet appareil. Elle s’affichera dès le retour du réseau.','OFFLINE_NOT_CACHED');
+    // 2026-12-08: accounts and rights are never kept on a device (security) — say so instead of a vague « not available ».
+    if(school&&/^\/api\/v1\/access\/(?!me$|dashboard$)/.test(url.pathname))throw new UserFacingError('Accès & rôles demande la connexion : pour la sécurité, les comptes et les droits ne sont jamais gardés sur l’appareil. Le reste de votre travail continue sans connexion.','OFFLINE_NOT_CACHED');
     throw new UserFacingError('Cette donnée n’est pas disponible hors connexion. Réessayez au retour du réseau.','OFFLINE_NOT_CACHED');
   }
   if(provisional)throw new UserFacingError('Cette action demande une session restaurée.','SESSION_RESTORING');

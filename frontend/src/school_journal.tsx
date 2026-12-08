@@ -2,6 +2,7 @@
 // audit.school.filter / audit.entity.history.read but no screen used /audit/events: the right protected nothing visible.
 // Read only: who did what, when, on what — filters by domain and period (audit.school.filter), and the before / after of
 // an entry on click (audit.entity.history.read). The server keeps the journal append-only; nothing here writes.
+import {journalSince} from './offline/screen_copies';
 import React,{useEffect,useState} from 'react';
 import {friendlyError} from './platform/errors';
 import {auditActionLabel} from './platform/labels';
@@ -47,7 +48,7 @@ export function SchoolJournal({token,canFilter,canDetail}:{token:string;canFilte
   const [rows,setRows]=useState<SchoolJournalRow[]|null>(null),[next,setNext]=useState<{occurred_at:string;id:string}|null>(null),[error,setError]=useState('');
   const [open,setOpen]=useState<SchoolJournalRow|null>(null);
   const filters=()=>{if(!canFilter)return {};const p=PERIODS.find(x=>x.key===period)!;
-    return {entity_types:DOMAINS.find(d=>d.key===domain)?.types,date_from:p.days?new Date(Date.now()-p.days*864e5).toISOString():undefined}};
+    return {entity_types:DOMAINS.find(d=>d.key===domain)?.types,date_from:p.days?journalSince(p.days):undefined}};
   useEffect(()=>{let alive=true;setRows(null);setError('');
     schoolJournal(token,filters(),null).then(r=>{if(alive){setRows(r.items);setNext(r.next_cursor)}}).catch(e=>{if(alive)setError(friendlyError(e))});
     return()=>{alive=false}},[token,domain,period]);
