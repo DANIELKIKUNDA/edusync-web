@@ -16,6 +16,13 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.6.2] — 2026-12-08
+
+### Corrigé
+- **Recouvrement → Synthèse par classe / par section / école : PDF et Excel** affichaient « Synthèse inconnue » : le
+  serveur envoyait l'export vers l'écran d'affichage. L'export arrive maintenant au bon endroit ; un test vérifie qu'aucun
+  autre export de l'application n'a ce défaut.
+
 ## [1.6.1] — 2026-12-08
 
 ### Corrigé
