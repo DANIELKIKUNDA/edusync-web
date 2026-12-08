@@ -546,11 +546,12 @@ def unlink_access(staff_id:UUID,membership_id:UUID,body:UnlinkBody,idempotency_k
     except Exception as exc:_error(exc)
 
 from edusync.modules.documents.application.object_store import archive_generated
+from edusync.modules.documents.application.letterhead import load_school_identity
 @router.get('/exports/register.pdf')
 def register_pdf(q:str|None=None,status:str|None=None,category:str|None=None,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
     _need(actor,'personnel.directory.export');scopes=_scopes(actor,'personnel.directory.export')
     with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
-        repo=PostgresPersonnelRepository(conn);rows=repo.list_staff(actor.school_id,query=q,status=status,category=category,scopes=scopes,limit=1000);school=PostgresSchoolRepository(conn).get(actor.school_id);data=build_staff_register_pdf(rows,school_name=school.name if school else 'École')
+        repo=PostgresPersonnelRepository(conn);rows=repo.list_staff(actor.school_id,query=q,status=status,category=category,scopes=scopes,limit=1000);school=PostgresSchoolRepository(conn).get(actor.school_id);data=build_staff_register_pdf(rows,school_name=school.name if school else 'École',school=load_school_identity(conn,actor.school_id))
         archive_generated(conn,actor,data=data,fmt='PDF',required_capability='personnel.directory.export',document_code='personnel.register',title='Registre du personnel',file_name='registre_personnel.pdf')
     return StreamingResponse(BytesIO(data),media_type='application/pdf',headers={'Content-Disposition':'inline; filename="registre_personnel.pdf"'})
 
@@ -568,7 +569,7 @@ def profile_pdf(staff_id:UUID,actor:ActorContext=Depends(require_school_actor),s
     with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
         repo=PostgresPersonnelRepository(conn);item=repo.get_staff(actor.school_id,staff_id,scopes=scopes)
         if item is None: raise HTTPException(status_code=404,detail='Agent introuvable dans votre périmètre')
-        school=PostgresSchoolRepository(conn).get(actor.school_id);data=build_staff_profile_pdf(item,school_name=school.name if school else 'École')
+        school=PostgresSchoolRepository(conn).get(actor.school_id);data=build_staff_profile_pdf(item,school_name=school.name if school else 'École',school=load_school_identity(conn,actor.school_id))
         archive_generated(conn,actor,data=data,fmt='PDF',required_capability='personnel.profile.print_pdf',document_code=f'personnel.profile.{staff_id}',title='Fiche agent',file_name=f'fiche_agent_{staff_id}.pdf')
     return StreamingResponse(BytesIO(data),media_type='application/pdf',headers={'Content-Disposition':f'inline; filename="agent_{staff_id}.pdf"'})
 

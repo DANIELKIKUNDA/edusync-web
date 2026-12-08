@@ -293,16 +293,19 @@ def count_export(count_id:UUID,actor:ActorContext=Depends(require_school_actor),
  payload=workbook_bytes('Inventaire',['Code','Article','Unité','Théorique','Compté','Écart','Justification'],[(r['code'],r['label'],r['unit'],r['theoretical_quantity'],r['counted_quantity'],r['variance'],r['reason']) for r in data])
  return Response(content=payload,media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',headers={'Content-Disposition':'attachment; filename="intendance_inventaire.xlsx"','Cache-Control':'no-store'})
 
-def _printable_table(title,headers,records):
+from edusync.modules.documents.application.letterhead import load_school_identity
+def _printable_table(title,headers,records,school=None):
+ from edusync.modules.documents.application.letterhead import letterhead,footer_canvas
+ school=school or {'name':'École'}
  stream=BytesIO()
- document=SimpleDocTemplate(stream,pagesize=landscape(A4),leftMargin=24,rightMargin=24)
+ document=SimpleDocTemplate(stream,pagesize=landscape(A4),leftMargin=24,rightMargin=24,topMargin=24,bottomMargin=38,title=title)
  styles=getSampleStyleSheet()
  cells=[[Paragraph(escape(str(v)),styles['BodyText']) for v in headers]]
  cells.extend([[Paragraph(escape(str(v) if v is not None else ''),styles['BodyText']) for v in record] for record in records])
  width=landscape(A4)[0]-48
  table=Table(cells,colWidths=[width/len(headers)]*len(headers),repeatRows=1)
  table.setStyle(TableStyle([('BACKGROUND',(0,0),(-1,0),colors.lightgrey),('GRID',(0,0),(-1,-1),0.3,colors.grey),('VALIGN',(0,0),(-1,-1),'TOP')]))
- document.build([Paragraph(escape(title),styles['Title']),table])
+ document.build([*letterhead(school,width,title),table],canvasmaker=footer_canvas(school,title))
  return stream.getvalue()
 
 @router.get('/stock/print.pdf')
@@ -310,7 +313,8 @@ def stock_print(actor:ActorContext=Depends(require_school_actor),services:AppSer
  need(actor,'inventory.stock.sheet.print')
  with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as c:
   data=rows(c,"SELECT code,label,unit,quantity,low_threshold FROM inventory_items WHERE school_id=:sid AND enabled ORDER BY label,code",{'sid':str(actor.school_id)})
- payload=_printable_table('Fiche de stock',['Code','Article','Unité','Disponible','Seuil'],[(r['code'],r['label'],r['unit'],r['quantity'],r['low_threshold']) for r in data])
+  school=load_school_identity(c,actor.school_id)
+ payload=_printable_table('Fiche de stock',['Code','Article','Unité','Disponible','Seuil'],[(r['code'],r['label'],r['unit'],r['quantity'],r['low_threshold']) for r in data],school)
  return Response(content=payload,media_type='application/pdf',headers={'Content-Disposition':'inline; filename="intendance_stock.pdf"','Cache-Control':'no-store'})
 
 @router.get('/counts/{count_id}/print.pdf')
@@ -320,5 +324,6 @@ def count_print(count_id:UUID,actor:ActorContext=Depends(require_school_actor),s
   code=c.execute(text('SELECT code FROM inventory_counts WHERE id=:id AND school_id=:sid'),{'id':count_id,'sid':actor.school_id}).scalar_one_or_none()
   if code is None:raise HTTPException(404,'Inventaire introuvable')
   data=rows(c,"SELECT i.code,i.label,i.unit,l.theoretical_quantity,l.counted_quantity,(l.counted_quantity-l.theoretical_quantity) variance,l.reason FROM inventory_count_lines l JOIN inventory_items i ON i.id=l.item_id AND i.school_id=l.school_id WHERE l.count_id=:id AND l.school_id=:sid ORDER BY i.label",{'id':str(count_id),'sid':str(actor.school_id)})
- payload=_printable_table('Inventaire '+str(code),['Code','Article','Unité','Théorique','Compté','Écart','Motif'],[(r['code'],r['label'],r['unit'],r['theoretical_quantity'],r['counted_quantity'],r['variance'],r['reason']) for r in data])
+  school=load_school_identity(c,actor.school_id)
+ payload=_printable_table('Inventaire '+str(code),['Code','Article','Unité','Théorique','Compté','Écart','Motif'],[(r['code'],r['label'],r['unit'],r['theoretical_quantity'],r['counted_quantity'],r['variance'],r['reason']) for r in data],school)
  return Response(content=payload,media_type='application/pdf',headers={'Content-Disposition':'inline; filename="intendance_inventaire.pdf"','Cache-Control':'no-store'})

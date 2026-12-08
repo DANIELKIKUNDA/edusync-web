@@ -401,7 +401,9 @@ def digest_pdf_route(kind: str = Query('WEEK', pattern='^(WEEK|MONTH|QUARTER)$')
                      actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services)):
     need(actor, 'finance.recovery.monthly.read'); need(actor, 'finance.views.vf01.export')
     y, d, hello, classes = _digest_load(actor, services, kind, as_of, currency)
-    data = _digest_pdf(digest=d, greeting=hello, classes=classes, signature=f"EduSync — pour {d.school_name}")
+    with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as conn:
+        school = PostgresFinanceRecoveryRepository(conn).register_identity(actor.school_id)
+    data = _digest_pdf(digest=d, greeting=hello, classes=classes, signature=f"EduSync — pour {d.school_name}", school=school)
     name = f"rapport_{ {'WEEK': 'semaine', 'MONTH': 'mois', 'QUARTER': 'trimestre'}[kind]}_{d.start.isoformat()}"
     archive_generated_tx(services, actor, data=data, fmt='PDF', required_capability='finance.recovery.monthly.read',
                          document_code=f'finance.recovery.digest.{kind.lower()}', title=_dg.title(d), file_name=f'{name}.pdf', academic_year_id=y['id'])

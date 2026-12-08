@@ -10,8 +10,8 @@ class PostgresFinanceRecoveryRepository:
             else:c.execute("SELECT id,label,start_date,end_date,status,enrollment_start FROM academic_years WHERE school_id=%s ORDER BY (status='ACTIVE') DESC,start_date DESC LIMIT 1",(school_id,))
             r=c.fetchone();return dict(r) if r else None
     def school_identity(self,school_id):
-        with self.conn.cursor(row_factory=dict_row) as c:
-            c.execute("SELECT name,code FROM schools WHERE id=%s",(school_id,));r=c.fetchone();return dict(r) if r else {'name':'École'}
+        # Every recovery document prints the full letterhead (owner, 2026-12-08), not the bare name.
+        return self.register_identity(school_id)
     def register_identity(self,school_id):
         """Printed class register only (owner, 2026-12-06): logo, address, phone, motto and signatory, like the other school documents."""
         with self.conn.cursor(row_factory=dict_row) as c:

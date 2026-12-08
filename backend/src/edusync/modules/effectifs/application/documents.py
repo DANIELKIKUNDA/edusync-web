@@ -64,7 +64,7 @@ def _grouped_rows(rows:Iterable[HeadcountRow])->list[list[Any]]:
 
 def headcounts_pdf(*,school:dict[str,Any],rows:list[HeadcountRow],title:str,scope_label:str,year_label:str)->bytes:
     buf=BytesIO();page=landscape(A4);margin=9*mm;avail=page[0]-2*margin
-    doc=SimpleDocTemplate(buf,pagesize=page,leftMargin=margin,rightMargin=margin,topMargin=8*mm,bottomMargin=8*mm,title=title)
+    doc=SimpleDocTemplate(buf,pagesize=page,leftMargin=margin,rightMargin=margin,topMargin=8*mm,bottomMargin=12*mm,title=title)
     styles=getSampleStyleSheet();h=ParagraphStyle("h",parent=styles["Normal"],fontName="Helvetica-Bold",fontSize=6.6,leading=7.5,textColor=colors.white,alignment=TA_CENTER)
     c=ParagraphStyle("c",parent=styles["Normal"],fontName="Helvetica",fontSize=6.4,leading=7.5,alignment=TA_CENTER)
     total=total_headcount(rows)
@@ -74,7 +74,8 @@ def headcounts_pdf(*,school:dict[str,Any],rows:list[HeadcountRow],title:str,scop
     sub=["","","F","G","T","F","G","T","F","G","T","F","G","T"]
     body=_grouped_rows(rows)+[["","Total général",total.enrolled.female,total.enrolled.male,total.enrolled.total,total.abandoned.female,total.abandoned.male,total.abandoned.total,total.transferred.female,total.transferred.male,total.transferred.total,total.active.female,total.active.male,total.active.total]]
     data=[[Paragraph(str(x),h) if x else "" for x in top],[Paragraph(str(x),h) if x else "" for x in sub]]+[[Paragraph(str(x),c) for x in row] for row in body]
-    widths=[24*mm,40*mm]+[13.1*mm]*12
+    from edusync.modules.documents.application.letterhead import full_widths
+    widths=full_widths([24,40]+[13.1]*12,avail)
     table=Table(data,colWidths=widths,repeatRows=2,hAlign="CENTER")
     cmds=[
       ("BACKGROUND",(0,0),(-1,1),colors.HexColor(BLUE)),("TEXTCOLOR",(0,0),(-1,1),colors.white),
@@ -85,7 +86,8 @@ def headcounts_pdf(*,school:dict[str,Any],rows:list[HeadcountRow],title:str,scop
       ("BACKGROUND",(0,-1),(-1,-1),colors.HexColor("#E8F0FE")),("FONTNAME",(0,-1),(-1,-1),"Helvetica-Bold"),
       ("LEFTPADDING",(0,0),(-1,-1),2),("RIGHTPADDING",(0,0),(-1,-1),2),("TOPPADDING",(0,0),(-1,-1),4),("BOTTOMPADDING",(0,0),(-1,-1),4),
     ]
-    table.setStyle(TableStyle(cmds));story.append(table);doc.build(story);return buf.getvalue()
+    from edusync.modules.documents.application.letterhead import footer_canvas
+    table.setStyle(TableStyle(cmds));story.append(table);doc.build(story,canvasmaker=footer_canvas(school,title));return buf.getvalue()
 
 
 def headcounts_xlsx(*,school:dict[str,Any],rows:list[HeadcountRow],title:str,scope_label:str,year_label:str,sheet_name:str="Par classe")->bytes:

@@ -122,7 +122,8 @@ def _canvas_class(school_name: str, header: str, footer: str):
 def direction_report_pdf(*, school: dict[str, Any], year_label: str, report: dict[str, Any]) -> bytes:
     cur = report["currency"]; m = lambda v: _money(v, cur); t = report["total"]; a = report["analysis"]
     school_name = school.get("name") or "École"; when = report["as_of_label"]; scope = report["scope_label"]
-    story: list = [Spacer(1, 6), Paragraph(_e(school_name), _st("ecole", fontName="Helvetica-Bold", fontSize=11, leading=14, textColor=GRIS)),
+    from edusync.modules.documents.application.letterhead import brand_block, printed_at
+    story: list = [brand_block(school, A4[0] - 72, compact=True), Spacer(1, 8),
                    Paragraph(f"Rapport de recouvrement<br/>{_e(report['title'])}", T1), Spacer(1, 4),
                    Paragraph(f"Année scolaire {_e(year_label)} · Situation au {when} · À l’attention de la Direction",
                              _st("sous", fontSize=10.5, leading=14, textColor=GRIS)), Spacer(1, 14)]
@@ -259,8 +260,8 @@ def direction_report_pdf(*, school: dict[str, Any], year_label: str, report: dic
                                                      ("LINEBELOW", (1, 1), (1, 1), 0.6, TRAIT)]))]
     out = BytesIO()
     header = f"Recouvrement — {report['title']}"
-    SimpleDocTemplate(out, pagesize=A4, leftMargin=36, rightMargin=36, topMargin=44, bottomMargin=46,
+    SimpleDocTemplate(out, pagesize=A4, leftMargin=36, rightMargin=36, topMargin=30, bottomMargin=46,
                       title=f"Rapport de recouvrement — {report['title']} — {school_name}", author=school_name,
                       subject=f"Recouvrement — {report['title']}").build(
-        story, canvasmaker=_canvas_class(school_name, header, f"Confidentiel — usage interne · Situation au {when}"))
+        story, canvasmaker=_canvas_class(school_name, header, f"Confidentiel — usage interne · Situation au {when} · Imprimé le {printed_at()}"))
     return out.getvalue()

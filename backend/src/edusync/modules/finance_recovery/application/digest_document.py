@@ -55,11 +55,13 @@ def _cash_section(story: list[Any], cash_in: dict[str, Any] | None, cur: str, ti
         story.append(ledger)
 
 
-def digest_pdf(*, digest: Digest, greeting: str, classes: list[dict[str, Any]], signature: str) -> bytes:
-    out = BytesIO()
-    doc = SimpleDocTemplate(out, pagesize=A4, leftMargin=18 * mm, rightMargin=18 * mm, topMargin=16 * mm, bottomMargin=16 * mm,
+def digest_pdf(*, digest: Digest, greeting: str, classes: list[dict[str, Any]], signature: str, school: dict[str, Any] | None = None) -> bytes:
+    from edusync.modules.documents.application.letterhead import letterhead, footer_canvas, full_widths
+    school = school or {"name": digest.school_name}
+    out = BytesIO(); usable = A4[0] - 36 * mm
+    doc = SimpleDocTemplate(out, pagesize=A4, leftMargin=18 * mm, rightMargin=18 * mm, topMargin=12 * mm, bottomMargin=16 * mm,
                             title=title(digest), author="EduSync")
-    story: list[Any] = [Paragraph(escape(title(digest)), T1), Spacer(1, 3 * mm),
+    story: list[Any] = [*letterhead(school, usable), Paragraph(escape(title(digest)), T1), Spacer(1, 3 * mm),
                         Paragraph(escape(digest.scope_label.capitalize() if digest.scope_label else "Toute l’école"), PETIT), Spacer(1, 5 * mm),
                         Paragraph(escape(greeting), TX)]
     for heading, text in paragraphs(digest):
@@ -73,7 +75,7 @@ def digest_pdf(*, digest: Digest, greeting: str, classes: list[dict[str, Any]], 
             data.append([Paragraph(escape(str(r.get("class_label") or r.get("label") or "")), CEL), str(r.get("debtors") or 0),
                          money(r.get("expected"), digest.currency), money(r.get("regularized_total"), digest.currency),
                          money(r.get("remaining"), digest.currency), pct(r.get("recovery_rate"))])
-        t = Table(data, colWidths=[44 * mm, 16 * mm, 30 * mm, 30 * mm, 30 * mm, 18 * mm], repeatRows=1)
+        t = Table(data, colWidths=full_widths([44, 16, 30, 30, 30, 18], usable), repeatRows=1)
         t.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), BLEU), ("GRID", (0, 0), (-1, -1), .4, TRAIT),
                                ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, FOND]), ("FONTSIZE", (0, 1), (-1, -1), 8.5),
                                ("ALIGN", (1, 1), (-1, -1), "RIGHT"), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
@@ -84,5 +86,5 @@ def digest_pdf(*, digest: Digest, greeting: str, classes: list[dict[str, Any]], 
         _cash_section(story, other, other_cur, " — " + ("FC" if other_cur == "CDF" else other_cur))
     story += [Spacer(1, 4 * mm), Paragraph("Rapport produit automatiquement par EduSync à partir des encaissements, des inscriptions "
                                            "et des mouvements d’élèves enregistrés. Les montants sont nets des annulations.", PETIT)]
-    doc.build(story)
+    doc.build(story, canvasmaker=footer_canvas(school, title(digest)))
     return out.getvalue()

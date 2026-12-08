@@ -259,13 +259,13 @@ def offline_student_export_rows(academic_year_id: UUID | None = None, all_years:
         rows = repo.list_students(actor.school_id, scopes=scopes, academic_year_id=academic_year_id,
                                   all_years=all_years, q=q, section_id=section_id, class_id=class_id,
                                   option_id=option_id, gender=gender, status=status, limit=limit+1, offset=offset)
-        school_name = _school_identity(conn, actor.school_id).get('name')
+        identity = _school_identity(conn, actor.school_id); school_name = identity.get('name')
     fields = ('id', 'matricule', 'last_name', 'middle_name', 'first_name', 'gender', 'status',
               'family_name', 'family_phone', 'primary_responsible', 'primary_responsible_phone',
               'birth_date', 'birth_place', 'academic_year_label', 'section_label', 'class_label',
               'class_id', 'section_id', 'class_option_id')
     return {'items': _jsonable([{field: row.get(field) for field in fields} for row in rows[:limit]]),
-            'limit': limit, 'offset': offset, 'has_more': len(rows)>limit, 'school_name': school_name}
+            'limit': limit, 'offset': offset, 'has_more': len(rows)>limit, 'school_name': school_name, 'school': _printed_identity(identity)}
 
 
 @router.get('/students/offline-details')
@@ -372,7 +372,7 @@ def offline_family_export_rows(q: str | None = None, limit: int = Query(100, ge=
         items.append({'cells': cells, 'code': row.get('code'), 'display_name': row.get('display_name'),
                       'phone': row.get('phone'), 'guardians': contacts})
     return {'items': _jsonable(items), 'limit': limit, 'offset': offset,
-            'has_more': len(rows) > limit, 'school_name': school.get('name')}
+            'has_more': len(rows) > limit, 'school_name': school.get('name'), 'school': _printed_identity(school)}
 
 
 @router.get('/families/offline-details')
@@ -791,6 +791,10 @@ def _school_identity(conn,school_id:UUID)->dict[str,Any]:
     from edusync.modules.documents.application.identity import apply_document_preferences   # motto, signatory, logo choice
     return apply_document_preferences(conn,{'id':str(school_id),'name':school.name,'logo_object_key':logo_key,'email':school.email,'phone':school.phone,'address':school.address,'city':school.city,'province':school.province})
 
+def _printed_identity(school:dict[str,Any])->dict[str,Any]:
+    # Offline lists are drawn in the browser (owner, 2026-12-08): same letterhead text as the server PDFs, no storage key.
+    return {k:school.get(k) for k in ('name','address','city','province','phone','email','motto')}
+
 def _school_name(conn,school_id:UUID)->str:
     return _school_identity(conn,school_id).get('name') or 'École'
 
@@ -892,7 +896,8 @@ def offline_enrollment_register(academic_year_id: UUID | None = None, section_id
     _need(actor, 'enrollments.export')
     with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
         rows = _enrollment_register(conn, actor, academic_year_id, section_id, class_id, None, offline_copy=True)
-        return {'items': rows, 'school_name': _school_identity(conn, actor.school_id).get('name')}
+        identity = _school_identity(conn, actor.school_id)
+        return {'items': rows, 'school_name': identity.get('name'), 'school': _printed_identity(identity)}
 
 
 @router.get('/exports/enrollments.pdf')
