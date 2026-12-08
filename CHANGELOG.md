@@ -23,7 +23,8 @@ seulement comme « compilation » pour le support.
   depuis septembre). Le plan a un mois de départ (« Suivi depuis ») et une case par mois depuis ce mois : aucun mois
   n'est sauté. Tout ce que la famille a versé (reprise de l'ancien système, caisse, hors caisse, retenue) remplit les
   cases dans l'ordre ; un mois passé non rempli est « en retard » et reste à payer ; le reste dû remplit les mois suivants
-  (le dernier versement complète). Migration `0141_finance_payment_rhythm_start.sql` (colonne ajoutée, rien n'est effacé).
+  (le dernier versement complète). Chaque passage vaut toujours le montant du plan : seul le DERNIER est différent ;
+  un surplus est une avance qui réduit ce dernier versement, il ne coupe jamais un mois en deux. Migration `0141_finance_payment_rhythm_start.sql` (colonne ajoutée, rien n'est effacé).
 - **Rythme reconnu tout seul** : quand une famille a apporté au moins deux fois le même montant, autre qu'un mois normal,
   la fiche propose « EduSync a reconnu un rythme : 69 000 FC à chaque passage » avec « Utiliser ce plan » (tout pré-rempli).
 - **Finances → Décisions financières → Plans détectés** : la liste des familles de l'année qui paient déjà à leur propre

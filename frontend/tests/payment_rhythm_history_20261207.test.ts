@@ -15,10 +15,15 @@ describe('échéancier du plan d’une famille',()=>{
     expect(s.paidTotal).toBe(138000);expect(s.late).toBe(69000);expect(s.end).toBe('2027-04');
     expect(s.slots[0].dates).toEqual(['2026-09-25']);                                   // août (avant le plan) et USD exclus
   });
-  it('un versement plus gros remplit novembre puis une partie de décembre',()=>{
+  it('chaque passage vaut toujours le montant du plan : un surplus est une avance qui réduit le DERNIER versement',()=>{
     const s=planStatement(264000,69000,null,'2026-09',[...passages,P('2026-12-07','93000','CAISSE')],'CDF',dec);
-    expect(view(s).slice(0,5)).toEqual(['2026-09:paid:69000','2026-10:paid:69000','2026-11:paid:69000','2026-12:now:45000','2027-01:future:69000'].map((v,i)=>i===3?'2026-12:partial:45000':v));
-    expect(s.slots[2].dates).toEqual(['2026-12-07']);expect(s.late).toBe(0);
+    expect(view(s)).toEqual(['2026-09:paid:69000','2026-10:paid:69000','2026-11:paid:69000','2026-12:now:69000',
+      '2027-01:future:69000','2027-02:future:69000','2027-03:future:57000']);       // décembre jamais coupé en deux
+    expect(s.advance).toBe(24000);expect(s.slots[2].dates).toEqual(['2026-12-07']);expect(s.late).toBe(0);
+  });
+  it('un passage plus petit que le plan ne compte pas comme un mois payé',()=>{
+    const s=planStatement(300000,69000,null,'2026-10',[P('2026-10-05','40000')],'CDF',dec);
+    expect(s.slots[0].status).toBe('late');expect(s.slots[0].due).toBe(69000);expect(s.advance).toBe(40000);
   });
   it('avec un mois de fin, ce mois prend tout le reste (alerte si trop lourd)',()=>{
     const s=planStatement(357000,69000,'2027-02','2026-09',passages,'CDF',dec);

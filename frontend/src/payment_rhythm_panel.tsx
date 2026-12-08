@@ -19,37 +19,39 @@ export function monthsSince(start:string|null|undefined,today=new Date()):string
   for(let i=0;i<24&&ym<=now;i++){out.push(ym);ym=nextYm(ym)}
   return out;
 }
-export type PlanSlot={ym:string;planned:number;paid:number;due:number;dates:string[];status:'paid'|'partial'|'late'|'now'|'future';last:boolean};
-export type PlanStatement={slots:PlanSlot[];paidTotal:number;late:number;fits:boolean;evenAmount:number|null;balloon:number;end:string|null};
+export type PlanSlot={ym:string;planned:number;paid:number;due:number;dates:string[];status:'paid'|'late'|'now'|'future';last:boolean};
+export type PlanStatement={slots:PlanSlot[];paidTotal:number;advance:number;late:number;fits:boolean;evenAmount:number|null;balloon:number;end:string|null};
 /** Plan statement (tuition payment plans, loan schedules): ONE SLOT PER MONTH from the start month — no month is ever
  *  skipped. Everything the family brought since the start (reprise, caisse, hors caisse, retenue) fills the slots in order,
- *  oldest first; a past slot not filled is late and stays to pay. What is still owed fills the next slots; with an end
- *  month, the slot of that month takes whatever is left. Without a start month, the slots start this month. */
+ *  oldest first, ONLY BY FULL PASSAGES; a past slot not filled is late and stays to pay. Owner's rule (08/12/2026): every
+ *  passage is the plan amount, only the LAST one differs — money beyond full passages is an advance that makes the last
+ *  passage smaller, it never cuts a month in two. With an end month, that month takes whatever is left. */
 export function planStatement(owed:number,amount:number,until:string|null|undefined,start:string|null|undefined,passages:RhythmPassage[]|undefined,
                               currency='CDF',today=new Date()):PlanStatement{
   const now=ymOf(today);const slots:PlanSlot[]=[];
-  if(!(amount>0))return {slots,paidTotal:0,late:0,fits:true,evenAmount:null,balloon:0,end:null};
+  if(!(amount>0))return {slots,paidTotal:0,advance:0,late:0,fits:true,evenAmount:null,balloon:0,end:null};
   const first=start&&start<=now?start:now;
   const paidList=(start?(passages||[]):[]).filter(p=>p.currency===currency&&p.date.slice(0,7)>=first&&Number(p.amount)>0)
     .map(p=>({date:p.date,left:Number(p.amount)})).sort((a,b)=>a.date.localeCompare(b.date));
   const paidTotal=paidList.reduce((s,p)=>s+p.left,0);
-  let owedLeft=Math.max(0,owed),k=0;
+  let owedLeft=Math.max(0,owed),k=0,advance=0;
   for(let ym=first,i=0;i<48;ym=nextYm(ym),i++){
     const paidLeft=paidList.slice(k).reduce((s,p)=>s+p.left,0);
-    if(paidLeft<=0&&owedLeft<=0)break;
+    if(paidLeft<amount&&owedLeft<=0){advance=Math.max(advance,paidLeft);break}
     const endHere=!!until&&ym>=until&&ym>=now;
     const s:PlanSlot={ym,planned:amount,paid:0,due:0,dates:[],status:'future',last:false};
     while(k<paidList.length&&s.paid<amount){const take=Math.min(amount-s.paid,paidList[k].left);s.paid+=take;paidList[k].left-=take;
       if(!s.dates.includes(paidList[k].date))s.dates.push(paidList[k].date);if(paidList[k].left<=0.0001)k++}
-    if(paidLeft-s.paid<=0){ // nothing paid ahead anymore: what is still owed fills this slot
-      s.due=endHere?owedLeft:Math.min(amount-s.paid,owedLeft);owedLeft=Math.round((owedLeft-s.due)*100)/100}
-    s.status=s.due<=0?'paid':s.paid>0?'partial':ym<now?'late':ym===now?'now':'future';
+    if(s.paid>0&&s.paid<amount){advance=s.paid;s.paid=0;s.dates=[]}   // not a full passage: an advance, not half a month
+    if(s.paid<amount){ // a slot without a full passage: what is still owed fills it, a full plan amount each time
+      s.due=endHere?owedLeft:Math.min(amount,owedLeft);owedLeft=Math.round((owedLeft-s.due)*100)/100}
+    s.status=s.paid>=amount?'paid':ym<now?'late':ym===now?'now':'future';
     slots.push(s);if(endHere&&paidList.slice(k).every(p=>p.left<=0))break;
   }
   const open=slots.filter(s=>s.due>0);if(open.length)open[open.length-1].last=true;
   const balloon=open.length?open[open.length-1].due:0;const fits=!until||balloon<=amount;
   const step=currency==='CDF'&&owed>=1000?100:1;
-  return {slots,paidTotal,late:slots.filter(s=>s.due>0&&s.ym<now).reduce((t,s)=>t+s.due,0),fits,
+  return {slots,paidTotal,advance,late:slots.filter(s=>s.due>0&&s.ym<now).reduce((t,s)=>t+s.due,0),fits,
     evenAmount:fits||!open.length?null:Math.ceil(owed/open.length/step)*step,balloon,end:open.length?open[open.length-1].ym:null};
 }
 /** Months from the current one to the end of the school year, as YYYY-MM. */
@@ -138,10 +140,11 @@ function SchedulePreview({owed,amount,until,currency,start,passages,onEven}:{owe
   const open=sc.slots.filter(s=>s.due>0).length;
   return <div className={`rhythmSchedule ${sc.fits?'':'warn'}`} aria-label="Échéancier du plan">
     {sc.paidTotal>0&&<div className="rhythmHead"><b>Déjà versé depuis {monthName(start)} : {money(sc.paidTotal,currency)}</b>{sc.late>0&&<span className="rhythmLate">En retard : {money(sc.late,currency)}</span>}</div>}
+    {sc.advance>0&&<small className="rhythmAdvance">Avance de {money(sc.advance,currency)} : le dernier versement sera plus petit.</small>}
     <ol>{sc.slots.map(s=><li key={s.ym} className={`${s.status}${s.last?' last':''}`}>
       <span>{s.status==='paid'?'✓ ':''}{monthName(s.ym)}</span>
       {s.status==='paid'?<b>{money(s.paid,currency)}</b>:<b>{money(s.due,currency)}</b>}
-      <small>{s.status==='paid'?`payé le ${s.dates.map(shortDate).join(', ')}`:s.status==='partial'?`${money(s.paid,currency)} déjà payés · reste`:s.status==='late'?'en retard':s.status==='now'?'ce mois-ci':s.last?'dernier versement':'à venir'}</small></li>)}</ol>
+      <small>{s.status==='paid'?`payé le ${s.dates.map(shortDate).join(', ')}`:s.status==='late'?'en retard':s.status==='now'?'ce mois-ci':s.last?'dernier versement':'à venir'}</small></li>)}</ol>
     {open>0&&sc.end&&<div className="rhythmHead"><b>{money(owed,currency)} restent dus</b><span>{open} versement{open>1?'s':''} · tout soldé en {monthName(sc.end)}</span></div>}
     {!sc.fits&&sc.end&&<div className="rhythmWarn" role="status"><span>À ce rythme, le dernier versement ({monthName(sc.end)}) serait de <b>{money(sc.balloon,currency)}</b>.</span>
       {onEven&&sc.evenAmount&&<button type="button" className="softBtn" onClick={()=>onEven(sc.evenAmount!)}>Répartir également : {money(sc.evenAmount,currency)} par passage</button>}</div>}
