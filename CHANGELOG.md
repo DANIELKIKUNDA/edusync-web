@@ -16,6 +16,18 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.6.3] — 2026-12-08
+
+### Corrigé
+- **Hors ligne, tous les rôles** (propriétaire, 08/12/2026 : « il faut le faire pour tous les rôles »). Un robot a ouvert sans
+  réseau chaque écran et chaque onglet des 13 rôles de l'école. Avant : 15 écrans en trou (Paramètres pour 12 rôles,
+  Surveillance pour les 13, Communication, Synchronisation, Journal…). Après : 8 rôles sans aucun trou.
+  - Les écrans fixes (Paramètres, Surveillance, Communication, Synchronisation, Logo et impression, Journal de
+    l'établissement) sont préparés sur l'appareil, chacun seulement pour les rôles qui y ont droit.
+  - L'appareil garde jusqu'à 1 500 copies au lieu de 400 : un gestionnaire en faisait 466 et perdait les premières.
+  - Le Journal de l'établissement garde la même adresse toute la journée (avant : une nouvelle à chaque ouverture).
+  - « Accès & rôles » reste volontairement en ligne (les comptes ne sont jamais gardés sur l'appareil) et le dit clairement.
+
 ## [1.6.2] — 2026-12-08
 
 ### Corrigé

@@ -18,7 +18,7 @@ export const OFFLINE_POLICY:Record<OfflineContextKind,{ttlMs:number;storageKey:s
   PLATFORM:{ttlMs:24*3600_000,storageKey:'edusync.platform.readonly-context',maxReads:40},
   // 2026-12-02: 400 screens (was 120) — the daily screens of every role plus « Qui n'a pas payé ? » per month and fee no longer
   // push each other out of the device copy (least recently written first).
-  SCHOOL:{ttlMs:7*24*3600_000,storageKey:'edusync.school.readonly-context',maxReads:400},
+  SCHOOL:{ttlMs:7*24*3600_000,storageKey:'edusync.school.readonly-context',maxReads:1500},
 };
 
 type KnownPlatform={kind:'PLATFORM';scope:string;me:PlatformMe;at:number};
@@ -119,7 +119,10 @@ export function cacheableSchoolPath(path:string){
       // them too, so « Caisse » showed « pas disponible hors connexion » to the finance officer.
       || /^\/api\/v1\/finance\/cash\/sessions$/.test(path))
     // 2026-12-05: the HISTORY of import batches (a list to read) is kept; sending a file or a batch still needs the network.
-    || /^\/api\/v1\/import\/batches\/(students|staff|finance-history)$/.test(path);
+    || /^\/api\/v1\/import\/batches\/(students|staff|finance-history)$/.test(path)
+    // 2026-12-08 (audit hors ligne des 13 rôles): screens to READ without network that the allow-list refused —
+    // Surveillance (every role), Synchronisation, the school logo. Accès & rôles stays out (identities: tests/offline.test.ts). Changing them still needs the network.
+    || /^\/api\/v1\/(supervision\/incidents|sync\/(devices|outbox\/pending|conflicts|review-conflicts)|documents\/branding\/logo)$/.test(path);
 }
 // Largest answers kept on the device: the class packs and « Qui n'a pas payé ? » of a whole school (every pupil not in
 // order, measured ≈ 300 KB for 480 pupils) — the default 256 KB dropped the latter silently (2026-12-02).
