@@ -303,8 +303,10 @@ def student_deferrals(student_id:UUID,actor:ActorContext=Depends(require_school_
 class RhythmBody(BaseModel):
  amount:Decimal=Field(gt=0,max_digits=14,decimal_places=2);currency:str=Field(pattern='^(CDF|USD)$')
  until_month:str|None=Field(default=None,pattern=r'^\d{4}-(0[1-9]|1[0-2])$');reason:str=Field(min_length=3,max_length=700)
+ # 07/12/2026: the month the family started paying at this rhythm (reprise: often September)
+ start_month:str|None=Field(default=None,pattern=r'^\d{4}-(0[1-9]|1[0-2])$')
 def open_rhythm(c,school_id,enrollment_id):
- r=c.execute(text("""SELECT r.id,r.amount,r.currency,to_char(r.until_month,'YYYY-MM') until_month,r.reason,r.created_at,u.full_name created_by_name
+ r=c.execute(text("""SELECT r.id,r.amount,r.currency,to_char(r.until_month,'YYYY-MM') until_month,to_char(r.start_month,'YYYY-MM') start_month,r.reason,r.created_at,u.full_name created_by_name
    FROM finance_payment_rhythms r LEFT JOIN users u ON u.id=r.created_by WHERE r.school_id=:s AND r.enrollment_id=:e AND r.ended_at IS NULL"""),
    {'s':str(school_id),'e':str(enrollment_id)}).mappings().first()
  return _plain(dict(r)) if r else None
@@ -323,7 +325,12 @@ def student_rhythm(student_id:UUID,actor:ActorContext=Depends(require_school_act
   owed:dict={}
   for ch in PostgresFinanceCheckoutRepository(c).charges(actor.school_id,e['id']):
    if ch['periodicity'] in ('MONTHLY','PERIODIC','INSTALLMENT'):owed[ch['currency']]=owed.get(ch['currency'],Decimal(0))+Decimal(ch['remaining'])
+  # what the family already paid (reprise, hors caisse, caisse) and the rhythm EduSync recognises in it
+  from edusync.adapters import payment_rhythm_history as H
+  past=H.passages(c,actor.school_id,[e['id']]).get(str(e['id']),[])
+  monthly={cur:v for (eid,cur),v in H.monthly_dues(c,actor.school_id,[e['id']]).items()}
   return {'enrollment_id':str(e['id']),'item':open_rhythm(c,actor.school_id,e['id']),'owed':{k:str(v) for k,v in owed.items()},
+          'passages':past,'suggestion':H.detect(past,monthly),
           'year_start':str(e['start_date']) if e['start_date'] else None,'year_end':str(e['end_date']) if e['end_date'] else None}
 @router.post('/students/{student_id}/payment-rhythm')
 def set_rhythm(student_id:UUID,b:RhythmBody,idempotency_key:str|None=_IdemHeader(None,alias='Idempotency-Key'),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
@@ -337,13 +344,17 @@ def set_rhythm(student_id:UUID,b:RhythmBody,idempotency_key:str|None=_IdemHeader
    until=date.fromisoformat(b.until_month+'-01') if b.until_month else None
    if until and e['end_date'] and until>e['end_date']:raise HTTPException(409,"Le mois de fin ne peut pas dépasser la fin de l'année scolaire")
    if until and until<date.today().replace(day=1):raise HTTPException(409,'Le mois de fin est déjà passé')
+   start=date.fromisoformat(b.start_month+'-01') if b.start_month else None
+   if start and start>date.today():raise HTTPException(409,'Le plan ne peut pas commencer dans le futur')
+   if start and e['start_date'] and start<e['start_date'].replace(day=1):raise HTTPException(409,"Le plan ne peut pas commencer avant l'année scolaire")
+   if start and until and until<start:raise HTTPException(409,'Le mois de fin est avant le mois de départ')
    reason=' '.join(b.reason.split())
    old=open_rhythm(c,actor.school_id,e['id'])
    if old:c.execute(text("UPDATE finance_payment_rhythms SET ended_at=now(),ended_by=:u,end_reason='Remplacé par un nouveau plan' WHERE school_id=:s AND id=:i"),
                     {'s':str(actor.school_id),'i':old['id'],'u':str(actor.user_id)})
-   rid=c.execute(text("""INSERT INTO finance_payment_rhythms(school_id,enrollment_id,amount,currency,until_month,reason,created_by)
-     VALUES(:s,:e,:a,:cur,:m,:r,:u) RETURNING id"""),{'s':str(actor.school_id),'e':str(e['id']),'a':b.amount,'cur':b.currency,'m':until,'r':reason,'u':str(actor.user_id)}).scalar_one()
-   out={'id':str(rid),'enrollment_id':str(e['id']),'amount':str(b.amount),'currency':b.currency,'until_month':b.until_month}
+   rid=c.execute(text("""INSERT INTO finance_payment_rhythms(school_id,enrollment_id,amount,currency,until_month,start_month,reason,created_by)
+     VALUES(:s,:e,:a,:cur,:m,:st,:r,:u) RETURNING id"""),{'s':str(actor.school_id),'e':str(e['id']),'a':b.amount,'cur':b.currency,'m':until,'st':start,'r':reason,'u':str(actor.user_id)}).scalar_one()
+   out={'id':str(rid),'enrollment_id':str(e['id']),'amount':str(b.amount),'currency':b.currency,'until_month':b.until_month,'start_month':b.start_month}
    _audit(c,actor,'SET_PAYMENT_RHYTHM','Enrollment',e['id'],old,out,reason=reason)
    return _plain(out)
   return _once(c,actor,idempotency_key,'FINANCE_SET_PAYMENT_RHYTHM',{**b.model_dump(mode='json'),'student_id':str(student_id)},run)
@@ -362,6 +373,29 @@ def end_rhythm(rhythm_id:UUID,b:DeferralEndBody,idempotency_key:str|None=_IdemHe
    _audit(c,actor,'END_PAYMENT_RHYTHM','Enrollment',r['enrollment_id'],{'rhythm_id':str(rhythm_id),'active':True},{'active':False},reason=reason)
    return {'id':str(rhythm_id),'ended':True}
   return _once(c,actor,idempotency_key,'FINANCE_END_PAYMENT_RHYTHM',{**b.model_dump(mode='json'),'id':str(rhythm_id)},run)
+@router.get('/payment-rhythm-suggestions')
+def rhythm_suggestions(actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
+ """« Plans détectés » (propriétaire, 07/12/2026) : les familles de l'année en cours qui paient déjà à leur propre rythme
+ (au moins deux versements du même montant, autre qu'un mois normal), sans plan enregistré. La direction les enregistre
+ d'un clic ; rien n'est créé tout seul."""
+ need(actor,'finance.decisions.read')
+ from edusync.adapters import payment_rhythm_history as H
+ with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as c:
+  sc=scope(c,actor,'finance.decisions.read')
+  people=c.execute(text("""SELECT e.id enrollment_id,s.id student_id,concat_ws(' ',s.last_name,s.middle_name,s.first_name) student,sc.label class_label
+    FROM enrollments e JOIN academic_years y ON y.id=e.academic_year_id AND y.status='ACTIVE'
+    JOIN students s ON s.id=e.student_id AND s.school_id=e.school_id JOIN school_classes sc ON sc.id=e.class_id
+    WHERE e.school_id=:s AND e.status='VALIDATED' AND (:all OR e.class_id=ANY(CAST(:cids AS uuid[])))
+      AND NOT EXISTS (SELECT 1 FROM finance_payment_rhythms r WHERE r.school_id=e.school_id AND r.enrollment_id=e.id AND r.ended_at IS NULL)
+    ORDER BY sc.label,s.last_name,s.first_name"""),{'s':str(actor.school_id),'all':bool(sc['scope_all']),'cids':sc['scope_cids']}).mappings().all()
+  ids=[p['enrollment_id'] for p in people]
+  past=H.passages(c,actor.school_id,ids);dues=H.monthly_dues(c,actor.school_id,ids)
+  items=[]
+  for p in people:
+   eid=str(p['enrollment_id'])
+   found=H.detect(past.get(eid,[]),{cur:v for (k,cur),v in dues.items() if k==eid})
+   if found:items.append({'enrollment_id':eid,'student_id':str(p['student_id']),'student':p['student'],'class_label':p['class_label'],**found})
+  return {'items':items}
 
 # Annuler UNE ligne de reprise (propriétaire, 01/12/2026, Riziki : l'octobre d'un enfant avait été repris sur
 # son frère). Même autorité que la contre-opération d'un encaissement d'une caisse clôturée (responsable). Rien n'est effacé :

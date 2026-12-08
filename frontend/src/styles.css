@@ -695,4 +695,8 @@ button.personMetric.clickable:focus-visible{outline:2px solid #2563eb;outline-of
 .rhythmSchedule li{flex:0 0 auto;display:flex;flex-direction:column;gap:2px;min-width:84px;padding:6px 8px;border-radius:8px;background:#f1f5f9;font-size:11px;color:#475569}
 .rhythmSchedule li b{font-size:13px;color:#0f172a}.rhythmSchedule li.last{background:#dcfce7}.rhythmSchedule li.last b{color:#166534}
 .rhythmSchedule.warn li.last{background:#fef3c7}.rhythmSchedule.warn li.last b{color:#92400e}
+.rhythmSchedule li.paid{background:#ecfdf5;color:#047857}.rhythmSchedule li.paid b{color:#065f46}
+.rhythmSchedule li.missed{background:#fff7ed;color:#9a3412}.rhythmSchedule li.missed em{font-style:normal;font-size:11px;color:#c2410c}
+.rhythmFound{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 12px;border-radius:10px;background:#eef2ff;border:1px solid #c7d2fe}
+.rhythmFound span{display:flex;flex-direction:column;gap:2px}.rhythmFound small{color:#475569}
 .rhythmWarn{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:#92400e}

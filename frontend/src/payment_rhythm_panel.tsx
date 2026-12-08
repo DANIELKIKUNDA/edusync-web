@@ -3,13 +3,33 @@
 // dans l'ordre des mois, et à partir du mois de fin propose tout le reste dû.
 import {useEffect,useState} from 'react';
 import {toast} from 'sonner';
-import {endRhythm,setRhythm,studentRhythm,type StudentRhythm} from './api';
+import {endRhythm,rhythmSuggestions,setRhythm,studentRhythm,type DetectedRhythm,type RhythmPassage,type StudentRhythm} from './api';
 import {confirmAction,promptText} from './platform/dialogs';
 import {friendlyError} from './platform/errors';
 
 const MONTHS=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
 export const monthName=(ym:string|null|undefined)=>{if(!ym)return '';const [y,m]=ym.split('-').map(Number);return `${MONTHS[m-1]} ${y}`};
 const money=(v:string|number,cur:string)=>`${Number(v).toLocaleString('fr-FR')} ${cur==='CDF'?'FC':cur}`;
+const ymOf=(d:Date)=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+const nextYm=(ym:string)=>{let [y,m]=ym.split('-').map(Number);m++;if(m>12){m=1;y++}return `${y}-${String(m).padStart(2,'0')}`};
+export const shortDate=(d:string)=>new Date(d+'T00:00:00').toLocaleDateString('fr-FR',{day:'numeric',month:'short'});
+/** Months from the start of the school year to the current one (the « Suivi depuis » choices). */
+export function monthsSince(start:string|null|undefined,today=new Date()):string[]{
+  const out:string[]=[];if(!start)return out;let ym=start.slice(0,7);const now=ymOf(today);
+  for(let i=0;i<24&&ym<=now;i++){out.push(ym);ym=nextYm(ym)}
+  return out;
+}
+export type PlanHistory={paid:(RhythmPassage&{ym:string})[];missed:string[];total:number;paidThisMonth:boolean;from:string};
+/** What the family already brought since the plan started (every source: reprise, caisse, hors caisse, retenue),
+ *  the months of that period without any passage, and the month the coming passages start from. */
+export function planHistory(passages:RhythmPassage[]|undefined,start:string|null|undefined,currency:string,today=new Date()):PlanHistory{
+  const now=ymOf(today);
+  const paid=(start?(passages||[]):[]).filter(p=>p.currency===currency&&p.date.slice(0,7)>=start!&&Number(p.amount)>0).map(p=>({...p,ym:p.date.slice(0,7)}));
+  const months=new Set(paid.map(p=>p.ym));const missed:string[]=[];
+  if(start)for(let ym=start,i=0;ym<now&&i<24;ym=nextYm(ym),i++)if(!months.has(ym))missed.push(ym);
+  const paidThisMonth=months.has(now);
+  return {paid,missed,total:paid.reduce((s,p)=>s+Number(p.amount),0),paidThisMonth,from:paidThisMonth?nextYm(now):now};
+}
 /** Months from the current one to the end of the school year, as YYYY-MM. */
 export function monthsUntil(end:string|null|undefined,today=new Date()):string[]{
   const out:string[]=[];if(!end)return out;const stop=end.slice(0,7);let y=today.getFullYear(),m=today.getMonth()+1;
@@ -22,9 +42,9 @@ export type Schedule={lines:ScheduleLine[];fits:boolean;evenAmount:number|null;b
 /** Payment-plan preview (Klarna / Zip timelines; university plans that rebalance so the last instalment clears the balance):
  *  one line per passage from the current month. With an end month, the last passage takes whatever is left ("balloon");
  *  `fits` says whether the planned amount is enough, `evenAmount` is the equal amount that finishes on time. */
-export function rhythmSchedule(owed:number,amount:number,until:string|null|undefined,today=new Date(),currency='CDF'):Schedule{
+export function rhythmSchedule(owed:number,amount:number,until:string|null|undefined,today=new Date(),currency='CDF',from?:string):Schedule{
   const lines:ScheduleLine[]=[];if(!(owed>0)||!(amount>0))return {lines,fits:true,evenAmount:null,balloon:0};
-  let y=today.getFullYear(),m=today.getMonth()+1,left=owed;
+  let [y,m]=(from||ymOf(today)).split('-').map(Number),left=owed;
   for(let i=0;i<36&&left>0;i++){
     const ym=`${y}-${String(m).padStart(2,'0')}`;const end=!!until&&ym>=until;
     const pay=end?left:Math.min(amount,left);left=Math.round((left-pay)*100)/100;
@@ -39,7 +59,7 @@ export function rhythmSchedule(owed:number,amount:number,until:string|null|undef
 
 export function PaymentRhythmPanel({token,studentId,canCreate,canCancel}:{token:string;studentId:string;canCreate:boolean;canCancel:boolean}){
   const [v,setV]=useState<StudentRhythm|null>(null);const [busy,setBusy]=useState(false);const [editing,setEditing]=useState(false);
-  const [amount,setAmount]=useState('');const [currency,setCurrency]=useState('CDF');const [until,setUntil]=useState('');const [reason,setReason]=useState('');
+  const [amount,setAmount]=useState('');const [currency,setCurrency]=useState('CDF');const [until,setUntil]=useState('');const [start,setStart]=useState('');const [reason,setReason]=useState('');
   const load=()=>studentRhythm(token,studentId).then(setV).catch(()=>setV(null));
   useEffect(()=>{void load()},[token,studentId]);
   if(!v?.enrollment_id)return null;
@@ -47,12 +67,16 @@ export function PaymentRhythmPanel({token,studentId,canCreate,canCancel}:{token:
   if(!item&&!canCreate)return null;
   const months=monthsUntil(v.year_end);
   const owed=Number(v.owed?.[editing?currency:(item?.currency||'CDF')]||0);
-  function edit(){setAmount(item?String(Number(item.amount)):'');setCurrency(item?.currency||'CDF');setUntil(item?.until_month||'');setReason(item?.reason||'');setEditing(true)}
+  const sug=v.suggestion;
+  const since=monthsSince(v.year_start);
+  function edit(){setAmount(item?String(Number(item.amount)):'');setCurrency(item?.currency||'CDF');setUntil(item?.until_month||'');setStart(item?.start_month||'');setReason(item?.reason||'');setEditing(true)}
+  function useSuggestion(){if(!sug)return;setAmount(String(Number(sug.amount)));setCurrency(sug.currency);setUntil('');setStart(sug.start_month);
+    setReason(`Rythme constaté depuis ${monthName(sug.start_month)}`);setEditing(true)}
   async function save(){
     if(!(Number(amount)>0)){toast.error('Indiquez le montant que la famille apporte à chaque passage.');return}
     if(reason.trim().length<3){toast.error('Indiquez le motif (ex. accord avec la famille).');return}
     setBusy(true);
-    try{await setRhythm(token,studentId,{amount:String(Number(amount)),currency,until_month:until||null,reason:reason.trim()});
+    try{await setRhythm(token,studentId,{amount:String(Number(amount)),currency,until_month:until||null,start_month:start||null,reason:reason.trim()});
       toast.success(`Plan enregistré : la caisse proposera ${money(amount,currency)} à chaque passage.`);setEditing(false);await load()}
     catch(e){toast.error(friendlyError(e))}finally{setBusy(false)}
   }
@@ -64,32 +88,68 @@ export function PaymentRhythmPanel({token,studentId,canCreate,canCancel}:{token:
   }
   return <section className="studentBenefit rhythmPanel" aria-label="Plan de paiement de la famille">
     <h4 className="drawerSubtitle">Plan de paiement</h4>
-    {item&&!editing&&<div className="studentBenefitNow"><div><b>{money(item.amount,item.currency)} à chaque passage{item.until_month?` · tout soldé en ${monthName(item.until_month)}`:''}</b>
+    {item&&!editing&&<div className="studentBenefitNow"><div><b>{money(item.amount,item.currency)} à chaque passage{item.start_month?` · depuis ${monthName(item.start_month)}`:''}{item.until_month?` · tout soldé en ${monthName(item.until_month)}`:''}</b>
       <small>{item.reason}{item.created_by_name?` · décidé par ${item.created_by_name}`:''}</small>
-      {owed>0&&<SchedulePreview owed={owed} amount={Number(item.amount)} until={item.until_month} currency={item.currency}/>}</div>
+      <SchedulePreview owed={owed} amount={Number(item.amount)} until={item.until_month} currency={item.currency} start={item.start_month} passages={v.passages}/></div>
       <div className="rhythmActions">{canCreate&&<button type="button" className="softBtn" disabled={busy} onClick={edit}>Modifier</button>}
       {canCancel&&<button type="button" className="softBtn" disabled={busy} onClick={stop}>Arrêter</button>}</div></div>}
+    {!item&&!editing&&sug&&canCreate&&<div className="rhythmFound" role="status"><span><b>EduSync a reconnu un rythme : {money(sug.amount,sug.currency)} à chaque passage</b>
+      <small>Versé le {sug.dates.map(shortDate).join(', le ')} · suivi depuis {monthName(sug.start_month)}</small></span>
+      <button type="button" className="primaryBtn" disabled={busy} onClick={useSuggestion}>Utiliser ce plan</button></div>}
     {!item&&!editing&&<div className="studentBenefitChoices"><small>La famille ne paie pas mois par mois ? Fixez le montant qu’elle apporte à chaque passage : la caisse le proposera et le répartira seule.</small>
       <button type="button" className="softBtn" disabled={busy} onClick={edit}>Fixer un plan</button></div>}
     {editing&&<form className="rhythmForm" onSubmit={e=>{e.preventDefault();void save()}}>
       <label>Montant à chaque passage<span className="rhythmAmount"><input inputMode="numeric" autoFocus value={amount} onChange={e=>setAmount(e.target.value.replace(/[^\d.]/g,''))} placeholder="Ex. 69000"/>
         <select value={currency} onChange={e=>setCurrency(e.target.value)} aria-label="Devise"><option value="CDF">FC</option><option value="USD">USD</option></select></span></label>
+      <label>Suivi depuis<select value={start} onChange={e=>setStart(e.target.value)}><option value="">Ce mois-ci (nouveau plan)</option>{since.map(m=><option key={m} value={m}>{monthName(m)}</option>)}</select></label>
       <label>Tout soldé au plus tard en<select value={until} onChange={e=>setUntil(e.target.value)}><option value="">Pas de mois fixé</option>{months.map(m=><option key={m} value={m}>{monthName(m)}</option>)}</select></label>
       <label>Motif<input value={reason} onChange={e=>setReason(e.target.value)} placeholder="Ex. accord avec la famille du 07/12"/></label>
-      {owed>0&&<SchedulePreview owed={owed} amount={Number(amount)} until={until} currency={currency} onEven={v=>setAmount(String(v))}/>}
+      <SchedulePreview owed={owed} amount={Number(amount)} until={until} currency={currency} start={start||null} passages={v.passages} onEven={v=>setAmount(String(v))}/>
       <small>À partir du mois de fin, la caisse proposera tout le reste dû.</small>
       <div className="rhythmActions"><button type="button" className="softBtn" disabled={busy} onClick={()=>setEditing(false)}>Annuler</button><button type="submit" className="primaryBtn" disabled={busy}>Enregistrer le plan</button></div>
     </form>}
   </section>
 }
 
-function SchedulePreview({owed,amount,until,currency,onEven}:{owed:number;amount:number;until:string|null;currency:string;onEven?:(v:number)=>void}){
-  const sc=rhythmSchedule(owed,amount,until,new Date(),currency);if(!sc.lines.length)return null;
-  const end=sc.lines[sc.lines.length-1].ym;
-  return <div className={`rhythmSchedule ${sc.fits?'':'warn'}`} aria-label="Échéancier prévu">
-    <div className="rhythmHead"><b>{money(owed,currency)} restent dus</b><span>{sc.lines.length} versement{sc.lines.length>1?'s':''} · tout soldé en {monthName(end)}</span></div>
-    <ol>{sc.lines.map(l=><li key={l.ym} className={l.last?'last':''}><span>{monthName(l.ym)}</span><b>{money(l.amount,currency)}</b></li>)}</ol>
-    {!sc.fits&&<div className="rhythmWarn" role="status"><span>À ce rythme, le dernier versement ({monthName(end)}) serait de <b>{money(sc.balloon,currency)}</b>.</span>
+function SchedulePreview({owed,amount,until,currency,start,passages,onEven}:{owed:number;amount:number;until:string|null;currency:string;start?:string|null;passages?:RhythmPassage[];onEven?:(v:number)=>void}){
+  const h=planHistory(passages,start,currency);
+  const sc=rhythmSchedule(owed,amount,until,new Date(),currency,h.from);
+  if(!sc.lines.length&&!h.paid.length)return null;
+  const end=sc.lines.length?sc.lines[sc.lines.length-1].ym:null;
+  /* plan statement (tuition plans, Klarna/Zip timelines): paid passages first, then months without a passage, then what comes */
+  const past=[...h.paid.map(p=>({key:'p'+p.date,ym:p.ym,node:<li key={'p'+p.date} className="paid"><span>✓ {shortDate(p.date)}</span><b>{money(p.amount,currency)}</b></li>})),
+    ...h.missed.map(m=>({key:'m'+m,ym:m,node:<li key={'m'+m} className="missed"><span>{monthName(m)}</span><em>pas de versement</em></li>}))].sort((a,b)=>a.ym.localeCompare(b.ym)||a.key.localeCompare(b.key));
+  return <div className={`rhythmSchedule ${sc.fits?'':'warn'}`} aria-label="Échéancier du plan">
+    {h.paid.length>0&&<div className="rhythmHead"><b>Déjà versé depuis {monthName(start)} : {money(h.total,currency)}</b><span>{h.paid.length} versement{h.paid.length>1?'s':''}{h.missed.length?` · ${h.missed.length} mois sans versement`:''}</span></div>}
+    {past.length>0&&<ol className="rhythmPast">{past.map(x=>x.node)}</ol>}
+    {sc.lines.length>0&&<div className="rhythmHead"><b>{money(owed,currency)} restent dus</b><span>{sc.lines.length} versement{sc.lines.length>1?'s':''} à venir · tout soldé en {monthName(end)}</span></div>}
+    {sc.lines.length>0&&<ol>{sc.lines.map(l=><li key={l.ym} className={l.last?'last':''}><span>{monthName(l.ym)}</span><b>{money(l.amount,currency)}</b></li>)}</ol>}
+    {!sc.fits&&end&&<div className="rhythmWarn" role="status"><span>À ce rythme, le dernier versement ({monthName(end)}) serait de <b>{money(sc.balloon,currency)}</b>.</span>
       {onEven&&sc.evenAmount&&<button type="button" className="softBtn" onClick={()=>onEven(sc.evenAmount!)}>Répartir également : {money(sc.evenAmount,currency)} par passage</button>}</div>}
   </div>
+}
+
+/** Finances → Contrôles → « Plans détectés » : families that already pay at their own rhythm (seen in the reprise and the
+ *  cash desk) but have no plan yet. Nothing is created on its own: the direction saves each plan in one click. */
+export function DetectedRhythms({token,canCreate}:{token:string;canCreate:boolean}){
+  const [items,setItems]=useState<DetectedRhythm[]|null>(null);const [busy,setBusy]=useState('');
+  const load=()=>rhythmSuggestions(token).then(x=>setItems(x.items)).catch(e=>{setItems([]);toast.error(friendlyError(e))});
+  useEffect(()=>{void load()},[token]);
+  const save=(x:DetectedRhythm)=>setRhythm(token,x.student_id,{amount:String(Number(x.amount)),currency:x.currency,until_month:null,start_month:x.start_month,reason:`Rythme constaté depuis ${monthName(x.start_month)}`});
+  async function one(x:DetectedRhythm){setBusy(x.enrollment_id);try{await save(x);toast.success(`Plan enregistré : ${money(x.amount,x.currency)} à chaque passage.`);await load()}catch(e){toast.error(friendlyError(e))}finally{setBusy('')}}
+  async function all(){if(!items?.length)return;
+    if(!await confirmAction({title:`Enregistrer ${items.length} plan${items.length>1?'s':''} ?`,message:'Chaque famille gardera le montant qu’elle apporte déjà. La caisse le proposera à chaque passage. Vous pourrez modifier ou arrêter un plan depuis la fiche de l’élève.',confirmLabel:'Tout enregistrer'}))return;
+    setBusy('*');let ok=0;for(const x of items){try{await save(x);ok++}catch(e){toast.error(`${x.student} : ${friendlyError(e)}`)}}
+    toast.success(`${ok} plan${ok>1?'s':''} enregistré${ok>1?'s':''}`);setBusy('');await load()}
+  if(!items)return <div className="controlHint">Recherche des rythmes de paiement…</div>;
+  return <>
+    <div className="reportControls dense"><span className="controlHint">Familles qui apportent déjà le même montant à chaque passage (au moins deux fois), autre qu’un mois normal, sans plan enregistré. Rien n’est créé tout seul.</span>
+      {canCreate&&items.length>1&&<button type="button" className="primaryBtn" disabled={!!busy} onClick={all}>Tout enregistrer ({items.length})</button>}</div>
+    <div className="cashTableWrap rhythmDetected"><table className="cashSummaryTable"><thead><tr><th>Élève</th><th>Classe</th><th>Rythme constaté</th><th>Versements</th><th></th></tr></thead><tbody>
+      {items.map(x=><tr key={x.enrollment_id}><td><b>{x.student}</b></td><td>{x.class_label}</td>
+        <td><b>{money(x.amount,x.currency)}</b> à chaque passage<br/><small>depuis {monthName(x.start_month)}</small></td><td>{x.dates.map(shortDate).join(' · ')}</td>
+        <td>{canCreate&&<button type="button" className="softBtn" disabled={!!busy} onClick={()=>one(x)}>{busy===x.enrollment_id?'Enregistrement…':'Enregistrer le plan'}</button>}</td></tr>)}
+      {items.length===0&&<tr><td colSpan={5}>Aucune famille avec un rythme particulier : toutes paient mois par mois ou ont déjà leur plan.</td></tr>}
+    </tbody></table></div>
+  </>
 }

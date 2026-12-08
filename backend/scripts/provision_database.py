@@ -258,6 +258,7 @@ def main() -> None:
             ("0139_rbac_school_role_guard", "0139_rbac_school_role_guard.sql"),
             # 2026-12-07: plan de paiement d'un élève (montant par versement, mois de fin), pré-rempli à la caisse.
             ("0140_finance_payment_rhythms", "0140_finance_payment_rhythms.sql"),
+            ("0141_finance_payment_rhythm_start", "0141_finance_payment_rhythm_start.sql"),
         ]
         # CI only (rbac-contract job): stop after a given migration to snapshot the state BEFORE a later one.
         until = os.environ.get("EDUSYNC_MIGRATE_UNTIL", "").strip()
