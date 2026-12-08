@@ -16,6 +16,20 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.6.0] — 2026-12-08
+
+### Ajouté
+- **Plan de paiement : ce que la famille a déjà versé** (propriétaire, 07/12/2026, cas d'une famille qui paie 69 000 FC
+  depuis septembre). Le plan a un mois de départ (« Suivi depuis ») et une case par mois depuis ce mois : aucun mois
+  n'est sauté. Tout ce que la famille a versé (reprise de l'ancien système, caisse, hors caisse, retenue) remplit les
+  cases dans l'ordre ; un mois passé non rempli est « en retard » et reste à payer ; le reste dû remplit les mois suivants
+  (le dernier versement complète). Chaque passage vaut toujours le montant du plan : seul le DERNIER est différent ;
+  un surplus est une avance qui réduit ce dernier versement, il ne coupe jamais un mois en deux. Migration `0141_finance_payment_rhythm_start.sql` (colonne ajoutée, rien n'est effacé).
+- **Rythme reconnu tout seul** : quand une famille a apporté au moins deux fois le même montant, autre qu'un mois normal,
+  la fiche propose « EduSync a reconnu un rythme : 69 000 FC à chaque passage » avec « Utiliser ce plan » (tout pré-rempli).
+- **Finances → Décisions financières → Plans détectés** : la liste des familles de l'année qui paient déjà à leur propre
+  rythme sans plan enregistré ; « Enregistrer le plan » d'un clic, ou « Tout enregistrer ». Rien n'est créé tout seul.
+
 ## [1.5.0] — 2026-12-07
 
 ### Ajouté — la caisse répartit seule le montant donné par le parent (demande du propriétaire)
