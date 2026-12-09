@@ -18,6 +18,7 @@ from edusync.modules.schooling.domain.models import Family,Guardian,Student,Enro
 from edusync.adapters.postgres_schooling import PostgresSchoolingRepository
 from edusync.modules.personnel.domain.models import StaffMember, StaffCategory, StaffStatus
 from edusync.adapters.postgres_personnel import PostgresPersonnelRepository
+from edusync.modules.migration_import.domain.enrollment_kind import enrollment_kind
 from edusync.modules.migration_import.import_contract import build_template, read_official_xlsx, CONTRACTS, contract_version
 
 MAX_IMPORT_BYTES=10*1024*1024
@@ -92,6 +93,8 @@ def analyze_row(conn,sid,year,row,period=None):
  if not clean(row.get('Date inscription')):issues.append({'level':'ERROR','code':'ENROLLMENT_DATE_REQUIRED','field':'enrolled_on','message':"Date d'inscription obligatoire : la date réelle à laquelle l'enfant s'est inscrit (JJ/MM/AAAA)"})
  if enrolled and enrolled>date.today():issues.append({'level':'ERROR','code':'ENROLLMENT_DATE','field':'enrolled_on','message':"Date d'inscription dans le futur"})
  elif enrolled and period and not (period[0]<=enrolled<=period[1]):issues.append({'level':'WARNING','code':'ENROLLMENT_DATE_OUTSIDE_YEAR','field':'enrolled_on','message':f"Date d'inscription hors de la période d'inscription de l'année ({period[0]:%d/%m/%Y} → {period[1]:%d/%m/%Y})"})
+ # Ancien élève (provenance = l'école elle-même, ex. « RIZIKI ») : réinscription ; une autre école : arrivée (propriétaire, 29/11/2026)
+ n['enrollment_kind']=enrollment_kind(n.get('previous_school'),conn.execute(text('SELECT name FROM schools WHERE id=:sid'),{'sid':sid}).scalar())
  cl=None
  if n['class_label']:
   cl=conn.execute(text("SELECT id,code,label FROM school_classes WHERE school_id=:sid AND academic_year_id=:y AND enabled AND (lower(code)=:q OR lower(label)=:q OR lower(coalesce(reference_code,''))=:q) ORDER BY CASE WHEN lower(code)=:q THEN 0 ELSE 1 END LIMIT 2"),{'sid':sid,'y':year,'q':norm(n['class_label'])}).all()
@@ -160,7 +163,7 @@ def execute(batch_id:UUID,body:ExecuteBody,idempotency_key:str|None=Header(None,
    if n.get('guardian_name'):
     g=Guardian(school_id=actor.school_id,full_name=n['guardian_name'],phone=n.get('guardian_phone'),email=n.get('guardian_email'));repo.create_guardian(g);repo.link_guardian(actor.school_id,family_id=fid,guardian_id=g.id,role='TUTEUR',is_primary=True)
    sid=uuid4(); mat=f"IMP-{date.today().year}-{uuid4().hex[:8].upper()}"; st=Student(school_id=actor.school_id,id=sid,family_id=fid,matricule=mat,last_name=n['last_name'],middle_name=n['middle_name'],first_name=n['first_name'],gender=n['gender'],birth_date=date.fromisoformat(n['birth_date']) if n.get('birth_date') else None,birth_place=n.get('birth_place'),nationality=n.get('nationality'),address=n.get('address'),previous_school=n.get('previous_school'),notes=n.get('notes'));repo.create_student(st)
-   en=Enrollment(school_id=actor.school_id,student_id=sid,academic_year_id=b['academic_year_id'],class_id=UUID(n['class_id']),enrollment_kind='TRANSFER_IN' if n.get('previous_school') else 'NEW',origin_school=n.get('previous_school'),notes='Import EduSync',**({'enrolled_on':date.fromisoformat(n['enrolled_on'])} if n.get('enrolled_on') else {}));repo.create_enrollment(en)
+   en=Enrollment(school_id=actor.school_id,student_id=sid,academic_year_id=b['academic_year_id'],class_id=UUID(n['class_id']),enrollment_kind=n.get('enrollment_kind') or ('TRANSFER_IN' if n.get('previous_school') else 'NEW'),origin_school=None if n.get('enrollment_kind')=='REENROLLMENT' else n.get('previous_school'),notes='Import EduSync',**({'enrolled_on':date.fromisoformat(n['enrolled_on'])} if n.get('enrolled_on') else {}));repo.create_enrollment(en)
    conn.execute(text("UPDATE student_import_rows SET status='IMPORTED',imported_student_id=:s,imported_enrollment_id=:e WHERE id=:id"),{'s':sid,'e':en.id,'id':r['id']});imported.append(str(sid))
   conn.execute(text("UPDATE student_import_batches SET status='EXECUTED',executed_at=now(),version=version+1 WHERE id=:b"),{'b':batch_id})
   PostgresAuditRepository(conn).append(AuditRecord(action='STUDENT_IMPORT_EXECUTED',entity_type='student_import_batch',entity_id=batch_id,actor_user_id=actor.user_id,membership_id=actor.membership_id,school_id=actor.school_id,source=actor.source,new_data={'imported':len(imported),'accept_warnings':body.accept_warnings,'separate_households_confirmed':True},correlation_id=actor.correlation_id,idempotency_key=idempotency_key))

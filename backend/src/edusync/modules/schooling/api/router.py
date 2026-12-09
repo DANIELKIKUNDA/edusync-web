@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from base64 import b64encode
 from dataclasses import replace
 from datetime import date, datetime
 from io import BytesIO
@@ -245,6 +246,59 @@ def students(q:str|None=None,class_id:UUID|None=None,section_id:UUID|None=None,a
     with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
         rows=PostgresSchoolingRepository(conn).list_students(actor.school_id,scopes=scopes,q=q,class_id=class_id,section_id=section_id,academic_year_id=academic_year_id,gender=gender,status=status,all_years=all_years,option_id=option_id,limit=min(limit+1,500),offset=offset); has_more=len(rows)>limit; return {'items':_jsonable(rows[:limit]),'limit':limit,'offset':offset,'has_more':has_more}
 
+@router.get('/students/offline-export-rows')
+def offline_student_export_rows(academic_year_id: UUID | None = None, all_years: bool = False,
+                                q: str | None = None, section_id: UUID | None = None, class_id: UUID | None = None,
+                                option_id: UUID | None = None, gender: Literal['M','F'] | None = None,
+                                status: str | None = None, limit: int = Query(200, ge=1, le=1000), offset: int = Query(0, ge=0),
+                                actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services)):
+    _need(actor, 'students.directory.export')
+    scopes = _scopes(actor, 'students.directory.export')
+    with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as conn:
+        repo = PostgresSchoolingRepository(conn)
+        rows = repo.list_students(actor.school_id, scopes=scopes, academic_year_id=academic_year_id,
+                                  all_years=all_years, q=q, section_id=section_id, class_id=class_id,
+                                  option_id=option_id, gender=gender, status=status, limit=limit+1, offset=offset)
+        identity = _school_identity(conn, actor.school_id); school_name = identity.get('name')
+    fields = ('id', 'matricule', 'last_name', 'middle_name', 'first_name', 'gender', 'status',
+              'family_name', 'family_phone', 'primary_responsible', 'primary_responsible_phone',
+              'birth_date', 'birth_place', 'academic_year_label', 'section_label', 'class_label',
+              'class_id', 'section_id', 'class_option_id')
+    return {'items': _jsonable([{field: row.get(field) for field in fields} for row in rows[:limit]]),
+            'limit': limit, 'offset': offset, 'has_more': len(rows)>limit, 'school_name': school_name, 'school': _printed_identity(identity)}
+
+
+@router.get('/students/offline-details')
+def offline_student_details(limit: int = Query(25, ge=1, le=50), offset: int = Query(0, ge=0),
+                            actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services)):
+    _need(actor, 'students.read')
+    scopes = _scopes(actor, 'students.read')
+    with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as conn:
+        repo = PostgresSchoolingRepository(conn)
+        students = repo.list_students(actor.school_id, scopes=scopes, all_years=True, limit=limit + 1, offset=offset)
+        profiles = [repo.get_student(actor.school_id, student['id'], scopes=scopes) for student in students[:limit]]
+    return {'items': _jsonable([profile for profile in profiles if profile]), 'limit': limit,
+            'offset': offset, 'has_more': len(students) > limit}
+
+
+@router.get('/students/offline-copy')
+def offline_student_documents(limit: int = Query(10, ge=1, le=20), offset: int = Query(0, ge=0),
+                              actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services)):
+    _need(actor, 'students.profile.print_pdf')
+    scopes = _scopes(actor, 'students.profile.print_pdf')
+    with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
+        repo = PostgresSchoolingRepository(conn)
+        rows = repo.list_students(actor.school_id, scopes=scopes, all_years=True, limit=limit+1, offset=offset)
+        school = _school_identity(conn, actor.school_id)
+        copies = []
+        for row in rows[:limit]:
+            student = repo.get_student(actor.school_id, row['id'], scopes=scopes)
+            if student:
+                document = student_profile_pdf(school=school, student=student)
+                copies.append({'id': str(row['id']), 'data': b64encode(document).decode('ascii')})
+    return {'items': copies, 'offset': offset, 'limit': limit, 'has_more': len(rows)>limit}
+
+
 @router.get('/students/{student_id}')
 def student_profile(student_id:UUID,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
     _need(actor,'students.read');scopes=_scopes(actor,'students.read')
@@ -299,6 +353,40 @@ def merge_families(body:FamilyMergeBody,idempotency_key:str|None=Header(None,ali
             return 200,payload
         return _mutate(services=services,actor=actor,key=key,operation='SCHOOLING_MERGE_FAMILIES',payload=body.model_dump(mode='json'),action=action).body
     except Exception as exc:_error(exc)
+
+@router.get('/families/offline-export-rows')
+def offline_family_export_rows(q: str | None = None, limit: int = Query(100, ge=1, le=1000),
+                               offset: int = Query(0, ge=0), actor: ActorContext = Depends(require_school_actor),
+                               services: AppServices = Depends(get_services)):
+    from edusync.modules.schooling.application.documents import family_directory_rows
+
+    _need(actor, 'families.directory.export')
+    scopes = _scopes(actor, 'families.directory.export')
+    with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as conn:
+        repo = PostgresSchoolingRepository(conn)
+        rows = repo.list_families(actor.school_id, scopes=scopes, q=q, enrolled_only=True, limit=limit+1, offset=offset)
+        school = _school_identity(conn, actor.school_id)
+    items = []
+    for row, cells in zip(rows[:limit], family_directory_rows(rows[:limit])):
+        contacts = [{'full_name': g.get('full_name'), 'phone': g.get('phone')} for g in row.get('guardians') or []]
+        items.append({'cells': cells, 'code': row.get('code'), 'display_name': row.get('display_name'),
+                      'phone': row.get('phone'), 'guardians': contacts})
+    return {'items': _jsonable(items), 'limit': limit, 'offset': offset,
+            'has_more': len(rows) > limit, 'school_name': school.get('name'), 'school': _printed_identity(school)}
+
+
+@router.get('/families/offline-details')
+def offline_family_details(limit: int = Query(25, ge=1, le=50), offset: int = Query(0, ge=0),
+                           actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services)):
+    _need(actor, 'families.read')
+    scopes = _scopes(actor, 'families.read')
+    with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as conn:
+        repo = PostgresSchoolingRepository(conn)
+        families = repo.list_families(actor.school_id, scopes=scopes, limit=limit + 1, offset=offset)
+        profiles = [repo.get_family(actor.school_id, family['id'], scopes=scopes) for family in families[:limit]]
+    return {'items': _jsonable([profile for profile in profiles if profile]), 'limit': limit,
+            'offset': offset, 'has_more': len(families) > limit}
+
 
 @router.get('/families/{family_id}')
 def family_profile(family_id:UUID,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
@@ -703,6 +791,10 @@ def _school_identity(conn,school_id:UUID)->dict[str,Any]:
     from edusync.modules.documents.application.identity import apply_document_preferences   # motto, signatory, logo choice
     return apply_document_preferences(conn,{'id':str(school_id),'name':school.name,'logo_object_key':logo_key,'email':school.email,'phone':school.phone,'address':school.address,'city':school.city,'province':school.province})
 
+def _printed_identity(school:dict[str,Any])->dict[str,Any]:
+    # Offline lists are drawn in the browser (owner, 2026-12-08): same letterhead text as the server PDFs, no storage key.
+    return {k:school.get(k) for k in ('name','address','city','province','phone','email','motto')}
+
 def _school_name(conn,school_id:UUID)->str:
     return _school_identity(conn,school_id).get('name') or 'École'
 
@@ -763,7 +855,7 @@ _ENROLL_STATUS = {'DRAFT': 'Brouillon', 'VALIDATED': 'Validée', 'CANCELLED': 'A
 _ENROLL_HEADERS = ['Matricule', 'Élève', 'Sexe', 'Classe', 'Section', 'Option', 'Type', "Date d'inscription", 'Statut']
 
 
-def _enrollment_register(conn, actor, academic_year_id, section_id, class_id, status):
+def _enrollment_register(conn, actor, academic_year_id, section_id, class_id, status, *, offline_copy=False):
     scopes = _scopes(actor, 'enrollments.export')
     params = {'sid': str(actor.school_id), 'y': str(academic_year_id) if academic_year_id else None,
               'sec': str(section_id) if section_id else None, 'cls': str(class_id) if class_id else None, 'st': status}
@@ -775,7 +867,7 @@ def _enrollment_register(conn, actor, academic_year_id, section_id, class_id, st
             raise HTTPException(status_code=403, detail='Périmètre d’export absent')
         scope_sql = '(upper(ss.code)=ANY(:secs) OR upper(sc.code)=ANY(:clss))'
     rows = conn.execute(text("""SELECT s.matricule, concat_ws(' ', s.last_name, s.middle_name, s.first_name) AS student, s.gender,
-            sc.label AS class_label, ss.label AS section_label, o.label AS option_label, e.enrollment_kind, e.enrolled_on, e.status, y.label AS year_label
+            sc.label AS class_label, ss.label AS section_label, o.label AS option_label, e.enrollment_kind, e.enrolled_on, e.status, y.label AS year_label, ss.id AS section_id, sc.id AS class_id
         FROM enrollments e
         JOIN students s ON s.id=e.student_id AND s.school_id=e.school_id
         JOIN school_classes sc ON sc.id=e.class_id AND sc.school_id=e.school_id
@@ -792,7 +884,20 @@ def _enrollment_register(conn, actor, academic_year_id, section_id, class_id, st
     table = [[r['matricule'], r['student'], r['gender'] or '', r['class_label'], r['section_label'], r['option_label'] or '',
               _ENROLL_KIND.get(r['enrollment_kind'], r['enrollment_kind'] or ''), r['enrolled_on'].strftime('%d/%m/%Y') if r['enrolled_on'] else '',
               _ENROLL_STATUS.get(r['status'], r['status'])] for r in rows]
+    if offline_copy:
+        return [{'section_id': str(r['section_id']), 'class_id': str(r['class_id']), 'cells': cells} for r, cells in zip(rows, table)]
     return filters, table
+
+
+@router.get('/enrollment-register/offline-copy')
+def offline_enrollment_register(academic_year_id: UUID | None = None, section_id: UUID | None = None,
+                                class_id: UUID | None = None, actor: ActorContext = Depends(require_school_actor),
+                                services: AppServices = Depends(get_services)):
+    _need(actor, 'enrollments.export')
+    with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
+        rows = _enrollment_register(conn, actor, academic_year_id, section_id, class_id, None, offline_copy=True)
+        identity = _school_identity(conn, actor.school_id)
+        return {'items': rows, 'school_name': identity.get('name'), 'school': _printed_identity(identity)}
 
 
 @router.get('/exports/enrollments.pdf')
@@ -846,3 +951,58 @@ def export_student_profile(student_id:UUID,actor:ActorContext=Depends(require_sc
         data=student_profile_pdf(school=_school_identity(conn,actor.school_id),student=student)
         archive_generated(conn,actor,data=data,fmt='PDF',required_capability='students.profile.print_pdf',document_code='students.profile',title='Fiche élève',file_name=f'fiche_eleve_{student_id}.pdf',academic_year_id=None)
     return StreamingResponse(BytesIO(data),media_type='application/pdf',headers={'Content-Disposition':'inline; filename="fiche_eleve.pdf"'})
+
+
+def _benefit_json(v:Any)->Any:
+    from decimal import Decimal
+    if isinstance(v,Decimal):return str(v)
+    if isinstance(v,dict):return {str(k):_benefit_json(x) for k,x in v.items()}
+    if isinstance(v,(list,tuple)):return [_benefit_json(x) for x in v]
+    return _jsonable(v)
+
+class StudentBenefitBody(BaseModel):
+    kind:Literal['LARGE_FAMILY','STAFF_CHILD']
+    reason:str=Field(min_length=3,max_length=700)
+
+class StudentBenefitEndBody(BaseModel):
+    reason:str=Field(min_length=3,max_length=700)
+
+@router.post('/students/{student_id}/benefits')
+def grant_student_benefit(student_id:UUID,body:StudentBenefitBody,idempotency_key:str|None=Header(None,alias='Idempotency-Key'),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
+    """Avantage (Famille nombreuse, Enfant d'agent) pour un élève DÉJÀ inscrit (propriétaire, 29/11/2026) : mêmes règles qu'à
+    l'inscription ; seules les échéances pas encore payées reçoivent la remise."""
+    from edusync.modules.schooling.application import benefits_after_enrollment as B
+    _need(actor,'finance.decisions.create');scopes=_scopes(actor,'finance.decisions.create');key=_key(idempotency_key)
+    try:
+        def action(conn,request_actor):
+            if not PostgresSchoolingRepository(conn).get_student(actor.school_id,student_id,scopes=scopes): raise LookupError('Élève introuvable dans votre périmètre')
+            payload=_benefit_json(B.grant(conn,actor.school_id,student_id,body.kind,body.reason))
+            _audit_outbox(conn,request_actor,action='STUDENT_BENEFIT_GRANTED',entity_type='Student',entity_id=student_id,new=payload,reason=body.reason);return 201,payload
+        return _mutate(services=services,actor=actor,key=key,operation='SCHOOLING_GRANT_BENEFIT',payload={**body.model_dump(mode='json'),'id':str(student_id)},action=action).body
+    except Exception as exc:_error(exc)
+
+@router.post('/students/{student_id}/benefits/{kind}/end')
+def end_student_benefit(student_id:UUID,kind:Literal['LARGE_FAMILY','STAFF_CHILD'],body:StudentBenefitEndBody,idempotency_key:str|None=Header(None,alias='Idempotency-Key'),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
+    """Retirer l'avantage : désactivé (jamais supprimé), les échéances pas encore payées reviennent au plein tarif."""
+    from edusync.modules.schooling.application import benefits_after_enrollment as B
+    _need(actor,'finance.decisions.create');scopes=_scopes(actor,'finance.decisions.create');key=_key(idempotency_key)
+    try:
+        def action(conn,request_actor):
+            if not PostgresSchoolingRepository(conn).get_student(actor.school_id,student_id,scopes=scopes): raise LookupError('Élève introuvable dans votre périmètre')
+            payload=_benefit_json(B.end(conn,actor.school_id,student_id,kind,body.reason))
+            _audit_outbox(conn,request_actor,action='STUDENT_BENEFIT_ENDED',entity_type='Student',entity_id=student_id,new=payload,reason=body.reason);return 200,payload
+        return _mutate(services=services,actor=actor,key=key,operation='SCHOOLING_END_BENEFIT',payload={**body.model_dump(mode='json'),'id':str(student_id),'kind':kind},action=action).body
+    except Exception as exc:_error(exc)
+
+@router.get('/students/{student_id}/benefits')
+def student_benefits(student_id:UUID,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
+    """Avantage de l'élève pour l'année en cours, et les avantages que l'école a activés (fiche élève)."""
+    _need(actor,'students.read');scopes=_scopes(actor,'students.read')
+    with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
+        if not PostgresSchoolingRepository(conn).get_student(actor.school_id,student_id,scopes=scopes): raise HTTPException(status_code=404,detail='Élève introuvable dans votre périmètre')
+        items=[dict(r) for r in conn.execute(text("""SELECT b.kind,b.configured_percent,b.notes,b.updated_at FROM student_benefits b
+            JOIN academic_years y ON y.id=b.academic_year_id AND y.status='ACTIVE' WHERE b.school_id=:s AND b.student_id=:st AND b.active ORDER BY b.kind"""),
+            {'s':actor.school_id,'st':student_id}).mappings().all()]
+        enabled=list(conn.execute(text("""SELECT p.benefit_type FROM school_benefit_policies p JOIN academic_years y ON y.id=p.academic_year_id AND y.status='ACTIVE'
+            WHERE p.school_id=:s AND p.enabled AND p.benefit_type IN ('LARGE_FAMILY','STAFF_CHILD') ORDER BY 1"""),{'s':actor.school_id}).scalars().all())
+    return _benefit_json({'items':items,'enabled':enabled})

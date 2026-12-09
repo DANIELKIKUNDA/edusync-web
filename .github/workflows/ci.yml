@@ -21,6 +21,33 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Propriétaire, 06/12/2026 : « quand on fait une grande amélioration, la version doit évoluer » (restée à 1.0.0-rc.2
+  # pendant 69 fusions). Toute pull request qui change le code fait avancer VERSION et ajoute son entrée au journal.
+  version:
+    name: Version — elle avance à chaque livraison
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: VERSION plus grande que sur main, avec son entrée dans CHANGELOG.md
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          new="$(tr -d '[:space:]' < VERSION)"
+          old="$(git show "$BASE:VERSION" | tr -d '[:space:]')"
+          if git diff --quiet "$BASE" HEAD -- backend/src backend/migrations frontend/src frontend/public; then
+            echo "Aucun changement de code : la version peut rester $new."; exit 0
+          fi
+          if [ "$new" = "$old" ] || [ "$(printf '%s\n%s\n' "$old" "$new" | sort -V | tail -1)" != "$new" ]; then
+            echo "::error::Le code change mais VERSION reste $old. Faire avancer VERSION (correctif X.Y.Z+1, fonctionnalité X.Y+1.0), frontend/package.json, package-lock.json, backend/pyproject.toml et CHANGELOG.md."
+            exit 1
+          fi
+          grep -q "^## \[$new\]" CHANGELOG.md || { echo "::error::CHANGELOG.md n'a pas d'entrée « ## [$new] »."; exit 1; }
+          echo "Version $old → $new."
+
   # Machine d'exécution : runners GitHub (gratuits, dépôt public) par défaut. Pour revenir au PC (WSL) :
   # variable de dépôt CI_RUNS_ON = ["self-hosted","linux","x64","volcano-ci"] (docs/CI_SANS_MINUTES_GITHUB.md).
   backend:
@@ -133,6 +160,56 @@ jobs:
         env:
           CI: "true"
         run: python ../tools/ci/cashier_postgres_integration.py
+      - name: Intégration — protections de la caisse (caisse d’un jour passé, réouverture, ouverture hors connexion dépassée)
+        working-directory: backend
+        env:
+          CI: "true"
+        run: python ../tools/ci/cash_protections_postgres_integration.py
+      - name: Frais liés d'un même mois (minerval + pratique / connexes) — PostgreSQL réel
+        working-directory: backend
+        env:
+          CI: "true"
+        run: python ../tools/ci/linked_month_fees_postgres_integration.py
+      - name: Avantage pour un élève déjà inscrit (famille nombreuse, enfant d'agent) — PostgreSQL réel
+        working-directory: backend
+        env:
+          CI: "true"
+        run: python ../tools/ci/benefits_after_enrollment_postgres_integration.py
+      - name: Report de juin (obligation d'inscription) décidé par la direction — PostgreSQL réel
+        working-directory: backend
+        env:
+          CI: "true"
+        run: python ../tools/ci/enrollment_deferral_postgres_integration.py
+      - name: Actions hors connexion rejouées (décisions, reports, annulation, clôture de journée) — zéro doublon, PostgreSQL réel
+        working-directory: backend
+        env:
+          CI: "true"
+        run: python ../tools/ci/offline_actions_postgres_integration.py
+      - name: Cartes par type de frais (reste à recouvrer, entrées du jour) — PostgreSQL réel
+        working-directory: backend
+        env:
+          CI: "true"
+        run: python ../tools/ci/dashboard_by_fee_postgres_integration.py
+      - name: Modifier la fiche d'un élève (prénom puis profil) — PostgreSQL réel
+        working-directory: backend
+        env:
+          CI: "true"
+        run: python ../tools/ci/student_edit_postgres_integration.py
+      - name: Annuler une ligne de reprise (contre-écriture, responsable, audit) — PostgreSQL réel
+        working-directory: backend
+        env:
+          CI: "true"
+        run: python ../tools/ci/history_line_cancel_postgres_integration.py
+      - name: File des reçus (« Envoyés », reçus des jours passés classés) — PostgreSQL réel
+        working-directory: backend
+        env:
+          CI: "true"
+        run: python ../tools/ci/receipt_queue_postgres_integration.py
+      - name: Bascule de rôle « Je travaille comme… » (droits réduits au rôle, audit) — PostgreSQL réel
+        working-directory: backend
+        env:
+          CI: "true"
+        run: python ../tools/ci/active_role_postgres_integration.py
       - name: Isolation des sections — PostgreSQL réel (maternelle, primaire, secondaire, double affectation)
         working-directory: backend
         env:
@@ -369,7 +446,7 @@ jobs:
     runs-on: ${{ vars.CI_RUNS_ON && fromJSON(vars.CI_RUNS_ON) || 'ubuntu-24.04' }}
     timeout-minutes: 90
     permissions:
-      contents: read
+      contents: write   # propriétaire 06/12/2026 : l'étiquette vX.Y.Z est posée automatiquement (dernière étape)
       packages: write
     steps:
       - uses: actions/checkout@v4
@@ -399,9 +476,16 @@ jobs:
         run: |
           owner=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
           echo "registry=ghcr.io/${owner}" >> "$GITHUB_OUTPUT"
-          extra=""
+          extra=""; release=""
           if [[ "${GITHUB_REF}" == refs/tags/* ]]; then extra="${GITHUB_REF#refs/tags/}"; fi
+          # Propriétaire, 06/12/2026 (« est-ce que la version sera automatique ? ») : sur main, une version qui n'a pas
+          # encore son étiquette est publiée sous son numéro, puis l'étiquette Git vX.Y.Z est posée à la fin du job.
+          if [[ "${GITHUB_REF}" == refs/heads/main ]]; then
+            v="v$(tr -d '[:space:]' < VERSION)"
+            if [[ -z "$(git ls-remote --tags origin "refs/tags/${v}")" ]]; then extra="$v"; release="$v"; fi
+          fi
           echo "extra=${extra}" >> "$GITHUB_OUTPUT"
+          echo "release=${release}" >> "$GITHUB_OUTPUT"
       - name: Image backend (API, migrateur, workers)
         uses: docker/build-push-action@v6
         with:
@@ -439,4 +523,14 @@ jobs:
           labels: org.opencontainers.image.revision=${{ github.sha }}
           cache-from: type=gha,scope=backup
           cache-to: type=gha,mode=max,scope=backup
+      - name: Étiquette Git de la nouvelle version (automatique)
+        if: steps.tags.outputs.release != ''
+        env:
+          TAG: ${{ steps.tags.outputs.release }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$TAG" "$GITHUB_SHA" -m "EduSync ${TAG#v} — voir CHANGELOG.md"
+          git push origin "refs/tags/$TAG"
+          echo "Version publiée : $TAG (images edusync-backend, edusync-frontend, edusync-backup:$TAG)." >> "$GITHUB_STEP_SUMMARY"
 

@@ -3,11 +3,220 @@
 // refused by the server (with its reason). The status chip shows what is waiting.
 import React, {useEffect, useRef, useState} from 'react';
 import {toast} from 'sonner';
-import {configureOutbox, savePack, subscribeOutbox, syncOutbox, type OutboxState} from './outbox';
+import {configureOutbox, savePack, subscribeOutbox, type OutboxState} from './outbox';
+import {listClassSelector, receiptOfflinePath} from '../api';
+import {receiptWorkstationFormat} from '../platform/receipt_print';
 import {DeviceOutbox} from './device_outbox';
+import {dailyScreens, headcountScreens, enrollmentRegisterCopyPath, studentImportTemplateCopyPath, receiptQueuePage, RECEIPT_QUEUE_PAGE, registerScreen, sectionScreens, unpaidScreens, recoveryDetailScreens, feeSectionScreens} from './screen_copies';
+import {DIRECTORY_PAGE, directoryPageUrl, type DirectoryYear, STUDENT_DETAIL_PAGE, studentDetailPageUrl, STUDENT_DOCUMENT_PAGE, studentDocumentPageUrl, FAMILY_PAGE, familyPageUrl, FAMILY_DETAIL_PAGE, familyDetailPageUrl} from './directory';
+
+/** Daily screens kept on the device at the exact address each screen asks (owner mission 2026-12-02). Sequential, with
+ *  a pause between requests (a phone stays responsive); stops as soon as the server stops answering — the previous copy
+ *  stays usable. « Qui n'a pas payé ? » is refreshed every 30 minutes (mobile data), the rest every 10 minutes. */
+export function useScreenCopies(token: string, yearId: string, permissions: string[]) {
+  const perms = permissions.join(',');
+  useEffect(() => {
+    if (!yearId) return;
+    let active = true, busy = false, lastUnpaid = 0, lastStudentDocuments = 0;
+    const UNREACHABLE = new Error('unreachable');
+    // An answer from the device copy (server silent) ends this round; the next round tries again.
+    const get = async (url: string) => {
+      if (!active || navigator.onLine === false) throw UNREACHABLE;
+      const r = await fetch(url, {headers: {Authorization: 'Bearer ' + token}}).catch(() => null);
+      if (!r || r.headers.has('X-EduSync-Cached-At') || r.headers.get('X-EduSync-Offline')) throw UNREACHABLE;
+      await new Promise(res => setTimeout(res, 80));
+      return r;
+    };
+    const copyScreen = async (path: string, first?: Response) => {
+      const response = first ?? await get(path);
+      const match = /^\/api\/v1\/effectifs\/(movements|deposits)\?/.exec(path);
+      if (!response.ok || !match) { void response.body?.cancel().catch(() => undefined); return; }
+      const page = await response.json().catch(() => null);
+      if (!page || !Number.isInteger(page.limit) || page.limit <= 0) return;
+      const query = new URLSearchParams(path.split('?')[1]);
+      const capability = match[1] === 'movements' ? 'headcounts.movements.read' : 'contributions.register.read';
+      for (let offset = page.limit; active && offset < page.total && offset < 40 * page.limit; offset += page.limit) {
+        const copy = await get(registerScreen(capability, query.get('scope') ?? 'ALL', query.get('year_id') ?? undefined, offset));
+        void copy.body?.cancel().catch(() => undefined);
+        if (!copy.ok) break;
+      }
+    };
+    const copySectionScreens = async (path: string, response: Response, id: string, permissions: string[]) => {
+      const capability = new URL(path, location.origin).searchParams.get('capability') ?? '';
+      const selector = await response.json().catch(() => null);
+      for (const copy of sectionScreens(selector, id, capability, permissions)) await copyScreen(copy);
+    };
+    async function refresh() {
+      if (busy || !active || navigator.onLine === false) return;
+      busy = true;
+      try {
+        const p = perms.split(',');
+        // FIRST, the directories (owner 2026-12-06, measured with a cut after 25 s): search, « Historique », the pupil and
+        // agent records all answer from them, and they used to come after dozens of heavier copies — a real phone on a weak
+        // network lost the connection before. Three or four small requests, done before anything else.
+        let directoryDone = false;
+        if (p.includes('students.read')) {
+          for (let offset = 0; offset < 40 * DIRECTORY_PAGE; offset += DIRECTORY_PAGE) {
+            const response = await get(directoryPageUrl(offset));
+            const page = response.ok ? await response.json().catch(() => null) : null;
+            if (!active) return;
+            if (!page?.has_more) { directoryDone = !!page; break; }
+          }
+        }
+        // 2026-12-08 (owner): the pupil and family records come RIGHT AFTER the directory — at the end of the round, a weak
+        // network often cut before them and « open a pupil » asked for the network.
+        if (p.includes('students.read')) {
+          for (let offset = 0; offset < 320 * STUDENT_DETAIL_PAGE; offset += STUDENT_DETAIL_PAGE) {
+            const page = await (await get(studentDetailPageUrl(offset))).json().catch(() => null);
+            if (!active || !page?.has_more) break;
+          }
+        }
+        if (p.includes('families.read')) {
+          for (let offset = 0; offset < 80 * FAMILY_DETAIL_PAGE; offset += FAMILY_DETAIL_PAGE) {
+            const page = await (await get(familyDetailPageUrl(offset))).json().catch(() => null);
+            if (!active || !page?.has_more) break;
+          }
+        }
+        if (p.includes('personnel.read')) void (await get('/api/v1/personnel?limit=200&offset=0')).body?.cancel().catch(() => undefined);
+        for (const forExport of [false,true]) {
+          if (!p.includes(forExport ? 'families.directory.export' : 'families.read')) continue;
+          for (let offset = 0; offset < 40 * FAMILY_PAGE; offset += FAMILY_PAGE) {
+            const response = await get(familyPageUrl(offset,forExport));
+            const page = response.ok ? await response.json().catch(() => null) : null;
+            if (!active || !page?.has_more) break;
+          }
+        }
+        const needsYears = p.some(cap => ['headcounts.read','headcounts.movements.read','students.read','students.directory.export','enrollments.export','documents.student_import_template.export'].includes(cap));
+        const years = needsYears ? await (async () => {
+          const response = await get('/api/v1/settings/academic-years/selector');
+          return response.ok ? await response.json().catch(() => null) : null;
+        })() : null;
+        if (p.includes('documents.student_import_template.export')) {
+          const ids=[undefined,...(Array.isArray(years) ? years.map(year=>year.id) : [])];
+          for (const id of ids) await copyScreen('/api/v1'+studentImportTemplateCopyPath(id));
+        }
+        const copiedCashSessions = new Set<string>();
+        const copiedReceipts = new Set<string>();
+        for (const url of dailyScreens(p, yearId)) {
+          const r = await get(url); if (!active) return;
+          if (r?.ok && url.startsWith('/api/v1/settings/structure/selector?')) {
+            await copySectionScreens(url, r, yearId, p);
+          } else if (r.ok && url.startsWith('/api/v1/finance/checkout/receipt-queue?')) {
+            const queue = await r.json().catch(() => null);
+            if (url === receiptQueuePage('ALL')) {
+              let hasMore = queue?.has_more === true;
+              for (let offset = RECEIPT_QUEUE_PAGE; active && hasMore && offset < 40 * RECEIPT_QUEUE_PAGE; offset += RECEIPT_QUEUE_PAGE) {
+                const page = await get(receiptQueuePage('ALL', offset));
+                hasMore = page.ok && (await page.json().catch(() => null))?.has_more === true;
+              }
+            }
+            if (!p.includes('finance.receipts.print')) continue;
+            for (const item of queue?.items ?? []) {
+              if (!active) return;
+              const id = item.payment_id;
+              if (typeof id !== 'string' || !/^[0-9a-f-]{36}$/i.test(id) || copiedReceipts.has(id)) continue;
+              const workstationFormat = receiptWorkstationFormat();
+              const formats = workstationFormat ? [undefined, workstationFormat] : [undefined];
+              for (const format of formats) {
+                const copy = await get('/api/v1' + receiptOfflinePath(id, format));
+                void copy.body?.cancel().catch(() => undefined);
+              }
+              copiedReceipts.add(id);
+            }
+          } else if (r.ok && (url === '/api/v1/finance/cash/current' || url.startsWith('/api/v1/finance/cash/sessions?'))) {
+            const cash = await r.json().catch(() => null);
+            const sessions: {id?: string}[] = cash?.items ?? (cash?.session ? [cash.session] : []);
+            for (const {id} of sessions) {
+              if (!active) return;
+              if (!id || !/^[0-9a-f-]{36}$/i.test(id) || copiedCashSessions.has(id)) continue;
+              const copy = await get(`/api/v1/finance/cash/${id}/journal`);
+              void copy.body?.cancel().catch(() => undefined);
+              copiedCashSessions.add(id);
+            }
+          } else await copyScreen(url, r);
+        }
+        if (p.includes('headcounts.read') || p.includes('headcounts.movements.read')) {
+          for (const year of Array.isArray(years) ? years : []) {
+            if (typeof year?.id !== 'string' || year.id === yearId) continue;
+            for (const path of headcountScreens(p, year.id)) {
+              const copy = await get(path);
+              if (copy.ok && path.startsWith('/api/v1/settings/structure/selector?')) {
+                await copySectionScreens(path, copy, year.id, p);
+              } else await copyScreen(path, copy);
+            }
+          }
+        }
+        if (p.includes('enrollments.export')) {
+          const registerYears=[undefined,...(Array.isArray(years) ? years.map(year=>year.id) : [])];
+          for (const id of registerYears) await copyScreen('/api/v1'+enrollmentRegisterCopyPath(id));
+        }
+        if (p.includes('students.read') || p.includes('students.directory.export')) {
+          const versions: DirectoryYear[] = [{}, {allYears:true}];
+          for (const year of Array.isArray(years) ? years : []) {
+            if (typeof year?.id === 'string') versions.push({academicYearId:year.id});
+          }
+          for (const forExport of [false,true]) {
+            if (!p.includes(forExport ? 'students.directory.export' : 'students.read')) continue;
+            for (const version of versions) {
+              if (!forExport && directoryDone && !version.allYears && !version.academicYearId) continue;   // copied first, above
+              for (let offset = 0; offset < 40 * DIRECTORY_PAGE; offset += DIRECTORY_PAGE) {
+                const response = await get(directoryPageUrl(offset,version,forExport));
+                const page = response.ok ? await response.json().catch(() => null) : null;
+                if (!active || !page?.has_more) break;
+              }
+            }
+          }
+        }
+        if (p.includes('finance.recovery.monthly.read') && Date.now() - lastUnpaid > 30 * 60_000) {
+          const years = await (await get('/api/v1/settings/academic-years/selector'))?.json().catch(() => null);
+          const start = (Array.isArray(years) ? years : []).find((y: any) => y.id === yearId)?.start_date;
+          const fees = await (await get(`/api/v1/finance/recovery/fees?year_id=${yearId}`))?.json().catch(() => null);
+          if (start && Array.isArray(fees?.items)) {
+            for (const url of unpaidScreens(fees.items, yearId, start)) { const r = await get(url); void r?.body?.cancel().catch(() => undefined); if (!active) return; }
+          }
+          const classes = await (await get(`/api/v1/finance/recovery/classes?year_id=${yearId}`))?.json().catch(() => null);
+          const sections = await (await get(`/api/v1/finance/recovery/sections?year_id=${yearId}`))?.json().catch(() => null);
+          for (const url of recoveryDetailScreens(classes?.items ?? [], sections?.items ?? [], yearId)) {
+            const r = await get(url); void r?.body?.cancel().catch(() => undefined); if (!active) return;
+          }
+          if (start && Array.isArray(fees?.items)) lastUnpaid = Date.now();
+        }
+        if (p.includes('finance.analysis.by_fee.read')) {
+          const feeClasses = await (await get('/api/v1/settings/classes/selector?capability=finance.analysis.by_fee.read'))?.json().catch(() => null);
+          for (const url of feeSectionScreens(Array.isArray(feeClasses) ? feeClasses : [])) {
+            const r = await get(url); void r?.body?.cancel().catch(() => undefined); if (!active) return;
+          }
+        }
+        if (p.includes('students.profile.print_pdf') && Date.now() - lastStudentDocuments > 60 * 60_000) {
+          for (let offset = 0; offset < 320 * STUDENT_DOCUMENT_PAGE; offset += STUDENT_DOCUMENT_PAGE) {
+            const response = await get(studentDocumentPageUrl(offset));
+            const page = response.ok ? await response.json().catch(() => null) : null;
+            if (!active || !page) break;
+            if (!page.has_more) { lastStudentDocuments = Date.now(); break; }
+          }
+        }
+        if (p.includes('personnel.read')) {
+          const path = '/api/v1/personnel';
+          const directory = await (await get(`${path}?limit=200&offset=0`)).json().catch(() => null);
+          for (const {id} of directory?.items ?? []) {
+            if (!active) return;
+            if (typeof id !== 'string' || !/^[0-9a-f-]{36}$/i.test(id)) continue;
+            const copy = await get(`${path}/${id}`);
+            void copy.body?.cancel().catch(() => undefined);
+          }
+        }
+      } catch { /* server unreachable: keep the previous copies */ } finally { busy = false; }
+    }
+    const first = setTimeout(refresh, 4000);
+    const timer = setInterval(refresh, PACK_EVERY_MS);
+    const online = () => { void refresh(); };
+    window.addEventListener('online', online);
+    return () => { active = false; clearTimeout(first); clearInterval(timer); window.removeEventListener('online', online); };
+  }, [token, yearId, perms]);
+}
 
 const PACK_EVERY_MS = 10 * 60_000;
-const SPEAKING_KINDS = new Set(['ENROLLMENT', 'PAYMENT', 'SALE', 'EXPENSE', 'CASH_OPEN', 'CASH_CLOSE', 'DEPOSIT', 'GRADE', 'CONDUCT']);
+const SPEAKING_KINDS = new Set(['ENROLLMENT', 'PAYMENT', 'SALE', 'EXPENSE', 'CASH_OPEN', 'CASH_CLOSE', 'DEPOSIT', 'GRADE', 'CONDUCT', 'DECISION', 'REVERSAL', 'CASH_DAY_CLOSE']);
 // marks: the grade sheet shows each row's state itself — one toast per mark would bury the teacher
 const QUIET_WHEN_SENT = new Set(['GRADE']);
 export function useSchoolOffline(session: {token: string; school: {id: string}; user: {id: string}; permissions: string[]}) {
@@ -25,14 +234,17 @@ export function useSchoolOffline(session: {token: string; school: {id: string}; 
   // Offline pack: downloaded in the background when online, refreshed every 10 minutes and after each synchronisation.
   useEffect(() => {
     if (!session.permissions.includes('finance.checkout.offline_cash')) return;
-    let stop = false;
-    const pull = async () => { if (stop || navigator.onLine === false) return;
-      try { const r = await fetch('/api/v1/finance/checkout/offline-pack', {headers: {Authorization: `Bearer ${tokenRef.current}`}});
-        if (r.ok && r.headers.get('X-EduSync-Offline') !== 'pack') { const j = await r.json(); await savePack({generatedAt: j.generated_at, people: j.people, balances: j.balances}); } }
-      catch { /* offline: keep the previous pack */ } };
-    const after = () => { void syncOutbox().then(pull); };
+    const controller = new AbortController();
+    let pulling = false;
+    const pull = async () => { if (controller.signal.aborted || pulling || navigator.onLine === false) return;
+      pulling = true;
+      try { const r = await fetch('/api/v1/finance/checkout/offline-pack', {signal: controller.signal, headers: {Authorization: `Bearer ${tokenRef.current}`}});
+        if (r.ok && r.headers.get('X-EduSync-Offline') !== 'pack') { const j = await r.json(); if (controller.signal.aborted) return; await savePack({generatedAt: j.generated_at, people: j.people, balances: j.balances, rhythms: j.rhythms ?? {}}); } }
+      catch { /* offline: keep the previous pack */ } finally { pulling = false; } };
+    const after = () => { void pull(); };
+    window.addEventListener('online', after);
     void pull(); const t = setInterval(pull, PACK_EVERY_MS); window.addEventListener('edusync:outbox-synced', after);
-    return () => { stop = true; clearInterval(t); window.removeEventListener('edusync:outbox-synced', after); };
+    return () => { controller.abort(); window.removeEventListener('online', after); clearInterval(t); window.removeEventListener('edusync:outbox-synced', after); };
   }, [session.school.id, session.user.id, session.permissions.join(',')]);
 }
 
@@ -76,6 +288,48 @@ export function useEnrollmentReference(session: {token: string; school: {id: str
     const first = setTimeout(warm, 1500); const t = setInterval(warm, PACK_EVERY_MS); window.addEventListener('online', warm);
     return () => { stop = true; clearTimeout(first); clearInterval(t); window.removeEventListener('online', warm); };
   }, [session.school.id, session.user.id, enrols]);
+}
+
+// Prepare the default view even if the cashier never opens Finance before a cut.
+export function useClassFinancePack(token: string, yearId: string, allowed: boolean) {
+  useEffect(() => {
+    if (!allowed || !yearId) return;
+    let active = true;
+    let busy = false;
+    async function refresh() {
+      if (busy || !active || navigator.onLine === false) return;
+      busy = true;
+      try {
+        const classes = await listClassSelector(token, yearId, 'finance.recovery.monthly.read');
+        // Measured 2026-12-02 (local copy of a real school, 35 classes): the loop stopped at the FIRST class answering an
+        // error (an empty class), so only 31 of the 70 copies were made and the dollar view of most classes was missing
+        // offline. A class that fails is skipped (tried again at the next refresh); only an unreachable server stops the
+        // loop. A short pause between classes keeps the phone responsive while the copies are written.
+        for (const currency of ['CDF', 'USD'] as const) {
+          for (const item of classes) {
+            if (!active || !navigator.onLine) return;
+            const query = new URLSearchParams({class_id:item.id, currency, year_id:yearId});
+            const result = await fetch('/api/v1/finance/recovery/class-offline-pack?'+query, {
+              headers:{Authorization:'Bearer '+token}
+            }).catch(() => null);
+            if (!result || result.headers.has('X-EduSync-Cached-At') || result.headers.get('X-EduSync-Offline')) return;
+            void result.body?.cancel().catch(() => undefined);
+            await new Promise(r => setTimeout(r, 60));
+          }
+        }
+      } catch { /* Keep the last successful copy until the next refresh. */ }
+      finally { busy = false; }
+    }
+    const first = setTimeout(refresh, 2000);
+    const timer = setInterval(refresh, PACK_EVERY_MS);
+    window.addEventListener('online', refresh);
+    return () => {
+      active = false;
+      clearTimeout(first);
+      clearInterval(timer);
+      window.removeEventListener('online', refresh);
+    };
+  }, [token, yearId, allowed]);
 }
 
 // Top bar (2026-10-31): the chip was written but rendered nowhere, and « Sur cet appareil » lived only in the Synchronisation

@@ -53,6 +53,8 @@ def send_digest(services, sender, *, kind: str, as_of: date | None, currency: st
     from edusync.modules.finance_recovery.application.digest_document import digest_pdf
     from edusync.modules.finance_recovery.domain.digest import paragraphs, title
     with services.tenant_db.tenant_transaction(school_id=sender.school_id, user_id=sender.user_id) as conn:
+        from edusync.modules.documents.application.letterhead import load_school_identity
+        school = load_school_identity(conn, sender.school_id)
         people = []
         for m in recipients(conn, sender.school_id):
             a = actor_of(conn, sender.school_id, m)
@@ -70,7 +72,7 @@ def send_digest(services, sender, *, kind: str, as_of: date | None, currency: st
             skipped.append(name or str(a.user_id)); continue
         _, d, hello, classes = load(a, services, kind, as_of, currency)
         signature = f"EduSync — pour {d.school_name}"
-        pdf = digest_pdf(digest=d, greeting=hello, classes=classes, signature=signature)
+        pdf = digest_pdf(digest=d, greeting=hello, classes=classes, signature=signature, school=school)
         file_name = f"rapport_{ {'WEEK': 'semaine', 'MONTH': 'mois', 'QUARTER': 'trimestre'}[kind]}_{d.start.isoformat()}.pdf"
         with services.tenant_db.tenant_transaction(school_id=sender.school_id, user_id=sender.user_id) as conn:
             res = request_message(conn, school_id=sender.school_id, kind="REPORT", channels=["EMAIL", "PUSH"], subject=title(d)[:120],

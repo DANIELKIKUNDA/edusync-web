@@ -46,9 +46,12 @@ def test_n3b_documents_copy_desktop_layout():
 
 def test_n3b_mobile_ui_present():
     ui = read("frontend/src/cash_controls.tsx")
-    for text in ("Dépense de caisse", "Contre-opération", "Clôturer la journée", "Rouvrir la journée", "Journal de caisse (PDF)", "Rapport journalier (PDF)"):
+    for text in ("Dépense de caisse", "Contre-opération", "Clôturer la journée", "Rouvrir la journée", "Journal de caisse (PDF)"):
         assert text in ui, text
     assert "createPortal" in ui
+    reports = read("frontend/src/reports_hub.tsx")
+    assert "Rapport financier journalier" in reports
+    assert "cashDayPdf(token, 'report'" in reports
 
 
 def test_n3c_decisions_copy_desktop_rules():

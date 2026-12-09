@@ -14,7 +14,7 @@ def test_atelier_pro_sensitive_school_operations_are_wired():
 
 def test_atelier_pro_does_not_use_native_confirmation_prompts():
     ui=text('frontend/src/App.tsx')
-    block=ui[ui.index('function AtelierPro'):ui.index('const parameterTabs=')]
+    block=ui[ui.index('function AtelierPro'):ui.index('function PlatformNotificationDialog')]  # 2026-11-30 (3G pass): the settings screens moved from App.tsx to settings_page.tsx, loaded on demand
     assert 'window.confirm' not in block and 'window.prompt' not in block and 'window.alert' not in block
     # Schools module lot 2026-10 (justified adaptation): the schools screen moved to platform/schools.tsx + school_sheet.tsx
     # and its SQL to application/schools_directory.py; same intent, new implementation.

@@ -45,7 +45,7 @@ export function CampaignsPanel({token, canTeam}: {token: string; canTeam: boolea
     const h = () => setOpenId(new URLSearchParams(window.location.search).get('campaign'));
     window.addEventListener('popstate', h); return () => window.removeEventListener('popstate', h);
   }, []);
-  const open = (id: string) => { setOpenId(id); history.pushState({...(history.state || {}), campaign: id}, '', `${window.location.pathname}?campaign=${id}`); window.scrollTo(0, 0); };
+  const open = (id: string) => { setOpenId(id); history.pushState({...(history.state || {}), edusyncPushed: true, campaign: id}, '', `${window.location.pathname}?campaign=${id}`); window.scrollTo(0, 0); };
   const back = () => { if (history.state?.campaign) history.back(); else { setOpenId(null); history.replaceState(history.state, '', window.location.pathname); } };
   return <>
     {openId ? <CampaignDetailView token={token} id={openId} onBack={back} onDuplicate={p => setComposer(p)}/>

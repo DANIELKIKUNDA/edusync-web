@@ -147,11 +147,15 @@ export async function resilientFetch(input:RequestInfo|URL,init?:RequestInit):Pr
   const queueable=school && !read && !replay && !!offlineWriteKind(url.pathname) && hasKey && (typeof init?.body==='string' || (!(input instanceof Request)&&init?.body==null));
   if((offline||provisional) && queueable)return queueWrite(url,method,init);
   if(offline && !['GET','HEAD','OPTIONS'].includes(method) && !/\/auth\/(refresh|logout)$/.test(url.pathname))
-    throw new UserFacingError(school?'Hors connexion : cette action demande le réseau (comptes et accès, imports, annulations et clôture de la journée de caisse). Le reste de votre travail continue sans connexion.':'Hors connexion — lecture seule. Cette action nécessite une connexion au serveur.','OFFLINE_READ_ONLY');
+    throw new UserFacingError(school?'Hors connexion : cette action demande le réseau (comptes et accès, rôles, mots de passe, imports). Le reste de votre travail continue sans connexion.':'Hors connexion — lecture seule. Cette action nécessite une connexion au serveur.','OFFLINE_READ_ONLY');
   if((offline||provisional) && read && !/\/auth\//.test(url.pathname)){
     const local=school?await packRead(url):null;if(local)return local;
     const cached=await cachedPlatformRead(url,scope);if(cached)return cached;
-    if(provisional&&!offline)throw new UserFacingError('Cette donnée sera disponible après la restauration de votre session.','SESSION_RESTORING');
+    // 2026-12-02: never « session » here — the screen boundary turned that word into « Votre session a expiré » while
+    // the session was fine and only the server was silent.
+    if(provisional&&!offline)throw new UserFacingError('Le serveur ne répond pas et cette donnée n’est pas encore copiée sur cet appareil. Elle s’affichera dès le retour du réseau.','OFFLINE_NOT_CACHED');
+    // 2026-12-08: accounts and rights are never kept on a device (security) — say so instead of a vague « not available ».
+    if(school&&/^\/api\/v1\/access\/(?!me$|dashboard$)/.test(url.pathname))throw new UserFacingError('Accès & rôles demande la connexion : pour la sécurité, les comptes et les droits ne sont jamais gardés sur l’appareil. Le reste de votre travail continue sans connexion.','OFFLINE_NOT_CACHED');
     throw new UserFacingError('Cette donnée n’est pas disponible hors connexion. Réessayez au retour du réseau.','OFFLINE_NOT_CACHED');
   }
   if(provisional)throw new UserFacingError('Cette action demande une session restaurée.','SESSION_RESTORING');
@@ -195,7 +199,7 @@ async function packRead(url:URL):Promise<Response|null>{
   const pack=await loadPack().catch(()=>null);if(!pack)return null;
   const json=(v:unknown)=>new Response(JSON.stringify(v),{status:200,headers:{'Content-Type':'application/json','X-EduSync-Offline':'pack'}});
   if(url.pathname==='/api/v1/finance/checkout/search')return json({items:searchPack(pack,url.searchParams.get('q')||'')});
-  const m=url.pathname.match(/^\/api\/v1\/finance\/checkout\/balance\/([0-9a-f-]{36})$/);if(m)return json({items:pack.balances[m[1]]??[]});
+  const m=url.pathname.match(/^\/api\/v1\/finance\/checkout\/balance\/([0-9a-f-]{36})$/);if(m)return json({items:pack.balances[m[1]]??[],rhythm:pack.rhythms?.[m[1]]??null});
   // « Action conseillée » offline (proof on a phone, 2026-10-31): same order as the server — the oldest charge that may be
   // paid now (sequential eligibility kept in the pack). The admission bundle needs the server and is not guessed here; the
   // server re-checks everything when the payment is replayed.

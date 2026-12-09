@@ -287,3 +287,6 @@
 .saleTotal b{font-size:18px;color:#101828}
 @media (max-width:760px){.saleFoot{grid-template-columns:1fr auto;bottom:calc(72px + env(safe-area-inset-bottom))}.saleFoot .collectBtn{grid-column:1/-1}.saleDone{grid-template-columns:40px 1fr}.saleDone .receiptBtn{grid-column:1/-1}}
 .saleDoneIcon svg{display:block;margin:auto}
+/* Owner 2026-12-01: receipts of previous days still waiting — cleared in one tap. */
+.receiptQueueOlder{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border:1px solid #fedf89;border-radius:10px;background:#fffaeb;color:#93370d;font-size:14px}
+.receiptQueueOlder button{min-height:40px;padding:6px 12px;border:0;border-radius:8px;background:#1358bf;color:#fff;font-weight:700;cursor:pointer}

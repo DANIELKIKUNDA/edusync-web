@@ -3,15 +3,22 @@ from uuid import UUID
 from psycopg.rows import dict_row
 
 class PostgresFinanceRecoveryRepository:
-    def __init__(self,conn): self.conn=conn.connection.driver_connection
+    def __init__(self,conn): self.sa=conn; self.conn=conn.connection.driver_connection
     def year(self,school_id:UUID,year_id:UUID|None):
         with self.conn.cursor(row_factory=dict_row) as c:
             if year_id:c.execute("SELECT id,label,start_date,end_date,status,enrollment_start FROM academic_years WHERE school_id=%s AND id=%s",(school_id,year_id))
             else:c.execute("SELECT id,label,start_date,end_date,status,enrollment_start FROM academic_years WHERE school_id=%s ORDER BY (status='ACTIVE') DESC,start_date DESC LIMIT 1",(school_id,))
             r=c.fetchone();return dict(r) if r else None
     def school_identity(self,school_id):
+        # Every recovery document prints the full letterhead (owner, 2026-12-08), not the bare name.
+        return self.register_identity(school_id)
+    def register_identity(self,school_id):
+        """Printed class register only (owner, 2026-12-06): logo, address, phone, motto and signatory, like the other school documents."""
         with self.conn.cursor(row_factory=dict_row) as c:
-            c.execute("SELECT name,code FROM schools WHERE id=%s",(school_id,));r=c.fetchone();return dict(r) if r else {'name':'École'}
+            c.execute("SELECT s.id,s.name,s.code,s.email,s.phone,s.address,s.city,s.province,b.logo_object_key FROM schools s LEFT JOIN school_branding b ON b.school_id=s.id WHERE s.id=%s",(school_id,));r=c.fetchone()
+        if not r:return {'name':'École'}
+        from edusync.modules.documents.application.identity import apply_document_preferences
+        return apply_document_preferences(self.sa,dict(r))
     def monthly(self,school_id,year_id,currency='CDF',*,scopes=()):
         # Dashboard/recovery reads must never widen an actor scope. A SCHOOL grant sees all;
         # SECTION/CYCLE and CLASS grants are intersected at SQL level.
@@ -56,6 +63,38 @@ class PostgresFinanceRecoveryRepository:
         with self.conn.cursor(row_factory=dict_row) as c:
             c.execute(sql,(school_id,year_id,currency,*scope_args));return [dict(r) for r in c.fetchall()]
 
+    def remaining_by_fee(self,school_id,year_id,currency='CDF',*,scopes=()):
+        """« Reste à recouvrer » split by fee type (owner, 2026-11-29: « bien répartir par type de frais », minerval / frais
+        de pratique / frais connexes). EXACTLY the charges of monthly() (same scope, same effective amounts), so the lines
+        add up to the card; 'overdue' = the part already due today (the rest is not yet due)."""
+        school_scope=any(t=='SCHOOL' for t,_ in scopes)
+        sections=[str(v).upper() for t,v in scopes if t in ('SECTION','CYCLE') and v]
+        classes=[str(v).upper() for t,v in scopes if t=='CLASS' and v]
+        scope_sql='TRUE' if school_scope else 'FALSE'; scope_args=[]
+        if not school_scope:
+            parts=[]
+            if sections: parts.append('upper(ss.code)=ANY(%s)'); scope_args.append(sections)
+            if classes: parts.append('upper(sc.code)=ANY(%s)'); scope_args.append(classes)
+            scope_sql='('+' OR '.join(parts)+')' if parts else 'FALSE'
+        sql=f"""SELECT ft.id fee_type_id,COALESCE(ft.label,fc.label) fee,sum(fc.effective_net_amount) expected,
+                 sum(fc.paid_amount+fc.outside_cash_amount) regularized,
+                 sum(greatest(fc.effective_net_amount-fc.paid_amount-fc.outside_cash_amount,0)) remaining,
+                 sum(greatest(fc.effective_net_amount-fc.paid_amount-fc.outside_cash_amount,0)) FILTER (WHERE
+                   (fc.periodicity='MONTHLY' AND fc.due_date IS NOT NULL
+                    AND date_trunc('month',fc.due_date)<date_trunc('month',CURRENT_DATE))
+                   OR (fc.periodicity<>'MONTHLY' AND (fc.due_date IS NULL OR fc.due_date<=CURRENT_DATE))) overdue,
+                 count(DISTINCT fc.enrollment_id) FILTER (WHERE fc.effective_net_amount>fc.paid_amount+fc.outside_cash_amount) debtors
+          FROM finance_charge_effective fc JOIN enrollments e ON e.id=fc.enrollment_id
+          JOIN school_classes sc ON sc.id=e.class_id AND sc.school_id=e.school_id
+          JOIN school_sections ss ON ss.id=sc.section_id AND ss.school_id=e.school_id
+          LEFT JOIN fee_types ft ON ft.id=fc.fee_type_id
+          WHERE fc.school_id=%s AND e.academic_year_id=%s AND fc.status='ACTIVE' AND fc.currency=%s
+            AND fc.effective_net_amount>0 AND {scope_sql}
+          GROUP BY ft.id,COALESCE(ft.label,fc.label) ORDER BY remaining DESC,fee"""
+        with self.conn.cursor(row_factory=dict_row) as c:
+            c.execute(sql,(school_id,year_id,currency,*scope_args))
+            return [{k:(str(v) if k not in ('fee','debtors') else v) for k,v in dict(r).items()} for r in c.fetchall() if (r['remaining'] or 0)>0]
+
     def classes(self,school_id,year_id):
         with self.conn.cursor(row_factory=dict_row) as c:
             c.execute("""SELECT DISTINCT sc.id,sc.label,sec.id section_id,sec.label section_label
@@ -84,7 +123,7 @@ class PostgresFinanceRecoveryRepository:
 
     def class_register(self,school_id,year_id,class_id,currency='CDF'):
         with self.conn.cursor(row_factory=dict_row) as c:
-            c.execute("""SELECT sc.label class_label FROM school_classes sc WHERE sc.school_id=%s AND sc.id=%s""",(school_id,class_id)); cr=c.fetchone()
+            c.execute("""SELECT sc.label class_label,sec.label section_label FROM school_classes sc LEFT JOIN school_sections sec ON sec.id=sc.section_id AND sec.school_id=sc.school_id WHERE sc.school_id=%s AND sc.id=%s""",(school_id,class_id)); cr=c.fetchone()
             if not cr:return None
             # Paid = cash + outside cash (payments taken over from the previous system, regularizations) — owner, 2026-11-16:
             # « Qui est en ordre ? » showed APN pupils who had paid September and October as « Non payé ».
@@ -122,7 +161,7 @@ class PostgresFinanceRecoveryRepository:
         
         from edusync.modules.finance_recovery.domain.summaries import register_footer
         student_rows=list(students.values())
-        return {'class_label':cr['class_label'],'columns':cols,'students':student_rows,'currency':currency,'footer':register_footer(student_rows,cols)}
+        return {'class_label':cr['class_label'],'section_label':cr['section_label'] or '','columns':cols,'students':student_rows,'currency':currency,'footer':register_footer(student_rows,cols)}
 
     def class_monthly(self,school_id,year_id,class_id,currency='CDF'):
         sql="""WITH base AS (
@@ -137,6 +176,25 @@ class PostgresFinanceRecoveryRepository:
         with self.conn.cursor(row_factory=dict_row) as c:
             c.execute("""SELECT DISTINCT sec.id,sec.label FROM school_sections sec JOIN school_classes sc ON sc.section_id=sec.id AND sc.school_id=sec.school_id JOIN enrollments e ON e.class_id=sc.id AND e.school_id=sc.school_id WHERE sec.school_id=%s AND e.academic_year_id=%s AND e.status<>'CANCELLED' ORDER BY sec.label""",(school_id,year_id));return [dict(r) for r in c.fetchall()]
 
+    MONTHS=('Septembre','Octobre','Novembre','Décembre','Janvier','Février','Mars','Avril','Mai','Juin','Juillet','Août')
+    def summary_scope(self,school_id,year_id,*,class_id=None,section_id=None,fee_type_id=None,period_order=None):
+        """Owner, 2026-12-09: the synthesis says which fee, which period and which section / class it covers."""
+        out={'fee':None,'period':None,'section':None,'class':None}
+        with self.conn.cursor(row_factory=dict_row) as c:
+            if fee_type_id is not None:
+                c.execute("SELECT label FROM fee_types WHERE id=%s AND school_id=%s",(fee_type_id,school_id));r=c.fetchone();out['fee']=r['label'] if r else None
+            if period_order is not None:
+                if fee_type_id is not None:
+                    c.execute("""SELECT fc.period_label FROM finance_charge_effective fc JOIN enrollments e ON e.id=fc.enrollment_id AND e.school_id=fc.school_id
+                                 WHERE fc.school_id=%s AND e.academic_year_id=%s AND fc.fee_type_id=%s AND fc.period_order=%s
+                                   AND fc.period_label IS NOT NULL LIMIT 1""",(school_id,year_id,fee_type_id,period_order));r=c.fetchone()
+                    out['period']=r['period_label'] if r else None
+                if not out['period']:out['period']=self.MONTHS[period_order-1] if 1<=period_order<=12 else f"Période {period_order}"
+            if section_id is not None:
+                c.execute("SELECT label FROM school_sections WHERE id=%s AND school_id=%s",(section_id,school_id));r=c.fetchone();out['section']=r['label'] if r else None
+            if class_id is not None:
+                c.execute("SELECT label FROM school_classes WHERE id=%s AND school_id=%s",(class_id,school_id));r=c.fetchone();out['class']=r['label'] if r else None
+        return out
     def scope_summary(self,school_id,year_id,currency='CDF',section_id=None,period_order=None,fee_type_id=None):
         extra=" AND sc.section_id=%s" if section_id else ""; params=[school_id,year_id,currency]+([section_id] if section_id else [])
         if fee_type_id is not None:
@@ -254,7 +312,11 @@ class PostgresFinanceRecoveryRepository:
         f_charge,f_args=[],[]
         if fee_type_id is not None: f_charge.append('fc.fee_type_id=%s'); f_args.append(fee_type_id)
         if period_order is not None: f_charge.append('fc.period_order=%s'); f_args.append(period_order)
-        else: f_charge.append('(fc.due_date IS NULL OR fc.due_date<=%s)'); f_args.append(as_of)
+        else:
+            f_charge.append("""((fc.periodicity='MONTHLY' AND fc.due_date IS NOT NULL
+                              AND date_trunc('month',fc.due_date)<date_trunc('month',%s::date))
+                             OR (fc.periodicity<>'MONTHLY' AND (fc.due_date IS NULL OR fc.due_date<=%s)))""")
+            f_args.extend((as_of,as_of))
         charge_filter=' AND '.join(f_charge)
         common="""s.matricule,concat_ws(' ',s.last_name,s.middle_name,s.first_name) student_name,e.enrolled_on,
               sc.id class_id,sc.label class_label,ss.id section_id,ss.label section_label"""
@@ -281,7 +343,11 @@ class PostgresFinanceRecoveryRepository:
         f_sched,fs_args=[],[]
         if fee_type_id is not None: f_sched.append('fs.fee_type_id=%s'); fs_args.append(fee_type_id)
         if period_order is not None: f_sched.append('fs.period_order=%s'); fs_args.append(period_order)
-        else: f_sched.append('(fs.due_date IS NULL OR fs.due_date<=%s)'); fs_args.append(as_of)
+        else:
+            f_sched.append("""((ft.periodicity='MONTHLY' AND fs.due_date IS NOT NULL
+                             AND date_trunc('month',fs.due_date)<date_trunc('month',%s::date))
+                            OR (ft.periodicity<>'MONTHLY' AND (fs.due_date IS NULL OR fs.due_date<=%s)))""")
+            fs_args.extend((as_of,as_of))
         # Monthly periods the annual policy did not make due (arrival after the cut-off day): no charge exists for them.
         arrivals=f"""SELECT DISTINCT e.id enrollment_id,{common},coalesce(fs.period_label,ft.label) period_label,fs.period_order,'ARRIVAL' reason
             FROM finance_exigibility_assessments a JOIN fee_schedules fs ON fs.id=a.schedule_id AND fs.school_id=a.school_id

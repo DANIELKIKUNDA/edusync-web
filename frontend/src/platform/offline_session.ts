@@ -1,3 +1,7 @@
+import {enrollmentRegisterCopyPath} from '../offline/screen_copies';
+import {receiptQueuePage, RECEIPT_QUEUE_PAGE, registerScreen, studentAccountScopePath} from '../offline/screen_copies';
+import {readClassFollowup, readStudentAccount} from '../offline/class_followup';
+import {DIRECTORY_PAGE, directoryPageUrl, studentDocumentPageUrl, STUDENT_DOCUMENT_PAGE, studentDetailPageUrl, STUDENT_DETAIL_PAGE, familyDetailPageUrl, FAMILY_DETAIL_PAGE, familyPageUrl, FAMILY_PAGE, filterDirectory, filterFamilies, filterReceiptQueue, filterSchoolRegister, filterStaffDirectory, keptDirectory, type DirectoryPage} from '../offline/directory';
 import type {PlatformMe, SchoolLoginResult} from '../api';
 import {clearPlatformSnapshots, platformSnapshot} from '../offline/store';
 
@@ -12,7 +16,9 @@ export type OfflineContextKind='PLATFORM'|'SCHOOL';
    or a change of space erases it with every cached read. Offline, every write is refused before the network. */
 export const OFFLINE_POLICY:Record<OfflineContextKind,{ttlMs:number;storageKey:string;maxReads:number}>={
   PLATFORM:{ttlMs:24*3600_000,storageKey:'edusync.platform.readonly-context',maxReads:40},
-  SCHOOL:{ttlMs:7*24*3600_000,storageKey:'edusync.school.readonly-context',maxReads:120},
+  // 2026-12-02: 400 screens (was 120) — the daily screens of every role plus « Qui n'a pas payé ? » per month and fee no longer
+  // push each other out of the device copy (least recently written first).
+  SCHOOL:{ttlMs:7*24*3600_000,storageKey:'edusync.school.readonly-context',maxReads:1500},
 };
 
 type KnownPlatform={kind:'PLATFORM';scope:string;me:PlatformMe;at:number};
@@ -60,7 +66,7 @@ export function rememberPlatformContext(me:PlatformMe){
   store({kind:'PLATFORM',scope:same?known!.scope:`platform:${crypto.randomUUID()}`,me,at:Date.now()});
 }
 export function rememberSchoolContext(session:SchoolDisplayContext){
-  const same=known?.kind==='SCHOOL' && known.session.user.id===session.user.id && known.session.school.id===session.school.id;
+  const same=known?.kind==='SCHOOL' && known.session.user.id===session.user.id && known.session.school.id===session.school.id && JSON.stringify([...known.session.permissions].sort())===JSON.stringify([...session.permissions].sort());
   if(known && !same) void clearPlatformSnapshots().catch(()=>{});
   const display={school:session.school,user:{id:session.user.id,email:session.user.email,full_name:session.user.full_name},permissions:[...session.permissions]};
   store({kind:'SCHOOL',scope:same?known!.scope:`school:${crypto.randomUUID()}`,session:display,at:Date.now()});
@@ -104,25 +110,219 @@ export function cacheablePlatformPath(path:string){
 // School screens already consulted (lists, records, settings, finance reports). Never accounts / sessions / MFA,
 // imports, exports, files, documents to print or streams.
 export function cacheableSchoolPath(path:string){
-  return (/^\/api\/v1\/(schooling|finance|personnel|settings|stewardship|effectifs|notifications|communications|audit|documents\/(?:history|catalog)|sync\/status)(?:\/|$)/.test(path)
+  return (/^\/api\/v1\/(schooling|finance|personnel|settings|stewardship|effectifs|notifications|communications|audit|documents\/(?:history|catalog|student-import-template\/offline-copy)|sync\/status)(?:\/|$)/.test(path)
     || /^\/api\/v1\/access\/(me|dashboard)$/.test(path))
     // "finance/recovery" is business recouvrement, not account recovery. Authentication routes are outside the
     // allow-list already; excluding the word recovery here accidentally disabled every finance recovery screen offline.
-    && !/\/(stream|avatar|sessions|mfa|import|imports|exports?|download|files?|pdf|branding)(?:[./]|$)|\.(pdf|csv|xlsx?|zip)$/.test(path);
+    && (!/\/(stream|avatar|sessions|mfa|import|imports|exports?|download|files?|pdf|branding)(?:[./]|$)|\.(pdf|csv|xlsx?|zip)$/.test(path)
+      // 2026-12-02: the CASH DESK sessions (« Caisses du mois ») are business data, not sign-in sessions — the word excluded
+      // them too, so « Caisse » showed « pas disponible hors connexion » to the finance officer.
+      || /^\/api\/v1\/finance\/cash\/sessions$/.test(path))
+    // 2026-12-05: the HISTORY of import batches (a list to read) is kept; sending a file or a batch still needs the network.
+    || /^\/api\/v1\/import\/batches\/(students|staff|finance-history)$/.test(path)
+    // 2026-12-08 (audit hors ligne des 13 rôles): screens to READ without network that the allow-list refused —
+    // Surveillance (every role), Synchronisation, the school logo. Accès & rôles stays out (identities: tests/offline.test.ts). Changing them still needs the network.
+    || /^\/api\/v1\/(supervision\/incidents|sync\/(devices|outbox\/pending|conflicts|review-conflicts)|documents\/branding\/logo)$/.test(path);
 }
+// Largest answers kept on the device: the class packs and « Qui n'a pas payé ? » of a whole school (every pupil not in
+// order, measured ≈ 300 KB for 480 pupils) — the default 256 KB dropped the latter silently (2026-12-02).
+// The pupil directory too: a page of 200 pupils measured 283 KB and was dropped (2026-12-02).
+const LARGE_READS=/\/(class-offline-pack|direction-report|report-preview|journal|offline-copy|offline-details|contribution-register|schooling\/students|offline-export-rows)$/;
 export function cacheablePath(path:string, kind:OfflineContextKind|undefined=known?.kind){
   return kind==='PLATFORM'?cacheablePlatformPath(path):kind==='SCHOOL'?cacheableSchoolPath(path):false;
 }
 export async function rememberPlatformRead(url:URL, response:Response, expectedScope:string|null=known?.scope||null){
   const context=known;
   if(!context || context.scope!==expectedScope || !response.ok || !cacheablePath(url.pathname,context.kind) || !response.headers.get('Content-Type')?.includes('application/json'))return;
-  try{const body=await response.clone().text();if(body.length>256_000||known?.scope!==expectedScope)return;await platformSnapshot(context.scope,url.pathname+url.search,body,OFFLINE_POLICY[context.kind].maxReads)}catch{/* caching must not block a live read */}
+  try{const body=await response.clone().text();if(body.length>(LARGE_READS.test(url.pathname)?2_000_000:256_000)||known?.scope!==expectedScope)return;await platformSnapshot(context.scope,url.pathname+url.search,body,OFFLINE_POLICY[context.kind].maxReads)}catch{/* caching must not block a live read */}
 }
 export async function cachedPlatformRead(url:URL, expectedScope:string|null=known?.scope||null):Promise<Response|null>{
   const context=known;
   if(!context || context.scope!==expectedScope || !cacheablePath(url.pathname,context.kind))return null;
   if(context.kind==='PLATFORM' && url.pathname==='/api/v1/platform/team/me')return new Response(JSON.stringify(context.me),{headers:{'Content-Type':'application/json','X-EduSync-Cached-At':String(context.at)}});
-  try{const entry=await platformSnapshot(context.scope,url.pathname+url.search);
+  try{let entry=await platformSnapshot(context.scope,url.pathname+url.search);
+    if (context.kind==='SCHOOL' && url.pathname==='/api/v1/finance/recovery/followup') {
+      const q=url.searchParams;
+      const packKey=new URLSearchParams({class_id:q.get('class_id') || '',currency:q.get('currency') || 'CDF',year_id:q.get('year_id') || ''});
+      const pack=await platformSnapshot(context.scope,'/api/v1/finance/recovery/class-offline-pack?'+packKey);
+      if (pack && (!entry || pack.at>entry.at) && Date.now()-pack.at<OFFLINE_POLICY.SCHOOL.ttlMs) {
+        const view=readClassFollowup(JSON.parse(pack.body),q.get('column'),q.get('cumulative')!=='false');
+        if (view) entry={at:pack.at,body:JSON.stringify(view)};
+      }
+    }
+    // L’annuaire reste interrogeable avec les filtres saisis sur l’appareil.
+    if (!entry && context.kind==='SCHOOL' && context.session.permissions.includes('enrollments.export') &&
+        url.pathname==='/api/v1/schooling/enrollment-register/offline-copy') {
+      const year=url.searchParams.get('academic_year_id')||undefined;
+      const section=url.searchParams.get('section_id'), cls=url.searchParams.get('class_id');
+      const source=await platformSnapshot(context.scope,'/api/v1'+enrollmentRegisterCopyPath(year));
+      if (source && Date.now()-source.at<OFFLINE_POLICY.SCHOOL.ttlMs) {
+        const report=JSON.parse(source.body);
+        if (Array.isArray(report.items)) {
+          const items=report.items.filter((row:{section_id:string;class_id:string})=>(!section||row.section_id===section)&&(!cls||row.class_id===cls));
+          entry={at:source.at,body:JSON.stringify({...report,items})};
+        }
+      }
+    }
+    const studentExport = url.pathname==='/api/v1/schooling/students/offline-export-rows';
+    if (!entry && context.kind==='SCHOOL' && (url.pathname==='/api/v1/schooling/students' ||
+        (studentExport && context.session.permissions.includes('students.directory.export')))) {
+      let oldest=Infinity;
+      const year={academicYearId:url.searchParams.get('academic_year_id')||undefined,allYears:url.searchParams.get('all_years')==='true'};
+      let school: unknown;   // letterhead identity kept with the first page (owner, 2026-12-08)
+      const all=await keptDirectory(async u=>{const e=await platformSnapshot(context.scope,u);if(!e||Date.now()-e.at>=OFFLINE_POLICY.SCHOOL.ttlMs)return null;oldest=Math.min(oldest,e.at);if(school===undefined)school=JSON.parse(e.body).school??null;return e.body},year,studentExport);
+      if (all) {
+        const result=filterDirectory(all,url.searchParams);
+        entry={at:oldest,body:JSON.stringify(studentExport ? {...result,school_name:context.session.school.name,school} : result)};
+      }
+    }
+    const familyExport = url.pathname==='/api/v1/schooling/families/offline-export-rows';
+    if (!entry && context.kind==='SCHOOL' && (url.pathname==='/api/v1/schooling/families' ||
+        (familyExport && context.session.permissions.includes('families.directory.export')))) {
+      const pages: DirectoryPage[] = [];
+      let oldest = Infinity;
+      for (let offset = 0; offset < 40 * FAMILY_PAGE; offset += FAMILY_PAGE) {
+        const snapshot = await platformSnapshot(context.scope, familyPageUrl(offset,familyExport));
+        if (!snapshot || Date.now() - snapshot.at >= OFFLINE_POLICY.SCHOOL.ttlMs) break;
+        const page = JSON.parse(snapshot.body) as DirectoryPage;
+        if (!Array.isArray(page.items) || page.offset !== offset || typeof page.has_more !== 'boolean') break;
+        pages.push(page);
+        oldest = Math.min(oldest, snapshot.at);
+        if (!page.has_more) break;
+      }
+      const filtered = filterFamilies(pages, url.searchParams);
+      const school = (pages[0] as DirectoryPage & {school?: unknown} | undefined)?.school;   // letterhead identity (owner, 2026-12-08)
+      if (filtered) entry = {at: oldest, body: JSON.stringify(familyExport ? {...filtered,school_name:context.session.school.name,school} : filtered)};
+    }
+    const studentDocument = /^\/api\/v1\/schooling\/students\/([0-9a-f-]{36})\/offline-copy$/i.exec(url.pathname);
+    if (!entry && studentDocument && context.kind === 'SCHOOL' && context.session.permissions.includes('students.profile.print_pdf')) {
+      for (let offset = 0; offset < 320 * STUDENT_DOCUMENT_PAGE; offset += STUDENT_DOCUMENT_PAGE) {
+        const page = await platformSnapshot(context.scope, studentDocumentPageUrl(offset));
+        if (!page || Date.now() - page.at >= OFFLINE_POLICY.SCHOOL.ttlMs) break;
+        const data = JSON.parse(page.body) as DirectoryPage;
+        if (!Array.isArray(data.items) || data.offset !== offset) break;
+        const document = data.items.find(item => item.id === studentDocument[1]);
+        if (document?.data) { entry = {at: page.at, body: JSON.stringify(document)}; break; }
+        if (!data.has_more) break;
+      }
+    }
+    const profilePath = /^\/api\/v1\/schooling\/(students|families)\/([0-9a-f-]{36})$/i.exec(url.pathname);
+    if (!entry && profilePath && context.kind === 'SCHOOL') {
+      const isStudent = profilePath[1] === 'students';
+      const step = isStudent ? STUDENT_DETAIL_PAGE : FAMILY_DETAIL_PAGE;
+      const pages = isStudent ? 320 : 80;
+      const urlForPage = isStudent ? studentDetailPageUrl : familyDetailPageUrl;
+      for (let offset = 0; offset < pages * step; offset += step) {
+        const page = await platformSnapshot(context.scope, urlForPage(offset));
+        if (!page || Date.now() - page.at >= OFFLINE_POLICY.SCHOOL.ttlMs) break;
+        const data = JSON.parse(page.body) as DirectoryPage;
+        if (!Array.isArray(data.items) || data.offset !== offset) break;
+        const profile = data.items.find(item => item.id === profilePath[2]);
+        if (profile) { entry = {at: page.at, body: JSON.stringify(profile)}; break; }
+        if (!data.has_more) break;
+      }
+    }
+    // Pupil record (owner, 2026-12-08: « il y a toujours des données qui nécessitent le réseau »): when its full copy was not
+    // reached before the cut, the record opens from the pupil's line of the directory, already on the device (same rule as
+    // the agent record below). Guardians and history appear at the return of the network.
+    if (!entry && profilePath && profilePath[1] === 'students' && context.kind === 'SCHOOL') {
+      for (let offset = 0; offset < 40 * DIRECTORY_PAGE; offset += DIRECTORY_PAGE) {
+        const page = await platformSnapshot(context.scope, directoryPageUrl(offset));
+        if (!page || Date.now() - page.at >= OFFLINE_POLICY.SCHOOL.ttlMs) break;
+        const data = JSON.parse(page.body) as DirectoryPage;
+        const row = (data.items ?? []).find((s: {id?: string}) => s.id === profilePath[2]);
+        if (row) { entry = {at: page.at, body: JSON.stringify({guardians: [], enrollments: [], history: [], ...row})}; break; }
+        if (!data.has_more) break;
+      }
+    }
+    if (!entry && context.kind === 'SCHOOL' && url.pathname === '/api/v1/personnel') {
+      const directory = await platformSnapshot(context.scope, '/api/v1/personnel?limit=200&offset=0');
+      if (directory && Date.now() - directory.at < OFFLINE_POLICY.SCHOOL.ttlMs) {
+        const filtered = filterStaffDirectory(JSON.parse(directory.body), url.searchParams);
+        if (filtered) entry = {at: directory.at, body: JSON.stringify(filtered)};
+      }
+    }
+    // Agent record (owner, 2026-12-06: « la fiche d'un agent ne s'affiche pas sans connexion »): the full record is copied
+    // at the END of a preparation round, which a real phone on a weak network often does not reach before the cut. The
+    // record then opens from the agent's line of the staff directory, already on the device.
+    const agent = /^\/api\/v1\/personnel\/([0-9a-f-]{36})$/.exec(url.pathname);
+    if (!entry && agent && context.kind === 'SCHOOL') {
+      const directory = await platformSnapshot(context.scope, '/api/v1/personnel?limit=200&offset=0');
+      const row = directory && Date.now() - directory.at < OFFLINE_POLICY.SCHOOL.ttlMs
+        ? (JSON.parse(directory.body).items ?? []).find((s: {id?: string}) => s.id === agent[1]) : null;
+      if (row) entry = {at: directory!.at, body: JSON.stringify({assignments: [], children: [], history: [], ...row})};
+    }
+    const register = /^\/api\/v1\/effectifs\/(movements|deposits)$/.exec(url.pathname);
+    if ((!entry || Date.now() - entry.at >= OFFLINE_POLICY.SCHOOL.ttlMs) && register && context.kind === 'SCHOOL') {
+      const movements = register[1] === 'movements';
+      const capability = movements ? 'headcounts.movements.read' : 'contributions.register.read';
+      const batch = movements ? 50 : 100;
+      const items = [];
+      let oldest = Infinity, total: number | undefined;
+      for (let offset = 0; offset < 40 * batch; offset += batch) {
+        const snapshot = await platformSnapshot(context.scope, registerScreen(capability,
+          url.searchParams.get('scope') ?? 'ALL', url.searchParams.get('year_id') ?? undefined, offset));
+        if (!snapshot || Date.now() - snapshot.at >= OFFLINE_POLICY.SCHOOL.ttlMs) break;
+        const page = JSON.parse(snapshot.body);
+        if (!Array.isArray(page.items) || page.offset !== offset || !Number.isInteger(page.total) ||
+            (total !== undefined && page.total !== total)) break;
+        total = page.total;
+        oldest = Math.min(oldest, snapshot.at);
+        items.push(...page.items);
+        if (items.length >= page.total || !page.items.length) break;
+      }
+      if (total !== undefined) {
+        const filtered = filterSchoolRegister(items, total, url.searchParams, movements);
+        if (filtered) entry = {at: oldest, body: JSON.stringify(filtered)};
+      }
+    }
+    if (!entry && context.kind === 'SCHOOL' && url.pathname === '/api/v1/finance/checkout/receipt-queue') {
+      const pages = [];
+      let oldest = Infinity;
+      for (let offset = 0; offset < 40 * RECEIPT_QUEUE_PAGE; offset += RECEIPT_QUEUE_PAGE) {
+        const snapshot = await platformSnapshot(context.scope, receiptQueuePage('ALL', offset));
+        if (!snapshot || Date.now() - snapshot.at >= OFFLINE_POLICY.SCHOOL.ttlMs) break;
+        const page = JSON.parse(snapshot.body);
+        if (!Array.isArray(page.items) || typeof page.has_more !== 'boolean') break;
+        pages.push(page);
+        oldest = Math.min(oldest, snapshot.at);
+        if (!page.has_more) break;
+      }
+      const filtered = filterReceiptQueue(pages, url.searchParams);
+      if (filtered) entry = {at: oldest, body: JSON.stringify(filtered)};
+    }
+    const account=url.pathname.match(/^\/api\/v1\/finance\/reports\/students\/([0-9a-f-]{36})\/account$/);
+    if (!entry && account && context.kind==='SCHOOL' && context.session.permissions.includes('students.account.read')) {
+      const ttl = OFFLINE_POLICY.SCHOOL.ttlMs;
+      const all = await keptDirectory(async path => {
+        const snapshot = await platformSnapshot(context.scope, path);
+        return snapshot && Date.now() - snapshot.at < ttl ? snapshot.body : null;
+      });
+      const pupil = all?.find(s => s.id === account[1]);
+      if (pupil?.class_id && pupil.academic_year_id) {
+        const access = await platformSnapshot(context.scope, studentAccountScopePath(pupil.academic_year_id));
+        const allowed = access && Date.now() - access.at < ttl ? JSON.parse(access.body) : null;
+        if (allowed?.school_wide || allowed?.classes?.some((item: {id: string}) => item.id === pupil.class_id)) {
+          const copies = [];
+          const currencies = [];
+          let oldest = access!.at;
+          for (const currency of ['CDF', 'USD']) {
+            const params = new URLSearchParams({class_id: pupil.class_id, currency, year_id: pupil.academic_year_id});
+            const pack = await platformSnapshot(context.scope, '/api/v1/finance/recovery/class-offline-pack?' + params);
+            if (!pack || Date.now() - pack.at >= ttl) continue;
+            const view = readStudentAccount(JSON.parse(pack.body), pupil);
+            if (!view) continue;
+            copies.push(view);
+            currencies.push(currency);
+            oldest = Math.min(oldest, pack.at);
+          }
+          if (copies.length) {
+            entry = {at: oldest, body: JSON.stringify({...copies[0], class_copy_currencies: currencies,
+              charges: copies.flatMap(copy => copy.charges), summary: copies.flatMap(copy => copy.summary)})};
+          }
+        }
+      }
+    }
     if(!entry||known?.scope!==expectedScope||Date.now()-entry.at>=OFFLINE_POLICY[context.kind].ttlMs)return null;lastRead=entry.at;
     window.dispatchEvent(new CustomEvent('edusync:platform-cache',{detail:entry.at}));
     return new Response(entry.body,{headers:{'Content-Type':'application/json','X-EduSync-Cached-At':String(entry.at)}});

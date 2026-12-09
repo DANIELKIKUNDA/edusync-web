@@ -75,8 +75,8 @@
 .ff-total b{font-size:16px;color:#101828}
 .ff-total b.ok{color:#067647}
 .ff-total b.due{color:#b42318}
-.ff-bar{grid-column:1/-1;height:8px;border-radius:999px;background:#eaecf0;overflow:hidden}
-.ff-bar i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#12b76a,#079455)}
+.ff-paybar{grid-column:1/-1;height:8px;border-radius:999px;background:#eaecf0;overflow:hidden}
+.ff-paybar i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#12b76a,#079455)}
 .ff-total small{grid-column:1/-1;font-size:12px;color:#475467}
 .ff-alert{display:flex;gap:8px;align-items:flex-start;margin:8px 0 0;padding:10px 12px;border-radius:10px;background:#fef3f2;color:#b42318;font-size:12.5px;font-weight:600}
 .ff-kids{display:grid;gap:6px;margin-top:10px}

@@ -2,6 +2,7 @@
 (app/services/documents.py::export_cash_journal_pdf and ::export_daily_financial_report_pdf). Currencies are never added
 together; every amount keeps its own currency."""
 from __future__ import annotations
+from edusync.shared.infrastructure.school_time import school_fmt, school_now
 
 from decimal import Decimal
 from io import BytesIO
@@ -24,19 +25,24 @@ def _status(report: dict[str, Any]) -> str:
     return "Clôturée" if report.get("closed") else "Ouverte"
 
 
-def cash_journal_pdf(*, school_name: str, report: dict[str, Any], title: str | None = None) -> bytes:
+def cash_journal_pdf(*, school_name: str, report: dict[str, Any], title: str | None = None, school: dict[str, Any] | None = None) -> bytes:
+    from edusync.modules.documents.application.letterhead import draw_letterhead, footer_canvas
+    school = school or {"name": school_name}
     buf = BytesIO()
-    c = canvas.Canvas(buf, pagesize=landscape(A4))
+    doc_title = title or f"JOURNAL DE CAISSE — {report['day']}"
+    c = footer_canvas(school, doc_title)(buf, pagesize=landscape(A4))
+    c.setTitle(doc_title)
     width, height = landscape(A4)
     left, right = 12 * mm, width - 12 * mm
     y = height - 12 * mm
     day = report["day"]
 
-    def header():
+    def header(first: bool = True):
         nonlocal y
-        c.setFont("Helvetica-Bold", 14); c.drawString(left, y, school_name or "École"); y -= 7 * mm
-        c.setFont("Helvetica-Bold", 12); c.drawString(left, y, title or f"JOURNAL DE CAISSE — {day}"); y -= 6 * mm
-        c.setFont("Helvetica", 8); c.drawString(left, y, f"Statut : {_status(report)}"); y -= 8 * mm
+        if first:
+            y = draw_letterhead(c, school, left, right, y, compact=True)
+        c.setFont("Helvetica-Bold", 12); c.drawCentredString((left + right) / 2, y, doc_title + ("" if first else " (suite)")); y -= 6 * mm
+        c.setFont("Helvetica", 8); c.drawCentredString((left + right) / 2, y, f"Statut : {_status(report)}"); y -= 8 * mm
 
     header()
     c.setFont("Helvetica-Bold", 9); c.drawString(left, y, "Synthèse"); y -= 5 * mm; c.setFont("Helvetica", 8)
@@ -58,17 +64,16 @@ def cash_journal_pdf(*, school_name: str, report: dict[str, Any], title: str | N
     table_head()
     for op in report.get("operations", []):
         if y < 14 * mm:
-            c.showPage(); y = height - 12 * mm; header(); table_head()
+            c.showPage(); y = height - 12 * mm; header(False); table_head()
         at = op.get("created_at")
-        vals = [at.strftime("%H:%M:%S") if hasattr(at, "strftime") else str(at or "")[11:19], "Entrée" if op.get("direction") == "ENTREE" else "Sortie",
+        vals = [school_fmt(at, "%H:%M:%S"), "Entrée" if op.get("direction") == "ENTREE" else "Sortie",
                 SOURCES.get(op.get("source"), str(op.get("source") or "").replace("_", " ").title()), _money(op.get("amount")),
                 CURRENCY.get(op.get("currency"), op.get("currency")), op.get("mode") or "—", op.get("reference") or "—", op.get("reason") or "—",
                 op.get("user_name") or "—"]
         for (_, x, w), val in zip(cols, vals):
             c.drawString(x, y, str(val)[:max(6, int(w / mm * 1.6))])
         y -= 4.2 * mm
-    c.setFont("Helvetica-Oblique", 6.5); c.drawRightString(right, 7 * mm, "EduSync · Journal de caisse")
-    c.drawString(left, 7 * mm, "Les devises ne sont jamais additionnées entre elles : FC et USD restent séparés.")
+    c.setFont("Helvetica-Oblique", 6.5); c.drawString(left, 10 * mm, "Les devises ne sont jamais additionnées entre elles : FC et USD restent séparés.")
     c.showPage(); c.save()
     return buf.getvalue()
 
@@ -80,7 +85,7 @@ def _amount(v: Any, currency: str | None) -> str:
     return txt.replace(",", " ").replace(".", ",") + " " + CURRENCY.get(currency or "", currency or "")
 
 
-def daily_report_pdf(*, school_name: str, report: dict[str, Any], prepared_by: str | None = None) -> bytes:
+def daily_report_pdf(*, school_name: str, report: dict[str, Any], prepared_by: str | None = None, school: dict[str, Any] | None = None) -> bytes:
     """Management-grade daily report (owner, 2026-11-21: « la justification n'est pas entière » and « est-ce que la mise
     en page est très professionnelle ? »). Real tables, the whole justification written by the cashier (wrapped, never
     cut), French amounts, the day status, totals that explain the summary and a visa block. FC and USD never added."""
@@ -135,8 +140,9 @@ def daily_report_pdf(*, school_name: str, report: dict[str, Any], prepared_by: s
     ops = report.get("operations", [])
     W = A4[0] - 28 * mm
 
-    story: list[Any] = [Paragraph(escape(school_name or "École"), H1),
-                        Paragraph(f"RAPPORT FINANCIER JOURNALIER — {day}", H2), Spacer(1, 3 * mm)]
+    from edusync.modules.documents.application.letterhead import letterhead
+    school = school or {"name": school_name}
+    story: list[Any] = [*letterhead(school, W, f"RAPPORT FINANCIER JOURNALIER — {day}")]
     info = Table([[p("Journée", SMALL), p("Statut", SMALL), p("Caisses de la journée", SMALL), p("Encore ouvertes", SMALL)],
                   [p(day, TXT), p(status, TXT), p(report.get("sessions", 0), TXT), p(report.get("open_sessions", 0), TXT)]],
                  colWidths=[W / 4] * 4)
@@ -196,8 +202,8 @@ def daily_report_pdf(*, school_name: str, report: dict[str, Any], prepared_by: s
         rows = [[p(h, HEAD) for h in ("Heure", "Opération", "Élève / justification", "Référence", "Montant", "Opérateur")]]
         for op in items:
             at = op.get("created_at")
-            hour = at.strftime("%H:%M") if hasattr(at, "strftime") else str(at or "")[11:16]
-            why = " — ".join(str(v) for v in (op.get("party"), op.get("reason")) if v) or "—"
+            hour = school_fmt(at)
+            why = " — ".join(str(v) for v in (op.get("party"), op.get("class_label"), op.get("reason"), op.get("allocation_detail")) if v) or "—"
             rows.append([p(hour), p(SOURCES.get(op.get("source"), str(op.get("source") or "").replace("_", " ").title())), p(why),
                          p(op.get("reference")), p(_amount(op.get("amount"), op.get("currency")), RIGHT), p(op.get("user_name"))])
         sums: dict[Any, Decimal] = {}
@@ -213,7 +219,7 @@ def daily_report_pdf(*, school_name: str, report: dict[str, Any], prepared_by: s
     # Owner, 2026-11-21: « pourquoi établi par, le système ne connaît pas celui qui l'a établi ? » — the system writes
     # who generated the report and which cashiers worked that day; only the signatures stay handwritten.
     cashiers = sorted({str(op.get("user_name")) for op in ops if op.get("user_name")})
-    stamp = datetime.now().strftime("%d/%m/%Y %H:%M")
+    stamp = school_now().strftime("%d/%m/%Y %H:%M")
     made = [Paragraph("<b>Établi par</b>", CELL), p(f"{prepared_by or '—'}, le {stamp}", TXT),
             p("Caissier(s) de la journée : " + (", ".join(cashiers) if cashiers else "—"), SMALL)]
     sig = Table([[made, [Paragraph("<b>Vérifié par</b>", CELL), p("Responsable financier", SMALL)],
@@ -228,14 +234,14 @@ def daily_report_pdf(*, school_name: str, report: dict[str, Any], prepared_by: s
 
     def on_page(cv: Any, doc: Any) -> None:
         cv.saveState(); cv.setFont("Helvetica", 6.8); cv.setFillColor(grey)
-        cv.drawString(14 * mm, 9 * mm, f"Généré par EduSync le {stamp} · FC et USD ne sont jamais additionnés.")
-        cv.drawRightString(A4[0] - 14 * mm, 9 * mm, f"Page {doc.page}")
-        cv.setStrokeColor(line); cv.line(14 * mm, 12 * mm, A4[0] - 14 * mm, 12 * mm); cv.restoreState()
+        cv.drawString(14 * mm, 10 * mm, "FC et USD ne sont jamais additionnés.")
+        cv.restoreState()
 
     buf = BytesIO()
-    doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=14 * mm, rightMargin=14 * mm, topMargin=14 * mm, bottomMargin=18 * mm,
+    doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=14 * mm, rightMargin=14 * mm, topMargin=10 * mm, bottomMargin=16 * mm,
                             title=f"Rapport financier journalier — {day}", author="EduSync")
-    doc.build(story, onFirstPage=on_page, onLaterPages=on_page)
+    from edusync.modules.documents.application.letterhead import footer_canvas
+    doc.build(story, onFirstPage=on_page, onLaterPages=on_page, canvasmaker=footer_canvas(school, f"Rapport financier journalier — {day}", stamp))
     return buf.getvalue()
 
 
@@ -243,19 +249,19 @@ def advance_receipt_pdf(*, school: dict[str, Any], fund: dict[str, Any]) -> byte
     """N3-D — Desktop export_advance_receipt_pdf (A5): amount received, already imputed, available."""
     from reportlab.lib.pagesizes import A5
     buf = BytesIO()
-    c = canvas.Canvas(buf, pagesize=A5)
+    from edusync.modules.documents.application.letterhead import draw_letterhead, footer_canvas
+    c = footer_canvas(school, f"Reçu fonds anticipé {fund.get('receipt_number') or ''}".strip())(buf, pagesize=A5)
     width, height = A5
-    y = height - 16 * mm
+    y = height - 10 * mm
     cur = CURRENCY.get(fund["currency"], fund["currency"])
-    c.setFont("Helvetica-Bold", 14); c.drawString(14 * mm, y, school.get("name") or "École"); y -= 7 * mm
-    c.setFont("Helvetica", 8); c.drawString(14 * mm, y, " · ".join(x for x in [school.get("address"), school.get("phone")] if x)); y -= 9 * mm
+    y = draw_letterhead(c, school, 10 * mm, width - 10 * mm, y, compact=True)
     c.setFont("Helvetica-Bold", 13); c.drawString(14 * mm, y, f"REÇU FONDS ANTICIPÉ {fund.get('receipt_number') or ''}"); y -= 9 * mm
     name = " ".join(x for x in [fund.get("last_name"), fund.get("middle_name"), fund.get("first_name")] if x)
     at = fund.get("received_at")
     lines = [("Élève", name), ("Matricule", fund.get("matricule") or "—"), ("Classe", fund.get("class_label") or "—"),
              ("Montant reçu", f"{_money(fund['amount'])} {cur}"), ("Déjà imputé", f"{_money(fund.get('allocated_amount'))} {cur}"),
              ("Disponible", f"{_money(fund.get('available_amount'))} {cur}"), ("Mode", fund.get("mode") or "—"), ("Référence", fund.get("reference") or "—"),
-             ("Caissier", fund.get("cashier") or "—"), ("Date", at.strftime("%Y-%m-%d %H:%M:%S") if hasattr(at, "strftime") else str(at or "")[:19]),
+             ("Caissier", fund.get("cashier") or "—"), ("Date", school_fmt(at, "%Y-%m-%d %H:%M:%S", str(at or "")[:19])),
              ("Statut", fund.get("status") or "—")]
     for label, value in lines:
         c.setFont("Helvetica-Bold", 9); c.drawString(14 * mm, y, f"{label} :"); c.setFont("Helvetica", 9); c.drawString(47 * mm, y, str(value)); y -= 5.5 * mm
@@ -297,7 +303,7 @@ def session_journal_xlsx(*, school_name: str, session: dict[str, Any], cashier: 
     i = 6
     for op in operations:
         at = op.get("created_at")
-        vals = [at.strftime("%H:%M:%S") if hasattr(at, "strftime") else str(at or "")[11:19], "Entrée" if op.get("direction") == "ENTREE" else "Sortie",
+        vals = [school_fmt(at, "%H:%M:%S"), "Entrée" if op.get("direction") == "ENTREE" else "Sortie",
                 SOURCES.get(op.get("source"), str(op.get("source") or "").replace("_", " ").title()), op.get("party") or "",
                 _num(op.get("amount")), CURRENCY.get(op.get("currency"), op.get("currency")), op.get("mode") or "",
                 op.get("reference") or "", op.get("reason") or "", "Oui" if op.get("reversed") else ""]
@@ -328,7 +334,7 @@ def sessions_xlsx(*, school_name: str, start: str, end: str, sessions: list[dict
                "Entrées USD", "Sorties USD", "Solde USD", "Compté USD", "Écart USD"]
     _sheet_head(ws, school_name, "HISTORIQUE DES CAISSES", f"Du {start} au {end}", headers)
     for i, s_ in enumerate(sessions, 6):
-        row: list[Any] = [str(s_.get("business_date")), s_.get("cashier_name") or "—", str(s_.get("opened_at") or "")[11:16], str(s_.get("closed_at") or "")[11:16],
+        row: list[Any] = [str(s_.get("business_date")), s_.get("cashier_name") or "—", school_fmt(s_.get("opened_at")), school_fmt(s_.get("closed_at")),
                           "Clôturée" if s_.get("status") == "CLOSED" else "Ouverte"]
         for cur in ("cdf", "usd"):
             x = s_.get(cur) or {}

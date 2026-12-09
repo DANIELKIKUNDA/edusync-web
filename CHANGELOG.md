@@ -9,9 +9,258 @@ Les versions suivent la **gestion sémantique de version** ([SemVer](https://sem
 
 La valeur unique se trouve dans le fichier `VERSION` ; `frontend/package.json` et `backend/pyproject.toml` portent la même
 (le test `backend/tests/test_release_version.py` le vérifie). Publier une version : mettre à jour ces trois valeurs et ce
-journal, fusionner, puis créer l'étiquette Git `vX.Y.Z` sur `main` — la CI refuse une étiquette différente de `VERSION`
-et publie les images Docker sous ce nom. Les utilisateurs voient « Version X.Y.Z » ; le code du commit reste visible
+journal, puis fusionner : depuis la 1.1.1, la CI de `main` publie les images Docker sous ce numéro et pose elle-même
+l'étiquette Git `vX.Y.Z` (une étiquette posée à la main doit toujours être égale à `VERSION`). Les utilisateurs voient « Version X.Y.Z » ; le code du commit reste visible
 seulement comme « compilation » pour le support.
+
+**Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
+(au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
+
+## [1.8.0] — 2026-12-09
+
+### Ajouté
+- **Le responsable financier a ses PDF sans réseau** (propriétaire, 09/12/2026 : « le responsable financier doit aussi,
+  comme les autres, avoir des PDF sans réseau »). Suivi mensuel, synthèses (classe, section, école) et registre de classe :
+  sans réseau, l'appareil dessine le PDF (ou l'Excel) à partir de l'écran qu'il garde, avec le même en-tête de l'école, les
+  mêmes colonnes et la ligne « Frais : … · Période : … ». Les écrans du recouvrement portent pour cela l'identité imprimée
+  de l'école.
+- **Robot PDF avant chaque fusion** (« le robot est comme une personne ») : école fictive dans une base jetable ;
+  gestionnaire, responsable financier et caissier ouvrent chaque écran et cliquent chaque bouton « PDF », avec puis sans
+  réseau ; chaque PDF est vérifié (A4, nom et contacts de l'école, date d'impression, « Page 1 / N », largeur).
+
+### Corrigé
+- Excel fait sans réseau : les colonnes au-delà de Z (registre de classe) ont des références valides.
+
+## [1.7.2] — 2026-12-09
+
+### Corrigé
+- **La synthèse du recouvrement dit ce qu'elle compte** (propriétaire, 09/12/2026 : « le document … ne porte pas le type
+  de frais, par conséquent il peut créer une confusion »). Sous le titre, en gras : « Frais : Minerval · Période :
+  Octobre », ou « Frais : tous les frais · Période : toute l'année » quand rien n'est filtré ; la section ou la classe
+  quand la synthèse en vise une. La même ligne figure dans l'Excel.
+- L'adresse de l'école ne touche plus le trait sous l'en-tête des PDF.
+
+## [1.7.1] — 2026-12-09
+
+### Corrigé
+- **Le PDF téléchargé garde son vrai nom** (propriétaire, 09/12/2026 : « pourquoi quand on télécharge le PDF son nom
+  change ? on lui attribue un code ? »). Le PDF s'ouvrait dans la visionneuse d'EduSync à partir d'une adresse temporaire
+  du navigateur, et « Télécharger » reprenait le code de cette adresse. Le nom donné par le serveur
+  (`journal_caisse_2026-12-09.pdf`, `synthese_section_CDF.pdf`…) suit maintenant le document jusqu'au bouton
+  « Télécharger » ; à défaut, le titre et la date. Sans réseau aussi (`annuaire_des_eleves.pdf`…).
+- La barre propre au navigateur est masquée dans la visionneuse : son bouton de téléchargement donnait le code.
+  Imprimer, Télécharger et Ouvrir séparément restent en haut de la visionneuse.
+- La synthèse du recouvrement envoyait son PDF sans nom ; un test vérifie désormais que chaque PDF du serveur a un nom.
+
+## [1.7.0] — 2026-12-08
+
+### Ajouté
+- **Identité de l'école sur tous les PDF** (propriétaire, 08/12/2026 : « pourquoi ce document ne contient pas les identités
+  de l'école, comme pour le registre par classe ? »). Un seul en-tête pour tous les documents : logo, nom, adresse,
+  téléphone, e-mail et devise de l'école ; un seul pied de page : école — titre, « Imprimé le … », « Page 1 / N ».
+  Synthèses et suivi du recouvrement, rapport de direction, rapport de la semaine / du mois, journal et rapport de caisse,
+  reçu de fonds anticipé, rapports financiers, relevé élève, personnel, intendance, listes d'élèves et de familles,
+  registre des inscriptions, effectifs.
+- **Sans réseau**, l'annuaire, le registre des inscriptions et le répertoire des familles portent le même en-tête et le
+  même pied de page (l'identité de l'école est gardée avec la copie locale, même quand l'appareil recolle les pages
+  gardées de l'annuaire et des familles).
+
+### Corrigé
+- **Mise en page A4** : les tableaux prennent toute la largeur de la page (la synthèse et les effectifs restaient
+  étroits au milieu d'une page paysage, comme si elle était en A3).
+- Un test vérifie chaque PDF avec des données fictives : format A4, nom et contacts de l'école, date d'impression,
+  numéro de page, largeur du tableau. Robot sur le banc : 0/15 PDF conformes avant, 12/12 après (gestionnaire, en ligne).
+
+## [1.6.3] — 2026-12-08
+
+### Corrigé
+- **Hors ligne, tous les rôles** (propriétaire, 08/12/2026 : « il faut le faire pour tous les rôles »). Un robot a ouvert sans
+  réseau chaque écran et chaque onglet des 13 rôles de l'école. Avant : 15 écrans en trou (Paramètres pour 12 rôles,
+  Surveillance pour les 13, Communication, Synchronisation, Journal…). Après : 8 rôles sans aucun trou.
+  - Les écrans fixes (Paramètres, Surveillance, Communication, Synchronisation, Logo et impression, Journal de
+    l'établissement) sont préparés sur l'appareil, chacun seulement pour les rôles qui y ont droit.
+  - L'appareil garde jusqu'à 1 500 copies au lieu de 400 : un gestionnaire en faisait 466 et perdait les premières.
+  - Le Journal de l'établissement garde la même adresse toute la journée (avant : une nouvelle à chaque ouverture).
+  - « Accès & rôles » reste volontairement en ligne (les comptes ne sont jamais gardés sur l'appareil) et le dit clairement.
+
+## [1.6.2] — 2026-12-08
+
+### Corrigé
+- **Recouvrement → Synthèse par classe / par section / école : PDF et Excel** affichaient « Synthèse inconnue » : le
+  serveur envoyait l'export vers l'écran d'affichage. L'export arrive maintenant au bon endroit ; un test vérifie qu'aucun
+  autre export de l'application n'a ce défaut.
+- **Fiche élève sans réseau** (propriétaire, 08/12/2026 : « il y a toujours des données qui nécessitent le réseau »). Les fiches
+  des élèves et des familles sont copiées juste après la liste des élèves, au lieu de la fin de la préparation qu'un réseau
+  faible n'atteignait pas : ouvrir un élève affichait « Cette donnée n'est pas disponible hors connexion ». Si la copie n'est
+  pas encore faite, la fiche s'ouvre quand même depuis la ligne de l'élève déjà sur l'appareil.
+
+## [1.6.1] — 2026-12-08
+
+### Corrigé
+- **Caisse : le plan de la famille est le montant par défaut** (propriétaire, 08/12/2026). Quand la caissière cochait le
+  mois elle-même, la caisse remplissait le montant du mois (ex. 26 000 FC) et il fallait penser à cliquer « Proposer
+  69 000 FC ». Maintenant, avec un plan, le montant est toujours celui du plan, quelle que soit la façon dont le mois est
+  coché ; un champ vidé compte aussi le plan. Le montant du mois reste à un clic : « Seulement avril : 26 000 FC »
+  (et « Revenir au plan » pour annuler).
+
+## [1.6.0] — 2026-12-08
+
+### Ajouté
+- **Plan de paiement : ce que la famille a déjà versé** (propriétaire, 07/12/2026, cas d'une famille qui paie 69 000 FC
+  depuis septembre). Le plan a un mois de départ (« Suivi depuis ») et une case par mois depuis ce mois : aucun mois
+  n'est sauté. Tout ce que la famille a versé (reprise de l'ancien système, caisse, hors caisse, retenue) remplit les
+  cases dans l'ordre ; un mois passé non rempli est « en retard » et reste à payer ; le reste dû remplit les mois suivants
+  (le dernier versement complète). Chaque passage vaut toujours le montant du plan : seul le DERNIER est différent ;
+  un surplus est une avance qui réduit ce dernier versement, il ne coupe jamais un mois en deux. Migration `0141_finance_payment_rhythm_start.sql` (colonne ajoutée, rien n'est effacé).
+- **Rythme reconnu tout seul** : quand une famille a apporté au moins deux fois le même montant, autre qu'un mois normal,
+  la fiche propose « EduSync a reconnu un rythme : 69 000 FC à chaque passage » avec « Utiliser ce plan » (tout pré-rempli).
+- **Finances → Décisions financières → Plans détectés** : la liste des familles de l'année qui paient déjà à leur propre
+  rythme sans plan enregistré ; « Enregistrer le plan » d'un clic, ou « Tout enregistrer ». Rien n'est créé tout seul.
+
+## [1.5.0] — 2026-12-07
+
+### Ajouté — la caisse répartit seule le montant donné par le parent (demande du propriétaire)
+- Paiement normal inchangé : le montant est pré-rempli et la caissière confirme.
+- Si le parent donne plus que les mois cochés, la caisse remplit seule les mois suivants dans l'ordre (frais liés
+  ensemble) ; le dernier mois rempli peut rester partiel, même quand l'école exige un acompte minimum.
+- Le mois suivant s'affiche directement dans « À payer maintenant » (« Ensuite · Décembre ») avec un bouton
+  « + Décembre · total … » : plus besoin d'ouvrir « À venir ».
+- L'aperçu de la transaction et la fenêtre de confirmation montrent chaque mois rempli (« partiel · reste … »).
+- Au-delà de tout ce qui est dû : bouton « Rendre X au parent », ou fonds anticipé si l'école l'autorise.
+
+### Ajouté — plan de paiement d'un élève (fiche élève)
+- La direction (droit « décisions financières ») fixe sur la fiche le montant que la famille apporte à chaque passage
+  (ex. 69 000 FC) et, si elle veut, le mois où tout doit être soldé. Un nouveau plan termine l'ancien, rien n'est effacé ;
+  chaque plan est tracé (qui, quand, pourquoi) et peut être décidé sans internet.
+- À la caisse, le montant du plan est pré-rempli et réparti seul ; une ligne « Plan de la famille » le rappelle. Le dernier
+  versement complète : jamais plus que le reste dû ; à partir du mois de fin, la caisse propose tout le reste.
+- La caisse sans internet connaît aussi les plans (paquet hors ligne).
+- Échéancier visible avant d'enregistrer (modèle Klarna / plans des universités) : chaque versement avec son mois et son
+  montant. Si le montant ne suffit pas pour finir au mois choisi, EduSync le dit (« le dernier versement serait de … ») et
+  propose « Répartir également : X par passage ». À la caisse : « après ce versement : reste … ».
+- Migration additive `0140_finance_payment_rhythms` (table isolée par école, jamais supprimée).
+
+### Modifié — mois étalé (plans anticipés de l'école, ex. juin réparti sur janvier → mai)
+- Le moteur existait déjà (obligatoire ou facultatif, portée école/section/classe). Décisions du propriétaire ajoutées :
+  le reste d'arrondi va sur la DERNIÈRE part (un montant en francs reste en francs entiers) ; un élève arrivé tard, ou
+  qui a manqué une part, paie les parts manquées avec la dernière paie du plan.
+- À la caisse, la part du plan s'ajoute toute seule au mois payé (plan obligatoire, ou parent qui a adhéré) : montant
+  pré-rempli « mois + part », ligne « Part du plan · Mai » dans l'aperçu, la confirmation et le reçu ; un seul paiement.
+  Si le parent donne davantage, la répartition normale reprend et la part manquée ira sur la dernière paie.
+
+### Ajouté — bloc « À venir » plus intelligent
+- Le mois suivant (ou la tranche suivante) s'affiche directement dès que le précédent est coché : novembre → décembre,
+  1re tranche → 2e tranche, sans ouvrir « À venir ».
+
+## [1.4.0] — 2026-12-06
+
+### Ajouté — connecteur d'impression directe pour la production
+- Le connecteur Windows existe maintenant en deux éditions tirées du même code : **staging** (inchangée) et **production**
+  (`EduSync-Print-Setup.exe`), qui n'accepte que `https://app.myeducsync.com`. Le site de production l'autorisait déjà.
+- La CI fabrique et essaie les deux installateurs, et vérifie que chacun ne fait confiance qu'à sa propre adresse.
+- Les deux écoutent le même port local : sur un poste, une seule édition tourne à la fois (une école installe la production).
+
+## [1.3.3] — 2026-12-06
+
+### Modifié — registre de classe imprimé sans bloc de fin (demande du propriétaire)
+- Le cadre « Synthèse de l'année » et la zone « Fait à…, Signature et cachet » sont retirés du PDF et de l'Excel :
+  ils tombaient souvent seuls sur une page de plus. Les chiffres de l'année restent dans le pied du tableau
+  (dernière colonne « Total »). Une classe de 6 élèves tient maintenant sur une seule page.
+
+## [1.3.2] — 2026-12-06
+
+### Corrigé — boutons PDF / Excel du recouvrement qui semblaient ne rien faire
+- Le bouton touché affiche tout de suite « Préparation… » avec un petit cercle qui tourne ; les autres boutons attendent
+  (plus de double clic qui lance deux fois le même document).
+- Si le serveur ne peut pas préparer le document, un message clair s'affiche en haut de l'écran, sous les onglets.
+  Avant, l'erreur était avalée en silence, ou affichée tout en bas, sous le long registre, hors de vue.
+- Valable pour le registre (cette classe, la section, toute l'école), le suivi mensuel et les synthèses.
+
+## [1.3.1] — 2026-12-06
+
+### Corrigé — flèche « ‹ » aussi dans l'espace plateforme
+- Sur téléphone, l'espace **Plateforme** affiche maintenant la flèche « ‹ » en haut à gauche, comme l'espace école :
+  absente sur le tableau de bord, présente sur Écoles, Accès, Équipe, Santé, Messagerie, Campagnes, Journal…
+- Depuis une fiche (école, identité, entrée du journal…), « ‹ » revient à la liste, puis au tableau de bord ; elle suit
+  la même pile que le bouton retour du téléphone et ne fait jamais sortir d'EduSync.
+
+## [1.3.0] — 2026-12-06
+
+### Ajouté — registre financier de classe imprimable (Finances › Recouvrement › Registre des classes)
+- PDF en **A4 paysage pleine largeur** (au lieu d'A3, réduit d'environ 30 % à l'impression sur A4) : marges de 5 mm,
+  colonnes réparties sur 287 mm, **toutes les cases encadrées** de noir, lignes d'au moins 7,5 mm pour écrire au stylo,
+  en-tête du tableau sur deux niveaux (frais, puis mois / tranche) **répété à chaque page**, « Page x / y », date
+  d'impression, synthèse de l'année encadrée et zone de signature (nom et fonction du signataire de l'école).
+- En-tête de l'école : logo, nom, adresse, téléphone, devise ; classe, section, année scolaire, devise monétaire.
+- Pied du registre calculé **pour chaque mois et chaque frais** (élèves redevables, montant attendu, montant régularisé,
+  reste à recouvrer, élèves en ordre, élèves non en ordre, taux), aligné sous sa colonne, et colonne **« Total »** :
+  ce que chaque élève a régularisé sur l'année, et les chiffres de l'année. Calcul fait une seule fois par le serveur :
+  l'écran, le PDF et l'Excel donnent exactement les mêmes chiffres.
+- Excel imprimable tel quel : A4 paysage, une page de large et autant de pages que nécessaire (au lieu de tout tasser
+  sur une page), lignes d'en-tête répétées, toutes les cases encadrées, montants « 1 250 000 », dates réelles
+  JJ/MM/AAAA, logo, « Page x / y ». L'export de plusieurs classes garde cette mise en page sur chaque feuille.
+- Écran : « Imprimer les registres — cette classe · la section · toute l'école », en PDF et en Excel, visible sans
+  ouvrir une classe (avant : caché dans un menu replié).
+
+### Corrigé
+- « Élèves en ordre » / « Élèves non en ordre » (et non « à l'ordre »).
+- Dates d'inscription au format JJ/MM/AAAA (et non AAAA-MM-JJ).
+- Un élève qui abandonne en janvier n'est plus marqué « Abandon » dès septembre, et un élève transféré en décembre
+  est marqué jusqu'en juin : l'impression suit la même règle que le calcul (date d'échéance de chaque frais).
+
+## [1.2.0] — 2026-12-06
+
+### Ajouté — bouton retour sur téléphone
+- Sur téléphone, chaque écran sous l'Accueil a une flèche **‹** en haut à gauche (modèle Material 3 de Google et barre de
+  navigation d'Apple) : elle ramène à l'écran précédent, exactement comme le bouton retour du téléphone (une seule pile).
+  Indispensable sur iPhone, où une application installée n'a ni bouton retour ni geste de retour fiable.
+- Un écran ouvert directement (notification, lien, rechargement) revient à l'Accueil au lieu de quitter EduSync.
+- La barre du haut affiche le titre de la page réellement ouverte (« Tarifs & barèmes ») ; une seule flèche et un seul
+  titre par écran. Le menu reste à un toucher dans « Plus ».
+- La visionneuse de documents, l'aperçu d'un reçu et la saisie des cotes se ferment avec la flèche ou le retour du
+  téléphone, au lieu de quitter tout le module.
+- Ordinateur : inchangé (fil d'Ariane « Accueil › Module »).
+
+## [1.1.1] — 2026-12-06
+
+### Modifié
+- La version se publie toute seule : à chaque fusion sur `main` qui fait avancer `VERSION`, la CI publie les images
+  (`edusync-backend`, `edusync-frontend`, `edusync-backup`) sous ce numéro et pose l'étiquette Git `vX.Y.Z`.
+  Plus d'étiquette à poser à la main.
+
+## [1.1.0] — 2026-12-06
+
+Première version numérotée depuis la mise en production (14/11/2026, app.myeducsync.com ; écoles APN et EXCELLENCIA
+COLLEGE RIZIKI). La 1.0.0 n'a jamais été étiquetée : cette entrée reprend tout ce qui a été livré depuis la 1.0.0-rc.2.
+
+### Ajouté — 100 % hors connexion, y compris les actions
+- Toutes les fonctionnalités de l'école restent utilisables sans réseau ou quand le réseau « trompe » (4G affichée,
+  serveur muet) : Élèves (historique, familles, cartes enfants d'agents et familles nombreuses), Finance, Personnel
+  (fiche agent), Effectifs, sur téléphone 360 px.
+- Décisions financières, reports de frais et avantages enregistrés sans réseau, **en attente de validation** par le
+  serveur au retour (accepté, ou refusé avec sa raison).
+- Annulation / remboursement d'un paiement et clôture de la journée de caisse **préparés** sans réseau, exécutés au
+  retour ; la clôture ferme la journée où elle a été décidée. Zéro doublon, même si l'appareil renvoie deux fois.
+- Seuls les comptes, rôles, mots de passe, accès et imports demandent encore le réseau.
+
+### Ajouté — depuis la 1.0.0-rc.2
+- Production sur Coolify et supervision (alertes e-mail, santé des services et de la sauvegarde).
+- Reprise des écoles réelles : date d'inscription réelle à l'import, annulation d'une ligne de reprise, report de juin,
+  avantages après inscription, regroupement des frères et sœurs.
+- Rapports : rapport financier journalier professionnel, rapports de la semaine et du mois envoyés automatiquement par
+  e-mail, rapport de recouvrement de direction par type de frais.
+- Caisse et reçus : impression directe (EduSync Print Connector, ticket 80 mm), file des reçus qui diminue,
+  encaissement mobile avec confirmation, plus d'encaissement dans la caisse d'un jour passé.
+- « Nouvelle décision » en parcours guidé ; exonération en groupe ; décisions pour toute l'année.
+- Mobile premium : Impayés, filtres « Qui n'a pas payé ? », alertes, démarrage plus rapide, bascule de rôle.
+- Périmètres par section (préfet, directeurs) sur Élèves, Effectifs, Finance et Personnel.
+- Module Pédagogie (V2, vendu à part, en préparation sur staging) : référentiel MINEDUC, programmes, enseignants,
+  cotes, conduite, délibérations, bulletins.
+
+### Corrigé
+- Reçus, rapports, journaux de caisse et exports affichent l'**heure de Lubumbashi** (UTC+2) et non plus l'heure
+  universelle (un paiement de 11 h 33 s'imprimait 09:33).
+- Sessions : plus de « Session expirée » ni de « Hors connexion » à tort après une coupure.
 
 ## [1.0.0-rc.2] — 2026-11-01
 

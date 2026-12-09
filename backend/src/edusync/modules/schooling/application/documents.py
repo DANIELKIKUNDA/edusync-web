@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from edusync.shared.infrastructure.school_time import school_now
 from edusync.shared.infrastructure.xlsx_safety import neutralize_formulas
 from datetime import datetime
 from io import BytesIO
@@ -86,16 +87,10 @@ def export_schooling_pdf_bytes(*, school: dict[str, Any], title: str, filters: l
     heading = ParagraphStyle("schooling-title", parent=styles["Heading1"], alignment=TA_CENTER, fontSize=14, leading=17, textColor=colors.HexColor("#123A8C"))
     cell = ParagraphStyle("schooling-cell", parent=center, fontSize=7.0, leading=8.4, textColor=colors.HexColor("#172033"))
     head = ParagraphStyle("schooling-head", parent=center, fontName="Helvetica-Bold", fontSize=7.1, leading=8.5, textColor=colors.white)
-    doc = SimpleDocTemplate(buf, pagesize=landscape(A4), leftMargin=9*mm, rightMargin=9*mm, topMargin=9*mm, bottomMargin=9*mm)
-    identity = Paragraph("<b>%s</b><br/>%s" % (str(school.get("name") or "EduSync École"), "<br/>".join(_contact_lines(school))), center)
-    logo = _logo_path(school)
-    if logo:
-        try: brand = Table([[Image(logo, width=18*mm, height=18*mm), identity]], colWidths=[22*mm, landscape(A4)[0]-40*mm])
-        except Exception: brand = Table([[identity]], colWidths=[landscape(A4)[0]-18*mm])
-    else:
-        brand = Table([[identity]], colWidths=[landscape(A4)[0]-18*mm])
-    brand.setStyle(TableStyle([("VALIGN",(0,0),(-1,-1),"MIDDLE"),("LINEBELOW",(0,0),(-1,-1),0.4,colors.HexColor("#D0D5DD")),("BOTTOMPADDING",(0,0),(-1,-1),4)]))
-    context = " | ".join([*filters, f"Édité le {datetime.now():%d/%m/%Y %H:%M}", f"Total : {len(rows)}"])
+    doc = SimpleDocTemplate(buf, pagesize=landscape(A4), leftMargin=9*mm, rightMargin=9*mm, topMargin=9*mm, bottomMargin=13*mm, title=title)
+    from edusync.modules.documents.application.letterhead import brand_block, footer_canvas
+    brand = brand_block(school, landscape(A4)[0]-18*mm)
+    context = " | ".join([*filters, f"Édité le {school_now():%d/%m/%Y %H:%M}", f"Total : {len(rows)}"])
     story=[brand,Spacer(1,3*mm),Paragraph(title,heading),Paragraph(context,center),Spacer(1,5*mm)]
     import html
     def esc(v: object) -> str: return html.escape(str(v if v not in (None,"") else "—"))
@@ -108,7 +103,7 @@ def export_schooling_pdf_bytes(*, school: dict[str, Any], title: str, filters: l
         ("VALIGN",(0,0),(-1,-1),"MIDDLE"),("ROWBACKGROUNDS",(0,1),(-1,-1),[colors.white,colors.HexColor("#F8FAFC")]),
         ("LEFTPADDING",(0,0),(-1,-1),3),("RIGHTPADDING",(0,0),(-1,-1),3),("TOPPADDING",(0,0),(-1,-1),5),("BOTTOMPADDING",(0,0),(-1,-1),5),
     ]))
-    story.append(table); doc.build(story); return buf.getvalue()
+    story.append(table); doc.build(story, canvasmaker=footer_canvas(school, title.capitalize())); return buf.getvalue()
 
 
 def export_schooling_xlsx_bytes(*, school: dict[str, Any], title: str, filters: list[str], headers: list[str], rows: list[list[object]]) -> bytes:
@@ -127,7 +122,7 @@ def export_schooling_xlsx_bytes(*, school: dict[str, Any], title: str, filters: 
     ws.merge_cells(start_row=2,start_column=identity_start,end_row=2,end_column=width)
     c=ws.cell(2,identity_start," | ".join(_contact_lines(school)) or "Document officiel EduSync"); c.font=Font(size=9,color="475467"); c.alignment=Alignment(horizontal="center",vertical="center")
     ws.merge_cells(start_row=3,start_column=1,end_row=3,end_column=width); c=ws.cell(3,1,title); c.font=Font(bold=True,size=12,color="123A8C"); c.alignment=Alignment(horizontal="center",vertical="center")
-    ws.merge_cells(start_row=4,start_column=1,end_row=4,end_column=width); ws.cell(4,1," | ".join([*filters,f"Édité le {datetime.now():%d/%m/%Y %H:%M}",f"Total : {len(rows)}"])).alignment=Alignment(horizontal="center",vertical="center")
+    ws.merge_cells(start_row=4,start_column=1,end_row=4,end_column=width); ws.cell(4,1," | ".join([*filters,f"Édité le {school_now():%d/%m/%Y %H:%M}",f"Total : {len(rows)}"])).alignment=Alignment(horizontal="center",vertical="center")
     thin=Side(style="thin",color="D0D5DD")
     for col,value in enumerate(headers,start=1):
         c=ws.cell(5,col,value); c.font=Font(bold=True,color="FFFFFF"); c.fill=PatternFill("solid",fgColor="175CD3"); c.alignment=Alignment(horizontal="center",vertical="center",wrap_text=True); c.border=Border(top=thin,bottom=thin,left=thin,right=thin)
@@ -166,7 +161,7 @@ def student_directory_xlsx(*, school_name:str|None=None, school:dict[str,Any]|No
     return export_schooling_xlsx_bytes(school=_school_meta(school_name,school),title="LISTE DES ÉLÈVES",filters=fs,headers=headers,rows=_student_rows(rows))
 
 
-def _family_rows(rows:list[dict[str,Any]]) -> list[list[object]]:
+def family_directory_rows(rows:list[dict[str,Any]]) -> list[list[object]]:
     out=[]
     for r in rows:
         guardians=r.get('guardians') or []
@@ -178,13 +173,13 @@ def _family_rows(rows:list[dict[str,Any]]) -> list[list[object]]:
 def family_directory_pdf(*, school_name:str|None=None, school:dict[str,Any]|None=None, rows:list[dict[str,Any]], filters:str|list[str]="") -> bytes:
     headers=["Code famille","Famille / foyer","Responsable principal","Téléphone","Adresse","Enfants inscrits"]
     fs=[filters] if isinstance(filters,str) and filters else list(filters or [])
-    return export_schooling_pdf_bytes(school=_school_meta(school_name,school),title="RÉPERTOIRE DES FAMILLES",filters=fs,headers=headers,rows=_family_rows(rows))
+    return export_schooling_pdf_bytes(school=_school_meta(school_name,school),title="RÉPERTOIRE DES FAMILLES",filters=fs,headers=headers,rows=family_directory_rows(rows))
 
 
 def family_directory_xlsx(*, school_name:str|None=None, school:dict[str,Any]|None=None, rows:list[dict[str,Any]], filters:str|list[str]="") -> bytes:
     headers=["Code famille","Famille / foyer","Responsable principal","Téléphone","Adresse","Enfants inscrits"]
     fs=[filters] if isinstance(filters,str) and filters else list(filters or [])
-    return export_schooling_xlsx_bytes(school=_school_meta(school_name,school),title="RÉPERTOIRE DES FAMILLES",filters=fs,headers=headers,rows=_family_rows(rows))
+    return export_schooling_xlsx_bytes(school=_school_meta(school_name,school),title="RÉPERTOIRE DES FAMILLES",filters=fs,headers=headers,rows=family_directory_rows(rows))
 
 
 def student_profile_pdf(*, school_name:str|None=None, school:dict[str,Any]|None=None, student:dict[str,Any]) -> bytes:

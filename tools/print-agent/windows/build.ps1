@@ -2,7 +2,9 @@ param(
     [Parameter(Mandatory)][string]$NodeDist,
     [Parameter(Mandatory)][string]$SumatraDist,
     [Parameter(Mandatory)][string]$InnoCompiler,
-    [string]$SignToolCommand
+    [string]$SignToolCommand,
+    # Staging trusts only https://staging.myeducsync.com ; Production only https://app.myeducsync.com.
+    [ValidateSet('Staging', 'Production')][string]$Edition = 'Staging'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -20,10 +22,12 @@ Copy-Item -LiteralPath "$sumatra\COPYING" -Destination "$payload\Sumatra-COPYING
 
 $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $launcher = Join-Path $payload 'EduSyncPrintConnector.exe'
-& $csc /nologo /codepage:65001 /target:winexe "/out:$launcher" /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Web.Extensions.dll (Join-Path $PSScriptRoot 'Connector.cs')
+$define = @(); if ($Edition -eq 'Production') { $define = @('/define:PRODUCTION') }
+& $csc /nologo /codepage:65001 /target:winexe @define "/out:$launcher" /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Web.Extensions.dll (Join-Path $PSScriptRoot 'Connector.cs')
 if ($LASTEXITCODE -ne 0) { throw 'La compilation du connecteur a échoué.' }
 
 $innoArgs = @()
+if ($Edition -eq 'Production') { $innoArgs += '/DProduction' }
 if ($SignToolCommand) {
     $innoArgs += '/DSignStaging'
     $innoArgs += "/Sedusync=$SignToolCommand"

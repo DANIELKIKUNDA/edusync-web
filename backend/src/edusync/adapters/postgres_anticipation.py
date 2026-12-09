@@ -49,12 +49,15 @@ def month_list(values) -> list[str]:
 
 
 def split_equal(total: Decimal, count: int) -> list[Decimal]:
-    """Desktop _split_equal: cents distributed equally, the first months take the remainder cents."""
+    """Equal parts; the rounding remainder goes on the LAST part (owner 2026-12-07, Desktop put it on the first ones).
+    A whole amount (francs) is split in whole units — no cents on a Congolese franc instalment."""
     if count <= 0:
         raise ValueError("Le plan doit contenir au moins un mois de contribution")
-    cents = int((money(total) * 100).to_integral_value())
-    base, remainder = divmod(cents, count)
-    return [Decimal(base + (1 if i < remainder else 0)) / Decimal(100) for i in range(count)]
+    total = money(total)
+    unit = Decimal(1) if total == total.to_integral_value() else CENT
+    units = int((total / unit).to_integral_value())
+    base, remainder = divmod(units, count)
+    return [(Decimal(base + (remainder if i == count - 1 else 0)) * unit).quantize(CENT) for i in range(count)]
 
 
 class PostgresAnticipationRepository:
@@ -264,13 +267,15 @@ class PostgresAnticipationRepository:
         currency = current[0]["currency"] if current else (st["membership"]["currency"] if st["membership"] else (st["target_rows"][0]["currency"] if st["target_rows"] else "CDF"))
         contributions = list(plan["contribution_months"])
         potential = Decimal("0")
+        last = bool(contributions) and mm == contributions[-1]
         if mm in contributions and st["remaining_target"] > 0:
-            potential = split_equal(st["remaining_target"], len(contributions))[contributions.index(mm)]
+            # owner 2026-12-07: a pupil who joins late (or missed a part) pays the missed parts with the LAST payment
+            potential = st["remaining_target"] if last else split_equal(st["remaining_target"], len(contributions))[contributions.index(mm)]
         membership = st["membership"]
         suggested = Decimal("0")
         if membership and membership["status"] == "ENROLLED":
             inst = next((i for i in st["installments"] if i["contribution_month"] == mm), None)
-            suggested = min(money(inst["planned_amount"]) if inst else Decimal("0"), st["remaining_target"])
+            suggested = st["remaining_target"] if last else min(money(inst["planned_amount"]) if inst else Decimal("0"), st["remaining_target"])
             if membership["currency"] != currency and current_due > 0 and st["remaining_target"] > 0:
                 raise ValueError("Le mois courant et les mois anticipés doivent utiliser la même devise pour un encaissement combiné")
         return {**st, "plan": plan, "current_month": mm, "current_due": current_due, "currency": currency,

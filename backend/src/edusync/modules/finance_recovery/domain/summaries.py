@@ -7,17 +7,41 @@ def total_row(rows,label='TOTAL GÉNÉRAL',sum_counts=True):
     for k in ('debtors','in_order','not_in_order'): out[k]=sum(int(r.get(k) or 0) for r in rows) if sum_counts else None
     return out
 
+def _cell_amounts(cell):
+    """(net due, regularized capped at the net due) of one register cell."""
+    net=Decimal(str(cell.get('net') or 0))
+    return net,min(Decimal(str(cell.get('paid') or 0))+Decimal(str(cell.get('advance') or 0)),net)
+
+def _rate(regularized,expected):
+    return None if expected<=0 else (regularized*100/expected).quantize(Decimal('0.1'))
+
 def register_footer(students,columns):
+    """Register footer, computed ONCE on the server for the screen, the PDF and the Excel (owner, 2026-12-06).
+
+    Global (year) figures as before, plus ``by_column`` — one value per month / fee, exactly under its column:
+    debtors (net due > 0, « Abandon » / « Transféré » cells excluded), expected, regularized (paid + advance, capped at
+    what is due), remaining, in_order, not_in_order, recovery_rate (None when nothing is expected) — and ``by_student``:
+    what each pupil regularized over the year (the « Total » column).
+    """
     debtors=in_order=0; expected=regularized=Decimal('0')
+    by_column={col['key']:{'debtors':0,'expected':Decimal('0'),'regularized':Decimal('0'),'in_order':0} for col in columns}
+    by_student={}
     for st in students:
         se=sr=Decimal('0')
         for col in columns:
             cell=st.get('cells',{}).get(col['key'])
             if not cell or cell.get('status_label'): continue
-            se+=Decimal(str(cell.get('net') or 0)); sr+=min(Decimal(str(cell.get('paid') or 0))+Decimal(str(cell.get('advance') or 0)),Decimal(str(cell.get('net') or 0)))
+            net,reg=_cell_amounts(cell)
+            se+=net; sr+=reg
+            if net>0:
+                c=by_column[col['key']]; c['debtors']+=1; c['expected']+=net; c['regularized']+=reg
+                if reg>=net: c['in_order']+=1
         if se>0:
             debtors+=1
             if sr>=se: in_order+=1
-        expected+=se; regularized+=sr
-    remaining=max(expected-regularized,Decimal('0')); rate=Decimal('0') if expected<=0 else (regularized*100/expected).quantize(Decimal('0.1'))
-    return {'debtors':debtors,'expected':expected,'regularized':regularized,'remaining':remaining,'in_order':in_order,'not_in_order':max(debtors-in_order,0),'recovery_rate':rate}
+        expected+=se; regularized+=sr; by_student[str(st.get('student_id'))]=sr
+    for c in by_column.values():
+        c['remaining']=max(c['expected']-c['regularized'],Decimal('0')); c['not_in_order']=max(c['debtors']-c['in_order'],0); c['recovery_rate']=_rate(c['regularized'],c['expected'])
+    remaining=max(expected-regularized,Decimal('0')); rate=_rate(regularized,expected) or Decimal('0')
+    return {'debtors':debtors,'expected':expected,'regularized':regularized,'remaining':remaining,'in_order':in_order,'not_in_order':max(debtors-in_order,0),'recovery_rate':rate,
+            'by_column':by_column,'by_student':by_student}

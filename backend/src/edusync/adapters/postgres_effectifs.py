@@ -119,7 +119,7 @@ class PostgresEffectifsRepository:
           JOIN school_classes sc ON sc.id=e.class_id JOIN school_sections ss ON ss.id=sc.section_id JOIN academic_years ay ON ay.id=e.academic_year_id
           WHERE ev.school_id=:sid AND {w}"""
         count_stmt=_bind(text("SELECT count(*) "+base),params);total=int(self.connection.execute(count_stmt,args).scalar_one())
-        stmt=_bind(text(f"""SELECT ev.id,ev.event_type,ev.effective_date,ev.reason,ev.destination,s.matricule,concat_ws(' ',s.last_name,s.middle_name,s.first_name) student_name,s.gender,ss.label section_label,sc.label class_label
+        stmt=_bind(text(f"""SELECT ev.id,ev.event_type,ev.effective_date,ev.reason,ev.destination,s.matricule,concat_ws(' ',s.last_name,s.middle_name,s.first_name) student_name,s.gender,ss.label section_label,sc.label class_label,sc.id class_id
           {base} ORDER BY ev.effective_date DESC,ev.created_at DESC LIMIT :limit OFFSET :offset"""),params)
         return {"items":_rows(self.connection.execute(stmt,args).all()),"total":total,"limit":limit,"offset":offset}
 
@@ -139,7 +139,7 @@ class PostgresEffectifsRepository:
           WHERE mc.school_id=:sid AND mc.academic_year_id=:yid AND {w}"""
         total=int(self.connection.execute(_bind(text("SELECT count(*) "+base),params),args).scalar_one())
         stmt=_bind(text(f"""SELECT mc.id,mc.deposited_on,mc.quantity,mc.notes,s.matricule,concat_ws(' ',s.last_name,s.middle_name,s.first_name) student_name,s.gender,
-          ss.label section_label,sc.label class_label,ct.label contribution_label,ct.unit,coalesce(u.full_name,'—') recorded_by_name
+          ss.label section_label,sc.label class_label,sc.id class_id,mc.contribution_type_id,ct.label contribution_label,ct.unit,coalesce(u.full_name,'—') recorded_by_name
           {base} ORDER BY mc.deposited_on DESC,mc.created_at DESC LIMIT :limit OFFSET :offset"""),params)
         return {"items":_rows(self.connection.execute(stmt,args).all()),"total":total,"limit":limit,"offset":offset}
 

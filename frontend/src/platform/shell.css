@@ -40,6 +40,13 @@
 .es-shell .es-title h1{margin:0;font-size:17px;line-height:1.2;font-weight:750;letter-spacing:-.2px;color:var(--es-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .es-shell .es-title p{margin:1px 0 0;font-size:12px;color:var(--es-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .es-shell .es-tools{display:flex;align-items:center;gap:8px;flex:none}
+/* Back arrow of the top bar (2026-12-06): phone only, below the home — 44 px touch target, same place as the menu icon
+   it replaces (Material 3 navigation icon); the menu stays one touch away in « Plus ». */
+.es-shell .es-top-back{display:none;place-items:center;flex-shrink:0;width:44px;height:44px;margin-left:-8px;border:0;border-radius:50%;
+  background:transparent;color:var(--es-ink);cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background .15s}
+.es-shell .es-top-back:active{background:var(--es-brand-soft,#e8efff)}
+.es-shell .es-top-back:focus-visible{outline:3px solid #5085ef;outline-offset:2px}
+.es-shell .es-title .es-t-narrow{display:none}
 .es-shell .es-burger{display:none;place-items:center;width:40px;height:40px;margin-left:-6px;border:0;border-radius:10px;background:transparent;color:var(--es-ink);cursor:pointer}
 .es-shell .es-content{flex:1;width:100%;max-width:1680px;padding:18px 22px 28px;min-width:0}
 .es-shell .es-content:focus{outline:none}
@@ -124,6 +131,13 @@
   .es-shell,.es-shell.es-collapsed{grid-template-columns:minmax(0,1fr)}
   .es-shell .es-side{display:none}
   .es-shell .es-burger{display:grid}
+  .es-shell .es-top-back{display:grid}
+  .es-shell .es-burger.es-burger-sub{display:none}
+  /* one back per screen: the in-page « ‹ » of a sub-page gives way to the top-bar arrow (same stack) — its title stays */
+  /* one back and one title per screen: the in-page « ‹ Sous-page » row gives way to the top bar (same stack, same title) */
+  .es-shell:has(.es-top-back) #es-content .pf-trail{display:none}
+  .es-shell .es-title .es-t-wide{display:none}
+  .es-shell .es-title .es-t-narrow{display:inline}
   .es-shell .es-top{height:54px;padding:0 10px 0 12px;gap:8px;padding-top:env(safe-area-inset-top)}
   .es-shell .es-title h1{font-size:16px}
   .es-shell .es-title p{font-size:11.5px}
@@ -262,3 +276,8 @@
 .es-logout .es-btn{min-height:44px;justify-content:center;display:inline-flex;align-items:center;gap:8px}
 .es-logout-go{background:var(--es-bad,#b42318)!important;border-color:var(--es-bad,#b42318)!important;color:#fff!important}
 .es-logout-go:disabled{opacity:.8;cursor:progress}
+
+/* Badge on a navigation entry (Material 3): the number of pupils not in order on « Impayés » (owner, 2026-11-30). */
+.es-bnav-ind{position:relative}
+.es-badge{position:absolute;top:-4px;right:-10px;min-width:18px;height:18px;padding:0 5px;box-sizing:border-box;border-radius:999px;background:#d92d20;color:#fff;font-style:normal;font-size:11px;font-weight:800;line-height:18px;text-align:center;box-shadow:0 0 0 2px #fff}
+.es-badge.es-badge-side{position:static;margin-left:auto;box-shadow:none}

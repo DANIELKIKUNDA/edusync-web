@@ -342,7 +342,7 @@ class PostgresSchoolingRepository:
           {enrollment_join}
           LEFT JOIN academic_years ay ON ay.id=e.academic_year_id
           LEFT JOIN school_classes sc ON sc.id=e.class_id LEFT JOIN school_sections ss ON ss.id=sc.section_id
-          WHERE {' AND '.join(conditions)} ORDER BY s.last_name,s.middle_name,s.first_name LIMIT :limit OFFSET :offset""")
+          WHERE {' AND '.join(conditions)} ORDER BY s.last_name,s.middle_name,s.first_name,s.id LIMIT :limit OFFSET :offset""")
         if args["lateral_sections"] and lateral_scope != "TRUE":
             stmt=stmt.bindparams(bindparam("lateral_sections",expanding=True))
         if args["lateral_classes"] and lateral_scope != "TRUE":
@@ -475,7 +475,7 @@ class PostgresSchoolingRepository:
           SELECT count(*) total_students,count(*) FILTER(WHERE status='ACTIVE') active_students,
             count(*) FILTER(WHERE status='ACTIVE' AND profile_completeness<80) profiles_to_complete,
             count(*) FILTER(WHERE status='ABANDON') abandoned,count(*) FILTER(WHERE status='TRANSFERRED') transferred,
-            (SELECT count(DISTINCT e.student_id) FROM enrollments e JOIN visible v ON v.id=e.student_id WHERE e.enrollment_kind='NEW' AND e.status<>'CANCELLED') new_enrollments,
+            (SELECT count(DISTINCT e.student_id) FROM enrollments e JOIN visible v ON v.id=e.student_id WHERE e.enrollment_kind IN ('NEW','TRANSFER_IN') AND e.status<>'CANCELLED') new_enrollments,
             (SELECT count(DISTINCT e.student_id) FROM enrollments e JOIN visible v ON v.id=e.student_id WHERE e.enrollment_kind='REENROLLMENT' AND e.status<>'CANCELLED') reenrollments,
             (SELECT count(DISTINCT v.family_id) FROM visible v) families,
             (SELECT count(DISTINCT f.id) FROM families f JOIN visible v ON v.family_id=f.id WHERE f.contact_status='TO_COMPLETE') families_to_complete,
@@ -583,7 +583,7 @@ class PostgresSchoolingRepository:
           (SELECT g.full_name FROM family_guardians fg JOIN guardians g ON g.id=fg.guardian_id WHERE fg.school_id=f.school_id AND fg.family_id=f.id AND fg.active ORDER BY fg.is_primary DESC,fg.created_at LIMIT 1) primary_responsible,
           (SELECT g.phone FROM family_guardians fg JOIN guardians g ON g.id=fg.guardian_id WHERE fg.school_id=f.school_id AND fg.family_id=f.id AND fg.active ORDER BY fg.is_primary DESC,fg.created_at LIMIT 1) primary_responsible_phone,
           (SELECT jsonb_agg(jsonb_build_object('id',g.id,'full_name',g.full_name,'phone',g.phone,'role',fg.role,'is_primary',fg.is_primary) ORDER BY fg.is_primary DESC) FROM family_guardians fg JOIN guardians g ON g.id=fg.guardian_id WHERE fg.school_id=f.school_id AND fg.family_id=f.id AND fg.active) guardians
-          FROM families f WHERE {' AND '.join(conditions)} ORDER BY f.display_name LIMIT :limit OFFSET :offset""")
+          FROM families f WHERE {' AND '.join(conditions)} ORDER BY f.display_name, f.id LIMIT :limit OFFSET :offset""")
         stmt=_bind_scope(stmt,child_params)
         if visible is not None: stmt=stmt.bindparams(bindparam('visible_ids',expanding=True))
         return [_row(r) for r in self.connection.execute(stmt,args).all()]

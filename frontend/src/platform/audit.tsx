@@ -46,7 +46,7 @@ function writeUrl(f: AuditQuery, event: string | null, push = false) {
   if (event) p.set('aevent', event);
   const url = `${window.location.pathname}${p.toString() ? `?${p}` : ''}`;
   const state = {...(history.state || {}), edusyncScope: 'platform', edusyncScreen: 'audit', auditEvent: event || undefined};
-  if (push) history.pushState(state, '', url); else history.replaceState(state, '', url);
+  if (push) history.pushState({...state, edusyncPushed: true}, '', url);   // the top-bar « ‹ » walks back to the list else history.replaceState(state, '', url);
 }
 /** Same action, actor, scope, resource and result, each occurrence within 10 minutes of the previous one. */
 function groupRows(rows: AuditItem[]): AuditItem[][] {

@@ -17,7 +17,8 @@ const MONTHS: Record<string, string> = {janvier: 'Janv', février: 'Févr', mars
 export const short = (label: string) => { const m = MONTHS[label.trim().toLowerCase()]; if (m) return m; const t = label.replace(/^.*?(\d+)(re|e) tranche$/i, 'T$1');
   return t.length <= 9 ? t : `${t.slice(0, 8).trim()}.`; };  // other fees (inscription, articles…): their own band, short axis label
 
-export function RecoveryChart({token, yearId, compact, onOpen}: {token: string; yearId?: string; compact?: boolean; onOpen?: () => void}) {
+export function RecoveryChart({token, yearId, compact, onOpen, onPeriod}: {token: string; yearId?: string; compact?: boolean; onOpen?: () => void; onPeriod?: (periodOrder: number | null, currency: 'CDF' | 'USD') => void}) {
+  const fine = typeof window !== 'undefined' && !!window.matchMedia?.('(hover: hover) and (pointer: fine)').matches;
   const [currency, setCurrency] = useState<'CDF' | 'USD'>('CDF');
   const [data, setData] = useState<Data | null>(null); const [error, setError] = useState(''); const [view, setView] = useState<'chart' | 'table'>('chart');
   const [hover, setHover] = useState<number | null>(null);
@@ -85,7 +86,8 @@ export function RecoveryChart({token, yearId, compact, onOpen}: {token: string; 
               </g>; })}
           </svg></figure>
         {items.map((_, i) => <button key={i} type="button" className="rc-hit" style={{left: x(i) - step / 2, width: step}} aria-label={`${items[i].month_label} : ${num(items[i].recovery_rate)} %`}
-          onMouseEnter={() => setHover(i)} onFocus={() => setHover(i)} onBlur={() => setHover(null)} onClick={e => { e.stopPropagation(); setHover(i); }}/>)}
+          onMouseEnter={() => setHover(i)} onFocus={() => setHover(i)} onBlur={() => setHover(null)}
+          onClick={e => { e.stopPropagation(); if (onPeriod && (fine || hover === i)) onPeriod(num(items[i].ord) < 100 ? num(items[i].ord) : null, currency); else setHover(i); }}/>)}
         {h && hover !== null && <div className="rc-tip" role="status" style={{left: Math.min(Math.max(x(hover) - 110, 0), width - 220)}}>
           <b>{h.month_label}</b>
           <span><em>Taux</em>{num(h.recovery_rate).toLocaleString('fr-FR')} %</span>
@@ -95,6 +97,7 @@ export function RecoveryChart({token, yearId, compact, onOpen}: {token: string; 
           {h.debtors != null && <span><em>Élèves concernés</em>{h.debtors.toLocaleString('fr-FR')}</span>}
           {h.in_order != null && <span><em>Élèves en ordre</em>{h.in_order.toLocaleString('fr-FR')}</span>}
           {h.not_in_order != null && <span><em>Élèves non en ordre</em>{h.not_in_order.toLocaleString('fr-FR')}</span>}
+          {onPeriod && !!h.not_in_order && <span className="rc-tip-go">{fine ? 'Cliquez' : 'Touchez encore'} pour voir ces {h.not_in_order.toLocaleString('fr-FR')} élèves ›</span>}
         </div>}
       </div>}
     {onOpen && <div className="rc-foot"><button type="button" className="rc-link" onClick={onOpen}>Ouvrir le recouvrement détaillé ›</button></div>}

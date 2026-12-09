@@ -1,4 +1,5 @@
 from __future__ import annotations
+from base64 import b64encode
 from io import BytesIO
 from hashlib import sha256
 from fastapi import APIRouter,Depends,HTTPException,Query,Request
@@ -29,6 +30,19 @@ def catalog(actor:ActorContext=Depends(require_school_actor)):
 
 @router.get("/student-import-template.xlsx")
 def student_import_template(academic_year_id:UUID|None=Query(None),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
+    data = _student_template(actor, services, academic_year_id)
+    return StreamingResponse(BytesIO(data), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                             headers={"Content-Disposition": 'attachment; filename="modele_import_eleves_edusync.xlsx"'})
+
+
+@router.get("/student-import-template/offline-copy")
+def student_template_copy(academic_year_id: UUID | None = None, actor: ActorContext = Depends(require_school_actor),
+                          services: AppServices = Depends(get_services)):
+    data = _student_template(actor, services, academic_year_id)
+    return {"data": b64encode(data).decode("ascii")}
+
+
+def _student_template(actor: ActorContext, services: AppServices, academic_year_id: UUID | None) -> bytes:
     _need(actor,"documents.student_import_template.export")
     # Exporting a class template is a data read: never enumerate classes
     # outside the export capability's explicit SECTION/CLASS grants.
@@ -61,8 +75,7 @@ def student_import_template(academic_year_id:UUID|None=Query(None),actor:ActorCo
             if class_codes and not schoolwide:
                 stmt = stmt.bindparams(bindparam("class_codes", expanding=True))
             classes=[row[0] for row in conn.execute(stmt, params).all()]
-    data=student_import_template_xlsx(school_name="EduSync École",classes=classes)
-    return StreamingResponse(BytesIO(data),media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",headers={"Content-Disposition":'attachment; filename="modele_import_eleves_edusync.xlsx"'})
+    return student_import_template_xlsx(school_name="EduSync École", classes=classes)
 
 
 # --- Object storage: logo, archive, signed links (local closure 2026-10) -----------------------------

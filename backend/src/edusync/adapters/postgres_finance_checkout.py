@@ -52,13 +52,15 @@ class PostgresFinanceCheckoutRepository:
   rows=self.conn.execute(text('''SELECT id,label,currency,net_amount,paid_amount,periodicity,period_label,period_order,sequence_group,sequence_order FROM finance_charges WHERE school_id=:sid AND enrollment_id=:eid AND status='ACTIVE' ORDER BY currency,coalesce(period_order,0),due_date NULLS LAST,label'''),{'sid':str(school_id),'eid':str(enrollment_id)}).mappings().all()
   charges=self._cash_payable(school_id,rows); elig=sequential_eligibility(charges)
   enrollment_exceptions=self._enrollment_month_exceptions(school_id,enrollment_id)
-  from edusync.modules.finance_checkout.domain.models import predecessors
-  preds=predecessors(charges)
+  from edusync.modules.finance_checkout.domain.models import predecessors,month_siblings
+  preds=predecessors(charges); together=month_siblings(charges)
   # Settled charges (paid, exempted or regularized outside cash) still order the sequential chain but are not offered.
   # 'requires': unsettled earlier periods that must be selected with this one (Desktop: consecutive periods, one receipt).
   return [{**dict(r),'remaining':str(c.remaining),'eligible':True if c.id in enrollment_exceptions else elig[c.id][0],
            'lock_reason':None if c.id in enrollment_exceptions else elig[c.id][1],
-           'requires':[] if c.id in enrollment_exceptions else [str(x) for x in preds[c.id]]}
+           'requires':[] if c.id in enrollment_exceptions else [str(x) for x in preds[c.id]],
+           # the other fees of the same month: selected with this one, paid together (owner 2026-11-29)
+           'together':[str(x) for x in together[c.id]]}
           for r,c in zip(rows,charges) if c.remaining>0]
  def anticipation(self,school_id:UUID,enrollment_id:UUID,currency:str):
   # A plan is offered by the school; a parent does not need prior enrollment.
@@ -86,7 +88,8 @@ class PostgresFinanceCheckoutRepository:
   due=due if due is not None else PostgresFeeScheduleRepository(self.conn).registration_bundle_due(school_id,enrollment_id)
   if not due['ready']:return set()
   codes={canonical_fee_code(i['fee_code']) for i in due['bundle'] if i['month'] and is_tuition_code(i['fee_code'])}
-  return {UUID(i['charge_id']) for i in due['items'] if canonical_fee_code(i['fee_code']) in codes and Decimal(i['balance'])>0}
+  # a deferred June stays payable whenever the family brings the money (never queued behind September…May)
+  return {UUID(i['charge_id']) for i in [*due['items'],*due.get('deferred',[])] if canonical_fee_code(i['fee_code']) in codes and Decimal(i['balance'])>0}
  def _registration_bundle_first(self,school_id,enrollment_id,charges,charge_ids,amount,due=None):
   # Desktop finance_checkout (parity lot L4): while the registration bundle is due, no unrelated fee may leapfrog it; one
   # checkout may settle the whole bundle plus other fees in one shot.
@@ -101,7 +104,7 @@ class PostgresFinanceCheckoutRepository:
   for c in sorted(selected,key=lambda x:(x.chain or '',x.order,str(x.id))):
    alloc=min(left,c.remaining);covered[str(c.id)]=alloc;left-=alloc
   if any(covered.get(i['charge_id'],Decimal('0'))<Decimal(i['balance']) for i in outstanding):
-   raise ValueError("Les obligations exigées à l'inscription doivent être soldées avant les autres frais")
+   raise ValueError("Les obligations exigées à l'inscription doivent être soldées avant les autres frais. Si la famille paiera plus tard, la direction peut les reporter depuis la fiche de l'élève.")
  def _apply_payment_policy(self,school_id,rows,charges,charge_ids,amount,mode,use_anticipation,enrollment_exceptions=()):
   # Desktop finance_checkout (parity lot L5): accepted modes, future months, partial payments and minimum deposit, advance.
   from edusync.adapters.postgres_settings import PostgresSettingsRepository
@@ -115,9 +118,15 @@ class PostgresFinanceCheckoutRepository:
    raise ValueError("Le paiement d'un mois futur est désactivé par la politique de l'école")
   if use_anticipation:return
   left=Decimal(str(amount));minimum=Decimal(str(policy['partial_min_amount'] or 0))
+  # Owner 2026-12-07: money beyond the months paid in full spills onto the next month of the same sequence, which may stay
+  # partly paid (« le dernier mois rempli peut rester partiel ») even where the school refuses partial payments or sets a
+  # minimum deposit: the parent paid MORE than the month, never less. A partial first month keeps the school's rules.
+  settled_before:dict={}
   for c in sorted((x for x in charges if x.id in selected),key=lambda x:(x.chain or '',x.order,str(x.id))):
    if left<=0:break
    n=min(left,c.remaining);left-=n
+   if n>=c.remaining and c.chain:settled_before[c.chain]=min(settled_before.get(c.chain,c.order),c.order)
+   if 0<n<c.remaining and c.chain and settled_before.get(c.chain,c.order)<c.order:continue
    if 0<n<c.remaining:
     if not policy['partial_payments_enabled']:raise ValueError("Les paiements partiels ne sont pas autorisés par la politique de l'école")
     if minimum>0 and n<minimum:raise ValueError(f"L'acompte minimum autorisé est de {minimum:,.2f}".replace(',',' '))
@@ -125,7 +134,8 @@ class PostgresFinanceCheckoutRepository:
   # N3-B / G-CAI-4: no collection on a school cash day closed globally (Desktop: "La caisse du jour est clôturée").
   from edusync.adapters.postgres_cash_integrity import PostgresCashIntegrityRepository
   day=self.conn.execute(text("SELECT business_date FROM finance_cash_sessions WHERE id=:id"),{'id':str(session_id)}).scalar_one()
-  PostgresCashIntegrityRepository(self.conn).require_day_open(school_id,day)
+  ci=PostgresCashIntegrityRepository(self.conn);ci.require_day_open(school_id,day)
+  ci.require_session_of_today(day)          # 2026-11-27: never into the forgotten session of a past day
  def collect(self,school_id:UUID,user_id:UUID,membership_id:UUID,enrollment_id:UUID,charge_ids:list[UUID],amount:Decimal,currency:str,idempotency_key:str,use_anticipation:bool=False,mode:str='CASH',reference:str|None=None):
   self._lock_idempotency_key(school_id,idempotency_key)
   existing=self.conn.execute(text('SELECT id,receipt_number,amount,currency,enrollment_id FROM finance_payments WHERE school_id=:sid AND idempotency_key=:k'),{'sid':str(school_id),'k':idempotency_key}).mappings().first()
@@ -162,11 +172,11 @@ class PostgresFinanceCheckoutRepository:
   self.conn.execute(text('INSERT INTO finance_payments(id,school_id,enrollment_id,cash_session_id,actor_user_id,amount,currency,receipt_number,idempotency_key,payment_mode,payment_reference) VALUES(:id,:sid,:eid,:cs,:uid,:a,:cur,:r,:k,:mode,:ref)'),{'mode':mode,'ref':(reference or '').strip()[:80] or None,'id':str(pid),'sid':str(school_id),'eid':str(enrollment_id),'cs':str(session),'uid':str(user_id),'a':amount,'cur':currency,'r':receipt,'k':idempotency_key})
   left=normal; details=[]
   selected_set=set(charge_ids)
-  for c in sorted((x for x in charges if x.id in selected_set),key=lambda x:(x.chain or '',x.order,str(x.id))):
-   if left<=0:break
-   alloc=min(left,c.remaining)
+  from edusync.modules.finance_checkout.domain.models import allocate,month_siblings
+  linked=month_siblings(charges)
+  for c,alloc in allocate((x for x in charges if x.id in selected_set),left):
    if alloc>0:
-    aid=uuid4();self.conn.execute(text('INSERT INTO finance_payment_allocations(id,school_id,payment_id,charge_id,amount) VALUES(:id,:sid,:p,:c,:a)'),{'id':str(aid),'sid':str(school_id),'p':str(pid),'c':str(c.id),'a':alloc});self.conn.execute(text('UPDATE finance_charges SET paid_amount=paid_amount+:a,updated_at=now() WHERE id=:id'),{'a':alloc,'id':str(c.id)});left-=alloc;details.append({'label':c.period_label or c.label,'amount':str(alloc)})
+    aid=uuid4();self.conn.execute(text('INSERT INTO finance_payment_allocations(id,school_id,payment_id,charge_id,amount) VALUES(:id,:sid,:p,:c,:a)'),{'id':str(aid),'sid':str(school_id),'p':str(pid),'c':str(c.id),'a':alloc});self.conn.execute(text('UPDATE finance_charges SET paid_amount=paid_amount+:a,updated_at=now() WHERE id=:id'),{'a':alloc,'id':str(c.id)});left-=alloc;details.append({'label':c.label if linked.get(c.id) else (c.period_label or c.label),'amount':str(alloc)})
   advance_detail=None
   if advance>0:
    target=(plan.get('rules_json') or {}).get('target_summary') if isinstance(plan.get('rules_json'),dict) else None
@@ -351,7 +361,12 @@ class CheckoutGuidance:
      return {'ready':True,'kind':'INSCRIPTION','label':"Conditions d'inscription",'currency':cur,'allocations':ids,'total':str(sum(Decimal(x['amount']) for x in ids))}
    due=[r for r in rows if not r['is_future']]
    if due:
-    f=due[0];return {'ready':True,'kind':'ECHEANCE','label':f['label'],'currency':f['currency'],'allocations':[{'charge_id':f['id'],'amount':str(f['balance'])}],'total':str(f['balance'])}
+    f=due[0]
+    # the whole month: minerval and its linked fees of the same month (frais de pratique, frais connexes), paid together
+    from edusync.shared.domain.fee_codes import is_tuition_code
+    month=[r for r in due if r['currency']==f['currency'] and r['due_date']==f['due_date'] and is_tuition_code(r['fee_code']) and is_tuition_code(f['fee_code'])] or [f]
+    return {'ready':True,'kind':'ECHEANCE','label':f['label'],'currency':f['currency'],'allocations':[{'charge_id':r['id'],'amount':str(r['balance'])} for r in month],
+            'total':str(sum((r['balance'] for r in month),Decimal('0')))}
    f=rows[0]
    return {'ready':False,'reason':'Aucune échéance actuellement exigible. Le prochain frais est futur.','next':{'charge_id':f['id'],'label':f['label'],'balance':str(f['balance']),'currency':f['currency']},'allocations':[],'total':'0'}
   def suggest(self,school_id,enrollment_id,amount,currency,selected=None,include_future=False)->list[dict]:

@@ -88,3 +88,130 @@ it('sign-out or a server revocation erases the school context and every cached r
   expect(await m.cachedPlatformRead(url)).toBeNull();
   expect((await fresh()).restoreOfflineContext()?.kind).toBe('SCHOOL');
 });
+
+
+it('conserve FC et USD uniquement dans les classes autorisees', async()=>{
+  const m=await fresh();
+  m.rememberSchoolContext({...school,permissions:['students.read','students.account.read']});
+  const {platformSnapshot}=await import('../src/offline/store');
+  const {studentAccountScopePath}=await import('../src/offline/screen_copies');
+  const scope=m.knownSchool()!.scope, year='annee-test', classId='classe-test';
+  const id='11111111-1111-4111-8111-111111111111';
+  const save=(path:string,body:unknown)=>platformSnapshot(scope,path,JSON.stringify(body),400);
+  await save('/api/v1/schooling/students?limit=200&offset=0',
+    {items:[{id,class_id:classId,academic_year_id:year}],has_more:false});
+  for(const [currency,due,paid] of [['CDF',1500000,1000000],['USD',2500,1200]] as const){
+    await save('/api/v1/finance/recovery/class-offline-pack?'+new URLSearchParams({class_id:classId,currency,year_id:year}),
+      {currency,class_label:'Classe de recette',fees:[{label:'Minerval',periods:[{key:'mois',label:'Mois de recette'}]}],
+        students:[{student_id:id,matricule:'M-1',student_name:'Eleve de recette',cells:{mois:[due,paid]}}]});
+  }
+  const account=new URL(`/api/v1/finance/reports/students/${id}/account`,location.origin);
+  await save(studentAccountScopePath(year),{school_wide:false,classes:[{id:'autre-classe'}]});
+  expect(await m.cachedPlatformRead(account)).toBeNull();
+  await save(studentAccountScopePath(year),{school_wide:false,classes:[{id:classId}]});
+  const response=await m.cachedPlatformRead(account);
+  const data=await response?.json();
+  expect(data?.class_copy_currencies).toEqual(['CDF','USD']);
+  expect(data.summary.map((row:{currency:string;paid:string})=>[row.currency,row.paid])).toEqual([['CDF','10000.00'],['USD','12.00']]);
+  expect(new Set(data.charges.map((row:{id:string})=>row.id)).size).toBe(2);
+});
+
+
+it('ouvre une fiche complète de la deuxième page dans la session qui a préparé la copie', async()=>{
+  const m=await fresh();
+  m.rememberSchoolContext({...school, permissions:['students.read']});
+  const {studentDetailPageUrl,STUDENT_DETAIL_PAGE}=await import('../src/offline/directory');
+  const id='22222222-2222-4222-8222-222222222222';
+  const target=new URL('/api/v1/schooling/students/'+id,location.origin);
+  const data={id,enrollments:[{id:'inscription-fictive'}],history:[{id:'mouvement-fictif'}]};
+  const save=(offset:number, body:unknown)=>m.rememberPlatformRead(
+    new URL(studentDetailPageUrl(offset),location.origin),
+    new Response(JSON.stringify(body),{headers:{'Content-Type':'application/json'}}));
+  await save(0,{items:[],offset:0,has_more:true});
+  await save(STUDENT_DETAIL_PAGE,{items:[data],offset:STUDENT_DETAIL_PAGE,has_more:false});
+  expect(await (await m.cachedPlatformRead(target))?.json()).toEqual(data);
+  expect(await m.cachedPlatformRead(target,'autre-session')).toBeNull();
+});
+
+
+it('réserve le PDF local de la fiche au droit d’impression', async()=>{
+  const m=await fresh();
+  const {studentDocumentPageUrl,STUDENT_DOCUMENT_PAGE}=await import('../src/offline/directory');
+  const id='33333333-3333-4333-8333-333333333333';
+  const target=new URL('/api/v1/schooling/students/'+id+'/offline-copy',location.origin);
+  const entry={id,data:'JVBERg=='};
+  const save=(offset:number,body:unknown)=>m.rememberPlatformRead(
+    new URL(studentDocumentPageUrl(offset),location.origin),
+    new Response(JSON.stringify(body),{headers:{'Content-Type':'application/json'}}));
+  m.rememberSchoolContext({...school,permissions:['students.read']});
+  await save(0,{items:[entry],offset:0,has_more:false});
+  expect(await m.cachedPlatformRead(target)).toBeNull();
+  m.rememberSchoolContext({...school,permissions:['students.read','students.profile.print_pdf']});
+  await save(0,{items:[],offset:0,has_more:true});
+  await save(STUDENT_DOCUMENT_PAGE,{items:[entry],offset:STUDENT_DOCUMENT_PAGE,has_more:false});
+  expect(await (await m.cachedPlatformRead(target))?.json()).toEqual(entry);
+});
+
+
+it('sépare l’année active, une année choisie, tout l’historique et les copies interrompues', async()=>{
+  const m=await fresh();
+  m.rememberSchoolContext({...school,permissions:['students.read']});
+  const {directoryPageUrl}=await import('../src/offline/directory');
+  const save=(year:Parameters<typeof directoryPageUrl>[1],items:unknown[],has_more=false)=>m.rememberPlatformRead(
+    new URL(directoryPageUrl(0,year),location.origin),
+    new Response(JSON.stringify({items,has_more}),{headers:{'Content-Type':'application/json'}}));
+  await save({},[{id:'active',primary_responsible:'Parent de recette'}]);
+  await save({academicYearId:'ancienne'},[{id:'ancien',primary_responsible:'Parent de recette'}]);
+  await save({academicYearId:'vide'},[]);
+  await save({academicYearId:'inachevee'},[{id:'partiel'}],true);
+  await save({allYears:true},[{id:'historique',primary_responsible:'Parent de recette'}]);
+  const load=(query:string)=>m.cachedPlatformRead(new URL('/api/v1/schooling/students?'+query,location.origin));
+  expect((await (await load('q=parent'))?.json()).items.map((r:{id:string})=>r.id)).toEqual(['active']);
+  expect((await (await load('q=parent&academic_year_id=ancienne'))?.json()).items.map((r:{id:string})=>r.id)).toEqual(['ancien']);
+  expect((await (await load('q=parent&all_years=true'))?.json()).items.map((r:{id:string})=>r.id)).toEqual(['historique']);
+  expect((await (await load('q=parent&academic_year_id=vide'))?.json()).items).toEqual([]);
+  expect(await load('q=parent&academic_year_id=inachevee')).toBeNull();
+});
+
+
+it('filtre le registre local des inscriptions dans le périmètre d’export', async()=>{
+  const m=await fresh();
+  const {enrollmentRegisterCopyPath}=await import('../src/offline/screen_copies');
+  const target=new URL('/api/v1'+enrollmentRegisterCopyPath('annee','secondaire','classe-2'),location.origin);
+  const source=new URL('/api/v1'+enrollmentRegisterCopyPath('annee'),location.origin);
+  const first={section_id:'secondaire',class_id:'classe-1',cells:['A']};
+  const second={section_id:'secondaire',class_id:'classe-2',cells:['B']};
+  const third={section_id:'primaire',class_id:'classe-2',cells:['C']};
+  const save=()=>m.rememberPlatformRead(source,new Response(JSON.stringify({items:[first,second,third]}),
+    {headers:{'Content-Type':'application/json'}}));
+  m.rememberSchoolContext({...school,permissions:['students.read']});
+  await save();
+  expect(await m.cachedPlatformRead(target)).toBeNull();
+  m.rememberSchoolContext({...school,permissions:['enrollments.export']});
+  await save();
+  expect(await (await m.cachedPlatformRead(target))?.json()).toEqual({items:[second]});
+});
+
+
+it('filtre les familles à exporter dans une copie dédiée, y compris par responsable', async()=>{
+  const m=await fresh();
+  const {familyPageUrl,FAMILY_PAGE}=await import('../src/offline/directory');
+  const target=new URL('/api/v1/schooling/families/offline-export-rows?q=secondaire',location.origin);
+  const record={cells:['FICTIF'],guardians:[{full_name:'Contact secondaire'}]};
+  const save=(offset:number,items:unknown[],has_more:boolean)=>m.rememberPlatformRead(
+    new URL(familyPageUrl(offset,true),location.origin),
+    new Response(JSON.stringify({items,offset,has_more}),{headers:{'Content-Type':'application/json'}}));
+  m.rememberSchoolContext({...school,permissions:['families.read']});
+  await save(0,[record],false);
+  expect(await m.cachedPlatformRead(target)).toBeNull();
+  m.rememberSchoolContext({...school,permissions:['families.directory.export']});
+  await save(0,[],true);
+  expect(await m.cachedPlatformRead(target)).toBeNull();
+  await save(FAMILY_PAGE,[record],false);
+  expect(await (await m.cachedPlatformRead(target))?.json()).toMatchObject({items:[record]});
+  // Owner, 2026-12-08: the printed letterhead (address, phone, e-mail) kept with the first page reaches the offline PDF.
+  const identity={name:'École fictive',phone:'+243 990 000 000',email:'ecole@exemple.test'};
+  await m.rememberPlatformRead(new URL(familyPageUrl(0,true),location.origin),
+    new Response(JSON.stringify({items:[],offset:0,has_more:true,school:identity}),{headers:{'Content-Type':'application/json'}}));
+  expect(await (await m.cachedPlatformRead(target))?.json()).toMatchObject({school:identity});
+});

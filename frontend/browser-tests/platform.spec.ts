@@ -34,7 +34,8 @@ for(const role of roles){
     await page.keyboard.press('Tab');await expect(page.locator('.es-side')).toHaveClass(/es-peek/);
     await page.keyboard.press('Escape');await expect(page.locator('.es-side')).not.toHaveClass(/es-peek/);
     await page.setViewportSize({width:360,height:800});
-    await page.getByRole('button',{name:'Ouvrir le menu',exact:true}).click();
+    // 1.3.1: below the first screen the top bar shows « ‹ » (as in the school space); the menu opens from « Plus » (bottom bar, on every screen).
+    await page.getByRole('button',{name:'Tous les modules',exact:true}).click();
     const drawer=page.getByRole('dialog',{name:'Menu EduSync'});await expect(drawer).toBeVisible();
     await expect.poll(()=>drawer.evaluate(e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth;})).toBe(true);
     for(const key of Object.keys(labels))await expect(drawer.getByRole('button',{name:labels[key],exact:true})).toHaveCount(role.keys.includes(key)?1:0);

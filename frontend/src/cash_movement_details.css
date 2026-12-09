@@ -1,0 +1,8 @@
+.cashMovementDetails{min-width:0;width:100%;overflow-wrap:anywhere}
+.cashMovementDetails summary{display:list-item;min-height:44px;padding:10px 0;cursor:pointer;color:#174578;font-weight:700}
+.cashMovementDetails dl{margin:0;padding:10px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;background:#f2f6fb;border-radius:10px}
+.cashMovementDetails dt{color:#475467;font-size:12px}
+.cashMovementDetails dd{margin:0;font-size:14px;color:#172b49}
+.cd-row>.cashMovementDetails{grid-column:1/-1}
+.dayOps li>.cashMovementDetails{flex-basis:100%}
+@media(max-width:380px){.cashMovementDetails dl{grid-template-columns:minmax(0,1fr)}}

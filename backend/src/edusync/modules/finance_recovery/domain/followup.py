@@ -41,7 +41,10 @@ def default_column(register: dict[str, Any], today: date | None = None) -> str |
             if d and (k not in due or d < due[k]):
                 due[k] = d
     monthly = [c for c in cols if c["group"] == "MONTHLY"]
-    passed = [c for c in monthly if due.get(c["key"]) and due[c["key"]] <= today]
+    # RDC rule (owner, 2026-12-01): a school month is paid after it is consumed. On 2 December the recovery covers
+    # September → November; December stays payable in advance and becomes due on 1 January. A month counts as passed
+    # only when its calendar month is over, whatever day of the month the school set as due date.
+    passed = [c for c in monthly if due.get(c["key"]) and (due[c["key"]].year, due[c["key"]].month) < (today.year, today.month)]
     if passed:
         return max(passed, key=lambda c: c["order"])["key"]
     return (monthly or cols)[0]["key"]
@@ -81,3 +84,19 @@ def class_followup(register: dict[str, Any], column_key: str, cumulative: bool =
             "title": f"{fee} — {'jusqu’à ' if cumulative and len(scope) > 1 else ''}{target['label']}",
             "counts": counts, "expected": str(expected), "remaining": str(remaining),
             "rate": float(round((expected - remaining) * 100 / expected, 1)) if expected > 0 else 0.0, "rows": rows}
+
+def offline_pack(register):
+    """Compact financial cells for every period, in integer hundredths of the currency."""
+    students = []
+    for st in register.get("students") or []:
+        cells = {}
+        for key, cell in (st.get("cells") or {}).items():
+            if cell.get("status_label"):
+                continue
+            net = _d(cell.get("net"))
+            settled = min(net, _d(cell.get("paid")) + _d(cell.get("advance")))
+            cells[key] = (int(net * 100), int(settled * 100))
+        students.append({**{key: st.get(key) for key in ("student_id", "student_name", "matricule")},
+                         "terminal": (st.get("terminal") or {}).get("type"), "cells": cells})
+    return {"fees": fee_groups(register["columns"]), "default_column": default_column(register),
+            "students": students, "class_label": register["class_label"], "currency": register["currency"]}

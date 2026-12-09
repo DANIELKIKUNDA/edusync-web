@@ -37,6 +37,28 @@ it('offline: a payment and an enrollment are kept on the device with their key, 
   expect(network).not.toHaveBeenCalled();
 });
 
+it('conserve le reçu du paiement en attente après réouverture et isole les comptes', async () => {
+  const {outbox} = await setup();
+  const scope = outbox.outboxScope();
+  await outbox.savePack({
+    generatedAt: '2026-12-02T10:00:00Z',
+    people: [{enrollment_id: 'e1', last_name: 'Exemple', first_name: 'Élève', class_label: '6e'}],
+    balances: {e1: [{id: 'c1', label: 'Minerval'}]},
+  });
+  const request = await outbox.enqueueWrite('/api/v1/finance/checkout/collect', 'POST',
+    JSON.stringify({enrollment_id: 'e1', charge_ids: ['c1'], amount: '12000', currency: 'CDF'}), 'receipt-1');
+  vi.resetModules();
+  const reopened = await import('../src/offline/outbox');
+  reopened.configureOutbox(scope, () => token);
+  expect((await reopened.listOutbox())[0].provisionalReceipt).toEqual({
+    operationId: request.id, queuedAt: request.createdAt,
+    lines: [{child: 'Exemple Élève', classLabel: '6e', labels: ['Minerval'], amount: '12000', currency: 'CDF'}],
+  });
+  reopened.configureOutbox(scope + '-autre', () => token);
+  expect(await reopened.listOutbox()).toEqual([]);
+  expect(network).not.toHaveBeenCalled();
+});
+
 it('back online: replayed in order with the SAME key; a server refusal is kept « à vérifier » with its reason', async () => {
   const {session, outbox, resilientFetch} = await setup();
   await resilientFetch('/api/v1/finance/checkout/collect', {method: 'POST', headers: {'Idempotency-Key': 'pay-A'}, body: JSON.stringify({amount: '15000', currency: 'CDF'})});

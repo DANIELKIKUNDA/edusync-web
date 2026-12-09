@@ -6,7 +6,7 @@ const permissions=['finance.checkout.collect','finance.checkout.search','finance
 const person={student_id:'student-1',family_id:'family-1',matricule:'EDU-001',last_name:'KIKUNDA',middle_name:'',first_name:'Daniel',family_name:'Foyer Kikunda',enrollment_id:'enrollment-1',class_label:'2e CG'};
 
 test('caissier mobile : recherche, montant unique, paiement et confirmation sans scroll horizontal',async({page})=>{
-  await page.setViewportSize({width:375,height:812});
+  await page.setViewportSize({width:360,height:780});
   let paid=false,collections=0;
   await page.route('**/api/**',async route=>{
     const req=route.request();const path=new URL(req.url()).pathname.replace('/api/v1','');
@@ -41,8 +41,11 @@ test('caissier mobile : recherche, montant unique, paiement et confirmation sans
   await expect(transaction.getByText('50 000 FC').first()).toBeVisible();
   await page.getByRole('button',{name:'Fermer la transaction'}).first().click();
   const pay=dock.getByRole('button',{name:/Encaisser 50\s000\sFC/});
-  const box=await pay.boundingBox();expect(box).not.toBeNull();expect(box!.y+box!.height).toBeLessThanOrEqual(812);
+  const box=await pay.boundingBox();expect(box).not.toBeNull();expect(box!.y+box!.height).toBeLessThanOrEqual(780);
   await pay.click();
+  // 2026-11-30: the summary sheet, then « Confirmer » (nothing recorded before)
+  expect(collections).toBe(0);
+  await page.getByRole('button',{name:/^Confirmer/}).click();
   await expect(dock.getByText(/Reçu REC-001/)).toBeVisible();
   expect(collections).toBe(1);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);

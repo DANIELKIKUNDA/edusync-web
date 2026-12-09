@@ -1,4 +1,5 @@
 import {ReceiptPrintSettings} from './platform/receipt_print_settings';
+import {useBackLayer} from './platform/mobile_back';
 import { friendlyError } from './platform/errors';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {toast} from 'sonner';
@@ -28,6 +29,7 @@ function History({token,canOpen,initialQuery='',codeFilter='',onClearCode}:{toke
  useEffect(()=>{if(!live)setData(null);documentHistory(token,0,scope).then(setData).catch(e=>setError(friendlyError(e)))},[token,scope,live]);
  async function more(){if(!data)return;try{const n=await documentHistory(token,data.offset+data.limit,scope);setData({...n,items:[...data.items,...n.items]})}catch(e){setError(friendlyError(e))}}
  async function open(d:ArchivedDocument){try{setBusy(d.id);const l=await documentLink(token,d.id);if(d.format==='PDF'){const response=await fetch(l.url,{credentials:'same-origin',cache:'no-store'});if(!response.ok)throw new Error('Document indisponible');setViewer({url:URL.createObjectURL(await response.blob()),title:d.title,fileName:d.file_name||'document.pdf'})}else window.open(l.url,'_blank','noopener')}catch(e){setError(friendlyError(e))}finally{setBusy('')}}
+ useBackLayer(!!viewer,()=>setViewer(null));   // phone back / top-bar « ‹ » closes the viewer (2026-12-06)
  useEffect(()=>{if(!viewer)return;const close=(e:KeyboardEvent)=>{if(e.key==='Escape')setViewer(null)};window.addEventListener('keydown',close);return()=>window.removeEventListener('keydown',close)},[viewer]);
  useEffect(()=>()=>{if(viewer?.url)URL.revokeObjectURL(viewer.url)},[viewer?.url]);
  const items=(data?.items||[]).filter(d=>(!codeFilter||familyOf(d.document_code)?.code===codeFilter||d.document_code===codeFilter)&&(!q||`${d.title} ${d.file_name||''}`.toLowerCase().includes(q.toLowerCase())));

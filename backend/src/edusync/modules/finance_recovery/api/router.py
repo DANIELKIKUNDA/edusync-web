@@ -20,9 +20,12 @@ def load(actor,services,year_id,currency):
         if not y:raise HTTPException(409,'Année scolaire introuvable')
         scopes=actor.scopes_for('finance.recovery.monthly.read'); rows=repo.monthly(actor.school_id,y['id'],currency,scopes=scopes);return y,repo.school_identity(actor.school_id),rows,monthly_total(rows)
 from edusync.modules.documents.application.object_store import archive_generated_tx
+def _printed(school):
+    """Letterhead text kept with the screen (owner, 09/12/2026): offline, the device draws the same PDF header. No storage key."""
+    return {k:(school or {}).get(k) for k in ('name','address','city','province','phone','email','motto')}
 @router.get('/monthly')
 def monthly(year_id:UUID|None=None,currency:str=Query('CDF',pattern='^(CDF|USD)$'),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
-    need(actor,'finance.recovery.monthly.read');y,_,rows,total=load(actor,services,year_id,currency);return {'academic_year':{k:str(v) for k,v in y.items()},'currency':currency,'items':rows,'total':total}
+    need(actor,'finance.recovery.monthly.read');y,s,rows,total=load(actor,services,year_id,currency);return {'academic_year':{k:str(v) for k,v in y.items()},'currency':currency,'items':rows,'total':total,'school':_printed(s)}
 # Existing VF-01 export rights are deliberately reused; no fictitious global export permission is introduced.
 @router.get('/monthly.pdf')
 def pdf(year_id:UUID|None=None,currency:str=Query('CDF',pattern='^(CDF|USD)$'),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
@@ -55,10 +58,10 @@ def _register_load(actor,services,year_id,class_id,currency):
         _guard_class(repo,actor,class_id)
         d=repo.class_register(actor.school_id,y['id'],class_id,currency)
         if not d:raise HTTPException(404,'Classe introuvable')
-        return y,repo.school_identity(actor.school_id),d
+        return y,repo.register_identity(actor.school_id),d
 @router.get('/class-register')
 def class_register(class_id:UUID,year_id:UUID|None=None,currency:str=Query('CDF',pattern='^(CDF|USD)$'),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
-    need(actor,'finance.recovery.monthly.read');y,_,d=_register_load(actor,services,year_id,class_id,currency);return {'academic_year':{'id':str(y['id']),'label':y['label']},**d}
+    need(actor,'finance.recovery.monthly.read');y,s,d=_register_load(actor,services,year_id,class_id,currency);return {'academic_year':{'id':str(y['id']),'label':y['label']},**d,'school':_printed(s)}
 @router.get('/class-register.pdf')
 def class_register_pdf_route(class_id:UUID,year_id:UUID|None=None,currency:str=Query('CDF',pattern='^(CDF|USD)$'),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
     need(actor,'finance.recovery.monthly.read');need(actor,'finance.views.vf01.export');y,s,d=_register_load(actor,services,year_id,class_id,currency);data=class_register_pdf(school=s,year_label=y['label'],data=d);archive_generated_tx(services,actor,data=data,fmt='PDF',required_capability='finance.recovery.monthly.read',document_code=f'finance.recovery.class_register.{class_id}.{currency}',title=f'Registre de classe ({currency})',file_name=f'registre_classe_{currency}.pdf',academic_year_id=y['id']);return StreamingResponse(BytesIO(data),media_type='application/pdf',headers={'Content-Disposition':'inline; filename="registre_classe.pdf"'})
@@ -74,7 +77,7 @@ def class_register_bundle(fmt:str,scope:str=Query('section',pattern='^(section|s
     with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
         repo=PostgresFinanceRecoveryRepository(conn);y=repo.year(actor.school_id,year_id)
         if not y:raise HTTPException(409,'Année scolaire introuvable')
-        school=repo.school_identity(actor.school_id);classes=repo.classes(actor.school_id,y['id'])
+        school=repo.register_identity(actor.school_id);classes=repo.classes(actor.school_id,y['id'])
         if scope=='section':classes=[c for c in classes if c['section_id']==section_id]
         v=_visible(repo,actor);classes=[c for c in classes if v is None or c['id'] in v]
         registers=[repo.class_register(actor.school_id,y['id'],c['id'],currency) for c in classes]
@@ -127,19 +130,32 @@ def _summary_load(actor,services,kind,year_id,currency,class_id=None,section_id=
             total=total_row(rows, sum_counts=True)
             if v is not None:title=("SYNTHÈSE MENSUELLE DE VOTRE PÉRIMÈTRE" if period_order is not None else "SYNTHÈSE DE VOTRE PÉRIMÈTRE")
             else:title=("SYNTHÈSE MENSUELLE GLOBALE DE L'ÉCOLE" if period_order is not None else "SYNTHÈSE GLOBALE DE L'ÉCOLE")
-        return y,school,rows,total,title
-@router.get('/summary/{kind}')
-def summary(kind:str,year_id:UUID|None=None,class_id:UUID|None=None,section_id:UUID|None=None,fee_type_id:UUID|None=None,period_order:int|None=Query(None,ge=1,le=12),currency:str=Query('CDF',pattern='^(CDF|USD)$'),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
-    if kind not in ('class','section','school'):raise HTTPException(404,'Synthèse inconnue')
-    need(actor,'finance.recovery.monthly.read');y,_,rows,total,title=_summary_load(actor,services,kind,year_id,currency,class_id,section_id,period_order,fee_type_id);return {'academic_year':{'id':str(y['id']),'label':y['label']},'title':title,'items':rows,'total':total,'currency':currency}
+        lab=repo.summary_scope(actor.school_id,y['id'],class_id=class_id if kind=='class' else None,section_id=section_id if kind=='section' else None,
+                               fee_type_id=fee_type_id if kind!='class' else None,period_order=period_order if kind!='class' else None)
+        return y,school,rows,total,title,summary_scope_line(kind,lab)
+def summary_scope_line(kind,lab):
+    """« Frais : Minerval · Période : Octobre · Section : Secondaire » — never a synthesis that does not say what it counts."""
+    parts=[]
+    if kind=='class':
+        parts.append(f"Classe : {lab.get('class') or '—'}");parts.append('Frais : tous les frais, mois par mois')
+    else:
+        if kind=='section':parts.append(f"Section : {lab.get('section') or '—'}")
+        parts.append(f"Frais : {lab['fee']}" if lab.get('fee') else 'Frais : tous les frais')
+        parts.append(f"Période : {lab['period']}" if lab.get('period') else "Période : toute l'année")
+    return ' · '.join(parts)
+# 08/12/2026: the export route must come FIRST — otherwise « /summary/school.pdf » reaches summary() as kind='school.pdf' (« Synthèse inconnue »).
 @router.get('/summary/{kind}.{fmt}')
 def summary_export(kind:str,fmt:str,year_id:UUID|None=None,class_id:UUID|None=None,section_id:UUID|None=None,fee_type_id:UUID|None=None,period_order:int|None=Query(None,ge=1,le=12),currency:str=Query('CDF',pattern='^(CDF|USD)$'),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
     if kind not in ('class','section','school') or fmt not in ('pdf','xlsx'):raise HTTPException(404,'Export inconnu')
-    need(actor,'finance.recovery.monthly.read');need(actor,'finance.views.vf01.export');y,s,rows,total,title=_summary_load(actor,services,kind,year_id,currency,class_id,section_id,period_order,fee_type_id);data=summary_pdf(school=s,title=title,year_label=y['label'],currency=currency,rows=rows,total=total) if fmt=='pdf' else summary_xlsx(school=s,title=title,year_label=y['label'],currency=currency,rows=rows,total=total);archive_generated_tx(services,actor,data=data,fmt='PDF' if fmt=='pdf' else 'XLSX',required_capability='finance.recovery.monthly.read',document_code=f'finance.recovery.summary.{kind}.{currency}',title=title.capitalize(),file_name=f'synthese_{kind}_{currency}.{fmt}',academic_year_id=y['id']);return StreamingResponse(BytesIO(data),media_type='application/pdf' if fmt=='pdf' else 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    need(actor,'finance.recovery.monthly.read');need(actor,'finance.views.vf01.export');y,s,rows,total,title,scope=_summary_load(actor,services,kind,year_id,currency,class_id,section_id,period_order,fee_type_id);data=summary_pdf(school=s,title=title,year_label=y['label'],currency=currency,rows=rows,total=total,scope=scope) if fmt=='pdf' else summary_xlsx(school=s,title=title,year_label=y['label'],currency=currency,rows=rows,total=total,scope=scope);archive_generated_tx(services,actor,data=data,fmt='PDF' if fmt=='pdf' else 'XLSX',required_capability='finance.recovery.monthly.read',document_code=f'finance.recovery.summary.{kind}.{currency}',title=title.capitalize(),file_name=f'synthese_{kind}_{currency}.{fmt}',academic_year_id=y['id']);return StreamingResponse(BytesIO(data),media_type='application/pdf' if fmt=='pdf' else 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',headers={'Content-Disposition':f'{"inline" if fmt=="pdf" else "attachment"}; filename="synthese_{kind}_{currency}.{fmt}"'})
 
 
+@router.get('/summary/{kind}')
+def summary(kind:str,year_id:UUID|None=None,class_id:UUID|None=None,section_id:UUID|None=None,fee_type_id:UUID|None=None,period_order:int|None=Query(None,ge=1,le=12),currency:str=Query('CDF',pattern='^(CDF|USD)$'),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
+    if kind not in ('class','section','school'):raise HTTPException(404,'Synthèse inconnue')
+    need(actor,'finance.recovery.monthly.read');y,s,rows,total,title,scope=_summary_load(actor,services,kind,year_id,currency,class_id,section_id,period_order,fee_type_id);return {'scope':scope,'academic_year':{'id':str(y['id']),'label':y['label']},'title':title,'items':rows,'total':total,'currency':currency,'school':_printed(s)}
 # ---------------------------------------------------------------- 2026-10-25 — Suivi financier d'un frais (en ordre / non en ordre)
-from edusync.modules.finance_recovery.domain.followup import class_followup as _followup, default_column as _default_column, fee_groups as _fee_groups
+from edusync.modules.finance_recovery.domain.followup import class_followup as _followup, default_column as _default_column, fee_groups as _fee_groups, offline_pack
 from edusync.modules.finance_recovery.application.documents import followup_pdf as _followup_pdf, followup_xlsx as _followup_xlsx
 
 
@@ -161,6 +177,14 @@ def followup(class_id: UUID, column: str | None = Query(None, max_length=200), c
     need(actor, 'finance.recovery.monthly.read')
     y, _, out = _followup_load(actor, services, class_id, year_id, currency, column, cumulative)
     return {'academic_year': {'id': str(y['id']), 'label': y['label']}, **out}
+
+
+@router.get('/class-offline-pack')
+def class_offline_pack(class_id: UUID, year_id: UUID, currency: str = Query('CDF', pattern='^(CDF|USD)$'),
+                       actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services)):
+    need(actor, 'finance.recovery.monthly.read')
+    year, _, register = _register_load(actor, services, year_id, class_id, currency)
+    return {'academic_year': {'id': str(year['id']), 'label': year['label']}, **offline_pack(register)}
 
 
 @router.get('/followup.{fmt}')
@@ -205,7 +229,7 @@ mv AS (
   -- real date. Counted here (kind 'H', one ledger line per source payment) but never in a cash desk balance.
   SELECT l.historical_paid_on, l.currency, l.amount, 'H' FROM financial_history_import_ledger l
    JOIN finance_charges fc ON fc.id=l.charge_id AND fc.school_id=l.school_id JOIN enrollments e ON e.id=fc.enrollment_id
-   WHERE l.school_id=%(sid)s AND e.academic_year_id=%(yid)s AND l.historical_paid_on >= (SELECT least(y, w) FROM b))
+   WHERE l.school_id=%(sid)s AND e.academic_year_id=%(yid)s AND l.historical_paid_on >= (SELECT least(y, w) FROM b) AND NOT EXISTS (SELECT 1 FROM financial_history_cancellations hx WHERE hx.ledger_id=l.id))
 SELECT mv.currency,
        COALESCE(sum(amount) FILTER (WHERE bday = b.d),0) AS today,
        COALESCE(sum(amount) FILTER (WHERE bday >= b.w AND bday <= b.d),0) AS week,
@@ -250,7 +274,9 @@ def pilotage(year_id:UUID|None=None,actor:ActorContext=Depends(require_school_ac
         scopes=actor.scopes_for('finance.recovery.monthly.read');recovery={}
         for cur in ('CDF','USD'):
             items=repo.monthly(actor.school_id,y['id'],cur,scopes=scopes);t=monthly_total(items)
-            recovery[cur]={'expected':str(t['expected']),'regularized':str(t['regularized_total']),'remaining':str(t['remaining']),'rate':str(t['recovery_rate'])}
+            recovery[cur]={'expected':str(t['expected']),'regularized':str(t['regularized_total']),'remaining':str(t['remaining']),'rate':str(t['recovery_rate']),
+                           # owner 2026-11-29: the card split by fee type (minerval, frais de pratique, frais connexes…)
+                           'by_fee':repo.remaining_by_fee(actor.school_id,y['id'],cur,scopes=scopes)}
     return {'academic_year':{'id':str(y['id']),'label':y['label'],'start_date':str(y['start_date']),'period_start':str(start)},'today':str(today),
             'week_start':str(today.fromordinal(today.toordinal()-today.weekday())),'month_start':str(today.replace(day=1)),'cash':cash,'recovery':recovery}
 
@@ -264,8 +290,6 @@ from edusync.modules.finance_recovery.application.direction_report_document impo
 
 
 def _direction_load(actor, services, year_id, currency, fee_type_id, period_order, as_of):
-    if period_order is not None and fee_type_id is None:
-        raise HTTPException(422, 'Choisissez d’abord le type de frais, puis la période')
     with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as conn:
         repo = PostgresFinanceRecoveryRepository(conn); y = repo.year(actor.school_id, year_id)
         if not y: raise HTTPException(409, 'Année scolaire introuvable')
@@ -273,6 +297,12 @@ def _direction_load(actor, services, year_id, currency, fee_type_id, period_orde
         if fee_type_id is not None:
             fee_label, period_label = repo.fee_label(actor.school_id, fee_type_id, period_order)
             if fee_label is None: raise HTTPException(404, 'Type de frais introuvable')
+        elif period_order is not None:
+            # owner 2026-11-29: « Septembre : 6 non en ordre » → those pupils, every fee of that month (minerval, pratique…)
+            with repo.conn.cursor() as c:
+                c.execute("SELECT period_label FROM finance_charges WHERE school_id=%s AND period_order=%s AND period_label IS NOT NULL LIMIT 1",(actor.school_id,period_order))
+                r = c.fetchone(); period_label = r[0] if r else None
+            fee_label = 'Tous les frais'
         when = as_of or _date.today()
         charges, exempt = repo.direction_report_rows(actor.school_id, y['id'], currency, as_of=when, fee_type_id=fee_type_id, period_order=period_order,
                                                      scopes=actor.scopes_for('finance.recovery.monthly.read'))
@@ -289,6 +319,20 @@ def direction_report(year_id: UUID | None = None, fee_type_id: UUID | None = Non
     y, _, report = _direction_load(actor, services, year_id, currency, fee_type_id, period_order, as_of)
     return {'academic_year': {'id': str(y['id']), 'label': y['label']}, **report}
 
+
+@router.get('/unpaid-summary')
+def unpaid_summary(currency: str = Query('CDF', pattern='^(CDF|USD)$'), actor: ActorContext = Depends(require_school_actor),
+                   services: AppServices = Depends(get_services)):
+    """Badge « Impayés » of the phone bar (owner, 2026-11-30): EXACTLY the list « Qui n'a pas payé ? » of today (every fee
+    already due, the reader's scope), so the number on the badge is the number of pupils the list shows."""
+    need(actor, 'finance.recovery.monthly.read')
+    try:
+        _, _, report = _direction_load(actor, services, None, currency, None, None, None)
+    except HTTPException as e:
+        if e.status_code == 409: return {'currency': currency, 'not_in_order': 0, 'remaining': '0'}
+        raise
+    t = report.get('total') or {}
+    return {'currency': currency, 'not_in_order': int(t.get('not_in_order') or 0), 'remaining': str(t.get('remaining') or 0)}
 
 @router.get('/direction-report.pdf')
 def direction_report_export(year_id: UUID | None = None, fee_type_id: UUID | None = None, period_order: int | None = Query(None, ge=1, le=99),
@@ -372,7 +416,9 @@ def digest_pdf_route(kind: str = Query('WEEK', pattern='^(WEEK|MONTH|QUARTER)$')
                      actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services)):
     need(actor, 'finance.recovery.monthly.read'); need(actor, 'finance.views.vf01.export')
     y, d, hello, classes = _digest_load(actor, services, kind, as_of, currency)
-    data = _digest_pdf(digest=d, greeting=hello, classes=classes, signature=f"EduSync — pour {d.school_name}")
+    with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as conn:
+        school = PostgresFinanceRecoveryRepository(conn).register_identity(actor.school_id)
+    data = _digest_pdf(digest=d, greeting=hello, classes=classes, signature=f"EduSync — pour {d.school_name}", school=school)
     name = f"rapport_{ {'WEEK': 'semaine', 'MONTH': 'mois', 'QUARTER': 'trimestre'}[kind]}_{d.start.isoformat()}"
     archive_generated_tx(services, actor, data=data, fmt='PDF', required_capability='finance.recovery.monthly.read',
                          document_code=f'finance.recovery.digest.{kind.lower()}', title=_dg.title(d), file_name=f'{name}.pdf', academic_year_id=y['id'])

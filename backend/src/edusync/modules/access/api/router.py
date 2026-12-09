@@ -1139,6 +1139,32 @@ def _has_subscription(services: AppServices, school_id) -> bool:
         return False
 
 
+class ActiveRoleBody(BaseModel):
+    role_id: UUID | None = None          # None = all my roles together (the default)
+    previous_role_id: UUID | None = None
+
+
+@router.post("/me/active-role")
+def switch_active_role(b: ActiveRoleBody, actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services)):
+    """« Je travaille comme… » (owner, 2026-11-30): the member who holds several roles chooses the one they work in. The
+    choice itself is applied on every request (X-EduSync-Role, which can only narrow); this call checks the role is
+    really held and writes the switch in the audit log (who, when, from which role to which role)."""
+    with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as conn:
+        held = {str(r["id"]): r["label"] for r in conn.execute(text("""SELECT r.id, r.label FROM rbac_assignments a
+              JOIN rbac_roles r ON r.id=a.role_id AND r.status='ACTIVE'
+             WHERE a.membership_id=:m AND a.school_id=:s AND a.active AND a.valid_from<=now()
+               AND (a.valid_until IS NULL OR a.valid_until>now())"""), {"m": str(actor.membership_id), "s": str(actor.school_id)}).mappings().all()}
+        if b.role_id is not None and str(b.role_id) not in held:
+            raise HTTPException(403, "Ce rôle ne vous est pas attribué dans cette école")
+        label = held.get(str(b.role_id)) if b.role_id else "Tous mes rôles"
+        before = held.get(str(b.previous_role_id)) if b.previous_role_id else "Tous mes rôles"
+        _audit(conn, actor, "ACTIVE_ROLE_SWITCHED", "Membership", actor.membership_id,
+               {"role_id": str(b.role_id) if b.role_id else None, "role": label},
+               reason=f"Bascule de rôle : {before} → {label}",
+               old={"role_id": str(b.previous_role_id) if b.previous_role_id else None, "role": before})
+    return {"active_role_id": str(b.role_id) if b.role_id else None, "role": label}
+
+
 @router.get("/me")
 def access_me(actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services)):
     """What the signed-in member may see and do in this school (owner decision 8): effective capabilities and scopes,

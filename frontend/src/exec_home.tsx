@@ -3,7 +3,8 @@ import {createPortal} from 'react-dom';
 import {Card,Skeleton} from './platform/ui';
 import {ScreenError} from './platform/screen_boundary';
 import {ALL_DOMAINS,useLive} from './platform/live';
-import {feeTrackingOverview,financePilotage,getEffectifsCounts,type EffectifsCounts,type EffectifsRow,type FeeShare,type FinancePilotage} from './api';
+import {financePilotage,getEffectifsCounts,type EffectifsCounts,type EffectifsRow,type FeeShare,type FinancePilotage,type RecoveryByFee} from './api';
+import {openUnpaid} from './unpaid_nav';
 import './exec_home.css';
 
 /* Executive home (owner, 2026-11-08) — promoteur, his assistant, gestionnaire, responsable financier.
@@ -36,20 +37,23 @@ export function MoneyPilotage({common,token,yearId,sectionCount=1}:{common:Commo
   // sont répartis, même pour les autres cartes ». Hover on a computer, tap on a phone (the second tap opens Finances).
   const hover=typeof window!=='undefined'&&window.matchMedia?.('(hover: hover) and (pointer: fine)').matches;
   const [open,setOpen]=useState<string|null>(null);
-  const [due,setDue]=useState<{CDF:FeeShare[];USD:FeeShare[]}|null>(null);
-  useEffect(()=>{if(open!=='due'||due)return;let alive=true;
-    Promise.all(['CDF','USD'].map(cur=>feeTrackingOverview(token,{yearId,currency:cur}).then((r:any)=>(r?.items??[]).filter((x:any)=>Number(x.remaining)>0)
-      .map((x:any)=>({fee:x.category_label??x.label,amount:String(x.remaining)}))).catch(()=>[])))
-      .then(([CDF,USD])=>{if(alive)setDue({CDF,USD})});return()=>{alive=false}},[open,due,token,yearId]);
   useEffect(()=>{if(!open)return;const k=(e:KeyboardEvent)=>{if(e.key==='Escape')setOpen(null)};window.addEventListener('keydown',k);return()=>window.removeEventListener('keydown',k)},[open]);
-  const tap=(k:string)=>{if(hover||open===k)common.onClick();else setOpen(k)};
-  const shares=(k:string,cur:'CDF'|'USD'):FeeShare[]=>k==='due'?(due?.[cur]??[]):((cash?.[cur] as any)?.by_fee?.[k]??[]);
+  // « Reste à recouvrer » opens the list of the pupils who have not paid (owner 2026-11-29), not a generic page.
+  const go=(k:string)=>{if(k==='due')openUnpaid({});common.onClick()};
+  const tap=(k:string)=>{if(hover||open===k)go(k);else setOpen(k)};
+  // « Reste à recouvrer » : par type de frais, avec la part déjà échue — mêmes frais que la carte, donc le total concorde.
+  const dueRows=(cur:'CDF'|'USD'):RecoveryByFee[]=>d?.recovery?.[cur]?.by_fee??[];
+  const shares=(k:string,cur:'CDF'|'USD'):FeeShare[]=>k==='due'?dueRows(cur).map(x=>({fee:x.fee,amount:x.remaining})):((cash?.[cur] as any)?.by_fee?.[k]??[]);
   const pop=(k:string,label:string)=>{const rows=(['CDF','USD'] as const).map(cur=>[cur,shares(k,cur)] as const).filter(([,r])=>r.length);
     const body=<div className={hover?'ex-pop ex-pop-money':'ex-sheet'} role={hover?'region':'dialog'} aria-label={`Répartition — ${label}`}>
       <b className="ex-pop-title">{k==='due'?'Reste à recouvrer, par frais':`${label} : répartition par frais`}</b>
-      {k==='due'&&!due?<Skeleton lines={2}/>:!rows.length?<p className="ex-pop-empty">Aucun montant sur cette période.</p>:rows.map(([cur,r])=>
+      {!rows.length?<p className="ex-pop-empty">{k==='due'?'Rien à recouvrer.':'Aucun montant sur cette période.'}</p>:k==='due'?rows.map(([cur])=>
+        <table key={cur} className="ex-pop-due"><thead><tr><th>Frais</th><th>Reste</th><th>dont déjà échu</th></tr></thead><tbody>{dueRows(cur).map(x=>
+          <tr key={x.fee}><td>{x.fee}<small>{x.debtors} élève{x.debtors>1?'s':''}</small></td><td>{money(x.remaining)} {cur==='CDF'?'FC':'USD'}</td><td>{money(x.overdue??0)} {cur==='CDF'?'FC':'USD'}</td></tr>)}</tbody></table>)
+      :rows.map(([cur,r])=>
         <table key={cur}><tbody>{r.map(x=><tr key={x.fee}><td>{x.fee}</td><td>{money(x.amount)} {cur==='CDF'?'FC':'USD'}</td></tr>)}</tbody></table>)}
-      {!hover&&<div className="ex-sheet-actions"><button type="button" className="ex-pop-open" onClick={common.onClick}>Ouvrir les finances ›</button>
+      {k==='due'&&<button type="button" className="ex-pop-open ex-pop-unpaid" onClick={()=>go('due')}>Voir les élèves qui n’ont pas payé ›</button>}
+      {!hover&&<div className="ex-sheet-actions">{k!=='due'&&<button type="button" className="ex-pop-open" onClick={common.onClick}>Ouvrir les finances ›</button>}
         <button type="button" className="ex-sheet-close" onClick={()=>setOpen(null)}>Fermer</button></div>}</div>;
     return hover?body:createPortal(<div className="ex-sheet-backdrop" onClick={e=>{if(e.target===e.currentTarget)setOpen(null)}}>{body}</div>,document.body)};
   const tile=(k:string,label:string,children:React.ReactNode,className='')=>
@@ -98,8 +102,8 @@ export function ExecutiveHeadcounts({common,token,yearId,breakdowns,scoped}:{com
   const [open,setOpen]=useState<string|null>(null);const [view,setView]=useState<'class'|'option'>('class');
   const hover=typeof window!=='undefined'&&window.matchMedia?.('(hover: hover) and (pointer: fine)').matches;
   const sections=useMemo<Breakdown[]>(()=>{const c=s.data;if(!c)return [];const map=new Map<string,Breakdown>();
-    for(const r of c.items){const k=r.section||'Autres';const b=map.get(k)??{label:k,rows:[],byOption:[],total:0,female:0,male:0};
-      if(group==='class')b.rows.push(r);b.total+=r.active.total;b.female+=r.active.female;b.male+=r.active.male;map.set(k,b)}
+    for(const r of c.items){const k=r.section||(group==='section'?r.label:'Autres');const b=map.get(k)??{label:k,rows:[],byOption:[],total:0,female:0,male:0};
+      if(group==='option')b.byOption.push(r);else b.rows.push(r);b.total+=r.active.total;b.female+=r.active.female;b.male+=r.active.male;map.set(k,b)}
     for(const r of o.data?.items??[]){const b=map.get(r.section);if(b&&r.code)b.byOption.push(r)}
     return [...map.values()]},[s.data,o.data,group]);
   useEffect(()=>{if(!open)return;const k=(e:KeyboardEvent)=>{if(e.key==='Escape')setOpen(null)};window.addEventListener('keydown',k);return()=>window.removeEventListener('keydown',k)},[open]);
@@ -119,7 +123,7 @@ export function ExecutiveHeadcounts({common,token,yearId,breakdowns,scoped}:{com
               <i aria-hidden="true"><em style={{width:`${share}%`}}/></i><span className="ex-more">{isOpen&&!hover?'Masquer le détail':'Voir le détail'}</span></button>
             {isOpen&&(b.rows.length>0||opts)&&<div className="ex-pop" role="region" aria-label={`Détail ${b.label}`}>
               {opts&&b.rows.length>0&&<div className="ex-pop-tabs" role="tablist"><button type="button" role="tab" aria-selected={view==='class'} className={view==='class'?'active':''} onClick={()=>setView('class')}>Par classe</button><button type="button" role="tab" aria-selected={view==='option'} className={view==='option'?'active':''} onClick={()=>setView('option')}>Par option</button></div>}
-              <table data-keep-table><thead><tr><th>{view==='option'&&opts?'Option':'Classe'}</th><th>F</th><th>G</th><th>Total</th></tr></thead>
+              <table data-keep-table><thead><tr><th>{opts&&(view==='option'||!b.rows.length)?'Option':group==='section'?'Section':'Classe'}</th><th>F</th><th>G</th><th>Total</th></tr></thead>
                 <tbody>{(rows.length?rows:b.byOption).map(r=><tr key={r.section+(r.code||r.label)}><td>{r.label}</td><td>{n(r.active.female)}</td><td>{n(r.active.male)}</td><td><b>{n(r.active.total)}</b></td></tr>)}</tbody>
                 <tfoot><tr><td>{b.label}</td><td>{n(b.female)}</td><td>{n(b.male)}</td><td><b>{n(b.total)}</b></td></tr></tfoot></table>
             </div>}

@@ -36,3 +36,7 @@
   .rh-empty{padding:24px 12px}
 }
 @media(max-width:380px){.rh-tr{grid-template-columns:1fr}.rh-tr>span:first-child{grid-column:1}}
+
+.rh-dailyPayments{display:grid;gap:8px;list-style:none;padding:0}
+.rh-dailyPayments li{display:grid;gap:4px;border:1px solid #e3e8f0;border-radius:12px;padding:10px;overflow-wrap:anywhere}
+.rh-dailyPayments li>span{color:#475467}

@@ -170,6 +170,9 @@ def student_import(A: dict) -> None:
         for col, v in enumerate([ln, "IMPORT", fn, "F" if fn == "Divine" else "M", cls], 1):
             ws.cell(i, col, v)
     ws.cell(hrow + 1, 15, real_day.strftime("%d/%m/%Y"))
+    # Provenance (propriétaire, 29/11/2026) : le nom de l'école elle-même = ancien élève (réinscription) ; une autre école = arrivée
+    own = one("SELECT name FROM schools WHERE id=:s", s=A["id"])[0]
+    ws.cell(hrow + 1, 13, own.split()[-1] if len(own.split()[-1]) >= 4 else own); ws.cell(hrow + 2, 13, "Complexe scolaire Les Bâtisseurs")
     future = io.BytesIO(); ws.cell(hrow + 2, 15, (date.today() + timedelta(days=3)).strftime("%d/%m/%Y")); wb.save(future); ws.cell(hrow + 2, 15).value = None
     fut = c.post(f"/api/v1/import/students/analyze?filename=eleves.xlsx&academic_year_id={A['year']}", content=future.getvalue())
     check("date d'inscription dans le futur → erreur, lot non exécutable", fut.status_code == 200 and fut.json()["error_rows"] == 1 and not fut.json()["can_execute"], fut.text[:200])
@@ -194,6 +197,9 @@ def student_import(A: dict) -> None:
     check("import exécuté : 2 élèves créés", ex.status_code == 200 and after == before + 2, f"{ex.status_code} {ex.text[:150]} {before}→{after}")
     days = {r[0]: r[1] for r in H.sql("SELECT s.last_name,e.enrolled_on FROM students s JOIN enrollments e ON e.student_id=s.id WHERE s.school_id=:s AND s.middle_name='IMPORT'", s=A["id"]).all()}
     check("date d'inscription réelle de chaque enfant conservée", days.get("KALENGA") == real_day and days.get("ILUNGA") == other_day, str(days))
+    kinds = {r[0]: (r[1], r[2]) for r in H.sql("SELECT s.last_name,e.enrollment_kind,e.origin_school FROM students s JOIN enrollments e ON e.student_id=s.id WHERE s.school_id=:s AND s.middle_name='IMPORT'", s=A["id"]).all()}
+    check("provenance = l'école elle-même → réinscription (sans école d'origine) ; autre école → arrivée avec son nom",
+          kinds.get("KALENGA") == ("REENROLLMENT", None) and kinds.get("ILUNGA") == ("TRANSFER_IN", "Complexe scolaire Les Bâtisseurs"), str(kinds))
     H.sql("UPDATE academic_years SET enrollment_start=:d WHERE id=:y", d=date(2026, 7, 1), y=A["year"])
     july = io.BytesIO(); ws.cell(hrow + 1, 1, "KALENGA2"); ws.cell(hrow + 2, 1, "ILUNGA2"); ws.cell(hrow + 1, 15, "15/07/2026"); ws.cell(hrow + 2, 15, "15/06/2026"); wb.save(july)
     jl = c.post(f"/api/v1/import/students/analyze?filename=eleves.xlsx&academic_year_id={A['year']}", content=july.getvalue()).json()

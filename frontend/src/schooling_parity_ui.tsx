@@ -1,3 +1,4 @@
+import {contributionRegisterPath} from './offline/screen_copies';
 // N3-H — schooling parity copied from the Desktop golden master: probable duplicates before a new pupil
 // (find_probable_students), historical arrears (student_historical_arrears), family contact diagnostics and indicators
 // (family_contact_diagnostics, family_kpi_details), contribution register (contribution_register), article sales report
@@ -112,14 +113,14 @@ export function FamilyInsights({token, onMetricChange}: {token: string; onMetric
 }
 
 /** Desktop contribution_register: required / delivered / remaining per pupil and item. */
-export function ContributionRegister({token}: {token: string}) {
+export function ContributionRegister({token, scope, yearId}: {token: string; scope: string; yearId?: string}) {
   const [data, setData] = useState<{items: any[]; rows: any[]} | null>(null); const [error, setError] = useState('');
-  useEffect(() => { getJson<{items: any[]; rows: any[]}>(token, '/effectifs/contribution-register').then(setData).catch(e => setError(friendlyError(e))); }, [token]);
+  useEffect(() => { getJson<{items: any[]; rows: any[]}>(token, contributionRegisterPath(scope, yearId)).then(setData).catch(e => setError(friendlyError(e))); }, [token, scope, yearId]);
   if (error) return <div className="error" role="alert">{error}</div>;
   if (!data) return null;
-  return <div className="cashTableWrap contributionRegister"><table className="cashSummaryTable"><thead><tr><th>Élève</th><th>Classe</th>{data.items.map(it => <th key={it.id}>{it.label}<small> (exigé {Number(it.required_quantity)} {it.unit})</small></th>)}</tr></thead>
-    <tbody>{data.rows.map(r => <tr key={r.student_id}><td><b>{[r.last_name, r.first_name].filter(Boolean).join(' ')}</b><small> {r.matricule}</small></td><td>{r.class_label}</td>
-      {data.items.map(it => { const c = r.items[it.id]; return <td key={it.id}>{Number(c.delivered)} / {Number(c.required)}{Number(c.remaining) > 0 ? <small> · reste {Number(c.remaining)}</small> : ''}</td>; })}</tr>)}
+  return <div className="cashTableWrap mobileCards contributionRegister"><table className="cashSummaryTable"><thead><tr><th>Élève</th><th>Classe</th>{data.items.map(it => <th key={it.id}>{it.label}<small> (exigé {Number(it.required_quantity)} {it.unit})</small></th>)}</tr></thead>
+    <tbody>{data.rows.map(r => <tr key={r.student_id}><td data-label="Élève"><b>{[r.last_name, r.first_name].filter(Boolean).join(' ')}</b><small> {r.matricule}</small></td><td data-label="Classe">{r.class_label}</td>
+      {data.items.map(it => { const c = r.items[it.id]; return <td key={it.id} data-label={it.label}>{Number(c.delivered)} / {Number(c.required)}{Number(c.remaining) > 0 ? <small> · reste {Number(c.remaining)}</small> : ''}</td>; })}</tr>)}
       {data.rows.length === 0 && <tr><td colSpan={2 + data.items.length}>Aucun élève inscrit.</td></tr>}</tbody></table></div>;
 }
 

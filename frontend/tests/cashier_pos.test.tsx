@@ -60,6 +60,8 @@ it('keeps a committed family payment successful when the following balance refre
   await userEvent.click(await screen.findByRole('button',{name:/Octobre.*Reste/}));
   await userEvent.click(await screen.findByRole('button',{name:'Ajouter au panier'}));
   await userEvent.click(screen.getByRole('button',{name:'Encaisser le panier'}));
+  // owner 2026-11-30: nothing is recorded before the cashier confirms in the summary sheet
+  await userEvent.click(await screen.findByRole('button',{name:/^Confirmer/}));
   await waitFor(()=>expect(screen.getByText(/Panier encaissé · 1 reçu/)).toBeTruthy());
   expect(screen.getByText(/Paiement enregistré ; actualisez les obligations/)).toBeTruthy();
 });

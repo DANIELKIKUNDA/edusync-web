@@ -142,6 +142,28 @@ def require_recent_mfa(services: AppServices, actor: ActorContext, capability: s
             raise HTTPException(status_code=403, detail=STEP_UP_DETAIL)
 
 
+def _narrow_to_role(conn, membership_id, school_id, role_id: str, permissions, capability_scopes):
+    """Rights of ONE held role (with the school's adjustments and the role's own scopes); unchanged if not held."""
+    from sqlalchemy import text as _text
+    from edusync.adapters.rbac_effective import ALIAS_EXPANSION, ASSIGNMENT_CAPABILITIES
+    try:
+        role_uuid = UUID(role_id)
+    except ValueError:
+        return permissions, capability_scopes
+    held = {"m": str(membership_id), "s": str(school_id), "r": str(role_uuid)}
+    live = """a.membership_id=:m AND a.school_id=:s AND a.role_id=:r AND a.active
+              AND a.valid_from<=now() AND (a.valid_until IS NULL OR a.valid_until>now())"""
+    caps = {r[0] for r in conn.execute(_text(f"""WITH held(code) AS (SELECT DISTINCT ac.capability_code FROM rbac_assignments a
+              JOIN rbac_roles ro ON ro.id=a.role_id AND ro.status='ACTIVE' CROSS JOIN LATERAL ({ASSIGNMENT_CAPABILITIES}) ac WHERE {live})
+              {ALIAS_EXPANSION}"""), held)}
+    if not caps:
+        return permissions, capability_scopes
+    scopes = {(r[0], r[1]) for r in conn.execute(_text(f"""SELECT sc.scope_type, sc.scope_value FROM rbac_assignments a
+              JOIN rbac_assignment_scopes sc ON sc.assignment_id=a.id WHERE {live}"""), held)}
+    return (frozenset(c for c in permissions if c in caps),
+            tuple((c, t, v) for c, t, v in capability_scopes if c in caps and (t, v) in scopes))
+
+
 def require_school_actor(
     request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
@@ -181,6 +203,13 @@ def require_school_actor(
             raise HTTPException(status_code=401, detail="Jeton d'appartenance obsolète; reconnectez-vous")
         permissions = memberships.permissions(membership.id)
         capability_scopes = PostgresAuthorizationRepository(conn).effective_capability_grants(user_id, school_id)
+        # « Je travaille comme… » (owner, 2026-11-30): a member holding several roles (the cashier who is also the
+        # gestionnaire) may work in ONE of them. The header can only NARROW the rights to that role's effective
+        # capabilities in this school (baseline − school REVOKE + school GRANT, with their own scopes); a role the
+        # member does not hold is ignored (the member keeps exactly their own union — never more).
+        active_role = (request.headers.get("X-EduSync-Role") or "").strip()
+        if active_role:
+            permissions, capability_scopes = _narrow_to_role(conn, membership.id, school_id, active_role, permissions, capability_scopes)
 
     request.state.live_school_id = school_id   # live changes (2026-11-01): the school whose screens must refresh
     return ActorContext(

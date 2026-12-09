@@ -1,3 +1,5 @@
+import type {ProvisionalReceipt} from '../platform/provisional_receipt';
+
 // School outbox — owner decision 2026-10-25: « au niveau école, le système doit fonctionner sans internet puis
 // synchroniser ; l'inscription, la réinscription et les paiements ne doivent pas dépendre de la connexion ».
 // Pattern (offline-first outbox): a business write that cannot reach the server is stored on the device WITH its
@@ -9,9 +11,10 @@ export type OutboxStatus = 'PENDING' | 'CONFLICT';
 export type OutboxRequest = {
   id: string; scope: string; method: string; path: string; body: string; idempotencyKey: string;
   kind: string; label: string; createdAt: string; enqueueOrder?: number; attempts: number; status: OutboxStatus; lastError?: string; syncedReceipt?: string;
+  provisionalReceipt?: ProvisionalReceipt;
   ifMatch?: string;   // the version the user edited: replayed as is, the server answers the first result (same key) or a real conflict
 };
-export type OfflinePack = {scope: string; generatedAt: string; people: any[]; balances: Record<string, any[]>};
+export type OfflinePack = {scope: string; generatedAt: string; people: any[]; balances: Record<string, any[]>; rhythms?: Record<string, any>};
 
 const DB = 'edusync-outbox-v1';
 const REQ = 'requests';
@@ -38,6 +41,7 @@ async function tx<T>(store: string, mode: IDBTransactionMode, fn: (s: IDBObjectS
 
 // ---------------------------------------------------------------- what may be recorded offline
 const OFFLINE_WRITES: Array<[RegExp, string, string]> = [
+  [/^\/api\/v1\/import\/students\/batches\/[0-9a-f-]{36}\/execute$/, 'STUDENT', 'Confirmation de l’import élèves'],
   [/^\/api\/v1\/schooling\/enrollments\/family$/, 'ENROLLMENT', 'Inscription'],
   // 2026-11-08: a dossier « en attente de paiement » recorded offline (its Idempotency-Key gives one dossier only)
   [/^\/api\/v1\/schooling\/enrollment-dossiers$/, 'ENROLLMENT', 'Dossier d’inscription en attente'],
@@ -52,8 +56,7 @@ const OFFLINE_WRITES: Array<[RegExp, string, string]> = [
   [/^\/api\/v1\/finance\/checkout\/(collect-with-fund|advance-funds)$/, 'PAYMENT', 'Fonds d’avance'],
   // 2026-10-31 (owner: « au niveau école tout le monde peut travailler offline »): every school role. Only operations the
   // server replays safely with their Idempotency-Key (tools/ci/offline_replay_postgres_integration.py). Kept online on
-  // purpose: accounts and access (/access), imports (/import), reversals, cash-day closing and financial decisions
-  // (cash integrity), document generation and devices — the screen says the network is needed.
+  // purpose: accounts and access (/access), imports (/import), document generation and devices — the screen says the network is needed.
   [/^\/api\/v1\/schooling\/students\/[0-9a-f-]{36}$/, 'STUDENT', 'Fiche élève'],
   [/^\/api\/v1\/schooling\/students\/[0-9a-f-]{36}\/(abandon|suspend|transfer|reintegrate|class-change)$/, 'STUDENT', 'Mouvement d’élève'],
   [/^\/api\/v1\/schooling\/families\/[0-9a-f-]{36}(\/guardians(\/[0-9a-f-]{36})?)?$/, 'FAMILY', 'Famille et responsables'],
@@ -66,6 +69,18 @@ const OFFLINE_WRITES: Array<[RegExp, string, string]> = [
   [/^\/api\/v1\/stewardship\/stock\/movements$/, 'STOCK', 'Mouvement de stock'],
   [/^\/api\/v1\/stewardship\/assets(\/[0-9a-f-]{36}(\/(status|repairs))?)?$/, 'ASSET', 'Patrimoine'],
   [/^\/api\/v1\/stewardship\/counts(\/[0-9a-f-]{36}\/(lines|validate))?$/, 'COUNT', 'Inventaire physique'],
+  // Owner 2026-12-06 (patterns Odoo / ERP): decisions that change what a family owes are recorded on the device, applied
+  // locally, then VALIDATED by the server on replay (rights, limits, conflicts) — accepted, or refused with its reason. The
+  // server keeps each one once (Idempotency-Key).
+  [/^\/api\/v1\/finance\/controls\/decisions(\/[0-9a-f-]{36}\/cancel)?$/, 'DECISION', 'Décision financière (en attente de validation)'],
+  [/^\/api\/v1\/finance\/controls\/(enrollments\/[0-9a-f-]{36}\/deferrals|deferrals\/[0-9a-f-]{36}\/end)$/, 'DECISION', 'Report d’un frais (en attente de validation)'],
+  [/^\/api\/v1\/finance\/controls\/(students\/[0-9a-f-]{36}\/payment-rhythm|payment-rhythms\/[0-9a-f-]{36}\/end)$/, 'DECISION', 'Plan de paiement d’un élève (en attente de validation)'],
+  [/^\/api\/v1\/schooling\/students\/[0-9a-f-]{36}\/benefits(\/(LARGE_FAMILY|STAFF_CHILD)\/end)?$/, 'DECISION', 'Avantage (en attente de validation)'],
+  // Owner 2026-12-06: a payment reversal and the school cash-day closing are PREPARED on the device and executed by the server
+  // on return (rights, receipt still reversible, sessions closed); one execution per key, the day closed is the day it was
+  // decided (X-EduSync-Made-At). Accounts, roles, passwords and second factor stay online.
+  [/^\/api\/v1\/finance\/cash\/payments\/[0-9a-f-]{36}\/reverse$/, 'REVERSAL', 'Annulation de paiement (sera exécutée au retour du réseau)'],
+  [/^\/api\/v1\/finance\/cash\/day\/close$/, 'CASH_DAY_CLOSE', 'Clôture de la journée (sera exécutée au retour du réseau)'],
   [/^\/api\/v1\/communications\/send$/, 'MESSAGE', 'Message aux familles'],
   // V2 lot 3b (owner 2026-11-22): a teacher marks without network; the server keeps the same mark once (same value =
   // no change) and reports a real conflict instead of overwriting (tools/ci/pedagogy_grades_postgres_integration.py).
@@ -93,11 +108,36 @@ async function notify(patch: Partial<OutboxState> = {}) {
 }
 
 export async function listOutbox(): Promise<OutboxRequest[]> {
-  if (!scope) return [];
-  const rows = await tx<OutboxRequest[]>(REQ, 'readonly', s => s.index('scope').getAll(scope));
+  const currentScope = scope;
+  if (!currentScope) return [];
+  const rows = await tx<OutboxRequest[]>(REQ, 'readonly', s => s.index('scope').getAll(currentScope));
+  if (scope !== currentScope) return [];
   return (rows ?? []).sort((a, b) => (a.enqueueOrder ?? 0) - (b.enqueueOrder ?? 0)
     || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
 }
+async function provisionalReceipt(req: OutboxRequest): Promise<ProvisionalReceipt | undefined> {
+  const single = req.path === '/api/v1/finance/checkout/collect';
+  if (!single && req.path !== '/api/v1/finance/checkout/family-collect') return;
+  try {
+    const body = JSON.parse(req.body);
+    const inputs: {enrollment_id: string; charge_ids: string[]; amount: string; currency: 'CDF' | 'USD'}[] = single ? [body] : body.lines;
+    if (!Array.isArray(inputs) || !inputs.length ||
+        inputs.some(line => !(Number(line.amount) > 0) || !['CDF', 'USD'].includes(line.currency))) return;
+    const pack = await tx<OfflinePack | undefined>(PACK, 'readonly', store => store.get(req.scope)).catch(() => undefined);
+    return {operationId: req.id, queuedAt: req.createdAt, lines: inputs.map(line => {
+      const pupil = pack?.people.find(person => person.enrollment_id === line.enrollment_id);
+      const charges = pack?.balances[line.enrollment_id] ?? [];
+      return {
+        child: pupil ? [pupil.last_name, pupil.middle_name, pupil.first_name].filter(Boolean).join(' ') : 'Élève',
+        classLabel: pupil?.class_label,
+        labels: charges.filter(charge => line.charge_ids?.includes(charge.id)).map(charge => charge.label),
+        amount: line.amount,
+        currency: line.currency,
+      };
+    })};
+  } catch { return undefined; }
+}
+
 /** Stores a write that could not reach the server; the caller receives a synthetic « queued » answer. */
 export async function enqueueWrite(path: string, method: string, body: string, idempotencyKey: string, ifMatch?: string | null): Promise<OutboxRequest> {
   const k = offlineWriteKind(path); if (!k || !scope) throw new Error('Opération non disponible hors connexion');
@@ -106,6 +146,9 @@ export async function enqueueWrite(path: string, method: string, body: string, i
     createdAt: new Date().toISOString(), attempts: 0, status: 'PENDING', ...(ifMatch ? {ifMatch} : {})};
   // The read and the write share one IndexedDB write transaction. Concurrent cashiers in
   // the same PWA therefore get a stable queue order, even within the same millisecond.
+  const receipt = await provisionalReceipt(req);
+  if (receipt) req.provisionalReceipt = receipt;
+  if (scope !== currentScope) throw new Error('Le compte actif a changé pendant l’enregistrement.');
   const db = await openDb(); let saved = req;
   try {
     await new Promise<void>((resolve, reject) => {
@@ -136,17 +179,19 @@ function describe(base: string, path: string, body: string) {
 
 // ---------------------------------------------------------------- replay
 // Business refusals the server answers when the operation already happened: the replay counts as done.
-const ALREADY_DONE = /(déjà ouverte|Aucune caisse ouverte à clôturer|already)/i;
+const ALREADY_DONE = /(déjà ouverte|Aucune caisse ouverte à clôturer|Ouverture hors connexion ignorée|already)/i;
 let running: Promise<void> | null = null;
 export function syncOutbox(): Promise<void> {
   if (running) return running;
   running = (async () => {
+    const currentScope = scope;
     const token = tokenOf(); if (!scope || !token || navigator.onLine === false) { await notify({lastResult: navigator.onLine === false ? 'offline' : state.lastResult}); return; }
     const queue = (await listOutbox()).filter(r => r.status === 'PENDING'); if (!queue.length) return;
     await notify({syncing: true}); let sent = 0, refused = 0, stopped = false;
     for (const r of queue) {
+      if (scope !== currentScope || r.scope !== currentScope) { stopped = true; break; }
       let res: Response;
-      try { res = await fetch(r.path, {method: r.method, headers: {'Authorization': `Bearer ${tokenOf()}`, 'Content-Type': 'application/json', 'Idempotency-Key': r.idempotencyKey, 'X-EduSync-Replay': 'outbox', ...(r.ifMatch ? {'If-Match': r.ifMatch} : {})}, body: r.body}); }
+      try { res = await fetch(r.path, {method: r.method, headers: {'Authorization': `Bearer ${tokenOf()}`, 'Content-Type': 'application/json', 'Idempotency-Key': r.idempotencyKey, 'X-EduSync-Replay': 'outbox', 'X-EduSync-Made-At': r.createdAt,   /* the moment it was really made (cash rules, 2026-11-27) */ ...(r.ifMatch ? {'If-Match': r.ifMatch} : {})}, body: r.body}); }
       catch { stopped = true; break; }                                               // still no network: keep the order, retry later
       if (res.status === 401 || res.status >= 500 || res.status === 429) { stopped = true; break; }
       if (res.ok) { let receipt = ''; try { const j = await res.clone().json(); receipt = j?.receipt_number ?? j?.receipts?.[0]?.receipt_number ?? ''; } catch { /* no body */ }

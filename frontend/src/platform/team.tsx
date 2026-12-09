@@ -72,7 +72,7 @@ export function TeamPage({token, preset, onChanged}: Props) {
   }, []);
   function open(id: string) {
     setOpenMember(id);
-    history.pushState({...(history.state || {}), edusyncScope: 'platform', edusyncScreen: 'team', member: id}, '', `${window.location.pathname}?member=${id}`);
+    history.pushState({...(history.state || {}), edusyncPushed: true, edusyncScope: 'platform', edusyncScreen: 'team', member: id}, '', `${window.location.pathname}?member=${id}`);
     window.scrollTo(0, 0);
   }
   function back() { if (history.state?.member) history.back(); else { setOpenMember(null); history.replaceState(history.state, '', window.location.pathname); } }

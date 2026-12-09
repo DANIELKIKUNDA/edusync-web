@@ -6,17 +6,19 @@
 //  * ReenrollWizard: a re-enrollment is NOT a new enrollment — find a known pupil, see the last class, the arrears and
 //    whether the pupil is already enrolled this year; the next class is proposed (promotion), the family is reused.
 import React, {useEffect, useMemo, useState} from 'react';
+import {MobileFilters, type FilterChip} from './platform/mobile_filters';
 import {toast} from 'sonner';
 import {
   SchoolClass, SchoolOption, SchoolingStudent, StudentFilters, enrollFamily, listOptionSelector, listStudents, listYearSelector, studentDirectoryPdf, studentDirectoryXlsx, enrollmentRegister,
   type AcademicYear, type AdmissionPayment, type AdmissionPreview, type EnrollmentBatchInput, createEnrollmentDossier, previewFamilyEnrollment,
 } from './api';
-import {friendlyError} from './platform/errors';
+import {friendlyError, UserFacingError} from './platform/errors';
 import {NavGlyph} from './platform/nav_icons';
 import {exportManaged, previewPdf} from './document_io';
 import './schooling_kit.css';
 import {ClassSelect} from './class_select';
 import {AdmissionSettlement, settlementAction} from './admission_settlement';
+import {isOfflineError} from './offline/admission_offline';
 
 export const STATUS_FR: Record<string, string> = {ACTIVE: 'Actif', ABANDON: 'Abandon', TRANSFERRED: 'Transféré', SUSPENDED: 'Suspendu', GRADUATED: 'Diplômé'};
 const fullName = (s: Pick<SchoolingStudent, 'last_name' | 'middle_name' | 'first_name'>) => [s.last_name, s.middle_name, s.first_name].filter(Boolean).join(' ');
@@ -36,6 +38,14 @@ export function StudentDirectoryPro({token, schoolName, classes, filters, setFil
   const classChoices = classes.filter(c => (!filters.section_id || c.section_id === filters.section_id) && (!filters.option_id || c.option_id === filters.option_id));
   const optionChoices=options.filter(o=>!filters.section_id||o.section_id===filters.section_id);
   const active = (['section_id', 'class_id', 'option_id', 'gender', 'status', 'academic_year_id'] as const).filter(k => filters[k]).length + (filters.all_years ? 1 : 0);
+  const yearLabel = filters.all_years ? 'Tout l’historique' : years.find(y => y.id === filters.academic_year_id)?.label;
+  const studentChips: FilterChip[] = [
+    ...(filters.section_id && secs.length > 1 ? [{label: secs.find(x => x.id === filters.section_id)?.label ?? 'Section', onClear: () => set({section_id: '', class_id: '', option_id: ''})}] : []),
+    ...(filters.option_id ? [{label: options.find(o => o.id === filters.option_id)?.label ?? 'Option', onClear: () => set({option_id: '', class_id: ''})}] : []),
+    ...(filters.class_id ? [{label: classes.find(c => c.id === filters.class_id)?.label ?? 'Classe', onClear: () => set({class_id: ''})}] : []),
+    ...(filters.gender ? [{label: filters.gender === 'F' ? 'Filles' : 'Garçons', onClear: () => set({gender: '' as StudentFilters['gender']})}] : []),
+    ...(filters.status ? [{label: `${STATUS_FR[filters.status as keyof typeof STATUS_FR] ?? filters.status}s`, onClear: () => set({status: ''})}] : []),
+    ...(yearLabel ? [{label: yearLabel, onClear: () => set({all_years: false, academic_year_id: ''})}] : [])];
   async function pdf() { try { previewPdf(await studentDirectoryPdf(token, filters)); } catch (e) { toast.error(friendlyError(e)); } }
   async function xlsx() { try { await exportManaged(await studentDirectoryXlsx(token, filters), {school: schoolName, module: 'Scolarité', category: 'Élèves', filename: 'annuaire_eleves.xlsx'}); } catch (e) { toast.error(friendlyError(e)); } }
   async function register(kind: 'pdf' | 'xlsx') { try { const blob = await enrollmentRegister(token, kind, filters); if (kind === 'pdf') previewPdf(blob); else await exportManaged(blob, {school: schoolName, module: 'Scolarité', category: 'Inscriptions', filename: 'registre_inscriptions.xlsx'}); } catch (e) { toast.error(friendlyError(e)); } }
@@ -45,7 +55,10 @@ export function StudentDirectoryPro({token, schoolName, classes, filters, setFil
       <div className="kp-exports">{can('students.directory.export') && <><button type="button" onClick={() => void pdf()}><NavGlyph g="doc" size={15}/>PDF</button><button type="button" onClick={() => void xlsx()}><NavGlyph g="sheet" size={15}/>Excel</button></>}
         {can('enrollments.export') && <span className="kp-register" role="group" aria-label="Registre des inscriptions"><small>Registre des inscriptions</small><button type="button" onClick={() => void register('pdf')} aria-label="Registre des inscriptions en PDF"><NavGlyph g="doc" size={15}/>PDF</button><button type="button" onClick={() => void register('xlsx')} aria-label="Registre des inscriptions en Excel"><NavGlyph g="sheet" size={15}/>Excel</button></span>}</div>
     </div>
-    <div className="kp-filters" role="group" aria-label="Filtres de l’annuaire">
+    {/* One filter pattern for every list (owner, 2026-11-30): inline on a computer, bottom sheet + chips on a phone */}
+    <MobileFilters title="Filtrer les élèves" inlineClassName="kp-filters" chips={studentChips} onClearAll={() => setFilters({q: filters.q})}
+      resultLabel={loading ? 'Voir les élèves' : `Voir ${students.length}${hasMore ? '+' : ''} élève${students.length > 1 ? 's' : ''}`}>
+
       <label><span>Section</span><select value={filters.section_id ?? ''} onChange={e => set({section_id: e.target.value, class_id: '', option_id: e.target.value && secs.find(s => s.id === e.target.value)?.code !== 'SECONDAIRE' ? '' : filters.option_id})}>
         {secs.length>1&&<option value="">Toutes les sections autorisées</option>}{secs.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}</select></label>
       {optionChoices.length > 0 && <label><span>Option</span><select value={filters.option_id ?? ''} onChange={e => set({option_id: e.target.value, class_id: ''})}><option value="">Toutes</option>{optionChoices.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}</select></label>}
@@ -54,8 +67,7 @@ export function StudentDirectoryPro({token, schoolName, classes, filters, setFil
       <label><span>Statut</span><select value={filters.status ?? ''} onChange={e => set({status: e.target.value})}><option value="">Tous</option>{Object.entries(STATUS_FR).slice(0, 4).map(([k, l]) => <option key={k} value={k}>{l}s</option>)}</select></label>
       <label><span>Année</span><select value={filters.all_years ? 'ALL' : filters.academic_year_id ?? ''} onChange={e => set(e.target.value === 'ALL' ? {all_years: true, academic_year_id: ''} : {all_years: false, academic_year_id: e.target.value})}>
         <option value="">Année en cours</option>{years.filter(y => y.status !== 'ACTIVE').map(y => <option key={y.id} value={y.id}>{y.label}</option>)}<option value="ALL">Tout l’historique</option></select></label>
-      {active > 0 && <button type="button" className="kp-reset" onClick={() => setFilters({q: filters.q})}>Réinitialiser ({active})</button>}
-    </div>
+        </MobileFilters>
     <div className="kp-table" role="table" aria-label="Élèves">
       <div className="kp-row kp-head" role="row"><span role="columnheader">Élève</span><span role="columnheader">Classe</span><span role="columnheader">Famille</span><span role="columnheader">Dossier</span><span role="columnheader">Statut</span><span aria-hidden="true"/></div>
       {loading && students.length === 0 ? [0, 1, 2, 3].map(i => <div key={i} className="kp-row kp-skel"><i/><i/><i/><i/><i/></div>)
@@ -100,25 +112,48 @@ export function ReenrollWizard({token, classes, refOrder, levelLabels, onClose, 
   function choose(s: SchoolingStudent) { setPupil(s); setError(''); setClassId(proposeNextClass(s, yearClasses, refOrder)); }
   // Atomic re-enrollment (owner report 2026-11-06): the conditions fixed by the school are paid in the same operation.
   const [preview, setPreview] = useState<AdmissionPreview | null>(null); const [previewBusy, setPreviewBusy] = useState(false); const [previewError, setPreviewError] = useState('');
+  const [previewOffline, setPreviewOffline] = useState(false);
   const [waivers, setWaivers] = useState<Record<number, string>>({}); const [payment, setPayment] = useState<AdmissionPayment>({mode: 'CASH', reference: ''});
   const input = (withWaiver: boolean): EnrollmentBatchInput | null => !pupil || !classId || !pupil.gender || pupil.gender === 'X' ? null
     : {family_id: pupil.family_id, household_confidence: 'CERTAIN', children: [{student_id: pupil.id, class_id: classId, gender: pupil.gender as 'M' | 'F', origin: 'REENROLLMENT',
         condition_waiver: withWaiver && (waivers[0] ?? '').trim().length >= 5 ? waivers[0].trim() : null} as any]};
   useEffect(() => {
-    const body = input(!!preview?.can_waive); if (!body || already) { setPreview(null); return; }
-    const t = window.setTimeout(async () => { setPreviewBusy(true); setPreviewError('');
-      try { setPreview(await previewFamilyEnrollment(token, body)); } catch (e) { setPreviewError(friendlyError(e)); setPreview(null); } finally { setPreviewBusy(false); } }, waivers[0] ? 450 : 150);
-    return () => window.clearTimeout(t);
-  }, [pupil?.id, classId, preview?.can_waive ? waivers[0] : '']);
+    const body = input(!!preview?.can_waive);
+    setPreviewOffline(false);
+    if (!body || already) { setPreview(null); setPreviewBusy(false); return; }
+    let current = true;
+    setPreviewBusy(true);
+    setPreviewError('');
+    const t = window.setTimeout(async () => {
+      try {
+        const result = await previewFamilyEnrollment(token,body);
+        if (current) setPreview(result);
+      } catch (error) {
+        if (current) {
+          setPreviewOffline(isOfflineError(error) || (error instanceof UserFacingError && error.code === 'SESSION_RESTORING'));
+          setPreviewError(friendlyError(error));
+          setPreview(null);
+        }
+      } finally {
+        if (current) setPreviewBusy(false);
+      }
+    }, waivers[0] ? 450 : 150);
+    return () => { current = false; window.clearTimeout(t); };
+  }, [token, pupil?.id, classId, already, preview?.can_waive ? waivers[0] : '']);
   const action = settlementAction(preview, 1);
   async function submit() {
     if (!pupil) return; if (!classId) { setError('Choisissez la nouvelle classe.'); return; }
     if (!pupil.gender || pupil.gender === 'X') { setError('Le sexe de l’élève est à compléter dans sa fiche avant la réinscription.'); return; }
-    if (!preview) return;
+    if (!preview && !previewOffline) return;
     try { setBusy(true); setError('');
       const target = classes.find(c => c.id === classId)?.label ?? 'nouvelle classe';
-      if (action.kind === 'DOSSIER') { await createEnrollmentDossier(token, input(true)!); toast.success(`Dossier de réinscription de ${fullName(pupil)} enregistré en attente de paiement`, {description: 'Le caissier encaissera et la réinscription deviendra effective en une seule opération.'}); await onDone(); onClose(); return; }
-      const res = await enrollFamily(token, {...input(preview.can_waive)!, payment: action.kind === 'PAY' ? {mode: payment.mode, reference: (payment.reference ?? '').trim() || null} : null});
+      if (previewOffline || action.kind === 'DOSSIER') {
+        const dossier = await createEnrollmentDossier(token, input(!previewOffline)!);
+        if ('offline_queued' in dossier && dossier.offline_queued) toast.success('Dossier de réinscription enregistré sur cet appareil', {description: 'Il sera envoyé au retour de la connexion.'});
+        else toast.success(`Dossier de réinscription de ${fullName(pupil)} enregistré en attente de paiement`, {description: 'Le caissier encaissera et la réinscription deviendra effective en une seule opération.'});
+        await onDone(); onClose(); return;
+      }
+      const res = await enrollFamily(token, {...input(Boolean(preview?.can_waive))!, payment: action.kind === 'PAY' ? {mode: payment.mode, reference: (payment.reference ?? '').trim() || null} : null});
       const receipts = (res?.admission_payment?.lines ?? []).map((l: any) => l.receipt_number).filter(Boolean);
       if (res?.offline_queued) toast.success(`Hors connexion : réinscription de ${fullName(pupil)} en ${target} enregistrée sur cet appareil`, {description: 'Envoyée automatiquement au retour de la connexion.'});
       else toast.success(`${fullName(pupil)} est réinscrit(e) en ${target}`, receipts.length ? {description: `Conditions payées · reçu ${receipts.join(', ')}`} : undefined); await onDone(); onClose();
@@ -145,11 +180,12 @@ export function ReenrollWizard({token, classes, refOrder, levelLabels, onClose, 
         {pupil && !already && <section><h4><span>2</span>Nouvelle classe {suggested && <small>la classe suivante est proposée</small>}</h4>
           <ClassSelect classes={yearClasses} value={classId} onChange={setClassId} suggested={suggested} levelLabels={levelLabels} ariaLabel="Nouvelle classe"/></section>}
         {pupil && !already && classId && <section><h4><span>3</span>Conditions de réinscription</h4>
-          <AdmissionSettlement preview={preview} loading={previewBusy} error={previewError} waivers={waivers} onWaiver={(i, r) => setWaivers(w => { const n = {...w}; if (r === null) delete n[i]; else n[i] = r; return n; })} payment={payment} onPayment={setPayment}/></section>}
+          {previewOffline ? <div className="kp-note" role="status">Vous pouvez enregistrer le dossier sur cet appareil. Le serveur vérifiera les conditions au retour de la connexion, avant tout paiement.</div> :
+          <AdmissionSettlement preview={preview} loading={previewBusy} error={previewError} waivers={waivers} onWaiver={(i, r) => setWaivers(w => { const n = {...w}; if (r === null) delete n[i]; else n[i] = r; return n; })} payment={payment} onPayment={setPayment}/>}</section>}
         {error && <div className="error" role="alert">{error}</div>}
       </div>
       <footer className="kp-dfoot"><span className="kp-summary">{pupil && classId ? <>{fullName(pupil)} → <b>{classes.find(c => c.id === classId)?.label}</b></> : 'Retrouvez l’élève, puis choisissez sa nouvelle classe'}</span>
         <button type="button" className="kp-btn ghost" onClick={onClose} disabled={busy}>Annuler</button>
-        <button type="button" className="kp-btn primary" disabled={busy || !pupil || !!already || !classId || previewBusy || !preview || action.kind === 'BLOCKED'} onClick={() => void submit()}><NavGlyph g="sync" size={16}/>{busy ? 'Réinscription…' : action.kind === 'ENROLL' ? 'Réinscrire' : action.label.replace('et inscrire', 'et réinscrire')}</button></footer>
+        <button type="button" className="kp-btn primary" disabled={busy || !pupil || !!already || !classId || previewBusy || (!previewOffline && (!preview || action.kind === 'BLOCKED'))} onClick={() => void submit()}><NavGlyph g="sync" size={16}/>{busy ? 'Réinscription…' : previewOffline ? 'Enregistrer le dossier' : action.kind === 'ENROLL' ? 'Réinscrire' : action.label.replace('et inscrire', 'et réinscrire')}</button></footer>
     </div></div>;
 }

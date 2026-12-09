@@ -355,6 +355,38 @@ class PostgresPeriodicReportsRepository:
                 CASE WHEN r.reversal_type='ANNULATION' THEN 'ANNULE' WHEN r.reversal_type='REMBOURSEMENT' THEN 'REMBOURSE' ELSE 'VALIDE' END AS status
               FROM finance_payments p LEFT JOIN finance_payment_reversals r ON r.payment_id=p.id
              WHERE p.school_id=:s AND p.enrollment_id=:e ORDER BY p.created_at DESC"""), {"s": school_id, "e": st["enrollment_id"]}).mappings().all()]
+        # « Quand l'enfant a-t-il payé septembre ? » (owner, 2026-11-30): every settlement of every month, with its date and
+        # its proof — the receipt at the cash desk, the payment taken over from the previous system, the payroll deduction,
+        # or a regularization outside the cash desk. A cancelled receipt stays visible, marked as cancelled.
+        settled: dict[str, list[dict[str, Any]]] = {}
+        if charges:
+            ids = [str(c["id"]) for c in charges]
+            rows = self.c.execute(text("""
+              SELECT a.charge_id, s.business_date AS on_date, p.receipt_number AS proof, a.amount, 'CAISSE' AS kind, CAST(p.id AS text) AS payment_id,
+                     (r.id IS NOT NULL) AS cancelled
+                FROM finance_payment_allocations a JOIN finance_payments p ON p.id=a.payment_id AND p.school_id=a.school_id
+                JOIN finance_cash_sessions s ON s.id=p.cash_session_id LEFT JOIN finance_payment_reversals r ON r.payment_id=p.id
+               WHERE a.school_id=:s AND a.charge_id=ANY(CAST(:ids AS uuid[]))
+              UNION ALL
+              SELECT l.charge_id, l.historical_paid_on, coalesce(l.historical_reference, 'Reprise'), l.amount, 'REPRISE', CAST(l.id AS text),
+                     EXISTS (SELECT 1 FROM financial_history_cancellations hx WHERE hx.ledger_id=l.id)
+                FROM financial_history_import_ledger l WHERE l.school_id=:s AND l.charge_id=ANY(CAST(:ids AS uuid[]))
+              UNION ALL
+              SELECT g.charge_id, CAST(g.created_at AS date), coalesce(g.reference, g.reason), g.amount, 'HORS_CAISSE', NULL, false
+                FROM finance_charge_regularizations g WHERE g.school_id=:s AND g.charge_id=ANY(CAST(:ids AS uuid[]))
+                 AND NOT EXISTS (SELECT 1 FROM financial_history_import_ledger l WHERE l.regularization_id=g.id)
+                 AND g.reverses_id IS NULL AND NOT EXISTS (SELECT 1 FROM finance_charge_regularizations gx WHERE gx.reverses_id=g.id)
+              UNION ALL
+              SELECT n.charge_id, CAST(n.confirmed_at AS date), coalesce(n.reference, n.period_label, 'Retenue sur salaire'), n.amount, 'RETENUE', NULL,
+                     EXISTS (SELECT 1 FROM finance_noncash_cancellations x WHERE x.settlement_id=n.id)
+                FROM finance_noncash_settlements n WHERE n.school_id=:s AND n.charge_id=ANY(CAST(:ids AS uuid[]))
+              ORDER BY 2, 3"""), {"s": school_id, "ids": ids}).mappings().all()
+            for r in rows:
+                settled.setdefault(str(r["charge_id"]), []).append({"date": str(r["on_date"]) if r["on_date"] else None, "proof": r["proof"],
+                    "amount": str(money(r["amount"])), "kind": r["kind"], "cancelled": bool(r["cancelled"]),
+                    # REPRISE: the id is the takeover ledger line (« Annuler cette ligne de reprise »), never a cash payment
+                    "payment_id": None if r["kind"] == "REPRISE" else r["payment_id"],
+                    **({"ledger_id": r["payment_id"]} if r["kind"] == "REPRISE" else {})})
         summary: dict[str, dict[str, Decimal]] = {}
         for ch in charges:
             b = summary.setdefault(ch["currency"], {"net_expected": Decimal("0"), "paid": Decimal("0"), "balance": Decimal("0")})
@@ -362,5 +394,6 @@ class PostgresPeriodicReportsRepository:
         summ = [{"currency": cur, **{k: str(v) for k, v in b.items()}, "recovery_rate": float(round(b["paid"] / b["net_expected"] * 100, 1)) if b["net_expected"] else 0.0}
                 for cur, b in sorted(summary.items())]
         return {"student": {k: (str(v) if isinstance(v, UUID) else v) for k, v in dict(st).items()}, "summary": summ,
-                "charges": [{**c, "id": str(c["id"]), "net_amount": str(money(c["net_amount"])), "paid": str(money(c["paid"])), "balance": str(money(c["balance"]))} for c in charges],
+                "charges": [{**c, "id": str(c["id"]), "net_amount": str(money(c["net_amount"])), "paid": str(money(c["paid"])), "balance": str(money(c["balance"])),
+                             "settlements": settled.get(str(c["id"]), [])} for c in charges],
                 "payments": [{**p, "amount": str(money(p["amount"]))} for p in payments]}

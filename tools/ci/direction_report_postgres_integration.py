@@ -105,8 +105,11 @@ def run(A: dict) -> None:
     check("PDF produit", pdf.status_code == 200 and pdf.content[:4] == b"%PDF", pdf.status_code)
     no = as_(actor_for("INTENDANT", A["id"], extra=READ)).get(base + ".pdf" + q)   # lit le recouvrement, sans aucun droit d’export
     check("PDF refusé sans le droit d’export", no.status_code == 403, no.status_code)
-    bad = c.get(base + "?period_order=2")
-    check("période sans type de frais → refusée", bad.status_code == 422, bad.status_code)
+    # owner 2026-11-29 (« Qui n'a pas payé ? » en un clic depuis le graphique) : un mois sans choisir le frais = tous les
+    # frais de ce mois ; plus d'erreur 422.
+    month = c.get(base + "?period_order=2")
+    check("période sans type de frais → tous les frais du mois", month.status_code == 200 and "Tous les frais" in str(month.json().get("title", "")),
+          f"{month.status_code} {month.text[:160]}")
 
 
 def main() -> int:
