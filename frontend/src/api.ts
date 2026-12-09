@@ -388,10 +388,33 @@ export type FinancePilotage={academic_year:{id:string;label:string;start_date:st
 export type RecoveryByFee={fee_type_id:string|null;fee:string;expected:string;regularized:string;remaining:string;overdue:string|null;debtors:number};
 export type PilotageRecovery={expected:string;regularized:string;remaining:string;rate:string;by_fee?:RecoveryByFee[]};
 export async function financePilotage(token:string,yearId?:string):Promise<FinancePilotage>{const r=await fetch(`${API}/finance/recovery/pilotage${qp({year_id:yearId})}`,{headers:auth(token)});if(!r.ok)throw new Error(await errorDetail(r,'Situation financière indisponible'));return r.json()}
-export async function recoveryMonthlyExport(token:string,kind:'pdf'|'xlsx',yearId?:string,currency='CDF'):Promise<Blob>{return fetchProtectedBlob(token,`${API}/finance/recovery/monthly.${kind}${qp({year_id:yearId,currency})}`,'Export du suivi mensuel impossible')}
+/** Recovery documents without network (owner, 2026-12-09): the server PDF when it answers; otherwise the device draws it
+ * from the copy of the same screen it keeps (same letterhead, same columns). Same rule as the pupil directory above. */
+async function recoveryExportOrCopy(token:string,exportPath:string,screenPath:string,fallback:string,build:(data:any)=>Promise<Blob>):Promise<Blob>{
+  let response:Response|undefined;
+  try {
+    response=await fetch(API+exportPath,{headers:auth(token)});
+  } catch(error) {
+    if(error instanceof UserFacingError&&!['OFFLINE_NOT_CACHED','SESSION_RESTORING'].includes(error.code))throw error;
+  }
+  if(response?.ok)return namedBlob(response);
+  if(response&&response.status<500)throw new Error(await errorDetail(response,fallback));
+  const copy=await fetch(API+screenPath,{headers:auth(token)});
+  if(!copy.ok)throw new Error(await errorDetail(copy,'Ce tableau n’est pas encore gardé sur l’appareil : ouvrez-le une fois avec le réseau.'));
+  return build(await copy.json());
+}
+export async function recoveryMonthlyExport(token:string,kind:'pdf'|'xlsx',yearId?:string,currency='CDF'):Promise<Blob>{
+  const q=qp({year_id:yearId,currency});
+  return recoveryExportOrCopy(token,`/finance/recovery/monthly.${kind}${q}`,`/finance/recovery/monthly${q}`,'Export du suivi mensuel impossible',
+    async data=>(await import('./offline/recovery_exports')).monthlyDocument(kind,data));
+}
 export async function recoveryClasses(token:string,yearId?:string):Promise<any>{const r=await fetch(`${API}/finance/recovery/classes${qp({year_id:yearId})}`,{headers:auth(token)});if(!r.ok)throw new Error(await errorDetail(r,'Classes indisponibles'));return r.json()}
 export async function recoveryClassRegister(token:string,classId:string,yearId?:string,currency='CDF'):Promise<any>{const r=await fetch(`${API}/finance/recovery/class-register${qp({class_id:classId,year_id:yearId,currency})}`,{headers:auth(token)});if(!r.ok)throw new Error(await errorDetail(r,'Registre indisponible'));return r.json()}
-export async function recoveryClassRegisterExport(token:string,kind:'pdf'|'xlsx',classId:string,yearId?:string,currency='CDF'):Promise<Blob>{return fetchProtectedBlob(token,`${API}/finance/recovery/class-register.${kind}${qp({class_id:classId,year_id:yearId,currency})}`,'Export du registre impossible')}
+export async function recoveryClassRegisterExport(token:string,kind:'pdf'|'xlsx',classId:string,yearId?:string,currency='CDF'):Promise<Blob>{
+  const q=qp({class_id:classId,year_id:yearId,currency});
+  return recoveryExportOrCopy(token,`/finance/recovery/class-register.${kind}${q}`,`/finance/recovery/class-register${q}`,'Export du registre impossible',
+    async data=>(await import('./offline/recovery_exports')).classRegisterDocument(kind,data,currency));
+}
 export async function recoveryClassRegisterBundleExport(token:string,kind:'pdf'|'xlsx',scope:'section'|'school',yearId?:string,currency='CDF',sectionId?:string):Promise<Blob>{return fetchProtectedBlob(token,`${API}/finance/recovery/class-register-bundle.${kind}${qp({scope,section_id:sectionId,year_id:yearId,currency})}`,'Export groupé des registres impossible')}
 export async function recoverySections(token:string,yearId?:string):Promise<any>{const r=await fetch(`${API}/finance/recovery/sections${qp({year_id:yearId})}`,{headers:auth(token)});if(!r.ok)throw new Error(await errorDetail(r,'Sections indisponibles'));return r.json()}
 export async function recoveryFees(token:string,yearId?:string,sectionId?:string):Promise<any>{const r=await fetch(`${API}/finance/recovery/fees${qp({year_id:yearId,section_id:sectionId})}`,{headers:auth(token)});if(!r.ok)throw new Error(await errorDetail(r,'Types de frais indisponibles'));return r.json()}
@@ -409,7 +432,14 @@ export async function fetchFollowup(token:string,f:FollowupQuery):Promise<Follow
 }
 export async function followupFile(token:string,kind:'pdf'|'xlsx',f:FollowupQuery):Promise<Blob>{return fetchProtectedBlob(token,`${API}/finance/recovery/followup.${kind}${followupQs(f)}`,'Liste indisponible')}
 export async function recoverySummary(token:string,kind:'class'|'section'|'school',yearId?:string,currency='CDF',classId?:string,sectionId?:string,periodOrder?:number,feeTypeId?:string):Promise<any>{const r=await fetch(`${API}/finance/recovery/summary/${kind}${qp({year_id:yearId,currency,class_id:classId,section_id:sectionId,period_order:periodOrder,fee_type_id:feeTypeId})}`,{headers:auth(token)});if(!r.ok)throw new Error(await errorDetail(r,'Synthèse indisponible'));return r.json()}
-export async function recoverySummaryExport(token:string,kind:'class'|'section'|'school',fmt:'pdf'|'xlsx',yearId?:string,currency='CDF',classId?:string,sectionId?:string,periodOrder?:number,feeTypeId?:string):Promise<Blob>{return fetchProtectedBlob(token,`${API}/finance/recovery/summary/${kind}.${fmt}${qp({year_id:yearId,currency,class_id:classId,section_id:sectionId,period_order:periodOrder,fee_type_id:feeTypeId})}`,'Export de la synthèse impossible')}
+export async function recoverySummaryExport(token:string,kind:'class'|'section'|'school',fmt:'pdf'|'xlsx',yearId?:string,currency='CDF',classId?:string,sectionId?:string,periodOrder?:number,feeTypeId?:string):Promise<Blob>{
+  // The copy is the screen's own address: the class only for a class, the section only for a section (as recovery.tsx reads it).
+  const screen=qp({year_id:yearId,currency,class_id:kind==='class'?classId:undefined,section_id:kind==='section'?sectionId:undefined,
+    period_order:kind==='class'?undefined:periodOrder,fee_type_id:kind==='class'?undefined:feeTypeId});
+  return recoveryExportOrCopy(token,`/finance/recovery/summary/${kind}.${fmt}${qp({year_id:yearId,currency,class_id:classId,section_id:sectionId,period_order:periodOrder,fee_type_id:feeTypeId})}`,
+    `/finance/recovery/summary/${kind}${screen}`,'Export de la synthèse impossible',
+    async data=>(await import('./offline/recovery_exports')).summaryDocument(fmt,kind,data));
+}
 // Rapport de recouvrement de direction (2026-11-14): one fee and one period, one fee up to a date, or every fee already due.
 export type DirectionReportParams={yearId?:string;currency?:string;feeTypeId?:string;periodOrder?:number;asOf?:string};
 const directionQuery=(p:DirectionReportParams)=>qp({year_id:p.yearId,currency:p.currency,fee_type_id:p.feeTypeId,period_order:p.periodOrder,as_of:p.asOf});

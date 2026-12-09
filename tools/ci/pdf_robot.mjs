@@ -46,6 +46,18 @@ ctx.on('page', async p => {       // PDF opened in a new tab as a blob (made on 
   } catch {}
 });
 
+// The PDF shown in EduSync's own viewer (an iframe on a blob: address, as a person sees it): read its bytes.
+async function viewed() {
+  const docs = await page.evaluate(async () => {
+    const out = [];
+    for (const f of document.querySelectorAll('iframe[src^="blob:"]')) {
+      try { const a = new Uint8Array(await (await fetch(f.src.split('#')[0])).arrayBuffer()); let s = ''; for (const x of a) s += String.fromCharCode(x); out.push(btoa(s)); } catch {}
+    }
+    return out;
+  }).catch(() => []);
+  for (const b64 of docs) save(Buffer.from(b64, 'base64'), 'visionneuse');
+}
+
 async function crawl() {
   const nav = page.getByRole('complementary', {name: 'Navigation principale'});
   const screens = (await nav.getByRole('button').allInnerTexts()).map(clean).filter(t => t && !/déconnex|réduire|menu|accès/i.test(t));
@@ -55,7 +67,8 @@ async function crawl() {
     for (let i = 0; i < k; i++) {
       const b = bs.nth(i), t = clean(await b.innerText().catch(() => ''));
       const id = mode + where + t + i; if (!t || t.length > 40 || seen.has(id)) continue; seen.add(id);
-      await b.click({timeout: 3000}).catch(() => {}); await page.waitForTimeout(3500); await page.keyboard.press('Escape').catch(() => {});
+      await b.click({timeout: 3000}).catch(() => {}); await page.waitForTimeout(3500); await viewed();
+      await page.keyboard.press('Escape').catch(() => {});
     }
   };
   for (const s of screens) {
@@ -71,7 +84,8 @@ async function crawl() {
 
 let screens = {en: 0, hors: 0};
 try {
-  await page.goto(APP);
+  // The app may reload itself once on its first start (new version installed): open again instead of stopping.
+  for (let i = 0; ; i++) { try { await page.goto(APP); break; } catch (e) { if (i >= 2) throw e; await page.waitForTimeout(3000); } }
   await page.getByPlaceholder('nom@ecole.cd').fill(acc.email);
   await page.locator('input[type=password]').fill(acc.password);
   await page.getByRole('button', {name: 'Se connecter'}).click();

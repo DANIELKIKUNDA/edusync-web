@@ -34,10 +34,13 @@ function escapeXml(value: string) {
     .replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 }
 
-function workbook(school: string, title: string, headers: string[], widths: number[], rows: string[][]) {
-  const sheetRows = [[school],[title],headers,...rows].map((row,i)=>
+// A, B, … Z, AA, AB… — a class register has more than 26 columns.
+const columnName=(j:number):string=>j<26?String.fromCharCode(65+j):columnName(Math.floor(j/26)-1)+String.fromCharCode(65+j%26);
+
+function workbook(school: string, title: string, headers: string[], widths: number[], rows: string[][], notes: string[] = []) {
+  const sheetRows = [[school],[title],...notes.map(note=>[note]),headers,...rows].map((row,i)=>
     `<row r="${i+1}">${row.map((cell,j)=>
-      `<c r="${String.fromCharCode(65+j)}${i+1}" t="inlineStr"><is><t xml:space="preserve">${escapeXml(String(cell??''))}</t></is></c>`).join('')}</row>`).join('');
+      `<c r="${columnName(j)}${i+1}" t="inlineStr"><is><t xml:space="preserve">${escapeXml(String(cell??''))}</t></is></c>`).join('')}</row>`).join('');
   const columns=widths.map((width,i)=>`<col min="${i+1}" max="${i+1}" width="${Math.max(6,Math.round(width/4))}" customWidth="1"/>`).join('');
   const files = {
     '[Content_Types].xml': '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>',
@@ -99,7 +102,7 @@ export function fullWidths(widths: number[], usable=PAGE[0]-2*MARGIN): number[] 
 const PAGE: [number,number] = [841.89,595.28];   // A4 landscape, in points
 const MARGIN = 24;
 
-async function pdf(schoolInput: SchoolInput, title: string, columns: string[], rawWidths: number[], rows: string[][]) {
+async function pdf(schoolInput: SchoolInput, title: string, columns: string[], rawWidths: number[], rows: string[][], notes: string[] = []) {
   const school=asSchool(schoolInput);
   const name=school.name||'École';
   const widths=fullWidths(rawWidths);
@@ -123,6 +126,9 @@ async function pdf(schoolInput: SchoolInput, title: string, columns: string[], r
       page.drawLine({start:{x:MARGIN,y:top+4},end:{x:W-MARGIN,y:top+4},thickness:0.8,color:ink});
       top-=16;
       centre(page,title,top,bold,13,ink); top-=16;
+      // What the table counts (« Frais : Minerval · Période : Octobre »), then year and currency — as on the server PDF.
+      notes.forEach((note,i)=>{centre(page,wrap(note,i===0&&notes.length>1?bold:font,W-2*MARGIN,9)[0],top,i===0&&notes.length>1?bold:font,9,i===0&&notes.length>1?blue:muted);top-=12;});
+      if(notes.length)top-=4;
     } else {
       centre(page,`${title} (suite)`,top,bold,11,ink); top-=18;
     }
@@ -168,8 +174,8 @@ export async function studentDirectoryDocument(format:'pdf'|'xlsx',school:School
   return tableDocument(format,school,TITLE,HEADERS,WIDTHS,rows);
 }
 
-async function tableDocument(format:'pdf'|'xlsx',school:SchoolInput,title:string,headers:string[],widths:number[],rows:string[][]) {
-  const data=format==='pdf' ? await pdf(school,title,headers,widths,rows) : workbook(asSchool(school).name||'École',title,headers,widths,rows);
+export async function tableDocument(format:'pdf'|'xlsx',school:SchoolInput,title:string,headers:string[],widths:number[],rows:string[][],notes:string[]=[]) {
+  const data=format==='pdf' ? await pdf(school,title,headers,widths,rows,notes) : workbook(asSchool(school).name||'École',title,headers,widths,rows,notes);
   // A real file name for the download button (« Annuaire des élèves » → annuaire_des_eleves.pdf), never a random code.
   const base=title.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'');
   return new File([Uint8Array.from(data)],`${base||'document'}.${format}`,{type:format==='pdf'?'application/pdf':XLSX});
