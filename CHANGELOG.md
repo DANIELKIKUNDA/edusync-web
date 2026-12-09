@@ -16,6 +16,25 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.7.0] — 2026-12-08
+
+### Ajouté
+- **Identité de l'école sur tous les PDF** (propriétaire, 08/12/2026 : « pourquoi ce document ne contient pas les identités
+  de l'école, comme pour le registre par classe ? »). Un seul en-tête pour tous les documents : logo, nom, adresse,
+  téléphone, e-mail et devise de l'école ; un seul pied de page : école — titre, « Imprimé le … », « Page 1 / N ».
+  Synthèses et suivi du recouvrement, rapport de direction, rapport de la semaine / du mois, journal et rapport de caisse,
+  reçu de fonds anticipé, rapports financiers, relevé élève, personnel, intendance, listes d'élèves et de familles,
+  registre des inscriptions, effectifs.
+- **Sans réseau**, l'annuaire, le registre des inscriptions et le répertoire des familles portent le même en-tête et le
+  même pied de page (l'identité de l'école est gardée avec la copie locale, même quand l'appareil recolle les pages
+  gardées de l'annuaire et des familles).
+
+### Corrigé
+- **Mise en page A4** : les tableaux prennent toute la largeur de la page (la synthèse et les effectifs restaient
+  étroits au milieu d'une page paysage, comme si elle était en A3).
+- Un test vérifie chaque PDF avec des données fictives : format A4, nom et contacts de l'école, date d'impression,
+  numéro de page, largeur du tableau. Robot sur le banc : 0/15 PDF conformes avant, 12/12 après (gestionnaire, en ligne).
+
 ## [1.6.3] — 2026-12-08
 
 ### Corrigé

@@ -1,3 +1,4 @@
+import type {PrintedSchool} from './offline/student_exports';
 import {studentImportTemplateCopyPath,contributionRegisterPath,enrollmentRegisterCopyPath,depositsCopyPath,headcountsCopyPath} from './offline/screen_copies';
 import { explainHttpError, friendlyHttpMessage, reportTechnical, UserFacingError } from './platform/errors';
 
@@ -239,9 +240,9 @@ async function studentDirectoryExport(token:string,format:'pdf'|'xlsx',filters:S
   params.set('offset','0');
   const copy=await fetch(`${API}/schooling/students/offline-export-rows?${params}`,{headers:auth(token)});
   if(!copy.ok)throw new Error(await errorDetail(copy,'Copie locale de l’annuaire indisponible'));
-  const {items,school_name}=await copy.json();
+  const {items,school_name,school}=await copy.json();
   const {studentDirectoryDocument}=await import('./offline/student_exports');
-  return studentDirectoryDocument(format,school_name||'EduSync',items);
+  return studentDirectoryDocument(format,school||school_name||'EduSync',items);
 }
 export function studentDirectoryPdf(token:string,filters:StudentFilters={}):Promise<Blob>{
   return studentDirectoryExport(token,'pdf',filters);
@@ -262,9 +263,9 @@ export async function enrollmentRegister(token:string,kind:'pdf'|'xlsx',filters:
   if(response&&response.status<500)throw new Error(await errorDetail(response,'Registre des inscriptions indisponible'));
   const copy=await fetch(API+enrollmentRegisterCopyPath(year,section,cls),{headers:auth(token)});
   if(!copy.ok)throw new Error(await errorDetail(copy,'Copie du registre des inscriptions indisponible'));
-  const {items,school_name}=await copy.json() as {items:{cells:string[]}[];school_name?:string};
+  const {items,school_name,school}=await copy.json() as {items:{cells:string[]}[];school_name?:string;school?:PrintedSchool};
   const {enrollmentRegisterDocument}=await import('./offline/student_exports');
-  return enrollmentRegisterDocument(kind,school_name||'EduSync',items.map(row=>row.cells));
+  return enrollmentRegisterDocument(kind,school||school_name||'EduSync',items.map(row=>row.cells));
 }
 async function familyDirectoryExport(token:string,kind:'pdf'|'xlsx',query:string):Promise<Blob>{
   const q=query||undefined;
@@ -278,9 +279,9 @@ async function familyDirectoryExport(token:string,kind:'pdf'|'xlsx',query:string
   if(response&&response.status<500)throw new Error(await errorDetail(response,'Export familles impossible'));
   const copy=await fetch(`${API}/schooling/families/offline-export-rows${qp({q,limit:1000,offset:0})}`,{headers:auth(token)});
   if(!copy.ok)throw new Error(await errorDetail(copy,'Copie locale du répertoire des familles indisponible'));
-  const {items,school_name}=await copy.json() as {items:{cells:string[]}[];school_name?:string};
+  const {items,school_name,school}=await copy.json() as {items:{cells:string[]}[];school_name?:string;school?:PrintedSchool};
   const {familyDirectoryDocument}=await import('./offline/student_exports');
-  return familyDirectoryDocument(kind,school_name||'EduSync',items.map(row=>row.cells));
+  return familyDirectoryDocument(kind,school||school_name||'EduSync',items.map(row=>row.cells));
 }
 export function familyDirectoryPdf(token:string,q=''):Promise<Blob>{return familyDirectoryExport(token,'pdf',q);}
 export function familyDirectoryXlsx(token:string,q=''):Promise<Blob>{return familyDirectoryExport(token,'xlsx',q);}

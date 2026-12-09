@@ -61,4 +61,4 @@ def test_daily_report_writes_the_whole_justification_and_french_amounts():
     assert "Journée non clôturée" in text and "Visa de la direction" in text
     assert "Établi par" in text and "Mwadi Fany, le" in text and "Caissier(s) de la journée : Caissière" in text
     route = (Path(__file__).resolve().parents[1] / 'src/edusync/modules/finance_cash/api/router.py').read_text(encoding='utf-8')
-    assert 'daily_report_pdf(school_name=name,report=r,prepared_by=me)' in route
+    assert 'daily_report_pdf(school_name=name,report=r,prepared_by=me,school=school)' in route

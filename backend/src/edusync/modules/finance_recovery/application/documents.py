@@ -29,12 +29,30 @@ def monthly_xlsx(*,school,year_label,currency,rows,total):
     for j,w in enumerate(widths,1):ws.column_dimensions[get_column_letter(j)].width=w
     ws.freeze_panes='A6';ws.auto_filter.ref=f'A5:J{5+len(allrows)}';ws.sheet_view.showGridLines=False;ws.print_title_rows='1:5';ws.page_setup.orientation='landscape';ws.page_setup.fitToWidth=1;ws.sheet_properties.pageSetUpPr.fitToPage=True
     neutralize_formulas(wb);out=BytesIO();wb.save(out);return out.getvalue()
+def _recovery_table_pdf(*,school,title,subtitle,first,rows,total,note=''):
+    """Recovery summaries (monthly follow-up, by section / class / fee): letterhead, full-width table, footer on every page."""
+    from edusync.modules.documents.application.letterhead import letterhead,footer_canvas,full_widths
+    from reportlab.lib.units import mm
+    out=BytesIO();page=landscape(A4);margin=10*mm;usable=page[0]-2*margin
+    doc=SimpleDocTemplate(out,pagesize=page,leftMargin=margin,rightMargin=margin,topMargin=9*mm,bottomMargin=13*mm,title=title)
+    base=getSampleStyleSheet()['Normal'];head=ParagraphStyle('rc-h',parent=base,fontName='Helvetica-Bold',fontSize=8.5,leading=10,textColor=colors.white,alignment=1)
+    cell=ParagraphStyle('rc-c',parent=base,fontSize=8.5,leading=10.5)
+    story=letterhead(school,usable,title,subtitle)
+    def n(v):return '' if v is None else v
+    data=[[Paragraph(h,head) for h in (first,'Élèves redevables','En ordre','Non en ordre','Attendu','Caisse','Hors caisse','Régularisé','Reste','Taux')]]
+    for r in [*rows,total]:data.append([Paragraph(str(r.get('label') or r.get('month_label') or ''),cell),n(r.get('debtors')),n(r.get('in_order')),n(r.get('not_in_order')),_m(r.get('expected')),_m(r.get('cash_collected')),_m(r.get('outside_cash')),_m(r.get('regularized_total')),_m(r.get('remaining')),f"{r.get('recovery_rate',0)} %"])
+    t=Table(data,repeatRows=1,colWidths=full_widths([2.6,1.15,1,1.1,1.45,1.45,1.45,1.45,1.45,0.9],usable))
+    t.setStyle(TableStyle([('BACKGROUND',(0,0),(-1,0),colors.HexColor('#1F4E78')),('VALIGN',(0,0),(-1,-1),'MIDDLE'),
+        ('FONTNAME',(0,-1),(-1,-1),'Helvetica-Bold'),('BACKGROUND',(0,-1),(-1,-1),colors.HexColor('#D9EAF7')),
+        ('GRID',(0,0),(-1,-1),.4,colors.HexColor('#98A2B3')),('ALIGN',(1,1),(-1,-1),'RIGHT'),('FONTSIZE',(0,1),(-1,-1),8.5),
+        ('TOPPADDING',(0,0),(-1,-1),4),('BOTTOMPADDING',(0,0),(-1,-1),4),('ROWBACKGROUNDS',(0,1),(-1,-2),[colors.white,colors.HexColor('#F5F8FC')])]))
+    story.append(t)
+    if note:story+=[Spacer(1,3*mm),Paragraph(note,ParagraphStyle('rc-n',parent=base,fontSize=8,leading=10,textColor=colors.HexColor('#475467')))]
+    doc.build(story,canvasmaker=footer_canvas(school,title));return out.getvalue()
+
 def monthly_pdf(*,school,year_label,currency,rows,total):
-    out=BytesIO();doc=SimpleDocTemplate(out,pagesize=landscape(A4),rightMargin=24,leftMargin=24,topMargin=24,bottomMargin=24);styles=getSampleStyleSheet();story=[Paragraph(school.get('name','École'),styles['Title']),Paragraph('SUIVI MENSUEL DU RECOUVREMENT',ParagraphStyle('sub',parent=styles['Heading2'],alignment=1)),Paragraph(f'Année scolaire : {year_label} · Devise : {currency}',ParagraphStyle('meta',parent=styles['Normal'],alignment=1)),Spacer(1,12)]
-    data=[['Mois','Redev.','En ordre','Non ordre','Attendu','Caisse','Hors caisse','Régul. total','Reste','Taux']]
-    for r in [*rows,total]:data.append([r.get('month_label'),'' if r.get('debtors') is None else r.get('debtors'),'' if r.get('in_order') is None else r.get('in_order'),'' if r.get('not_in_order') is None else r.get('not_in_order'),_m(r.get('expected')),_m(r.get('cash_collected')),_m(r.get('outside_cash')),_m(r.get('regularized_total')),_m(r.get('remaining')),f"{r.get('recovery_rate',0)} %"])
-    t=Table(data,repeatRows=1,colWidths=[60,48,48,52,70,70,78,78,70,45]);t.setStyle(TableStyle([('BACKGROUND',(0,0),(-1,0),colors.HexColor('#1F4E78')),('TEXTCOLOR',(0,0),(-1,0),colors.white),('FONTNAME',(0,0),(-1,0),'Helvetica-Bold'),('FONTNAME',(0,-1),(-1,-1),'Helvetica-Bold'),('BACKGROUND',(0,-1),(-1,-1),colors.HexColor('#D9EAF7')),('GRID',(0,0),(-1,-1),.35,colors.HexColor('#CBD5E1')),('ALIGN',(1,1),(-1,-1),'RIGHT'),('VALIGN',(0,0),(-1,-1),'MIDDLE'),('FONTSIZE',(0,0),(-1,-1),7),('ROWBACKGROUNDS',(0,1),(-1,-2),[colors.white,colors.HexColor('#F8FAFC')])]))
-    story+=[t,Spacer(1,8),Paragraph('Les effectifs mensuels ne sont pas additionnés dans le total général. Les montants et le taux global sont recalculés sur les obligations nettes de l’année sélectionnée.',styles['Normal'])];doc.build(story);return out.getvalue()
+    return _recovery_table_pdf(school=school,title='SUIVI MENSUEL DU RECOUVREMENT',subtitle=f'Année scolaire : {year_label} · Devise : {currency}',first='Mois',rows=rows,total=total,
+        note='Les effectifs mensuels ne sont pas additionnés dans le total général. Les montants et le taux global sont recalculés sur les obligations nettes de l’année sélectionnée.')
 
 # ---------------------------------------------------------------- Registre financier de classe (propriétaire, 06/12/2026)
 # Une école imprime ce registre pour renvoyer les élèves qui ne sont pas en ordre, et les agents le complètent parfois au stylo :
@@ -362,32 +380,31 @@ def summary_xlsx(*,school,title,year_label,currency,rows,total,first='Libellé')
     neutralize_formulas(wb);out=BytesIO();wb.save(out);return out.getvalue()
 
 def summary_pdf(*,school,title,year_label,currency,rows,total,first='Libellé'):
-    out=BytesIO();doc=SimpleDocTemplate(out,pagesize=landscape(A4),leftMargin=20,rightMargin=20,topMargin=20,bottomMargin=20);styles=getSampleStyleSheet();story=[Paragraph(school.get('name','École'),styles['Title']),Paragraph(title,styles['Heading2']),Paragraph(f'Année scolaire : {year_label} · Devise : {currency}',styles['Normal']),Spacer(1,8)]
-    data=[[first,'Redev.','En ordre','Non ordre','Attendu','Caisse','Hors caisse','Régul. total','Reste','Taux']]
-    for r in [*rows,total]:data.append([r.get('label') or r.get('month_label'),r.get('debtors',''),r.get('in_order',''),r.get('not_in_order',''),_m(r.get('expected')),_m(r.get('cash_collected')),_m(r.get('outside_cash')),_m(r.get('regularized_total')),_m(r.get('remaining')),f"{r.get('recovery_rate',0)} %"])
-    t=Table(data,repeatRows=1);t.setStyle(TableStyle([('BACKGROUND',(0,0),(-1,0),colors.HexColor('#1F4E78')),('TEXTCOLOR',(0,0),(-1,0),colors.white),('FONTNAME',(0,0),(-1,0),'Helvetica-Bold'),('FONTNAME',(0,-1),(-1,-1),'Helvetica-Bold'),('BACKGROUND',(0,-1),(-1,-1),colors.HexColor('#D9EAF7')),('GRID',(0,0),(-1,-1),.3,colors.HexColor('#CBD5E1')),('FONTSIZE',(0,0),(-1,-1),6.5)]));story.append(t);doc.build(story);return out.getvalue()
+    return _recovery_table_pdf(school=school,title=title,subtitle=f'Année scolaire : {year_label} · Devise : {currency}',first=first,rows=rows,total=total)
 
 
 # ---------------------------------------------------------------- 2026-10-25 — Suivi financier : liste à emporter en classe
 def followup_pdf(*, school, year_label, data, only_not_in_order=True):
     """Printable list for the person who goes into the classroom: pupils not in order (or all), what they owe, which periods."""
     rows = [r for r in data["rows"] if r["status"] in ("PARTIAL", "NONE")] if only_not_in_order else [r for r in data["rows"] if r["status"] != "NA"]
-    out = BytesIO(); doc = SimpleDocTemplate(out, pagesize=A4, rightMargin=24, leftMargin=24, topMargin=24, bottomMargin=24); st = getSampleStyleSheet()
+    out = BytesIO(); doc = SimpleDocTemplate(out, pagesize=A4, rightMargin=24, leftMargin=24, topMargin=24, bottomMargin=36); st = getSampleStyleSheet()
     small = ParagraphStyle("s", parent=st["Normal"], fontSize=8, leading=10)
     title = "ÉLÈVES NON EN ORDRE" if only_not_in_order else "SITUATION DES ÉLÈVES"
-    story = [Paragraph(school.get("name", "École"), st["Title"]), Paragraph(f"{title} — {data['class_label']}", st["Heading2"]),
-             Paragraph(f"{data['title']} · Année {year_label} · Devise {data['currency']} · {data['counts']['in_order']} en ordre, {data['counts']['not_in_order']} non en ordre sur {data['counts']['students']}", st["Normal"]), Spacer(1, 8)]
+    from edusync.modules.documents.application.letterhead import letterhead, footer_canvas, full_widths
+    usable = A4[0] - 2 * 24
+    story = letterhead(school, usable, f"{title} — {data['class_label']}",
+                       f"{data['title']} · Année {year_label} · Devise {data['currency']} · {data['counts']['in_order']} en ordre, {data['counts']['not_in_order']} non en ordre sur {data['counts']['students']}")
     table = [["N°", "Matricule", "Élève", "Reste dû", "Périodes non réglées", "Situation", "Obs."]]
     for i, r in enumerate(rows, 1):
         table.append([str(i), r["matricule"] or "", Paragraph(r["student_name"] or "", small), _m(r["remaining"]), Paragraph(", ".join(r["missing"]) or "—", small), r["status_label"], ""])
     if len(table) == 1:
         table.append(["", "", "Tous les élèves sont en ordre.", "", "", "", ""])
-    t = Table(table, repeatRows=1, colWidths=[24, 62, 150, 62, 150, 52, 44])
+    t = Table(table, repeatRows=1, colWidths=full_widths([24, 62, 150, 62, 150, 52, 44], usable))
     t.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1F4E78")), ("TEXTCOLOR", (0, 0), (-1, 0), colors.white), ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
                            ("FONTSIZE", (0, 0), (-1, -1), 8), ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#c8d1dc")), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
                            ("ALIGN", (3, 1), (3, -1), "RIGHT"), ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f5f8fc")])]))
     story += [t, Spacer(1, 10), Paragraph(f"Reste à recouvrer : {_m(data['remaining'])} {data['currency']} · Taux {data['rate']} %", st["Normal"])]
-    doc.build(story); return out.getvalue()
+    doc.build(story, canvasmaker=footer_canvas(school, f"{title} — {data['class_label']}")); return out.getvalue()
 
 
 def followup_xlsx(*, school, year_label, data):

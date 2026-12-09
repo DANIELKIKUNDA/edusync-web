@@ -209,4 +209,9 @@ it('filtre les familles à exporter dans une copie dédiée, y compris par respo
   expect(await m.cachedPlatformRead(target)).toBeNull();
   await save(FAMILY_PAGE,[record],false);
   expect(await (await m.cachedPlatformRead(target))?.json()).toMatchObject({items:[record]});
+  // Owner, 2026-12-08: the printed letterhead (address, phone, e-mail) kept with the first page reaches the offline PDF.
+  const identity={name:'École fictive',phone:'+243 990 000 000',email:'ecole@exemple.test'};
+  await m.rememberPlatformRead(new URL(familyPageUrl(0,true),location.origin),
+    new Response(JSON.stringify({items:[],offset:0,has_more:true,school:identity}),{headers:{'Content-Type':'application/json'}}));
+  expect(await (await m.cachedPlatformRead(target))?.json()).toMatchObject({school:identity});
 });

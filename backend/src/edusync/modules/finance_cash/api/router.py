@@ -157,6 +157,7 @@ def _day(v):
  except ValueError as e:raise HTTPException(422,'Date invalide') from e
 def _report(c,actor,day):
  ci=PostgresCashIntegrityRepository(c);return ci.day_report(actor.school_id,_day(day) or ci.today())
+from edusync.modules.documents.application.letterhead import load_school_identity
 def _school_name(c,sid):return c.execute(text("SELECT name FROM schools WHERE id=:s"),{'s':str(sid)}).scalar_one_or_none() or 'École'
 
 class ExpenseBody(BaseModel):
@@ -279,8 +280,8 @@ def day_journal_pdf(day:str|None=Query(None),actor:ActorContext=Depends(require_
  """G-DOC-3 — Desktop export_cash_journal_pdf for the school's day."""
  need(actor,'finance.cash.journal.export');need(actor,'finance.cash.other.read')
  with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as c:
-  r=_report(c,actor,day);name=_school_name(c,actor.school_id)
- r['operations']=_names(services,r['operations']);data=cash_journal_pdf(school_name=name,report=r)
+  r=_report(c,actor,day);name=_school_name(c,actor.school_id);school=load_school_identity(c,actor.school_id)
+ r['operations']=_names(services,r['operations']);data=cash_journal_pdf(school_name=name,report=r,school=school)
  archive_generated_tx(services,actor,data=data,fmt='PDF',required_capability='finance.cash.journal.export',document_code='finance.cash.journal',title=f"Journal de caisse du {r['day']}",file_name=f"journal_caisse_{r['day']}.pdf")
  return _Stream(_BytesIO(data),media_type='application/pdf',headers={'Content-Disposition':f'inline; filename="journal_caisse_{r["day"]}.pdf"'})
 @router.get('/day/report-preview')
@@ -300,10 +301,10 @@ def day_report_pdf(day:str|None=Query(None),preview:bool=Query(False),actor:Acto
  """G-DOC-3 — Daily financial report. Preview is transient; an official generation is archived."""
  need(actor,'finance.reports.daily.generate')
  with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as c:
-  r=_report(c,actor,day);name=_school_name(c,actor.school_id)
+  r=_report(c,actor,day);name=_school_name(c,actor.school_id);school=load_school_identity(c,actor.school_id)
   me=c.execute(text("SELECT full_name FROM users WHERE id=:u"),{'u':str(actor.user_id)}).scalar()
  r['operations']=_names(services,r['operations'])
- data=daily_report_pdf(school_name=name,report=r,prepared_by=me)
+ data=daily_report_pdf(school_name=name,report=r,prepared_by=me,school=school)
  if not preview:
   archive_generated_tx(services,actor,data=data,fmt='PDF',required_capability='finance.reports.daily.generate',document_code='finance.reports.daily',title=f"Rapport financier journalier du {r['day']}",file_name=f"rapport_journalier_{r['day']}.pdf")
  return _Stream(_BytesIO(data),media_type='application/pdf',headers={'Content-Disposition':f'inline; filename="rapport_journalier_{r["day"]}.pdf"','X-EduSync-Preview':'1' if preview else '0'})
@@ -386,6 +387,7 @@ def session_journal_pdf(session_id: UUID, actor: ActorContext = Depends(require_
     need(actor, 'finance.cash.read'); need(actor, 'finance.cash.journal.export')
     with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as c:
         session, ops, name = _session_export(c, services, actor, session_id)
+        school = load_school_identity(c, actor.school_id)
     totals = []
     for cur in ('CDF', 'USD'):
         x = session[cur.lower()]; out = Decimal(x['expenses']) + Decimal(x['reversals'])
@@ -393,7 +395,7 @@ def session_journal_pdf(session_id: UUID, actor: ActorContext = Depends(require_
             totals.append({'currency': cur, 'entries': x['receipts'], 'outflows': str(out), 'net': x['expected_cash']})
     day = str(session['business_date'])
     report = {'day': day, 'closed': session['status'] == 'CLOSED', 'totals': totals, 'operations': [{**o, 'user_name': o.get('user_name') or session['cashier_name']} for o in ops]}
-    data = cash_journal_pdf(school_name=name, report=report, title=f"JOURNAL DE CAISSE — {session['cashier_name']} — {day}")
+    data = cash_journal_pdf(school_name=name, report=report, title=f"JOURNAL DE CAISSE — {session['cashier_name']} — {day}", school=school)
     archive_generated_tx(services, actor, data=data, fmt='PDF', required_capability='finance.cash.journal.export', document_code='finance.cash.session_journal',
                          title=f"Journal de caisse de {session['cashier_name']} du {day}", file_name=f"journal_caisse_{day}.pdf")
     return _Stream(_BytesIO(data), media_type='application/pdf', headers={'Content-Disposition': f'inline; filename="journal_caisse_{day}.pdf"'})

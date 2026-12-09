@@ -256,7 +256,7 @@ from edusync.modules.finance_checkout.application.receipts import receipt_pdf
 _PDF_HEADERS={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}
 def _school_for_receipt(conn,school_id):
  from sqlalchemy import text as _t
- r=conn.execute(_t("SELECT s.id,s.name,s.phone,s.address,s.city,b.logo_object_key FROM schools s LEFT JOIN school_branding b ON b.school_id=s.id WHERE s.id=:sid"),{'sid':str(school_id)}).mappings().first()
+ r=conn.execute(_t("SELECT s.id,s.name,s.phone,s.email,s.address,s.city,s.province,b.logo_object_key FROM schools s LEFT JOIN school_branding b ON b.school_id=s.id WHERE s.id=:sid"),{'sid':str(school_id)}).mappings().first()
  from edusync.modules.documents.application.identity import apply_document_preferences
  return apply_document_preferences(conn,{**dict(r),'id':str(r['id'])}) if r else {'name':'École'}
 def _audit_print(conn,actor,payment_id,copy_no):
