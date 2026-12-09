@@ -34,3 +34,17 @@ def test_no_export_route_of_the_application_is_hidden_by_an_earlier_route():
                 hidden.append((r.path, prev.path))
                 break
     assert hidden == []
+
+
+def test_every_pdf_response_names_its_file():
+    """Owner, 2026-12-09: « quand on télécharge le PDF son nom change » — every PDF route gives a file name."""
+    import re
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1] / "src" / "edusync" / "modules"
+    missing = []
+    for router in root.glob("*/api/router.py"):
+        lines = router.read_text(encoding="utf-8").splitlines()
+        for n, line in enumerate(lines, 1):
+            if re.search(r"return .*(StreamingResponse|Response)\(.*application/pdf", line) and "filename" not in " ".join(lines[n - 1:n + 2]):
+                missing.append(f"{router.parent.parent.name}:{n}")
+    assert not missing, missing

@@ -23,10 +23,32 @@ export async function exportManaged(blob:Blob,loc:ExportLocation):Promise<'manag
  // The link is attached to the page before the click: a detached link is not always honoured by the browser (2026-10-25).
  const u=URL.createObjectURL(blob);const a=document.createElement('a');a.href=u;a.download=clean(loc.filename);a.rel='noopener';a.style.display='none';document.body.appendChild(a);a.click();setTimeout(()=>{a.remove();URL.revokeObjectURL(u)},30_000);return 'download';
 }
+/** The file name the server gave (Content-Disposition), or null. */
+export function dispositionName(header:string|null):string|null{
+  if(!header)return null;
+  const star=/filename\*=UTF-8''([^;]+)/i.exec(header);
+  if(star)try{return decodeURIComponent(star[1].trim())}catch{/* fall back to the plain name */}
+  const plain=/filename="?([^";]+)"?/i.exec(header);
+  return plain?plain[1].trim():null;
+}
+/** The body as a File carrying the server's file name (owner, 2026-12-09: « quand on télécharge le PDF son nom change »).
+ *  A plain blob opened in the viewer has only a random address, which the browser used as the file name. */
+export async function namedBlob(r:Response):Promise<Blob>{
+  const blob=await r.blob();const name=dispositionName(r.headers.get('Content-Disposition'));
+  return name&&typeof File==='function'?new File([blob],name,{type:blob.type}):blob;
+}
+/** « Synthèse par section » → « Synthese_par_section_2026-12-09.pdf » when the server gave no name. */
+export function pdfFileName(blob:Blob,title='Document PDF',now=new Date()){
+  const own=(blob as File).name;
+  if(own)return own;
+  const p=(n:number)=>String(n).padStart(2,'0');
+  const base=title.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Za-z0-9]+/g,'_').replace(/^_+|_+$/g,'')||'document';
+  return `${base}_${now.getFullYear()}-${p(now.getMonth()+1)}-${p(now.getDate())}.pdf`;
+}
 /** PDF stays inside EduSync by default. The viewer still offers Print, Download and « Open separately ». */
 export function previewPdf(blob:Blob,title='Document PDF'){
   const u=URL.createObjectURL(blob);
-  const accepted=window.dispatchEvent(new CustomEvent('edusync:pdf-preview',{detail:{url:u,blob,title,revokeOnClose:true}}));
+  const accepted=window.dispatchEvent(new CustomEvent('edusync:pdf-preview',{detail:{url:u,blob,title,filename:pdfFileName(blob,title),revokeOnClose:true}}));
   // dispatchEvent returning false only means preventDefault; the host is mounted in App for every authenticated space.
   if(!accepted)URL.revokeObjectURL(u);
 }
