@@ -29,15 +29,18 @@ def monthly_xlsx(*,school,year_label,currency,rows,total):
     for j,w in enumerate(widths,1):ws.column_dimensions[get_column_letter(j)].width=w
     ws.freeze_panes='A6';ws.auto_filter.ref=f'A5:J{5+len(allrows)}';ws.sheet_view.showGridLines=False;ws.print_title_rows='1:5';ws.page_setup.orientation='landscape';ws.page_setup.fitToWidth=1;ws.sheet_properties.pageSetUpPr.fitToPage=True
     neutralize_formulas(wb);out=BytesIO();wb.save(out);return out.getvalue()
-def _recovery_table_pdf(*,school,title,subtitle,first,rows,total,note=''):
+def _recovery_table_pdf(*,school,title,subtitle,first,rows,total,note='',scope=''):
     """Recovery summaries (monthly follow-up, by section / class / fee): letterhead, full-width table, footer on every page."""
     from edusync.modules.documents.application.letterhead import letterhead,footer_canvas,full_widths
     from reportlab.lib.units import mm
+    import html
     out=BytesIO();page=landscape(A4);margin=10*mm;usable=page[0]-2*margin
     doc=SimpleDocTemplate(out,pagesize=page,leftMargin=margin,rightMargin=margin,topMargin=9*mm,bottomMargin=13*mm,title=title)
     base=getSampleStyleSheet()['Normal'];head=ParagraphStyle('rc-h',parent=base,fontName='Helvetica-Bold',fontSize=8.5,leading=10,textColor=colors.white,alignment=1)
     cell=ParagraphStyle('rc-c',parent=base,fontSize=8.5,leading=10.5)
     story=letterhead(school,usable,title,subtitle)
+    if scope:   # what the figures count, in bold under the title (owner, 2026-12-09)
+        story[-1:-1]=[Paragraph(html.escape(scope),ParagraphStyle('rc-scope',parent=base,fontName='Helvetica-Bold',fontSize=10,leading=13,alignment=1,textColor=colors.HexColor('#1F4E78')))]
     def n(v):return '' if v is None else v
     data=[[Paragraph(h,head) for h in (first,'Élèves redevables','En ordre','Non en ordre','Attendu','Caisse','Hors caisse','Régularisé','Reste','Taux')]]
     for r in [*rows,total]:data.append([Paragraph(str(r.get('label') or r.get('month_label') or ''),cell),n(r.get('debtors')),n(r.get('in_order')),n(r.get('not_in_order')),_m(r.get('expected')),_m(r.get('cash_collected')),_m(r.get('outside_cash')),_m(r.get('regularized_total')),_m(r.get('remaining')),f"{r.get('recovery_rate',0)} %"])
@@ -365,10 +368,10 @@ def class_register_bundle_xlsx(*,school,year_label,registers):
         _register_sheet(wb.create_sheet(title),school=school,year_label=year_label,data=register,printed=printed)
     neutralize_formulas(wb);out=BytesIO();wb.save(out);return out.getvalue()
 
-def summary_xlsx(*,school,title,year_label,currency,rows,total,first='Libellé'):
+def summary_xlsx(*,school,title,year_label,currency,rows,total,first='Libellé',scope=''):
     wb=Workbook();ws=wb.active;ws.title='Synthèse';headers=[first,'Redevables','En ordre','Non en ordre','Attendu','Encaissé caisse','Régul. hors caisse','Régul. total','Reste','Taux']
     ws.merge_cells('A1:J1');ws['A1']=school.get('name','École');ws['A1'].font=Font(size=16,bold=True);ws['A1'].alignment=Alignment(horizontal='center')
-    ws.merge_cells('A2:J2');ws['A2']=title;ws['A2'].font=Font(size=13,bold=True);ws['A2'].alignment=Alignment(horizontal='center');ws.merge_cells('A3:J3');ws['A3']=f'Année scolaire : {year_label} · Devise : {currency}';ws['A3'].alignment=Alignment(horizontal='center')
+    ws.merge_cells('A2:J2');ws['A2']=title;ws['A2'].font=Font(size=13,bold=True);ws['A2'].alignment=Alignment(horizontal='center');ws.merge_cells('A3:J3');ws['A3']=' · '.join(x for x in (scope,f'Année scolaire : {year_label}',f'Devise : {currency}') if x);ws['A3'].alignment=Alignment(horizontal='center')
     for j,h in enumerate(headers,1):ws.cell(5,j,h).font=Font(bold=True)
     for i,r in enumerate([*rows,total],6):
         vals=[r.get('label') or r.get('month_label'),r.get('debtors'),r.get('in_order'),r.get('not_in_order'),r.get('expected'),r.get('cash_collected'),r.get('outside_cash'),r.get('regularized_total'),r.get('remaining'),float(r.get('recovery_rate') or 0)/100]
@@ -379,8 +382,8 @@ def summary_xlsx(*,school,title,year_label,currency,rows,total,first='Libellé')
     ws.freeze_panes='A6';ws.page_setup.orientation='landscape';ws.page_setup.fitToWidth=1
     neutralize_formulas(wb);out=BytesIO();wb.save(out);return out.getvalue()
 
-def summary_pdf(*,school,title,year_label,currency,rows,total,first='Libellé'):
-    return _recovery_table_pdf(school=school,title=title,subtitle=f'Année scolaire : {year_label} · Devise : {currency}',first=first,rows=rows,total=total)
+def summary_pdf(*,school,title,year_label,currency,rows,total,first='Libellé',scope=''):
+    return _recovery_table_pdf(school=school,title=title,subtitle=f'Année scolaire : {year_label} · Devise : {currency}',first=first,rows=rows,total=total,scope=scope)
 
 
 # ---------------------------------------------------------------- 2026-10-25 — Suivi financier : liste à emporter en classe
