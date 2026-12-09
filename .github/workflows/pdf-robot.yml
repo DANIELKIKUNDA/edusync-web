@@ -74,6 +74,8 @@ jobs:
           PYTHONPATH: src
         run: |
           python scripts/provision_database.py
+          # A Manager Système (unknown random password) closes the first-run page: the robot must land on the login page.
+          EDUSYNC_PLATFORM_ADMIN_EMAIL=robot-plateforme@exemple.test EDUSYNC_PLATFORM_ADMIN_NAME="Robot Plateforme"             EDUSYNC_PLATFORM_ADMIN_PASSWORD="$(python -c 'import secrets; print(secrets.token_urlsafe(24) + "#7a")')"             python scripts/bootstrap_platform_admin.py
           python ../tools/ci/pdf_robot_seed.py "$RUNNER_TEMP/robot-accounts.json"
       - name: API locale
         working-directory: backend
