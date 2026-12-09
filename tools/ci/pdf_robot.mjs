@@ -24,6 +24,7 @@ const page = await ctx.newPage();
 page.on('pageerror', e => errors.push(`${mode} · ${where} : ${String(e).slice(0, 200)}`));
 
 const save = (buf, how) => {
+  if (!buf?.length) return;   // the response of a downloaded file has no body here: the download itself is kept
   const dir = join(OUT, `${role}-${mode}`); mkdirSync(dir, {recursive: true});
   const name = `${String(++n).padStart(3, '0')}-${where.replace(/[^\p{L}\p{N}]+/gu, '_').slice(0, 60)}.pdf`;
   writeFileSync(join(dir, name), buf); log.push({mode, where, name, how});

@@ -121,9 +121,9 @@ jobs:
         run: |
           node ../tools/ci/pdf_robot.mjs gest 90 & node ../tools/ci/pdf_robot.mjs rf 90 & node ../tools/ci/pdf_robot.mjs caissier 90 & wait
       - name: Vérification de chaque PDF
-        # role:minimum online:minimum offline — measured on 09/12/2026 (gestionnaire 13/5, responsable financier 1/0,
-        # caissier 10/5); a margin for slow runners. Fewer PDFs than this = a button stopped working without a sound.
-        run: python tools/ci/pdf_verify.py "$RUNNER_TEMP/robot-pdf" "$RUNNER_TEMP/robot-accounts.json" gest:10:3 rf:1:0 caissier:8:3
+        # role:minimum online:minimum offline, distinct documents — measured on 09/12/2026, identical on the PC and here
+        # (gestionnaire 7/4, responsable financier 1/0, caissier 5/4). Fewer = a button stopped working without a sound.
+        run: python tools/ci/pdf_verify.py "$RUNNER_TEMP/robot-pdf" "$RUNNER_TEMP/robot-accounts.json" gest:7:4 rf:1:0 caissier:5:4
       - name: Journaux en cas d'échec
         if: failure()
         run: |

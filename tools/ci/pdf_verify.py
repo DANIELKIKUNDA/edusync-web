@@ -3,11 +3,12 @@ et les contacts de l'école en tête, la date d'impression, « Page 1 / N », et
 aussi avoir obtenu au moins le nombre de PDF attendu (sinon un bouton a cessé de marcher sans bruit).
 
     python tools/ci/pdf_verify.py <dossier du robot> <comptes.json> gest:8:3 rf:2:0 caissier:5:2
-                                                                     rôle:min avec réseau:min sans réseau
+                                                                     rôle:min avec réseau:min sans réseau (documents distincts)
 Écrit le tableau dans $GITHUB_STEP_SUMMARY s'il existe ; sort en 1 au moindre défaut.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import sys
@@ -64,10 +65,15 @@ def main() -> int:
         role, *mins = spec.split(":")
         report = json.loads((out / f"{role}.json").read_text(encoding="utf-8")) if (out / f"{role}.json").exists() else {"errors": ["pas de rapport"]}
         for mode, minimum in zip(("en", "hors"), map(int, mins)):
-            folder, problems, ok, total = out / f"{role}-{mode}", [], 0, 0
+            folder, problems, ok, total, seen = out / f"{role}-{mode}", [], 0, 0, set()
             for f in sorted(folder.glob("*.pdf")) if folder.exists() else []:
-                if not f.read_bytes()[:5].startswith(b"%PDF"):
+                data = f.read_bytes()
+                if not data[:5].startswith(b"%PDF"):
                     continue                      # the robot kept the blob tab's HTML page: the PDF itself is counted elsewhere
+                digest = hashlib.sha256(data).hexdigest()
+                if digest in seen:
+                    continue                      # the same document received twice (server answer + download): counted once
+                seen.add(digest)
                 total += 1
                 try:
                     issues = check(f, school, hints)
