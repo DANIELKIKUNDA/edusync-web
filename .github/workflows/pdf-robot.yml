@@ -1,0 +1,139 @@
+# Robot PDF (propriétaire, 09/12/2026 : « le robot est comme une personne ») — AVANT la fusion, dans une base jetable :
+# une école d'essai fictive, puis un navigateur qui se connecte comme le gestionnaire, le responsable financier et le
+# caissier, ouvre chaque écran, clique chaque bouton « PDF » avec réseau puis sans réseau, et vérifie chaque PDF reçu
+# (A4, nom et contacts de l'école, date d'impression, « Page 1 / N », largeur de la page). Aucun secret, aucune vraie donnée.
+# Tourne seulement quand l'interface, le serveur ou le robot changent.
+name: Robot PDF
+
+on:
+  pull_request:
+    paths:
+      - "backend/src/**"
+      - "backend/migrations/**"
+      - "frontend/src/**"
+      - "frontend/public/**"
+      - "frontend/package-lock.json"
+      - "tools/ci/pdf_robot*"
+      - "tools/ci/pdf_verify.py"
+      - ".github/workflows/pdf-robot.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pdf-robot-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  robot:
+    name: Robot PDF — chaque bouton « PDF », avec et sans réseau
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CI: "true"
+      PYTHONUTF8: "1"
+      EDUSYNC_ENV: dev
+      EDUSYNC_OWNER_DATABASE_URL: postgresql+psycopg://edusync_owner:ci-owner-only@127.0.0.1:5432/edusync
+      EDUSYNC_TENANT_DATABASE_URL: postgresql+psycopg://edusync_tenant:ci-tenant-only@127.0.0.1:5432/edusync
+      EDUSYNC_PLATFORM_DATABASE_URL: postgresql+psycopg://edusync_platform:ci-platform-only@127.0.0.1:5432/edusync
+      EDUSYNC_WORKER_DATABASE_URL: postgresql+psycopg://edusync_worker:ci-worker-only@127.0.0.1:5432/edusync
+      EDUSYNC_CORS_ORIGINS: http://127.0.0.1:5380
+      ROBOT_APP: http://127.0.0.1:5380/
+      ROBOT_APP_PORT: "5380"
+      ROBOT_API_PORT: "58300"
+    steps:
+      - uses: actions/checkout@v4
+      - name: PostgreSQL 16 jetable
+        run: |
+          # Docker Hub may answer 429 (seen on 09/12/2026): retry, then the official image's public mirror.
+          image=""
+          for attempt in 1 2 3; do
+            if docker pull postgres:16; then image=postgres:16; break; fi
+            sleep $((attempt * 10))
+          done
+          if [ -z "$image" ] && docker pull public.ecr.aws/docker/library/postgres:16; then image=public.ecr.aws/docker/library/postgres:16; fi
+          [ -n "$image" ] || { echo "::error::Image PostgreSQL indisponible"; exit 1; }
+          docker run -d --name robot-pg -e POSTGRES_USER=edusync_owner -e POSTGRES_PASSWORD=ci-owner-only -e POSTGRES_DB=edusync \
+            -p 5432:5432 "$image"
+          for i in $(seq 1 30); do docker exec robot-pg pg_isready -U edusync_owner && exit 0; sleep 2; done
+          docker logs robot-pg; exit 1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: backend/requirements.lock
+      - name: Dépendances figées du serveur
+        working-directory: backend
+        run: |
+          python -m pip install --upgrade pip
+          pip install -c requirements.lock . pypdf
+      - name: Base migrée et école d'essai fictive
+        working-directory: backend
+        env:
+          PYTHONPATH: src
+        run: |
+          python scripts/provision_database.py
+          # A Manager Système (unknown random password) closes the first-run page: the robot must land on the login page.
+          EDUSYNC_PLATFORM_ADMIN_EMAIL=robot-plateforme@exemple.test EDUSYNC_PLATFORM_ADMIN_NAME="Robot Plateforme"             EDUSYNC_PLATFORM_ADMIN_PASSWORD="$(python -c 'import secrets; print(secrets.token_urlsafe(24) + "#7a")')"             python scripts/bootstrap_platform_admin.py
+          python ../tools/ci/pdf_robot_seed.py "$RUNNER_TEMP/robot-accounts.json"
+      - name: API locale
+        working-directory: backend
+        env:
+          PYTHONPATH: src
+        run: |
+          # A fresh JWT secret for this run only (never stored).
+          export EDUSYNC_JWT_SECRET="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
+          nohup python -m uvicorn edusync.bootstrap.app:create_app --factory --host 127.0.0.1 --port "$ROBOT_API_PORT" \
+            > "$RUNNER_TEMP/robot-api.log" 2>&1 &
+          for i in $(seq 1 60); do curl -fsS "http://127.0.0.1:$ROBOT_API_PORT/health" && exit 0; sleep 2; done
+          tail -50 "$RUNNER_TEMP/robot-api.log"; exit 1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Interface compilée
+        working-directory: frontend
+        run: |
+          npm ci
+          npx vite build
+          nohup npx vite preview --config ../tools/ci/pdf_robot_preview.config.mjs > "$RUNNER_TEMP/robot-app.log" 2>&1 &
+          for i in $(seq 1 30); do curl -fsS "$ROBOT_APP" > /dev/null && curl -fsS "${ROBOT_APP}health-api" && exit 0; sleep 2; done
+          cat "$RUNNER_TEMP/robot-app.log"; exit 1
+      - name: Cache Chromium Playwright
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ hashFiles('frontend/package-lock.json') }}
+      - name: Navigateur
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+      - name: Navigateur — bibliothèques du système
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        working-directory: frontend
+        run: npx playwright install-deps chromium
+      - name: Le robot clique chaque bouton « PDF » (trois rôles en même temps)
+        working-directory: frontend
+        env:
+          ROBOT_ACCOUNTS: ${{ runner.temp }}/robot-accounts.json
+          ROBOT_OUT: ${{ runner.temp }}/robot-pdf
+        run: |
+          node ../tools/ci/pdf_robot.mjs gest 90 & node ../tools/ci/pdf_robot.mjs rf 90 & node ../tools/ci/pdf_robot.mjs caissier 90 & wait
+      - name: Vérification de chaque PDF
+        # role:minimum online:minimum offline, distinct documents — measured on 09/12/2026, identical on the PC and here
+        # (gestionnaire 7/4, responsable financier 1/1 since 1.8.0, caissier 5/4). Fewer = a button stopped working without a sound.
+        run: python tools/ci/pdf_verify.py "$RUNNER_TEMP/robot-pdf" "$RUNNER_TEMP/robot-accounts.json" gest:7:4 rf:1:1 caissier:5:4
+      - name: Journaux en cas d'échec
+        if: failure()
+        run: |
+          tail -80 "$RUNNER_TEMP/robot-api.log" || true
+          tail -40 "$RUNNER_TEMP/robot-app.log" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: robot-pdf
+          path: ${{ runner.temp }}/robot-pdf/
+          retention-days: 7

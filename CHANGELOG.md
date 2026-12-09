@@ -16,6 +16,21 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.8.0] — 2026-12-09
+
+### Ajouté
+- **Le responsable financier a ses PDF sans réseau** (propriétaire, 09/12/2026 : « le responsable financier doit aussi,
+  comme les autres, avoir des PDF sans réseau »). Suivi mensuel, synthèses (classe, section, école) et registre de classe :
+  sans réseau, l'appareil dessine le PDF (ou l'Excel) à partir de l'écran qu'il garde, avec le même en-tête de l'école, les
+  mêmes colonnes et la ligne « Frais : … · Période : … ». Les écrans du recouvrement portent pour cela l'identité imprimée
+  de l'école.
+- **Robot PDF avant chaque fusion** (« le robot est comme une personne ») : école fictive dans une base jetable ;
+  gestionnaire, responsable financier et caissier ouvrent chaque écran et cliquent chaque bouton « PDF », avec puis sans
+  réseau ; chaque PDF est vérifié (A4, nom et contacts de l'école, date d'impression, « Page 1 / N », largeur).
+
+### Corrigé
+- Excel fait sans réseau : les colonnes au-delà de Z (registre de classe) ont des références valides.
+
 ## [1.7.2] — 2026-12-09
 
 ### Corrigé
