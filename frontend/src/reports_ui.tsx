@@ -1,7 +1,7 @@
 import {explainHttpError} from './platform/errors';
 // N3-G — periodic financial reports and analyses copied from the Desktop golden master (terrain.financial_report_rows,
 // register_generated_report, documents.export_periodic_financial_report_pdf/xlsx, operations.analysis_*).
-import {previewPdf} from './document_io';
+import {namedBlob, previewPdf} from './document_io';
 import React, {useEffect, useState} from 'react';
 import {toast} from 'sonner';
 import {ProductSalesReport} from './schooling_parity_ui';
@@ -59,7 +59,7 @@ export function PeriodicReports({token, can, official = true}: {token: string; c
       const key = saved?.payload === payload ? saved.key : crypto.randomUUID();
       sessionStorage.setItem(slot, JSON.stringify({payload,key}));
       const r = await getBlob(token, '/finance/reports/periodic/pdf', {method: 'POST', body: payload, headers: {'Idempotency-Key': key}});
-      const n = r.headers.get('X-Report-Number'); previewPdf(await r.blob()); toast.success(`Rapport officiel ${n ?? ''} ${r.headers.get('X-Report-Replayed') === 'yes' ? 'retrouvé' : 'généré et archivé'}`);
+      const n = r.headers.get('X-Report-Number'); previewPdf(await namedBlob(r)); toast.success(`Rapport officiel ${n ?? ''} ${r.headers.get('X-Report-Replayed') === 'yes' ? 'retrouvé' : 'généré et archivé'}`);
       if (historyAllowed && can('finance.reports.history.read')) setGenerated((await getJson<{items: any[]}>(token, '/finance/reports/generated', '')).items); }
     catch (e) { setError(friendlyError(e)); } finally { setBusy(false); }
   }
@@ -117,5 +117,5 @@ export function FinanceAnalyses({token, can}: {token: string; can: (p: string) =
 }
 
 export async function openStudentAccountPdf(token: string, studentId: string) {
-  try { const r = await getBlob(token, `/finance/reports/students/${studentId}/account.pdf`); previewPdf(await r.blob()); } catch (e) { toast.error(friendlyError(e)); }
+  try { const r = await getBlob(token, `/finance/reports/students/${studentId}/account.pdf`); previewPdf(await namedBlob(r)); } catch (e) { toast.error(friendlyError(e)); }
 }

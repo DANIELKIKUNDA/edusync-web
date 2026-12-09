@@ -170,7 +170,9 @@ export async function studentDirectoryDocument(format:'pdf'|'xlsx',school:School
 
 async function tableDocument(format:'pdf'|'xlsx',school:SchoolInput,title:string,headers:string[],widths:number[],rows:string[][]) {
   const data=format==='pdf' ? await pdf(school,title,headers,widths,rows) : workbook(asSchool(school).name||'École',title,headers,widths,rows);
-  return new Blob([Uint8Array.from(data)],{type:format==='pdf'?'application/pdf':XLSX});
+  // A real file name for the download button (« Annuaire des élèves » → annuaire_des_eleves.pdf), never a random code.
+  const base=title.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'');
+  return new File([Uint8Array.from(data)],`${base||'document'}.${format}`,{type:format==='pdf'?'application/pdf':XLSX});
 }
 
 export function enrollmentRegisterDocument(format:'pdf'|'xlsx',school:SchoolInput,rows:string[][]) {

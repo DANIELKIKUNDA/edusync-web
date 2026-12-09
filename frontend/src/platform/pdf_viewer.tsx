@@ -2,7 +2,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import {NavGlyph} from './nav_icons';
 import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 
-export type PdfPreviewDetail={url:string;blob?:Blob;title?:string;revokeOnClose?:boolean};
+export type PdfPreviewDetail={url:string;blob?:Blob;title?:string;filename?:string;revokeOnClose?:boolean};
 
 function MobilePdf({url,blob}:{url:string;blob?:Blob}){
   const host=useRef<HTMLDivElement>(null);const [state,setState]=useState('Préparation de l’aperçu…');
@@ -44,11 +44,11 @@ export function PdfPreviewHost(){
       <header className="pdfv-head"><button type="button" className="pdfv-icon" onClick={close} aria-label="Retour"><NavGlyph g="chevronLeft" size={19}/></button>
         <div><b>{doc.title||'Document PDF'}</b><small>Aperçu dans EduSync</small></div>
         <div className="pdfv-actions"><button type="button" onClick={print}><NavGlyph g="print" size={16}/>Imprimer</button>
-          <a href={doc.url} download><NavGlyph g="download" size={16}/>Télécharger</a>
+          <a href={doc.url} download={doc.filename||true}><NavGlyph g="download" size={16}/>Télécharger</a>
           <a href={doc.url} target="_blank" rel="noopener"><NavGlyph g="external" size={16}/>Ouvrir séparément</a>
           <button type="button" className="pdfv-icon" onClick={close} aria-label="Fermer"><NavGlyph g="close" size={18}/></button></div>
       </header>
-      {mobile?<MobilePdf url={doc.url} blob={doc.blob}/>:<iframe ref={frame} className="pdfv-frame" src={doc.url} title={doc.title||'Document PDF'}/>}
+      {mobile?<MobilePdf url={doc.url} blob={doc.blob}/>:<iframe ref={frame} className="pdfv-frame" src={`${doc.url}#toolbar=0`} title={doc.title||'Document PDF'}/>}
     </section>
   </div>;
 }
