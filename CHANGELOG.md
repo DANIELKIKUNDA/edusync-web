@@ -16,6 +16,18 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.7.1] — 2026-12-09
+
+### Corrigé
+- **Le PDF téléchargé garde son vrai nom** (propriétaire, 09/12/2026 : « pourquoi quand on télécharge le PDF son nom
+  change ? on lui attribue un code ? »). Le PDF s'ouvrait dans la visionneuse d'EduSync à partir d'une adresse temporaire
+  du navigateur, et « Télécharger » reprenait le code de cette adresse. Le nom donné par le serveur
+  (`journal_caisse_2026-12-09.pdf`, `synthese_section_CDF.pdf`…) suit maintenant le document jusqu'au bouton
+  « Télécharger » ; à défaut, le titre et la date. Sans réseau aussi (`annuaire_des_eleves.pdf`…).
+- La barre propre au navigateur est masquée dans la visionneuse : son bouton de téléchargement donnait le code.
+  Imprimer, Télécharger et Ouvrir séparément restent en haut de la visionneuse.
+- La synthèse du recouvrement envoyait son PDF sans nom ; un test vérifie désormais que chaque PDF du serveur a un nom.
+
 ## [1.7.0] — 2026-12-08
 
 ### Ajouté
