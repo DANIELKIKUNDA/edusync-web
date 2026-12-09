@@ -26,6 +26,7 @@ class FakeRepo:
     def year(self, *_): return dict(YEAR)
     def school_identity(self, *_): return {'name': 'École'}
     def register_identity(self, *_): return {'name': 'École'}
+    def summary_scope(self, *_, **__): return {}
     def scope_classes(self, school_id, scopes): return self.visible
     def classes(self, *_):
         return [{'id': C_SEC, 'label': '3e SC', 'section_id': SEC, 'section_label': 'Secondaire'},

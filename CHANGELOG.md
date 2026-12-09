@@ -16,6 +16,15 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.7.2] — 2026-12-09
+
+### Corrigé
+- **La synthèse du recouvrement dit ce qu'elle compte** (propriétaire, 09/12/2026 : « le document … ne porte pas le type
+  de frais, par conséquent il peut créer une confusion »). Sous le titre, en gras : « Frais : Minerval · Période :
+  Octobre », ou « Frais : tous les frais · Période : toute l'année » quand rien n'est filtré ; la section ou la classe
+  quand la synthèse en vise une. La même ligne figure dans l'Excel.
+- L'adresse de l'école ne touche plus le trait sous l'en-tête des PDF.
+
 ## [1.7.1] — 2026-12-09
 
 ### Corrigé

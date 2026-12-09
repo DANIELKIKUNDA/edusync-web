@@ -131,3 +131,22 @@ def test_every_pdf_route_loads_the_full_identity():
     assert "return self.register_identity(school_id)" in repo
     for module in ("finance_checkout", "finance_reports"):
         assert "s.email" in (root / f"modules/{module}/api/router.py").read_text(encoding="utf-8")
+
+
+def test_summary_says_which_fee_and_period_it_counts():
+    """Owner, 2026-12-09: « le document … ne porte pas le type de frais, par conséquent il peut créer une confusion »."""
+    from edusync.modules.finance_recovery.api.router import summary_scope_line
+    from edusync.modules.finance_recovery.application import documents as d
+    assert summary_scope_line("school", {"fee": "Minerval", "period": "Octobre"}) == "Frais : Minerval · Période : Octobre"
+    assert summary_scope_line("school", {}) == "Frais : tous les frais · Période : toute l'année"
+    assert summary_scope_line("section", {"section": "Secondaire", "fee": "Frais d'examen"}).startswith("Section : Secondaire · Frais : Frais d'examen")
+    assert summary_scope_line("class", {"class": "1re A"}) == "Classe : 1re A · Frais : tous les frais, mois par mois"
+    data = d.summary_pdf(school=SCHOOL, title="SYNTHÈSE GLOBALE DE L'ÉCOLE", year_label="2026-2027", currency="CDF",
+                         rows=[_recovery_row("Secondaire")], total=_recovery_row("TOTAL GÉNÉRAL"), scope="Frais : Minerval · Période : Octobre")
+    _check(data)
+    text = " ".join(" ".join((p.extract_text() or "").split()) for p in PdfReader(BytesIO(data)).pages)
+    assert "Frais : Minerval · Période : Octobre" in text
+    from openpyxl import load_workbook
+    ws = load_workbook(BytesIO(d.summary_xlsx(school=SCHOOL, title="SYNTHÈSE", year_label="2026-2027", currency="CDF",
+                                              rows=[_recovery_row("Secondaire")], total=_recovery_row("TOTAL"), scope="Frais : Minerval"))).active
+    assert ws["A3"].value.startswith("Frais : Minerval")

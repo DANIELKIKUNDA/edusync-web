@@ -176,6 +176,25 @@ class PostgresFinanceRecoveryRepository:
         with self.conn.cursor(row_factory=dict_row) as c:
             c.execute("""SELECT DISTINCT sec.id,sec.label FROM school_sections sec JOIN school_classes sc ON sc.section_id=sec.id AND sc.school_id=sec.school_id JOIN enrollments e ON e.class_id=sc.id AND e.school_id=sc.school_id WHERE sec.school_id=%s AND e.academic_year_id=%s AND e.status<>'CANCELLED' ORDER BY sec.label""",(school_id,year_id));return [dict(r) for r in c.fetchall()]
 
+    MONTHS=('Septembre','Octobre','Novembre','Décembre','Janvier','Février','Mars','Avril','Mai','Juin','Juillet','Août')
+    def summary_scope(self,school_id,year_id,*,class_id=None,section_id=None,fee_type_id=None,period_order=None):
+        """Owner, 2026-12-09: the synthesis says which fee, which period and which section / class it covers."""
+        out={'fee':None,'period':None,'section':None,'class':None}
+        with self.conn.cursor(row_factory=dict_row) as c:
+            if fee_type_id is not None:
+                c.execute("SELECT label FROM fee_types WHERE id=%s AND school_id=%s",(fee_type_id,school_id));r=c.fetchone();out['fee']=r['label'] if r else None
+            if period_order is not None:
+                if fee_type_id is not None:
+                    c.execute("""SELECT fc.period_label FROM finance_charge_effective fc JOIN enrollments e ON e.id=fc.enrollment_id AND e.school_id=fc.school_id
+                                 WHERE fc.school_id=%s AND e.academic_year_id=%s AND fc.fee_type_id=%s AND fc.period_order=%s
+                                   AND fc.period_label IS NOT NULL LIMIT 1""",(school_id,year_id,fee_type_id,period_order));r=c.fetchone()
+                    out['period']=r['period_label'] if r else None
+                if not out['period']:out['period']=self.MONTHS[period_order-1] if 1<=period_order<=12 else f"Période {period_order}"
+            if section_id is not None:
+                c.execute("SELECT label FROM school_sections WHERE id=%s AND school_id=%s",(section_id,school_id));r=c.fetchone();out['section']=r['label'] if r else None
+            if class_id is not None:
+                c.execute("SELECT label FROM school_classes WHERE id=%s AND school_id=%s",(class_id,school_id));r=c.fetchone();out['class']=r['label'] if r else None
+        return out
     def scope_summary(self,school_id,year_id,currency='CDF',section_id=None,period_order=None,fee_type_id=None):
         extra=" AND sc.section_id=%s" if section_id else ""; params=[school_id,year_id,currency]+([section_id] if section_id else [])
         if fee_type_id is not None:
