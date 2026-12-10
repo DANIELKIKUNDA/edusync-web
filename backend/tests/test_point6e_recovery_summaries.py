@@ -14,4 +14,4 @@ def test_frontend_has_all_three_summaries_and_register_footer():
  from pathlib import Path
  s=(Path(__file__).resolve().parents[2]/'frontend/src/recovery.tsx').read_text()
  assert "setSub('class')" in s and "setSub('section')" in s and "setSub('school')" in s
- assert 'Élèves redevables' in s and '<tfoot>' in s
+ assert 'Élèves concernés' in s and '<tfoot>' in s

@@ -16,6 +16,16 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.8.1] — 2026-12-10
+
+### Corrigé
+- **Synthèse par section et synthèse école : les élèves exonérés ne sont plus comptés** (propriétaire, 10/12/2026 :
+  « sur le graphique on montre 396 élèves concernés et dans le tableau autre chose »). Un élève dont le frais est ramené à
+  0 était compté comme concerné et « en ordre » ; il ne l'est plus, comme dans le graphique, le suivi mensuel, la synthèse
+  par classe, le registre et « Qui n'a pas payé ? ». Les montants ne changent pas.
+- **Même langage partout** : « Élèves concernés », « Élèves en ordre », « Élèves non en ordre » sur les écrans, les PDF,
+  les Excel et le registre imprimé (à la place de « Redevables »).
+
 ## [1.8.0] — 2026-12-09
 
 ### Ajouté
