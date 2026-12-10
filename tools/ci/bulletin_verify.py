@@ -58,23 +58,25 @@ red_maxima: dict[str, bool] = {}
 
 
 def read(f: Path) -> tuple[list[str], list[tuple[float, float]], bool]:
+    """Text of each page, page sizes, and whether the numbers of the MAXIMA GÉNÉRAUX row are written in red (owner: the
+    row's maxima in red; the words « MAXIMA GÉNÉRAUX » themselves belong to the State's printed page, in black)."""
     reader = PdfReader(io.BytesIO(f.read_bytes()))
-    texts, sizes, red = [], [], False
+    texts, sizes, red_numbers = [], [], 0
     for p in reader.pages:
         color = [None]
-        found = [False]
 
         def before(op, args, cm, tm):
-            if op in (b"rg", b"sc", b"scn") and len(args) == 3:
+            if op == b"rg" and len(args) == 3:
                 color[0] = tuple(float(a) for a in args)
 
         def seen(t, cm, tm, font, size):
-            if "MAXIMA" in t.upper() and color[0] and color[0][0] > .6 and color[0][1] < .35 and color[0][2] < .35:
-                found[0] = True
+            nonlocal red_numbers
+            c = color[0]
+            if c and c[0] > .6 and c[1] < .35 and c[2] < .35 and t.strip().isdigit():
+                red_numbers += 1
         texts.append(p.extract_text(visitor_operand_before=before, visitor_text=seen) or "")
-        red = red or found[0]
         sizes.append((float(p.mediabox.width), float(p.mediabox.height)))
-    return texts, sizes, red
+    return texts, sizes, red_numbers >= 2
 
 
 docs: list[tuple[str, str, list[str], list[tuple[float, float]], bool]] = []
@@ -110,7 +112,7 @@ for tag, name, texts, sizes, red in bulletins:
     check(f"qualité · {where} : identité du bulletin (province éducationnelle, commune)", "HAUT-KATANGA 1" in whole and "Kampemba" in whole)
     check(f"qualité · {where} : année scolaire en cours {YEAR}", YEAR in whole.replace(" ", ""))
     if label != "1re A":
-        check(f"qualité · {where} : MAXIMA GÉNÉRAUX écrit en rouge", red)
+        check(f"qualité · {where} : les maxima de la ligne MAXIMA GÉNÉRAUX écrits en rouge", red)
     if shutil.which("pdftoppm"):
         pngs.mkdir(exist_ok=True)
         subprocess.run(["pdftoppm", "-png", "-r", "70", "-f", "1", "-l", "1", str(out / tag / name), str(pngs / f"{tag}-{name[:-4]}")], check=False)

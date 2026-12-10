@@ -135,6 +135,12 @@ async function pedagogy(tab) {
   await t.waitFor({timeout: 30000}); await t.click(); await wait(2500);
 }
 async function openClass(label) {
+  // a class (or the deliberation) may still be open: back to the list of classes first, as a person would
+  for (let i = 0; i < 3; i++) {
+    const back = page.locator('.pgb-head button.pgr-back');
+    if (!(await back.count())) break;
+    await back.first().click().catch(() => {}); await wait(1500);
+  }
   await pedagogy('Bulletins');
   where = `Bulletins › ${label}`;
   await page.locator('button').filter({hasText: 'Résultats et bulletins'}).filter({has: page.locator('b', {hasText: new RegExp(`^${esc(label)}$`)})}).first().click();
