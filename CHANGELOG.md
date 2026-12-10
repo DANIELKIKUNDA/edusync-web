@@ -26,6 +26,8 @@ seulement comme « compilation » pour le support.
 - **Une page n'attend plus la copie gardée sur l'appareil** : chaque lecture attendait d'avoir rangé sa copie hors ligne
   avant de s'afficher ; si l'appareil tardait, la page restait « en chargement » alors que le serveur avait répondu. La
   copie a maintenant 1,5 s au plus, puis la réponse s'affiche (la copie se termine en arrière-plan).
+- **Bulletins › une classe : choisir la période déjà affichée ne bloque plus la page** — la page effaçait ses résultats
+  pour recharger la même période, et rien ne les rechargeait : elle restait « en chargement » (trouvé par le robot).
 
 ### Ajouté
 - **Robot bulletins avant chaque fusion** (propriétaire, 10/12/2026 : « il faut des vrais tests réels ») : dans une base
