@@ -29,6 +29,27 @@ const step = (name, ok, detail = '') => { steps.push({name, ok: !!ok, detail: St
 const browser = await chromium.launch(process.env.ROBOT_CHROME ? {executablePath: process.env.ROBOT_CHROME} : {});
 const ctx = await browser.newContext({viewport: {width: 1366, height: 900}, locale: 'fr-FR', timezoneId: 'Africa/Lubumbashi', acceptDownloads: true});
 const page = await ctx.newPage();
+// React tracer (10/12/2026): at every commit, the « data » of the class page (component with `item` + `canChangeModel`) —
+// does the answer ever reach the screen, and does it disappear afterwards?
+await ctx.addInitScript(() => {
+  let last = '';
+  const summary = root => {
+    const stack = [root.current]; let n = 0;
+    while (stack.length && n++ < 20000) { const f = stack.pop(); if (!f) continue;
+      if (f.memoizedProps && typeof f.memoizedProps === 'object' && 'item' in f.memoizedProps && 'canChangeModel' in f.memoizedProps) {
+        let h = f.memoizedState; const v = [];
+        for (let i = 0; h && i < 10; i++, h = h.next) v.push(h.memoizedState);
+        return `classe ${f.memoizedProps.item?.label} · colonne ${v[1]} · résultats ${v[2] ? 'OUI' : 'non'} · erreur ${JSON.stringify(v[4])} · donner ${v[7] ? 'oui' : 'non'} · délib ${v[9]}`;
+      }
+      if (f.sibling) stack.push(f.sibling); if (f.child) stack.push(f.child); }
+    return 'pas de page de classe';
+  };
+  const hook = window.__REACT_DEVTOOLS_GLOBAL_HOOK__ = {renderers: new Map(), supportsFiber: true, isDisabled: false, checkDCE() {},
+    inject(r) { const id = this.renderers.size + 1; this.renderers.set(id, r); return id; },
+    onScheduleFiberRoot() {}, onCommitFiberUnmount() {}, onPostCommitFiberRoot() {},
+    onCommitFiberRoot(_id, root) { try { const s = summary(root); if (s !== last) { last = s; console.debug('REACT ' + s); } } catch (e) { console.debug('REACT erreur ' + e); } }};
+  void hook;
+});
 // Tracer: when does the page READ each API answer (json / text)? A page « loading » with its answer received says where.
 await ctx.addInitScript(() => {
   for (const k of ['json', 'text']) {
@@ -48,6 +69,7 @@ const consoleErrors = [];
 const reads = [];
 page.on('console', m => { const t = m.text();
   if (t.startsWith('LECTURE')) { reads.push(`${where} · ${t.slice(0, 160)}`); return; }
+  if (t.startsWith('REACT')) { reads.push(`${where} · ${t.slice(0, 200)}`); console.log(`${tag} · ${t.slice(0, 200)}`); return; }
   if (['error', 'warning'].includes(m.type())) consoleErrors.push(`${where} · ${m.type()} : ${t.slice(0, 200)}`); });
 // Does the device storage (IndexedDB, used for offline copies) answer? A blocked storage held every page back (10/12/2026).
 const storageProbe = () => page.evaluate(() => new Promise(res => {
@@ -96,7 +118,7 @@ const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 async function scenario(name, run) {
   try { await run(); } catch (e) {
     step(`${name} — arrêté`, false, String(e).split('\n')[0]); errors.push(`${name} : ${String(e).slice(0, 300)}`); await shot(`erreur-${name}`);
-    const net = {...netReport(), storage: await storageProbe(), console: consoleErrors.slice(-8), reads: reads.filter(r => /pedagogy/.test(r)).slice(-20), dom: await page.evaluate(() => (document.querySelector('.pgb, .pg') || document.body).innerText.slice(0, 400)).catch(e => String(e)), state: await reactState()}; network.push({scenario: name, ...net});
+    const net = {...netReport(), storage: await storageProbe(), console: consoleErrors.slice(-8), reads: reads.filter(r => /pedagogy|REACT/.test(r)).slice(-30), dom: await page.evaluate(() => (document.querySelector('.pgb, .pg') || document.body).innerText.slice(0, 400)).catch(e => String(e)), state: await reactState()}; network.push({scenario: name, ...net});
     console.log(`RÉSEAU ${tag} · ${name} — en attente : ${net.pending.join(' | ') || 'aucune'} — dernières : ${net.last.slice(-12).join(' | ')} — ${net.storage} — console : ${net.console.join(' | ') || 'rien'}
   LECTURES : ${net.reads.join(' | ')}
   ÉTAT : ${net.state}
@@ -284,7 +306,7 @@ try {
   step('connexion', true);
   // Right after login the app prepares every page for offline work (many requests): wait until the network is quiet, as the
   // PDF robot does — otherwise the first screens queue behind it on the single test server.
-  const t0 = Date.now(); await page.waitForLoadState('networkidle', {timeout: 150000}).catch(() => {}); await wait(5000);
+  const t0 = Date.now(); await page.waitForLoadState('networkidle', {timeout: Number(process.env.ROBOT_PREP_MS || 150000)}).catch(() => {}); await wait(5000);
   console.log(`${tag} : préparation hors ligne terminée en ${Math.round((Date.now() - t0) / 1000)} s · en attente : ${netReport().pending.join(' | ') || 'aucune'}`);
   if (tag === 'titulaire-1') {
     await scenario('cote tapée', typeMissingMark);

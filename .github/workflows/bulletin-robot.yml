@@ -19,6 +19,11 @@ on:
       - "tools/ci/pdf_robot_preview.config.mjs"
       - ".github/workflows/bulletin-robot.yml"
   workflow_dispatch:
+    inputs:
+      phases:
+        description: "Temps à jouer (ex. « titulaire:1 ») ; vide = les quatre"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -124,11 +129,19 @@ jobs:
           ROBOT_OUT: ${{ runner.temp }}/robot-bulletins
         run: |
           # four times, as in a school: titular, préfet (1st deliberation), titular (repêchage %), préfet (2nd deliberation)
-          node ../tools/ci/bulletin_robot.mjs titulaire 1
-          node ../tools/ci/bulletin_robot.mjs prefet 1
-          node ../tools/ci/bulletin_robot.mjs titulaire 2
-          node ../tools/ci/bulletin_robot.mjs prefet 2
+          phases="${{ github.event.inputs.phases }}"
+          if [ -n "$phases" ]; then
+            # quick diagnosis run: only the given times, short preparation wait
+            export ROBOT_PREP_MS=20000
+            for p in $phases; do node ../tools/ci/bulletin_robot.mjs "${p%%:*}" "${p##*:}"; done
+          else
+            node ../tools/ci/bulletin_robot.mjs titulaire 1
+            node ../tools/ci/bulletin_robot.mjs prefet 1
+            node ../tools/ci/bulletin_robot.mjs titulaire 2
+            node ../tools/ci/bulletin_robot.mjs prefet 2
+          fi
       - name: Vérification — base, bulletins et listes reçus
+        if: github.event.inputs.phases == '' || github.event.inputs.phases == null
         working-directory: backend
         run: python ../tools/ci/bulletin_verify.py "$RUNNER_TEMP/robot-bulletins" "$RUNNER_TEMP/bulletin-accounts.json"
       - name: Journaux en cas d'échec
