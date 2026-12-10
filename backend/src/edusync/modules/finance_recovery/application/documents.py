@@ -15,7 +15,7 @@ def monthly_xlsx(*,school,year_label,currency,rows,total):
     wb=Workbook();ws=wb.active;ws.title='Suivi mensuel';ws.merge_cells('A1:J1');ws['A1']=school.get('name','École');ws['A1'].font=Font(size=16,bold=True);ws['A1'].alignment=Alignment(horizontal='center')
     ws.merge_cells('A2:J2');ws['A2']='SUIVI MENSUEL DU RECOUVREMENT';ws['A2'].font=Font(size=13,bold=True);ws['A2'].alignment=Alignment(horizontal='center')
     ws.merge_cells('A3:J3');ws['A3']=f"Année scolaire : {year_label} · Devise : {currency}";ws['A3'].alignment=Alignment(horizontal='center')
-    headers=['Mois','Redevables','En ordre','Non en ordre','Attendu','Encaissé caisse','Régularisé hors caisse','Régularisé total','Reste','Taux']
+    headers=['Mois','Élèves concernés','Élèves en ordre','Élèves non en ordre','Attendu','Encaissé caisse','Régularisé hors caisse','Régularisé total','Reste','Taux']
     for j,h in enumerate(headers,1):c=ws.cell(5,j,h);c.font=Font(bold=True,color='FFFFFF');c.fill=PatternFill('solid',fgColor='1F4E78');c.alignment=Alignment(horizontal='center',vertical='center',wrap_text=True)
     allrows=[*rows,total]
     for i,r in enumerate(allrows,6):
@@ -42,7 +42,7 @@ def _recovery_table_pdf(*,school,title,subtitle,first,rows,total,note='',scope='
     if scope:   # what the figures count, in bold under the title (owner, 2026-12-09)
         story[-1:-1]=[Paragraph(html.escape(scope),ParagraphStyle('rc-scope',parent=base,fontName='Helvetica-Bold',fontSize=10,leading=13,alignment=1,textColor=colors.HexColor('#1F4E78')))]
     def n(v):return '' if v is None else v
-    data=[[Paragraph(h,head) for h in (first,'Élèves redevables','En ordre','Non en ordre','Attendu','Caisse','Hors caisse','Régularisé','Reste','Taux')]]
+    data=[[Paragraph(h,head) for h in (first,'Élèves concernés','Élèves en ordre','Élèves non en ordre','Attendu','Caisse','Hors caisse','Régularisé','Reste','Taux')]]
     for r in [*rows,total]:data.append([Paragraph(str(r.get('label') or r.get('month_label') or ''),cell),n(r.get('debtors')),n(r.get('in_order')),n(r.get('not_in_order')),_m(r.get('expected')),_m(r.get('cash_collected')),_m(r.get('outside_cash')),_m(r.get('regularized_total')),_m(r.get('remaining')),f"{r.get('recovery_rate',0)} %"])
     t=Table(data,repeatRows=1,colWidths=full_widths([2.6,1.15,1,1.1,1.45,1.45,1.45,1.45,1.45,0.9],usable))
     t.setStyle(TableStyle([('BACKGROUND',(0,0),(-1,0),colors.HexColor('#1F4E78')),('VALIGN',(0,0),(-1,-1),'MIDDLE'),
@@ -61,7 +61,7 @@ def monthly_pdf(*,school,year_label,currency,rows,total):
 # Une école imprime ce registre pour renvoyer les élèves qui ne sont pas en ordre, et les agents le complètent parfois au stylo :
 # A4 paysage pleine largeur, toutes les cases encadrées, lignes hautes, en-tête du tableau sur deux niveaux répété à chaque
 # page, identité de l'école, pied calculé POUR CHAQUE MOIS ET CHAQUE FRAIS (register_footer, le même que l'écran).
-FOOTER_LINES=(('debtors','Élèves redevables','count'),('expected','Montant attendu','money'),('regularized','Montant régularisé','money'),
+FOOTER_LINES=(('debtors','Élèves concernés','count'),('expected','Montant attendu','money'),('regularized','Montant régularisé','money'),
               ('remaining','Reste à recouvrer','money'),('in_order','Élèves en ordre','count'),('not_in_order','Élèves non en ordre','count'),
               ('recovery_rate','Taux de recouvrement','rate'))
 REGISTER_TITLE='REGISTRE FINANCIER DE CLASSE'
@@ -369,7 +369,7 @@ def class_register_bundle_xlsx(*,school,year_label,registers):
     neutralize_formulas(wb);out=BytesIO();wb.save(out);return out.getvalue()
 
 def summary_xlsx(*,school,title,year_label,currency,rows,total,first='Libellé',scope=''):
-    wb=Workbook();ws=wb.active;ws.title='Synthèse';headers=[first,'Redevables','En ordre','Non en ordre','Attendu','Encaissé caisse','Régul. hors caisse','Régul. total','Reste','Taux']
+    wb=Workbook();ws=wb.active;ws.title='Synthèse';headers=[first,'Élèves concernés','Élèves en ordre','Élèves non en ordre','Attendu','Encaissé caisse','Régul. hors caisse','Régul. total','Reste','Taux']
     ws.merge_cells('A1:J1');ws['A1']=school.get('name','École');ws['A1'].font=Font(size=16,bold=True);ws['A1'].alignment=Alignment(horizontal='center')
     ws.merge_cells('A2:J2');ws['A2']=title;ws['A2'].font=Font(size=13,bold=True);ws['A2'].alignment=Alignment(horizontal='center');ws.merge_cells('A3:J3');ws['A3']=' · '.join(x for x in (scope,f'Année scolaire : {year_label}',f'Devise : {currency}') if x);ws['A3'].alignment=Alignment(horizontal='center')
     for j,h in enumerate(headers,1):ws.cell(5,j,h).font=Font(bold=True)

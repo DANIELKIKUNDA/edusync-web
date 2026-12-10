@@ -16,7 +16,7 @@ export function money(value: Amount, currency = 'CDF'): string {
 }
 const count = (value: number | null | undefined) => (value === null || value === undefined ? '' : String(value));
 const rate = (value: Amount) => `${Number(value || 0).toLocaleString('fr-FR', {maximumFractionDigits: 1})} %`;
-const HEADERS = (first: string) => [first, 'Redevables', 'En ordre', 'Non en ordre', 'Attendu', 'Encaissé caisse', 'Régul. hors caisse', 'Régul. total', 'Reste', 'Taux'];
+const HEADERS = (first: string) => [first, 'Élèves concernés', 'Élèves en ordre', 'Élèves non en ordre', 'Attendu', 'Encaissé caisse', 'Régul. hors caisse', 'Régul. total', 'Reste', 'Taux'];
 const WIDTHS = [120, 62, 58, 66, 92, 92, 86, 86, 92, 50];
 const yearLine = (data: Table, currency: string) => `Année scolaire : ${data.academic_year?.label || '—'} · Devise : ${currency}`;
 

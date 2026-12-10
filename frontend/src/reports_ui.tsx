@@ -105,8 +105,8 @@ export function FinanceAnalyses({token, can}: {token: string; can: (p: string) =
   }, [token]);
   return <section className="reportsDesk">
     {error && <div className="error" role="alert">{error}</div>}
-    {can('finance.analysis.by_fee.read') && <><h3>Analyse par type de frais</h3><div className="cashTableWrap"><table className="cashSummaryTable"><thead><tr><th>Frais</th><th>Élèves</th><th>Brut</th><th>Réductions</th><th>Net attendu</th><th>Réglé</th><th>Reste</th></tr></thead>
-      <tbody>{fees.map((f, i) => <tr key={i}><td><b>{f.fee_name}</b></td><td>{f.students}</td><td>{money(f.gross_expected, f.currency)}</td><td>{money(f.discounts, f.currency)}</td><td>{money(f.net_expected, f.currency)}</td><td>{money(f.paid, f.currency)}</td><td><b>{money(f.balance, f.currency)}</b></td></tr>)}
+    {can('finance.analysis.by_fee.read') && <><h3>Analyse par type de frais</h3><div className="cashTableWrap"><table className="cashSummaryTable"><thead><tr><th>Frais</th><th>Élèves concernés</th><th>Exonérés</th><th>Brut</th><th>Réductions</th><th>Net attendu</th><th>Réglé</th><th>Reste</th></tr></thead>
+      <tbody>{fees.map((f, i) => <tr key={i}><td><b>{f.fee_name}</b></td><td>{f.students}</td><td>{f.exempted ?? 0}</td><td>{money(f.gross_expected, f.currency)}</td><td>{money(f.discounts, f.currency)}</td><td>{money(f.net_expected, f.currency)}</td><td>{money(f.paid, f.currency)}</td><td><b>{money(f.balance, f.currency)}</b></td></tr>)}
         {fees.length === 0 && <tr><td colSpan={7}>Aucun frais pour l’année.</td></tr>}</tbody></table></div></>}
     {can('finance.analysis.by_cashier.read') && <><h3>Analyse par caissier</h3><div className="cashTableWrap"><table className="cashSummaryTable"><thead><tr><th>Caissier</th><th>Paiements</th><th>Montant</th></tr></thead>
       <tbody>{cashiers.map((c, i) => <tr key={i}><td><b>{c.cashier_name}</b></td><td>{c.payment_count}</td><td>{money(c.amount, c.currency)}</td></tr>)}{cashiers.length === 0 && <tr><td colSpan={3}>Aucun paiement.</td></tr>}</tbody></table></div></>}

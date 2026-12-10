@@ -26,7 +26,7 @@ class PostgresFeeTrackingRepository:
               WHERE {' AND '.join(filters)}
               GROUP BY cat.id,cat.label,cat.sort_order,ft.id,ft.code,ft.label,ft.regulatory
               ORDER BY coalesce(cat.sort_order,CASE WHEN ft.regulatory THEN 20 ELSE 10 END),category_label,ft.label""",params);return [dict(r) for r in c.fetchall()]
-    def _base(self,school_id,year_id,currency,fee_type_id=None,category_id=None,class_id=None,section_id=None,status=None,q=None,class_ids=None):
+    def _base(self,school_id,year_id,currency,fee_type_id=None,category_id=None,class_id=None,section_id=None,status=None,q=None,class_ids=None,include_exempted=False):
         filters=["fc.school_id=%s","e.academic_year_id=%s","fc.currency=%s","fc.status='ACTIVE'"];p=[school_id,year_id,currency]
         if fee_type_id:filters.append("fc.fee_type_id=%s");p.append(fee_type_id)
         if category_id:
@@ -44,6 +44,9 @@ class PostgresFeeTrackingRepository:
         if status=='IN_ORDER':having="HAVING sum(fc.paid_amount+fc.outside_cash_amount)>=sum(fc.effective_net_amount)"
         elif status=='PARTIAL':having="HAVING sum(fc.paid_amount+fc.outside_cash_amount)>0 AND sum(fc.paid_amount+fc.outside_cash_amount)<sum(fc.effective_net_amount)"
         elif status=='NOT_IN_ORDER':having="HAVING sum(fc.paid_amount+fc.outside_cash_amount)=0 AND sum(fc.effective_net_amount)>0"
+        # Owner, 2026-12-10: an exempted pupil (net 0) is not « concerned » and never counted « en ordre » — same rule as
+        # the chart and the recovery summaries. Only a pupil's or a family's own account still shows the exempted line.
+        if not include_exempted:having=(having+' AND ' if having else 'HAVING ')+'sum(fc.effective_net_amount)>0'
         sql=f"""SELECT s.id student_id,s.matricule,concat_ws(' ',s.last_name,s.middle_name,s.first_name) student_name,sc.label class_label,
           ft.id fee_type_id,ft.label fee_label,coalesce(cat.label,CASE WHEN ft.regulatory THEN 'Frais de l’État' ELSE 'Frais scolaires' END) category_label,
           sum(fc.effective_net_amount) net_expected,sum(fc.paid_amount+fc.outside_cash_amount) regularized,
@@ -91,13 +94,13 @@ class PostgresFeeTrackingRepository:
     def student_summary(self,school_id,student_id,currency='CDF',class_ids=None):
         y=self.year(school_id,None)
         if not y:return {'items':[]}
-        rows=self.students(school_id,y['id'],currency,class_ids=class_ids)
+        rows=self.students(school_id,y['id'],currency,class_ids=class_ids,include_exempted=True)
         return {'academic_year':y,'currency':currency,'items':[r for r in rows if str(r['student_id'])==str(student_id)]}
     def family_summary(self,school_id,family_id,currency='CDF',class_ids=None):
         y=self.year(school_id,None)
         if not y:return {'items':[]}
         with self.conn.cursor(row_factory=dict_row) as c:c.execute("SELECT id FROM students WHERE school_id=%s AND family_id=%s",(school_id,family_id));ids={str(r['id']) for r in c.fetchall()}
-        rows=self.students(school_id,y['id'],currency,class_ids=class_ids)
+        rows=self.students(school_id,y['id'],currency,class_ids=class_ids,include_exempted=True)
         return {'academic_year':y,'currency':currency,'items':[r for r in rows if str(r['student_id']) in ids]}
     def scope_classes(self,school_id,scopes):
         from edusync.adapters.class_scope import visible_class_ids
