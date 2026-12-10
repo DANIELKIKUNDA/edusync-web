@@ -16,6 +16,16 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.9.1] — 2026-12-10
+
+### Ajouté
+- **Robot bulletins avant chaque fusion** (propriétaire, 10/12/2026 : « il faut des vrais tests réels ») : dans une base
+  jetable, une école d'essai fictive avec le module Pédagogie ; un vrai navigateur se connecte comme le titulaire, tape à
+  l'écran la cote qui manque, imprime les bulletins officiels et la liste de proclamation de sa classe du primaire et la
+  proclame ; puis comme le préfet, qui fait de même pour la classe des humanités (« Proclamer quand même » avec un élève
+  non classé). La vérification lit la base et chaque PDF : une page par élève, identité du bulletin, année en cours,
+  l'élève passé de « N.C. » à classé grâce à la cote tapée.
+
 ## [1.9.0] — 2026-12-10
 
 ### Ajouté — module Pédagogie (V2), lot 4 : bulletins
