@@ -73,6 +73,20 @@ page.on('requestfinished', async r => { if (!pending.has(r)) return; const t = D
 page.on('requestfailed', r => { if (!pending.has(r)) return; pending.delete(r); done.push(`ÉCHEC ${r.failure()?.errorText} ${r.method()} ${short(r.url())}`); });
 const netReport = () => ({pending: [...pending.entries()].map(([r, t]) => `${Math.round((Date.now() - t) / 1000)}s ${r.method()} ${short(r.url())}`),
   last: done.slice(-25)});
+// The state the class page really holds (React hooks of the component that has `item` and `canChangeModel`), read at the
+// moment of a blockage: says whether the answer reached the screen's state.
+const reactState = () => page.evaluate(() => {
+  const el = document.querySelector('.pgb-head'); if (!el) return 'pas de .pgb-head';
+  const key = Object.keys(el).find(k => k.startsWith('__reactFiber')); let f = key ? el[key] : null;
+  while (f && !(f.memoizedProps && 'item' in f.memoizedProps && 'canChangeModel' in f.memoizedProps)) f = f.return;
+  if (!f) return 'composant introuvable';
+  const out = []; let h = f.memoizedState, i = 0;
+  while (h && i < 30) { const v = h.memoizedState; const q = h.queue;
+    out.push(`${i}:${v === null ? 'null' : Array.isArray(v) ? 'tableau' : typeof v === 'object' ? (v && 'results' in v ? `RÉSULTATS(${v.results.length})` : Object.keys(v).slice(0, 4).join('/')) : JSON.stringify(v).slice(0, 30)}${q && q.pending ? ' (mise à jour en attente)' : ''}`);
+    h = h.next; i++; }
+  let mounted = true; let g = f; while (g.return) g = g.return;
+  return `montage ${f.alternate ? 'double' : 'simple'} · hooks : ${out.join(' ; ')}`;
+}).catch(e => 'lecture impossible : ' + e);
 const shot = async name => page.screenshot({path: join(DIR, `${name.replace(/[^\p{L}\p{N}]+/gu, '_')}.png`), fullPage: true}).catch(() => {});
 const wait = ms => page.waitForTimeout(ms);
 const count = () => pdfs.length;
@@ -82,9 +96,10 @@ const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 async function scenario(name, run) {
   try { await run(); } catch (e) {
     step(`${name} — arrêté`, false, String(e).split('\n')[0]); errors.push(`${name} : ${String(e).slice(0, 300)}`); await shot(`erreur-${name}`);
-    const net = {...netReport(), storage: await storageProbe(), console: consoleErrors.slice(-8), reads: reads.filter(r => /pedagogy/.test(r)).slice(-20), dom: await page.evaluate(() => (document.querySelector('.pgb, .pg') || document.body).innerText.slice(0, 400)).catch(e => String(e))}; network.push({scenario: name, ...net});
+    const net = {...netReport(), storage: await storageProbe(), console: consoleErrors.slice(-8), reads: reads.filter(r => /pedagogy/.test(r)).slice(-20), dom: await page.evaluate(() => (document.querySelector('.pgb, .pg') || document.body).innerText.slice(0, 400)).catch(e => String(e)), state: await reactState()}; network.push({scenario: name, ...net});
     console.log(`RÉSEAU ${tag} · ${name} — en attente : ${net.pending.join(' | ') || 'aucune'} — dernières : ${net.last.slice(-12).join(' | ')} — ${net.storage} — console : ${net.console.join(' | ') || 'rien'}
   LECTURES : ${net.reads.join(' | ')}
+  ÉTAT : ${net.state}
   ÉCRAN : ${String(net.dom).replace(/\s+/g, ' ')}`);
   }
 }
