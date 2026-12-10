@@ -17,24 +17,26 @@ export function startLive(token: () => string | null): () => void {
     while (!stopped) {
       if (navigator.onLine === false) { await new Promise(res => window.addEventListener('online', () => res(null), {once: true})); continue; }
       const t = token(); if (!t) { await new Promise(res => setTimeout(res, 2000)); continue; }
-      ctrl = new AbortController();
+      ctrl = new AbortController(); let ready = false;
       try {
         const r = await fetch('/api/v1/live/stream', {headers: {Authorization: `Bearer ${t}`, Accept: 'text/event-stream'}, signal: ctrl.signal, cache: 'no-store'});
         if (!r.ok || !r.body) throw new Error(String(r.status));
-        delay = 2000;
         const reader = r.body.getReader(); const dec = new TextDecoder(); let buf = '';
         for (;;) {
           const {value, done} = await reader.read(); if (done) break;
           buf += dec.decode(value, {stream: true});
           let i; while ((i = buf.indexOf('\n\n')) >= 0) {
             const evt = buf.slice(0, i); buf = buf.slice(i + 2);
-            if (/^event: ready$/m.test(evt)) { if (dropped) emit(ALL_DOMAINS); dropped = false; }     // catch up after a gap
+            if (/^event: ready$/m.test(evt)) { ready = true; delay = 2000; if (dropped) emit(ALL_DOMAINS); dropped = false; }     // catch up after a gap
             else if (/^event: change$/m.test(evt)) {
               try { const d = JSON.parse((evt.match(/^data: (.*)$/m) || [])[1] || '{}'); if (Array.isArray(d.domains) && d.domains.length) emit(d.domains); } catch { /* ignored */ }
             }
           }
         }
-        // the server closes every 5 minutes (fresh token, revoked sessions stop): reconnect at once, nothing was missed
+        // the server closes every 5 minutes (fresh token, revoked sessions stop): reconnect at once, nothing was missed.
+        // A stream that ended without « ready » (server's real-time service down) is a failure: wait before retrying —
+        // 10/12/2026, robot bulletins: without this pause one browser reconnected 184 000 times and saturated the API.
+        if (!ready) throw new Error('live unavailable');
       } catch { if (stopped) return; dropped = true; await new Promise(res => setTimeout(res, delay)); delay = Math.min(delay * 2, 30_000); }
     }
   }

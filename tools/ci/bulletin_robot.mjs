@@ -41,7 +41,8 @@ page.on('download', async d => { try { const p = await d.path(); if (p) save(rea
 // Every API request is noted (path, status, duration): a screen that stays « loading » says which request never came back.
 const pending = new Map(), done = [];
 const short = u => { try { const x = new URL(u); return x.pathname.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, ':id') + (x.search ? '?…' : ''); } catch { return u; } };
-page.on('request', r => { if (r.url().includes('/api/')) pending.set(r, Date.now()); });
+let live = 0;
+page.on('request', r => { if (r.url().includes('/api/')) pending.set(r, Date.now()); if (r.url().includes('/live/stream')) live++; });
 page.on('requestfinished', async r => { if (!pending.has(r)) return; const t = Date.now() - pending.get(r); pending.delete(r);
   const st = (await r.response().catch(() => null))?.status(); done.push(`${st} ${t}ms ${r.method()} ${short(r.url())}`); });
 page.on('requestfailed', r => { if (!pending.has(r)) return; pending.delete(r); done.push(`ÉCHEC ${r.failure()?.errorText} ${r.method()} ${short(r.url())}`); });
@@ -260,7 +261,7 @@ try {
   errors.push(`robot arrêté (${where}) : ${String(e).slice(0, 300)}`);
   await shot('erreur');
 } finally {
-  writeFileSync(join(OUT, `${tag}.json`), JSON.stringify({role, phase, steps, pdfs, errors, network, model_change: data.model_change}, null, 1));
+  writeFileSync(join(OUT, `${tag}.json`), JSON.stringify({role, phase, steps, pdfs, errors, network, live, model_change: data.model_change}, null, 1));
   await browser.close();
   console.log(`${tag} : ${steps.filter(s => s.ok).length}/${steps.length} étapes · ${pdfs.length} PDF · erreurs ${errors.length}`);
 }

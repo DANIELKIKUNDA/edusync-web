@@ -93,12 +93,13 @@ function useInboxStream(token: string, scope: InboxScope, onChange: () => void) 
         try {
           const r = await fetch(url, {headers: {Authorization: `Bearer ${token}`, Accept: 'text/event-stream'}, signal: ctrl.signal, cache: 'no-store'});
           if (!r.ok || !r.body) throw new Error(String(r.status));
-          delayMs = 2000;
           const reader = r.body.getReader(); const dec = new TextDecoder(); let buf = '';
           for (;;) {
             const {value, done} = await reader.read(); if (done) break;
             buf += dec.decode(value, {stream: true});
-            let i; while ((i = buf.indexOf('\n\n')) >= 0) { const evt = buf.slice(0, i); buf = buf.slice(i + 2); if (/^event: inbox$/m.test(evt)) cb.current(); }
+            let i; while ((i = buf.indexOf('\n\n')) >= 0) { const evt = buf.slice(0, i); buf = buf.slice(i + 2);
+              if (/^event: ready$/m.test(evt)) delayMs = 2000;     // only a stream that really started resets the pause
+              if (/^event: inbox$/m.test(evt)) cb.current(); }
           }
         } catch { if (stopped) return; }
         if (stopped) return;

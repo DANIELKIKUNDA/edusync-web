@@ -18,6 +18,12 @@ seulement comme « compilation » pour le support.
 
 ## [1.9.1] — 2026-12-10
 
+### Corrigé
+- **Le « direct » ne boucle plus quand le service temps réel (Redis) est en panne** — trouvé par le robot bulletins :
+  l'écran se reconnectait sans pause (184 000 fois en un passage) et noyait le serveur ; les autres pages attendaient des
+  minutes. Le serveur répond maintenant « réessayez dans 30 s » et garde la connexion calme ; l'écran attend 2 s, 4 s,
+  8 s… jusqu'à 30 s. Même règle pour la cloche des notifications.
+
 ### Ajouté
 - **Robot bulletins avant chaque fusion** (propriétaire, 10/12/2026 : « il faut des vrais tests réels ») : dans une base
   jetable, une école d'essai fictive avec le module Pédagogie ; un vrai navigateur se connecte comme le titulaire, tape à
