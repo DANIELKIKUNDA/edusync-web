@@ -31,3 +31,19 @@ def test_same_words_everywhere():
     for text in (screen, docs, offline):
         assert not re.search(r"['>]Redevables['<]", text)
         assert "Élèves redevables" not in text
+
+
+def test_fee_tracking_leaves_out_exempted_pupils_except_on_their_own_account():
+    from edusync.adapters.postgres_fee_tracking import PostgresFeeTrackingRepository as T
+    base = inspect.getsource(T._base)
+    assert "include_exempted=False" in base and "sum(fc.effective_net_amount)>0" in base
+    assert "include_exempted=True" in inspect.getsource(T.student_summary)
+    assert "include_exempted=True" in inspect.getsource(T.family_summary)
+
+
+def test_fee_type_analysis_separates_concerned_and_exempted():
+    from edusync.adapters.postgres_periodic_reports import PostgresPeriodicReportsRepository as P
+    sql = inspect.getsource(P.analysis_by_fee_type)
+    assert "AS exempted" in sql and "> 0) AS students" in sql
+    ui = (ROOT / "frontend/src/reports_ui.tsx").read_text(encoding="utf-8")
+    assert "<th>Élèves concernés</th><th>Exonérés</th>" in ui

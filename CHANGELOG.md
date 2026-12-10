@@ -23,6 +23,10 @@ seulement comme « compilation » pour le support.
   « sur le graphique on montre 396 élèves concernés et dans le tableau autre chose »). Un élève dont le frais est ramené à
   0 était compté comme concerné et « en ordre » ; il ne l'est plus, comme dans le graphique, le suivi mensuel, la synthèse
   par classe, le registre et « Qui n'a pas payé ? ». Les montants ne changent pas.
+- **Suivi des frais** : un élève exonéré n'apparaît plus dans la liste ni dans « Élèves concernés », et n'est plus
+  compté « en ordre » (il reste visible sur la fiche de l'élève et de la famille).
+- **Analyse par type de frais** (Rapports) : la colonne « Élèves » devient « Élèves concernés », avec une colonne
+  « Exonérés » à côté.
 - **Même langage partout** : « Élèves concernés », « Élèves en ordre », « Élèves non en ordre » sur les écrans, les PDF,
   les Excel et le registre imprimé (à la place de « Redevables »).
 
