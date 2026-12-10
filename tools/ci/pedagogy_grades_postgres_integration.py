@@ -273,8 +273,12 @@ def comfort(A, prefet, p1, kids, t1, period) -> None:
     sql("DELETE FROM notifications WHERE user_id=:u AND category='PEDAGOGIE'", u=t1.user_id)
     with H.ENGINE.begin() as c:
         c.execute(H.text("SELECT set_config('app.school_id', :s, true), set_config('app.current_school_id', :s, true)"), {"s": str(A["id"])})
-        far = automatic_reminders(c, A["id"], today=end - _td(days=10))
-        near = automatic_reminders(c, A["id"], today=end - _td(days=2))
+        # Only the primary teacher's own reminders: another calendar of the school (secondary, semesters) may have a
+        # period ending within 3 days of « end - 10 » depending on today's date — its reminder is right, not a failure.
+        automatic_reminders(c, A["id"], today=end - _td(days=10))
+        far = c.execute(H.text("SELECT count(*) FROM notifications WHERE user_id=:u AND category='PEDAGOGIE'"), {"u": str(t1.user_id)}).scalar()
+        automatic_reminders(c, A["id"], today=end - _td(days=2))
+        near = c.execute(H.text("SELECT count(*) FROM notifications WHERE user_id=:u AND category='PEDAGOGIE'"), {"u": str(t1.user_id)}).scalar()
     check("relance automatique : rien 10 jours avant la fin, un rappel 2 jours avant", far == 0 and near >= 1, (far, near))
     kids_present = [k for k in kids if k != kids[1]] if one("SELECT status FROM students WHERE id=:s", s=kids[1])[0] in ("ABANDON", "TRANSFERRED") else kids
     key = {"Idempotency-Key": f"batch-{uuid.uuid4().hex}"}
