@@ -55,7 +55,7 @@ function ProgrammeRow({item, onOpen}: {item: ProgrammeItem; onOpen: (id?: string
     <div className="pp-act">
       {item.draft ? <Button size="sm" variant="primary" onClick={() => onOpen(item.draft!.id)}>Continuer</Button>
         : item.in_use ? <Button size="sm" onClick={() => onOpen(item.in_use!.id)}>Voir</Button>
-        : item.can_manage ? <Button size="sm" onClick={() => onOpen(undefined, item.ref_class_code)}>{item.has_official ? 'Ajuster avant' : 'Construire'}</Button> : null}
+        : item.can_manage && !item.has_official ? <Button size="sm" onClick={() => onOpen(undefined, item.ref_class_code)}>Construire</Button> : null}
     </div>
   </li>;
 }
@@ -77,7 +77,10 @@ function ProgrammeEditor({token, id, refClass, onClose}: {token: string; id?: st
     {!view && !error && <Skeleton lines={8}/>}
     {error && <div className="es-alert es-alert-bad" role="alert">{error}</div>}
     {view && <div className="pp-editor">
-      {view.status === 'VALIDATED' && view.can_manage && <div className="pg-callout"><NavGlyph g="info" size={18}/><div><b>Ce programme est en service.</b>
+      {view.national_model && <div className="pg-callout"><NavGlyph g="info" size={18}/><div><b>Modèle national du bulletin</b>
+        <small>Cette classe suit le bulletin officiel de l’État, le même dans tout le pays : son programme ne se modifie pas ici.
+          Quand l’État apporte le nouveau bulletin (pondération, ordre ou cours changés), la direction le signale dans « Bulletins ».</small></div></div>}
+      {view.status === 'VALIDATED' && view.can_manage && !view.national_model && <div className="pg-callout"><NavGlyph g="info" size={18}/><div><b>Ce programme est en service.</b>
         <small>Pour le changer, créez une nouvelle version : l’actuelle reste en service jusqu’à la validation de la nouvelle.</small></div>
         <Button variant="primary" disabled={!!busy} onClick={() => void act('draft', () => openProgrammeDraft(token, view.ref_class_code))}>Créer une nouvelle version</Button></div>}
       {editable && <p className="pp-help"><NavGlyph g="sparkles" size={15}/><span>Pour chaque cours, tapez <b>les points d’une période</b>. EduSync calcule la 2<sup>e</sup> période et <b>l’examen, qui vaut le double</b>.</span></p>}

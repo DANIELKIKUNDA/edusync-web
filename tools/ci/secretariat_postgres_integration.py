@@ -163,7 +163,7 @@ def student_import(A: dict) -> None:
         for cell in row:
             cell.value = None
     cls = one("SELECT code FROM school_classes WHERE id=:i", i=A["classes"]["SECONDAIRE"])[0]
-    # Contract 1.1 (owner, 2026-11-01): the real enrollment date is kept; an empty date means the day of the import.
+    # Contract 1.1 (owner, 2026-11-01 / 2026-11-26): the real enrollment date of each child, required — never the import day.
     real_day = date.today() - timedelta(days=20)
     check("modèle 1.1 : colonne « Date inscription »", ws.cell(hrow, 15).value == "Date inscription" and meta.get("contract_version") == "1.1", str(ws.cell(hrow, 15).value))
     for i, (ln, fn) in enumerate((("KALENGA", "Divine"), ("ILUNGA", "Prince")), hrow + 1):
@@ -176,6 +176,12 @@ def student_import(A: dict) -> None:
     future = io.BytesIO(); ws.cell(hrow + 2, 15, (date.today() + timedelta(days=3)).strftime("%d/%m/%Y")); wb.save(future); ws.cell(hrow + 2, 15).value = None
     fut = c.post(f"/api/v1/import/students/analyze?filename=eleves.xlsx&academic_year_id={A['year']}", content=future.getvalue())
     check("date d'inscription dans le futur → erreur, lot non exécutable", fut.status_code == 200 and fut.json()["error_rows"] == 1 and not fut.json()["can_execute"], fut.text[:200])
+    empty = io.BytesIO(); wb.save(empty)
+    emp = c.post(f"/api/v1/import/students/analyze?filename=eleves.xlsx&academic_year_id={A['year']}", content=empty.getvalue())
+    check("date d'inscription vide → erreur (jamais la date de l'import), lot non exécutable",
+          emp.status_code == 200 and emp.json()["error_rows"] == 1 and not emp.json()["can_execute"], emp.text[:200])
+    other_day = date.today() - timedelta(days=5)
+    ws.cell(hrow + 2, 15, other_day.strftime("%d/%m/%Y"))
     buf = io.BytesIO(); wb.save(buf)
     before = one("SELECT count(*) FROM students WHERE school_id=:s", s=A["id"])[0]
     an = c.post(f"/api/v1/import/students/analyze?filename=eleves.xlsx&academic_year_id={A['year']}", content=buf.getvalue(),
@@ -190,7 +196,7 @@ def student_import(A: dict) -> None:
     after = one("SELECT count(*) FROM students WHERE school_id=:s", s=A["id"])[0]
     check("import exécuté : 2 élèves créés", ex.status_code == 200 and after == before + 2, f"{ex.status_code} {ex.text[:150]} {before}→{after}")
     days = {r[0]: r[1] for r in H.sql("SELECT s.last_name,e.enrolled_on FROM students s JOIN enrollments e ON e.student_id=s.id WHERE s.school_id=:s AND s.middle_name='IMPORT'", s=A["id"]).all()}
-    check("date d'inscription réelle conservée ; vide = jour de l'import", days.get("KALENGA") == real_day and days.get("ILUNGA") == date.today(), str(days))
+    check("date d'inscription réelle de chaque enfant conservée", days.get("KALENGA") == real_day and days.get("ILUNGA") == other_day, str(days))
     kinds = {r[0]: (r[1], r[2]) for r in H.sql("SELECT s.last_name,e.enrollment_kind,e.origin_school FROM students s JOIN enrollments e ON e.student_id=s.id WHERE s.school_id=:s AND s.middle_name='IMPORT'", s=A["id"]).all()}
     check("provenance = l'école elle-même → réinscription (sans école d'origine) ; autre école → arrivée avec son nom",
           kinds.get("KALENGA") == ("REENROLLMENT", None) and kinds.get("ILUNGA") == ("TRANSFER_IN", "Complexe scolaire Les Bâtisseurs"), str(kinds))

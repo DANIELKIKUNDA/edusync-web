@@ -7,7 +7,7 @@ export type School={id:string;name:string;code:string;status:'ACTIVE'|'SUSPENDED
 export type PlatformLoginResult={access_token:string;token_type:'bearer';expires_in:number;scope:'PLATFORM';user:{id:string;email:string;full_name:string}};
 export type SchoolLoginResult={access_token:string;token_type:'bearer';expires_in:number;scope:'SCHOOL';user:{id:string;email:string;full_name:string};school:{id:string;code:string;name:string};permissions:string[]};
 export type ReadinessItem={code:string;label:string;state:'READY'|'TO_CONFIRM'|'TO_COMPLETE'|'NOT_APPLICABLE';detail:string;blocking_only_for:string[]};
-export type SettingsOverview={school:{id:string;code:string;name:string;email?:string|null;phone?:string|null;logo_url?:string|null;address?:string|null;city?:string|null;province?:string|null;motto?:string|null;version:number};readiness:{percent:number;global_blocking:false;items:ReadinessItem[]};bootstrap?:{suggested_year_code?:string|null;internal_notifications_enabled:boolean;external_sms_enabled:boolean;version:number}|null};
+export type SettingsOverview={school:{id:string;code:string;name:string;email?:string|null;phone?:string|null;logo_url?:string|null;address?:string|null;city?:string|null;province?:string|null;motto?:string|null;mineduc_code?:string|null;commune?:string|null;educational_province?:string|null;version:number};readiness:{percent:number;global_blocking:false;items:ReadinessItem[]};bootstrap?:{suggested_year_code?:string|null;internal_notifications_enabled:boolean;external_sms_enabled:boolean;version:number}|null};
 export type AcademicYear={id:string;code:string;label:string;start_date:string;end_date:string;status:'PREPARED'|'ACTIVE'|'CLOSED'|'ARCHIVED';version:number;enrollment_start?:string|null;enrollment_end?:string|null};
 export type SchoolSection={id:string;code:string;label:string;enabled:boolean;version:number};
 export type SchoolClass={id:string;academic_year_id:string;section_id:string;option_id?:string|null;reference_code?:string|null;code:string;label:string;enabled:boolean;status?:'ACTIVE'|'INACTIVE'|'ARCHIVED';student_count?:number;academic_year_status?:string;version:number;section_code?:string;section_label?:string;academic_year_code?:string;academic_year_label?:string};
@@ -80,7 +80,7 @@ export async function platformBootstrapAdmin(token:string,schoolId:string,input:
 
 export async function getSettingsOverview(token:string):Promise<SettingsOverview>{const r=await fetch(`${API}/settings/overview`,{headers:auth(token)});if(!r.ok)throw new Error(await errorDetail(r,'Paramètres indisponibles'));return r.json();}
 export async function getReferenceCatalog(token:string):Promise<ReferenceCatalog>{const r=await fetch(`${API}/settings/reference-catalog`,{headers:auth(token)});if(!r.ok)throw new Error(await errorDetail(r,'Référentiel indisponible'));return r.json();}
-export async function updateSchoolIdentity(token:string,input:{name:string;email?:string|null;phone?:string|null;logo_url?:string|null;address?:string|null;city?:string|null;province?:string|null;motto?:string|null},version:number){const r=await fetch(`${API}/settings/identity`,{method:'PATCH',headers:mutationHeaders(token,{'If-Match':String(version)}),body:JSON.stringify(input)});if(!r.ok)throw new Error(await errorDetail(r,'Mise à jour impossible'));return r.json();}
+export async function updateSchoolIdentity(token:string,input:{name:string;email?:string|null;phone?:string|null;logo_url?:string|null;address?:string|null;city?:string|null;province?:string|null;motto?:string|null;mineduc_code?:string|null;commune?:string|null;educational_province?:string|null},version:number){const r=await fetch(`${API}/settings/identity`,{method:'PATCH',headers:mutationHeaders(token,{'If-Match':String(version)}),body:JSON.stringify(input)});if(!r.ok)throw new Error(await errorDetail(r,'Mise à jour impossible'));return r.json();}
 
 export async function listAcademicYears(token:string):Promise<AcademicYear[]>{const r=await fetch(`${API}/settings/academic-years`,{headers:auth(token)});if(!r.ok)throw new Error(await errorDetail(r,'Années indisponibles'));return r.json();}
 // Shell year selector: every school member may see the years (non-sensitive), unlike year administration.
@@ -836,7 +836,7 @@ export type ProgrammeItem={ref_class_code:string;label:string;structure:Structur
   in_use:ProgrammeRef|null;draft:ProgrammeRef|null;can_manage:boolean};
 export type ProgrammeList={year:{id:string;label:string};items:ProgrammeItem[];summary:{classes:number;in_use:number;drafts:number;adoptable:number;without_official:number}};
 export type ProgLine=ProgrammeLine&{source:'OFFICIEL'|'ECOLE';term_points:number[];modified:boolean};
-export type ProgrammeView={id:string;ref_class_code:string;label:string;structure:Structure;status:'DRAFT'|'VALIDATED'|'ARCHIVED';validated_at:string|null;
+export type ProgrammeView={id:string;ref_class_code:string;label:string;structure:Structure;status:'DRAFT'|'VALIDATED'|'ARCHIVED';validated_at:string|null;national_model?:boolean;
   has_official:boolean;can_manage:boolean;lines:ProgLine[];totals:Record<MaxKey,number>;removed_official:{course_code:string;label:string}[];terms:number};
 export async function getProgrammes(token:string):Promise<ProgrammeList>{return json<ProgrammeList>(await fetch(`${API}/pedagogy/programmes`,{headers:auth(token)}),'Programmes indisponibles')}
 export async function adoptOfficialProgrammes(token:string,codes?:string[]){return json<{adopted:number}>(await fetch(`${API}/pedagogy/programmes/adopt-official`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify({ref_class_codes:codes??null})}),'Programmes non adoptés')}
@@ -870,11 +870,30 @@ export async function getConductScale(token:string){return json<ConductScale>(aw
 export async function saveConductScale(token:string,rules:ConductRule[],settings:{late_threshold:number;late_penalty:number;alert_below:number}){return json<ConductScale>(await fetch(`${API}/pedagogy/conduct/scale`,{method:'PUT',headers:mutationHeaders(token),body:JSON.stringify({rules,settings})}),'Barème non enregistré')}
 
 // ---------------------------------------------------------------- V2 lot 3b — cotes et faits de conduite (2026-11-22)
-export type GradePupil={student_id:string;name:string;status:'NOTE'|'ABSENT'|'DISPENSE'|null;value:number|null;version:number|null;failing:boolean;
+export type GradePupil={student_id:string;name:string;status:'NOTE'|'ABSENT'|'DISPENSE'|null;value:number|null;version:number|null;failing:boolean;catch_up?:boolean;late?:boolean;
   pupil_status:string;departed:boolean;left_on:string|null};
 export type GradeColumn={code:string;label:string;max:number;state:string;allowed:boolean};
 export type GradeSheet={class:{id:string;label:string};course:{code:string;label:string;has_exam:boolean};
-  period:{code:string;label:string;max:number;state:string;allowed:boolean};periods:GradeColumn[];can_enter:boolean;pupils:GradePupil[];progress:{filled:number;total:number}};
+  period:{code:string;label:string;max:number;state:string;allowed:boolean};periods:GradeColumn[];can_enter:boolean;catch_up?:boolean;pupils:GradePupil[];progress:{filled:number;total:number}};
+/* V2 lot 4f — what keeps pupils « non classés », why, what it blocks and who gives the mark (rules, a few milliseconds). */
+export type MissingGap={period:string;reason:'ARRIVE_APRES'|'ABSENT'|'NON_DONNEE';reason_label:string;closed:boolean;can_enter:boolean};
+export type MissingPupil={student_id:string;name:string;arrived_on:string|null;missing:number;blocks:string[];sentence:string;
+  courses:{course_code:string;label:string;teacher:string|null;gaps:MissingGap[]}[]};
+export type MissingMarks={class:{id:string;label:string};periods_done:string[];summary:string;pupils:MissingPupil[]};
+export async function getMissingMarks(token:string,classId:string){
+  return json<MissingMarks>(await fetch(`${API}/pedagogy/results/missing?class_id=${encodeURIComponent(classId)}`,{headers:auth(token)}),'Analyse indisponible')}
+/* V2 lot 4g — « Proclamer »: the titular (or the direction) archives the list as read; the assistant says what to do now. */
+export type ProclamationColumn={code:string;label:string;over:boolean;classified:number;non_classified:number;ready:boolean;
+  proclaimed:{id:string;at:string;by:string;non_classified:number}|null};
+export type ProclamationState={class:{id:string;label:string};can_proclaim:boolean;columns:ProclamationColumn[];
+  next:{column:string;kind:'READY'|'WAITING';message:string}|null};
+export async function getProclamationState(token:string,classId:string){
+  return json<ProclamationState>(await fetch(`${API}/pedagogy/proclamations/state?class_id=${encodeURIComponent(classId)}`,{headers:auth(token)}),'Proclamation indisponible')}
+/** 409 NON_CLASSES comes back as data: the screen asks « proclamer quand même ? » with the names. */
+export async function proclaimColumn(token:string,body:{class_id:string;column:string;accept_non_classes?:boolean}):Promise<{id:string;by:string;classified:number;non_classified:number}|{confirm:true;message:string;names:string[]}>{
+  const r=await fetch(`${API}/pedagogy/proclamations/proclaim`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify(body)});
+  if(r.status===409){try{const b=await r.clone().json();if(b?.detail?.code==='NON_CLASSES')return {confirm:true,message:b.detail.message,names:b.detail.names??[]}}catch{/* non JSON */}}
+  return json(r,'Proclamation impossible')}
 export async function getGradeSheet(token:string,classId:string,course:string,period?:string){
   const q=new URLSearchParams({class_id:classId,course_code:course,...(period?{period}:{})});
   return json<GradeSheet>(await fetch(`${API}/pedagogy/grades/sheet?${q}`,{headers:auth(token)}),'Fiche de cotes indisponible')}
@@ -886,7 +905,7 @@ export async function putGradeCell(token:string,body:{class_id:string;course_cod
   if(r.status===409){const b=await r.clone().json().catch(()=>null);if(b?.detail?.code==='GRADE_CONFLICT')return {conflict:true,current:b.detail.current}}
   return json<CellResult>(r,'Cote non enregistrée')}
 export async function pasteGrades(token:string,body:{class_id:string;course_code:string;period:string;text:string}){return json<GradeSheet&{pasted:{filled:number;kept:number;lines:number}}>(await fetch(`${API}/pedagogy/grades/paste`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify(body)}),'Liste non collée')}
-export type GradeProgress={year:{id:string;label:string};current:Record<string,string|null>;items:{class_id:string;label:string;section_label:string;period:string|null;pupils:number;courses:number;complete:number;started:number}[]};
+export type GradeProgress={year:{id:string;label:string};current:Record<string,string|null>;items:{class_id:string;label:string;section_label:string;section_code?:string;structure?:string|null;period:string|null;pupils:number;courses:number;complete:number;started:number}[]};
 export async function getGradeProgress(token:string){return json<GradeProgress>(await fetch(`${API}/pedagogy/grades/progress`,{headers:auth(token)}),'Suivi indisponible')}
 export type ConductFact={id:string;label:string;points:number;grave:boolean;note:string|null;occurred_on:string;can_cancel:boolean};
 export type ConductPupil={student_id:string;name:string;suspended?:boolean;points:number;mention:string;mention_label:string;facts:number;lates:number;repeated_late_penalties:number;to_follow:boolean;adjustment:number;recent:ConductFact[]};
@@ -897,6 +916,119 @@ export async function getConductClasses(token:string){return json<{items:{class_
 export async function getConductClass(token:string,classId:string,period?:string){return json<ConductClass>(await fetch(`${API}/pedagogy/conduct/class/${classId}${period?`?period=${period}`:''}`,{headers:auth(token)}),'Conduite indisponible')}
 export async function reportFact(token:string,body:{class_id:string;student_id:string;rule_code:string;note?:string}){return json<ConductPupil&{fact_id:string;offline_queued?:boolean}>(await fetch(`${API}/pedagogy/conduct/facts`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify(body)}),'Fait non enregistré')}
 export async function cancelFact(token:string,factId:string,reason:string){return json<ConductPupil>(await fetch(`${API}/pedagogy/conduct/facts/${factId}/cancel`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify({reason})}),'Fait non annulé')}
+
+// ---------------------------------------------------------------- V2 lot 3c — confort (2026-11-22)
+/** Printable grade sheet (empty, or with the marks): downloaded as a file (works on every phone). */
+export async function downloadGradeSheetPdf(token:string,classId:string,course:string,period:string,withMarks:boolean,fileName:string){
+  const q=new URLSearchParams({class_id:classId,course_code:course,period,with_marks:String(withMarks)});
+  const r=await fetch(`${API}/pedagogy/grades/sheet.pdf?${q}`,{headers:auth(token)});
+  if(!r.ok)throw new UserFacingError(await serverDetail(r,'Fiche imprimable indisponible'));
+  const url=URL.createObjectURL(await r.blob());const a=document.createElement('a');a.href=url;a.download=fileName;a.click();
+  window.setTimeout(()=>URL.revokeObjectURL(url),2000)}
+export type MissingTeacher={membership_id:string;full_name:string;items:{class_id:string;class_label:string;course_code:string;course_label:string;period:string;missing:number}[]};
+export async function getGradesMissing(token:string){return json<{teachers:MissingTeacher[]}>(await fetch(`${API}/pedagogy/grades/missing`,{headers:auth(token)}),'Suivi indisponible')}
+export async function remindTeachers(token:string,membershipIds?:string[]){return json<{teachers:number;sent:number}>(await fetch(`${API}/pedagogy/grades/remind`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify({membership_ids:membershipIds??null})}),'Relance impossible')}
+export async function reportFactBatch(token:string,body:{class_id:string;student_ids:string[];rule_code:string}){return json<{count:number;rule:string;pupils:ConductPupil[];offline_queued?:boolean}>(await fetch(`${API}/pedagogy/conduct/facts/batch`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify(body)}),'Signalement groupé impossible')}
+
+// ---------------------------------------------------------------- V2 lot 4 — résultats et bulletins officiels (2026-11-23)
+export type ClassResult={student_id:string;name:string;sex:'M'|'F'|null;status:'CLASSE'|'NON_CLASSE'|'ABANDON';place:number|null;total:number|null;
+  maximum:number;percent:string;success:boolean|null;missing:string[];motive:string;application:string};
+export type StatRow={F:number;G:number;T:number;percent:string};
+export type ClassResults={class:{id:string;label:string;structure:string};year:{id:string;label:string};column:{code:string;label:string};
+  columns:{code:string;label:string}[];results:ClassResult[];statistics:{inscrits:StatRow;abandons:StatRow;participants:StatRow;non_classes:StatRow;
+  reussite:StatRow;echec:StatRow;sexe_manquant:string[]}};
+export async function getClassResults(token:string,classId:string,column:string){const q=new URLSearchParams({class_id:classId,column});
+  return json<ClassResults>(await fetch(`${API}/pedagogy/results/class?${q}`,{headers:auth(token)}),'Résultats indisponibles')}
+export type BulletinAvailability={class_id:string;ref_class_code:string|null;official_model:boolean;ready:boolean;rebuilt?:boolean;
+  source:{file:string;page:number}|null;courses_not_on_official_page:string[];maxima_changed:string[];message:string|null};
+export async function getBulletinAvailability(token:string,classId:string){
+  return json<BulletinAvailability>(await fetch(`${API}/pedagogy/bulletins/availability?class_id=${encodeURIComponent(classId)}`,{headers:auth(token)}),'Bulletins indisponibles')}
+/** The official MINEDUC bulletins of a class (or one pupil), filled: downloaded as a file (works on every phone). */
+/* V2 lot 4e — the class's « liste de proclamation » and the section's « synthèse des résultats » of one column. */
+async function downloadPdf(token:string,path:string,query:Record<string,string>,fileName:string,fallback:string){
+  const r=await fetch(`${API}${path}?${new URLSearchParams(query)}`,{headers:auth(token)});
+  if(!r.ok)throw new UserFacingError(await serverDetail(r,fallback));
+  const url=URL.createObjectURL(await r.blob());const a=document.createElement('a');a.href=url;a.download=fileName;a.click();
+  window.setTimeout(()=>URL.revokeObjectURL(url),2000)}
+/* V2 — E13, the « points scolaires » of the 4e (owner 2026-11-27): the titular fixes each pupil's percentage of the year. */
+export type E13View={class:{id:string;label:string};maximum:number;can_apply:boolean;
+  pupils:{student_id:string;name:string;status:string|null;percent:string|null}[];
+  active:{id:string;applied_at:string;by:string;items:{student_id:string;name:string;percent:number;total:number}[]}|null};
+/** null when the class is not a 4e (the card is not shown). */
+export async function getE13(token:string,classId:string):Promise<E13View|null>{
+  const r=await fetch(`${API}/pedagogy/e13?class_id=${encodeURIComponent(classId)}`,{headers:auth(token)});
+  if(r.status===409)return null;return json<E13View>(r,'Points E13 indisponibles')}
+export async function applyE13(token:string,classId:string,items:{student_id:string;percent:number}[]){
+  return json<{id:string;items:{name:string;percent:number;total:number}[]}>(await fetch(`${API}/pedagogy/e13/apply`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify({class_id:classId,items})}),'Points E13 refusés')}
+export async function cancelE13(token:string,id:string){
+  return json<{status:string}>(await fetch(`${API}/pedagogy/e13/${encodeURIComponent(id)}/cancel`,{method:'POST',headers:mutationHeaders(token)}),'Annulation impossible')}
+export function downloadE13Sheet(token:string,classId:string,fileName:string){
+  return downloadPdf(token,'/pedagogy/e13/sheet.pdf',{class_id:classId},fileName,'Fiche E13 indisponible')}
+/* V2 — deliberations of the end of the year (owner 2026-11-27). */
+export type DeliberationCriteria={deliberate_from:number;success:number;light_margin:number;max_light:number|null;financial_courses:number;repechage:boolean;
+  source:'DEFAULT'|'SCHOOL'|'LEVEL'|'CLASS';level:string;level_label:string;can_edit_class?:boolean;can_edit_school?:boolean};
+export type DeliberationMove={course_code:string;course_label:string;period:string;before:number;after:number;reason:'RELEVEMENT'|'PEREQUATION'};
+export type DeliberationPupil={student_id:string;name:string;percent_before:number|null;percent_after:number|null;decision:string;decision_label:string;
+  repechage:string[];rattrapage:string[];moves:DeliberationMove[];motive?:string;financial?:boolean};
+export type DeliberationPreview={class:{id:string;label:string};criteria:DeliberationCriteria;can_apply:boolean;
+  applied:{id:string;at:string;by:string;second_round:boolean}|null;
+  summary:{pupils:number;reussite:number;repechage:number;rattrapage:number;echec:number;non_delibere:number;releves:number;perequations:number;financial?:number};
+  pupils:DeliberationPupil[];courses?:string[]};
+export async function getDeliberationCriteria(token:string,classId:string){
+  return json<DeliberationCriteria>(await fetch(`${API}/pedagogy/deliberations/criteria?class_id=${encodeURIComponent(classId)}`,{headers:auth(token)}),'Critères indisponibles')}
+export async function putDeliberationCriteria(token:string,body:{class_id:string;scope:'SCHOOL'|'LEVEL'|'CLASS';deliberate_from:number;success:number;light_margin:number;max_light:number|null;financial_courses:number}){
+  return json<DeliberationCriteria>(await fetch(`${API}/pedagogy/deliberations/criteria`,{method:'PUT',headers:mutationHeaders(token),body:JSON.stringify(body)}),'Critères refusés')}
+export async function getDeliberationPreview(token:string,classId:string){
+  return json<DeliberationPreview>(await fetch(`${API}/pedagogy/deliberations/preview?class_id=${encodeURIComponent(classId)}`,{headers:auth(token)}),'Délibération indisponible')}
+export async function applyDeliberation(token:string,body:{class_id:string;exclude:string[];overrides:{student_id:string;decision:string;motive:string;repechage?:string[]}[]}){
+  return json<{id:string}>(await fetch(`${API}/pedagogy/deliberations/apply`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify(body)}),'Délibération refusée')}
+export async function cancelDeliberation(token:string,id:string){
+  return json<{status:string}>(await fetch(`${API}/pedagogy/deliberations/${encodeURIComponent(id)}/cancel`,{method:'POST',headers:mutationHeaders(token)}),'Annulation impossible')}
+/* V2 — the repêchage in % and the second deliberation (owner 2026-11-28; law: under 50 % at a repêchage = échec). */
+export type RepechageCourse={code:string;label:string;percent:number|null;can_enter:boolean};
+export type SecondPupil={student_id:string;name:string;courses:RepechageCourse[];financial:boolean;decision:'A_REUSSI'|'A_ECHOUE'|'EN_ATTENTE';failed:string[];motive?:string};
+export type SecondRound={class:{id:string;label:string};first:{id:string}|null;pupils:SecondPupil[];applied:{id:string;at:string;by:string}|null;can_apply:boolean;
+  summary:{pupils:number;reussi:number;echoue:number;attente:number;missing:number}};
+export type MyRepechage={class_id:string;class_label:string;course_code:string;course_label:string|null;pupils:number;missing:number};
+export async function getRepechage(token:string,classId:string){
+  return json<SecondRound>(await fetch(`${API}/pedagogy/deliberations/repechage?class_id=${encodeURIComponent(classId)}`,{headers:auth(token)}),'Repêchage indisponible')}
+export async function putRepechage(token:string,body:{class_id:string;student_id:string;course_code:string;percent:number|null}){
+  return json<SecondRound>(await fetch(`${API}/pedagogy/deliberations/repechage`,{method:'PUT',headers:mutationHeaders(token),body:JSON.stringify(body)}),'Pourcentage refusé')}
+export async function getMyRepechages(token:string){
+  return json<{items:MyRepechage[]}>(await fetch(`${API}/pedagogy/deliberations/repechage/mine`,{headers:auth(token)}),'Repêchages indisponibles')}
+export async function applySecondDeliberation(token:string,body:{class_id:string;overrides:{student_id:string;decision:string;motive:string}[]}){
+  return json<SecondRound>(await fetch(`${API}/pedagogy/deliberations/second/apply`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify(body)}),'Deuxième délibération refusée')}
+export function downloadProclamation(token:string,classId:string,column:string,fileName:string){
+  return downloadPdf(token,'/pedagogy/proclamations/class.pdf',{class_id:classId,column},fileName,'Liste de proclamation indisponible')}
+export function downloadSynthesis(token:string,sectionCode:string,column:string,fileName:string){
+  return downloadPdf(token,'/pedagogy/proclamations/synthesis.pdf',{section_code:sectionCode,column},fileName,'Synthèse indisponible')}
+export async function downloadBulletins(token:string,classId:string,fileName:string,studentId?:string){
+  const q=new URLSearchParams({class_id:classId});if(studentId)q.set('student_id',studentId);
+  const r=await fetch(`${API}/pedagogy/bulletins/class.pdf?${q}`,{headers:auth(token)});
+  if(!r.ok)throw new UserFacingError(await serverDetail(r,'Bulletins indisponibles'));
+  const url=URL.createObjectURL(await r.blob());const a=document.createElement('a');a.href=url;a.download=fileName;a.click();
+  window.setTimeout(()=>URL.revokeObjectURL(url),2000)}
+
+// ---------------------------------------------------------------- V2 lot 4c — le bulletin de cette année est arrivé (2026-11-26)
+export type ModelLine={course_code:string;label:string;sort_order:number;source:'OFFICIEL'|'AJOUT_ETAT';mandatory:boolean;has_exam:boolean;
+  calculable:boolean;taught:boolean;term_points:number[];max_p1:number;max_p3:number;max_p5:number};
+export type ModelChange={id:string;ref_class_code:string;label:string;structure:'TRIMESTRIEL'|'SEMESTRIEL';status:'DRAFT'|'APPLIED'|'CANCELLED';
+  origin:'SCHOOL'|'SHARED';year:string;lines:ModelLine[];
+  differences:{type:string;course_code:string;label:string;kind:string;old?:unknown;new?:unknown}[];
+  conversions:{marks:number;by_course:{course_code:string;label:string;marks:number;examples:{period:string;old:string;new:string}[]}[]};
+  kept_marks:number;reports:{signature:string;schools:number;first_reported:string;same_as_mine:boolean;courses:number;differences:number}[];
+  summary:{differences?:Record<string,number>;converted_marks?:number;kept_marks?:number}};
+const mc=(token:string,path:string,init:RequestInit={})=>fetch(`${API}/pedagogy/model-changes${path}`,{...init,headers:init.method?mutationHeaders(token):auth(token)});
+export async function openModelChange(token:string,refClassCode:string){return json<ModelChange>(await mc(token,'',{method:'POST',body:JSON.stringify({ref_class_code:refClassCode})}),'Ouverture impossible')}
+export async function saveModelLine(token:string,id:string,course:string,body:{term_points:number[];has_exam:boolean;taught:boolean}){
+  return json<ModelChange>(await mc(token,`/${id}/lines/${encodeURIComponent(course)}`,{method:'PUT',body:JSON.stringify(body)}),'Cours non enregistré')}
+export async function removeModelLine(token:string,id:string,course:string){return json<ModelChange>(await mc(token,`/${id}/lines/${encodeURIComponent(course)}`,{method:'DELETE'}),'Cours non retiré')}
+export async function moveModelLine(token:string,id:string,course:string,direction:'up'|'down'){
+  return json<ModelChange>(await mc(token,`/${id}/move`,{method:'POST',body:JSON.stringify({course_code:course,direction})}),'Ordre non changé')}
+export async function useModelReport(token:string,id:string,signature:string){
+  return json<ModelChange>(await mc(token,`/${id}/use-report`,{method:'POST',body:JSON.stringify({signature})}),'Bulletin signalé indisponible')}
+export async function applyModelChange(token:string,id:string){return json<ModelChange>(await mc(token,`/${id}/apply`,{method:'POST',body:'{}'}),'Application impossible')}
+export async function cancelModelChange(token:string,id:string){return json<{cancelled:boolean}>(await mc(token,`/${id}/cancel`,{method:'POST',body:'{}'}),'Annulation impossible')}
 // Avantage pour un élève déjà inscrit (propriétaire, 29/11/2026, reprise Riziki).
 export type StudentBenefitKind='LARGE_FAMILY'|'STAFF_CHILD';
 export type StudentBenefitsView={items:{kind:StudentBenefitKind;configured_percent:string;notes:string|null;updated_at:string}[];enabled:StudentBenefitKind[]};

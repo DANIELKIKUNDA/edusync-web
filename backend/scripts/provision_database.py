@@ -251,7 +251,16 @@ def main() -> None:
             ("0125_pedagogy_calendar_programmes", "0125_pedagogy_calendar_programmes.sql"),
             ("0126_pedagogy_teachers_conduct_scale", "0126_pedagogy_teachers_conduct_scale.sql"),
             ("0127_pedagogy_grades_conduct_facts", "0127_pedagogy_grades_conduct_facts.sql"),
-            # 0128-0136: V2 pedagogy branch. Riziki takeover 2026-11-29: deferral of an enrollment obligation (June).
+            ("0128_pedagogy_referential_fixes", "0128_pedagogy_referential_fixes.sql"),
+            ("0129_bulletin_identity_fields", "0129_bulletin_identity_fields.sql"),
+            ("0130_pedagogy_model_changes", "0130_pedagogy_model_changes.sql"),
+            ("0131_school_code_dash", "0131_school_code_dash.sql"),
+            ("0132_pedagogy_catch_up_origins", "0132_pedagogy_catch_up_origins.sql"),
+            ("0133_pedagogy_proclamations", "0133_pedagogy_proclamations.sql"),
+            ("0134_pedagogy_e13", "0134_pedagogy_e13.sql"),
+            ("0135_pedagogy_deliberations", "0135_pedagogy_deliberations.sql"),
+            ("0136_pedagogy_financial_rule", "0136_pedagogy_financial_rule.sql"),
+            # Riziki takeover 2026-11-29: deferral of an enrollment obligation (June).
             ("0137_finance_enrollment_deferrals", "0137_finance_enrollment_deferrals.sql"),
             # 2026-12-01: cancel one line of an executed finance-history takeover (append-only counter-entry).
             ("0138_finance_history_line_cancellations", "0138_finance_history_line_cancellations.sql"),

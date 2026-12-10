@@ -167,7 +167,7 @@ def _courses(conn, actor: ActorContext, class_row: dict) -> list[dict]:
         FROM pedagogy_programme_lines l JOIN ref_courses k ON k.code=l.course_code
         LEFT JOIN pedagogy_teaching_assignments a ON a.class_id=:c AND a.course_code=l.course_code
         LEFT JOIN school_memberships m ON m.id=a.membership_id
-        WHERE l.programme_id=:p ORDER BY l.sort_order"""), {"c": str(class_row["id"]), "p": str(class_row["programme_id"])}).mappings()
+        WHERE l.programme_id=:p AND l.taught ORDER BY l.sort_order"""), {"c": str(class_row["id"]), "p": str(class_row["programme_id"])}).mappings()
     rows = rows.all()
     cards = _names(conn, {r["user_id"] for r in rows})
     out = [{"course_code": r["course_code"], "label": r["label"], "subdomain": r["subdomain"],

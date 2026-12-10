@@ -538,6 +538,9 @@ class PostgresSchoolingRepository:
         self.connection.execute(text("INSERT INTO class_assignments(school_id,student_id,enrollment_id,class_id,effective_from,reason) VALUES (:sid,:student,:eid,:class,:d,:reason)"),{"sid":school_id,"student":student_id,"eid":e['id'],"class":target_class_id,"d":effective_date,"reason":"CLASS_CHANGE: "+reason})
         self.connection.execute(text("INSERT INTO student_status_events(school_id,student_id,event_type,effective_date,reason,destination,actor_user_id) VALUES (:sid,:student,'CLASS_CHANGE',:d,:reason,:destination,:actor)"),{"sid":school_id,"student":student_id,"d":effective_date,"reason":reason,"destination":str(target.get('label') or target.get('code')),"actor":actor_user_id})
         r=self.connection.execute(text("UPDATE enrollments SET class_id=:class WHERE school_id=:sid AND id=:eid RETURNING *"),{"class":target_class_id,"sid":school_id,"eid":e['id']}).first()
+        # V2 pedagogy (owner 2026-11-26): the marks of the courses the new class also teaches follow the pupil
+        from edusync.modules.pedagogy.application.class_change import follow
+        follow(self.connection,school_id,student_id,e['class_id'],target_class_id)
         return _row(r)
 
     def list_families(self, school_id:UUID, *, scopes:tuple[tuple[str,str|None],...], q:str|None=None, contact_status:str|None=None, large_family_only:bool=False, academic_year_id:UUID|None=None, enrolled_only:bool=False, limit:int=200, offset:int=0)->list[dict[str,Any]]:

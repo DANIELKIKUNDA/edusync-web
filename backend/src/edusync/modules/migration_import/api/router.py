@@ -88,6 +88,9 @@ def analyze_row(conn,sid,year,row,period=None):
  try:enrolled=parse_date(row.get('Date inscription')) if row.get('Date inscription') else None
  except ValueError:enrolled=None;issues.append({'level':'ERROR','code':'ENROLLMENT_DATE','field':'enrolled_on','message':"Date d'inscription invalide (JJ/MM/AAAA)"})
  n['enrolled_on']=enrolled.isoformat() if enrolled else None
+ # owner 2026-11-26: « l'import doit respecter la date d'inscription de chaque enfant, pas la date d'import » — a late pupil
+ # owes the marks of the periods before his arrival: an empty date is never replaced by the import day
+ if not clean(row.get('Date inscription')):issues.append({'level':'ERROR','code':'ENROLLMENT_DATE_REQUIRED','field':'enrolled_on','message':"Date d'inscription obligatoire : la date réelle à laquelle l'enfant s'est inscrit (JJ/MM/AAAA)"})
  if enrolled and enrolled>date.today():issues.append({'level':'ERROR','code':'ENROLLMENT_DATE','field':'enrolled_on','message':"Date d'inscription dans le futur"})
  elif enrolled and period and not (period[0]<=enrolled<=period[1]):issues.append({'level':'WARNING','code':'ENROLLMENT_DATE_OUTSIDE_YEAR','field':'enrolled_on','message':f"Date d'inscription hors de la période d'inscription de l'année ({period[0]:%d/%m/%Y} → {period[1]:%d/%m/%Y})"})
  # Ancien élève (provenance = l'école elle-même, ex. « RIZIKI ») : réinscription ; une autre école : arrivée (propriétaire, 29/11/2026)

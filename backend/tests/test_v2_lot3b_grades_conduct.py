@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 def test_what_the_teacher_types():
     assert gd.parse_cell("14", 20) == ("NOTE", 14) and gd.parse_cell(" 0 ", 20) == ("NOTE", 0)
     assert gd.parse_cell("a", 20) == ("ABSENT", None) and gd.parse_cell("ABS", 20) == ("ABSENT", None)
-    assert gd.parse_cell("d", 20) == ("DISPENSE", None) and gd.parse_cell("", 20) == (None, None)
+    assert gd.parse_cell("A", 20) == ("ABSENT", None) and gd.parse_cell("", 20) == (None, None)
     with pytest.raises(gd.GradeError, match="Maximum 20"):
         gd.parse_cell("21", 20)
     for bad in ("12.5", "-1", "douze", "1 2"):

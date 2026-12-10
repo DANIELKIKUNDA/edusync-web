@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from dataclasses import replace
 from datetime import date
 from decimal import Decimal
@@ -107,6 +108,39 @@ class IdentityPatch(BaseModel):
     province:str|None=Field(default=None,max_length=120)
     # Desktop identity « devise / mention » (settings parity pass 3): printed under the school name on documents.
     motto:str|None=Field(default=None,max_length=160)
+    # Lot 4d (owner 2026-11-26): what the OFFICIAL bulletin prints for the whole school, entered once and editable —
+    # CODE of the school (given by the State; it can change), COMMUNE / TERRITOIRE, PROVINCE EDUCATIONNELLE (« HAUT-KATANGA 1 »).
+    mineduc_code:str|None=Field(default=None,max_length=32)
+    commune:str|None=Field(default=None,max_length=120)
+    educational_province:str|None=Field(default=None,max_length=120)
+
+
+BULLETIN_IDENTITY=('mineduc_code','commune','educational_province')
+
+
+def _bulletin_identity(conn,school_id)->dict:
+    row=conn.execute(text('SELECT mineduc_code,commune,educational_province FROM schools WHERE id=:sid'),{'sid':str(school_id)}).mappings().first()
+    return {k:(row[k] if row else None) for k in BULLETIN_IDENTITY}
+
+
+def _clean_bulletin_identity(body:IdentityPatch,old:dict)->dict:
+    """A client that does not send a field keeps it (older screen, setup assistant); an explicit empty value clears it.
+    The code: digits and capital letters, the State's dash kept (« 7-710625 »), spaces removed (one box per character)."""
+    out={}
+    for k in BULLETIN_IDENTITY:
+        if k not in body.model_fields_set:
+            out[k]=old[k];continue
+        v=(getattr(body,k) or '').strip()
+        if k=='mineduc_code':
+            v=v.replace(' ','').upper()
+            if v and not (re.fullmatch(r'[0-9A-Z]+(-[0-9A-Z]+)*',v) and len(v)<=16):
+                raise ValueError('Le code de l’école ne contient que des chiffres, des lettres et le tiret (ex. 7-710625), 16 signes au plus.')
+        elif k=='educational_province':
+            v=' '.join(v.upper().split())
+        else:
+            v=' '.join(v.split())
+        out[k]=v or None
+    return out
 
 
 @router.get('/overview')
@@ -117,7 +151,8 @@ def overview(actor:ActorContext=Depends(require_school_actor),services:AppServic
         school=PostgresSchoolRepository(conn).get(actor.school_id)
         return {
             'school':{'id':str(school.id),'code':school.code,'name':school.name,'email':school.email,'phone':school.phone,'logo_url':school.logo_url,'address':school.address,'city':school.city,'province':school.province,'version':school.version,
-                      'motto':conn.execute(text('SELECT motto FROM schools WHERE id=:sid'),{'sid':str(actor.school_id)}).scalar_one_or_none()},
+                      'motto':conn.execute(text('SELECT motto FROM schools WHERE id=:sid'),{'sid':str(actor.school_id)}).scalar_one_or_none(),
+                      **_bulletin_identity(conn,actor.school_id)},
             'readiness':{'percent':snap.percent,'global_blocking':False,'items':[{'code':x.code,'label':x.label,'state':x.state,'detail':x.detail,'blocking_only_for':list(x.blocking_only_for)} for x in snap.items]},
             'bootstrap':bootstrap,
         }
@@ -149,7 +184,11 @@ def update_identity(body:IdentityPatch,response:Response,if_match:str|None=Heade
             # keeps it; an explicit empty value clears it.
             motto=((body.motto or '').strip() or None) if 'motto' in body.model_fields_set else old['motto']
             conn.execute(text('UPDATE schools SET motto=:m WHERE id=:sid'),{'m':motto,'sid':str(school.id)})
-            new={'name':school.name,'email':school.email,'phone':school.phone,'logo_url':school.logo_url,'address':school.address,'city':school.city,'province':school.province,'version':school.version,'motto':motto}
+            old.update(_bulletin_identity(conn,school.id))
+            official=_clean_bulletin_identity(body,old)
+            conn.execute(text('UPDATE schools SET mineduc_code=:mineduc_code,commune=:commune,educational_province=:educational_province WHERE id=:sid'),
+                         {**official,'sid':str(school.id)})
+            new={'name':school.name,'email':school.email,'phone':school.phone,'logo_url':school.logo_url,'address':school.address,'city':school.city,'province':school.province,'version':school.version,'motto':motto,**official}
             _audit_and_outbox(conn,request_actor,action='SCHOOL_IDENTITY_UPDATED',entity_type='School',entity_id=school.id,old=old,new=new)
             return 200,new
         result=_mutate(services=services,actor=actor,key=key,operation='SETTINGS_UPDATE_IDENTITY',payload=payload,action=action)

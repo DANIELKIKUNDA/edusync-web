@@ -2,8 +2,11 @@
 
 Parent project: an integer from 0 to the programme maximum; no exam mark for a course without exam; entry follows the
 calendar; nothing is ever deleted (a mark is emptied, with history); concurrent edits are detected; below half → red.
-Speed (research: Infinite Campus, Canvas, teachers' complaints): the cell accepts short codes — « a » = absent,
-« d » = dispensé, empty = no mark yet; a pasted column (Excel, WhatsApp, notes) fills the class in order.
+Speed (research: Infinite Campus, Canvas, teachers' complaints): the cell accepts « a » = absent (a reminder for the
+teacher: on the bulletin it is a MISSING mark, so the pupil is « non classé » for that column until he makes it up —
+parent project, lot 4), empty = no mark yet; a pasted column (Excel, WhatsApp, notes) fills the class in order.
+« d » (dispensé) was removed in lot 4: the parent project has no such status (owner, 2026-11-22). Old DISPENSE rows, if any,
+stay readable and count as missing marks.
 """
 from __future__ import annotations
 
@@ -11,7 +14,8 @@ import re
 from datetime import date
 
 STATUSES = ("NOTE", "ABSENT", "DISPENSE")
-CODES = {"A": "ABSENT", "ABS": "ABSENT", "ABSENT": "ABSENT", "D": "DISPENSE", "DISP": "DISPENSE", "DISPENSE": "DISPENSE"}
+ENTERABLE = ("NOTE", "ABSENT")                         # what can still be typed (DISPENSE: legacy, read-only)
+CODES = {"A": "ABSENT", "ABS": "ABSENT", "ABSENT": "ABSENT"}
 COLUMN_OF = {"P1": "max_p1", "P2": "max_p2", "EX1": "max_ex1", "P3": "max_p3", "P4": "max_p4", "EX2": "max_ex2",
              "P5": "max_p5", "P6": "max_p6", "EX3": "max_ex3"}
 
@@ -28,7 +32,7 @@ def parse_cell(raw: str | None, maximum: int) -> tuple[str | None, int | None]:
     if text in CODES:
         return CODES[text], None
     if not re.fullmatch(r"\d{1,3}", text):
-        raise GradeError("Tapez un nombre entier, « a » (absent) ou « d » (dispensé)")
+        raise GradeError("Tapez un nombre entier, ou « a » si l’élève était absent")
     value = int(text)
     if value > maximum:
         raise GradeError(f"Maximum {maximum}")
@@ -46,13 +50,13 @@ def check(status: str | None, value: int | None, maximum: int, *, has_exam: bool
         if value is not None:
             raise GradeError("Cote sans statut")
         return
-    if status not in STATUSES:
+    if status not in ENTERABLE:
         raise GradeError("Statut inconnu")
     if status == "NOTE":
         if not isinstance(value, int) or value < 0 or value > maximum:
             raise GradeError(f"Une cote va de 0 à {maximum}")
     elif value is not None:
-        raise GradeError("Un élève absent ou dispensé n’a pas de cote")
+        raise GradeError("Un élève absent n’a pas de cote")
 
 
 def is_failing(value: int | None, maximum: int) -> bool:
