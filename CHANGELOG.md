@@ -23,6 +23,9 @@ seulement comme « compilation » pour le support.
   l'écran se reconnectait sans pause (184 000 fois en un passage) et noyait le serveur ; les autres pages attendaient des
   minutes. Le serveur répond maintenant « réessayez dans 30 s » et garde la connexion calme ; l'écran attend 2 s, 4 s,
   8 s… jusqu'à 30 s. Même règle pour la cloche des notifications.
+- **Une page n'attend plus la copie gardée sur l'appareil** : chaque lecture attendait d'avoir rangé sa copie hors ligne
+  avant de s'afficher ; si l'appareil tardait, la page restait « en chargement » alors que le serveur avait répondu. La
+  copie a maintenant 1,5 s au plus, puis la réponse s'affiche (la copie se termine en arrière-plan).
 
 ### Ajouté
 - **Robot bulletins avant chaque fusion** (propriétaire, 10/12/2026 : « il faut des vrais tests réels ») : dans une base

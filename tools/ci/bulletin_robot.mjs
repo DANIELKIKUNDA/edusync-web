@@ -30,6 +30,14 @@ const browser = await chromium.launch(process.env.ROBOT_CHROME ? {executablePath
 const ctx = await browser.newContext({viewport: {width: 1366, height: 900}, locale: 'fr-FR', timezoneId: 'Africa/Lubumbashi', acceptDownloads: true});
 const page = await ctx.newPage();
 page.on('pageerror', e => errors.push(`${where} : ${String(e).slice(0, 200)}`));
+const consoleErrors = [];
+page.on('console', m => { if (['error', 'warning'].includes(m.type())) consoleErrors.push(`${where} · ${m.type()} : ${m.text().slice(0, 200)}`); });
+// Does the device storage (IndexedDB, used for offline copies) answer? A blocked storage held every page back (10/12/2026).
+const storageProbe = () => page.evaluate(() => new Promise(res => {
+  const t0 = Date.now(); const timer = setTimeout(() => res('IndexedDB : pas de réponse en 5 s'), 5000);
+  try { const r = indexedDB.open('robot-probe', 1); r.onsuccess = () => { clearTimeout(timer); r.result.close(); res(`IndexedDB : répond en ${Date.now() - t0} ms`); };
+    r.onerror = () => { clearTimeout(timer); res('IndexedDB : erreur ' + r.error); }; r.onblocked = () => res('IndexedDB : bloqué'); } catch (e) { res('IndexedDB : ' + e); }
+})).catch(e => 'IndexedDB : ' + e);
 const DIR = join(OUT, tag); mkdirSync(DIR, {recursive: true});
 const save = (buf, how) => {
   if (!buf?.length) return;
@@ -57,8 +65,8 @@ const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 async function scenario(name, run) {
   try { await run(); } catch (e) {
     step(`${name} — arrêté`, false, String(e).split('\n')[0]); errors.push(`${name} : ${String(e).slice(0, 300)}`); await shot(`erreur-${name}`);
-    const net = netReport(); network.push({scenario: name, ...net});
-    console.log(`RÉSEAU ${tag} · ${name} — en attente : ${net.pending.join(' | ') || 'aucune'} — dernières : ${net.last.slice(-12).join(' | ')}`);
+    const net = {...netReport(), storage: await storageProbe(), console: consoleErrors.slice(-8)}; network.push({scenario: name, ...net});
+    console.log(`RÉSEAU ${tag} · ${name} — en attente : ${net.pending.join(' | ') || 'aucune'} — dernières : ${net.last.slice(-12).join(' | ')} — ${net.storage} — console : ${net.console.join(' | ') || 'rien'}`);
   }
 }
 
