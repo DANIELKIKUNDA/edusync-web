@@ -16,6 +16,25 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.9.0] — 2026-12-10
+
+### Ajouté — module Pédagogie (V2), lot 4 : bulletins
+Réservé aux écoles qui ont le module Pédagogie : sans lui, rien ne change (serveur et menus). Staging seulement jusqu'à
+la fin de la V2.
+- **Bulletins officiels de l'État** remplis pour chaque classe (primaire, 7e-8e EB, humanités), avec l'année scolaire en
+  cours et la ligne MAXIMA GÉNÉRAUX en rouge ; identité du bulletin (code de l'école avec son tiret, commune, province
+  éducationnelle) saisie une fois.
+- **« Le bulletin de cette année est arrivé »** : la direction applique le nouveau modèle de l'État pour sa classe ; cotes
+  converties, aperçu, annulation, tout tracé ; le bulletin est reconstruit dans le style de la page officielle.
+- **Résultats de classe et fiche des points**, élèves non classés, abandons ; **liste de proclamation** et synthèse de la
+  section ; **« Proclamer »** par le titulaire, liste gardée telle qu'elle a été lue.
+- **Élèves inscrits en retard et cotes de rattrapage**, cotes qui suivent l'élève qui change de classe.
+- **Assistant qui prévient** : classe prête, cotes de rattrapage, listes non proclamées.
+- **Délibérations** : 1re délibération (critères de l'école, relèvement, péréquation, aperçu sans effet, validation,
+  annulation), règle financière de l'école, repêchage en % par l'enseignant du cours, 2e délibération, décision sur le
+  bulletin ; **points E13** de la 4e fixés par le titulaire.
+- Migrations additives 0128 à 0136.
+
 ## [1.8.1] — 2026-12-10
 
 ### Corrigé
