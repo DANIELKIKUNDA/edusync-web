@@ -273,9 +273,14 @@ def comfort(A, prefet, p1, kids, t1, period) -> None:
     sql("DELETE FROM notifications WHERE user_id=:u AND category='PEDAGOGIE'", u=t1.user_id)
     with H.ENGINE.begin() as c:
         c.execute(H.text("SELECT set_config('app.school_id', :s, true), set_config('app.current_school_id', :s, true)"), {"s": str(A["id"])})
-        # Only the primary teacher's own reminders: another calendar of the school (secondary, semesters) may have a
-        # period ending within 3 days of « end - 10 » depending on today's date — its reminder is right, not a failure.
-        automatic_reminders(c, A["id"], today=end - _td(days=10))
+        # « Far » = a day where NO open period of the school ends within the reminder window: depending on today's date,
+        # « end - 10 » can fall right before the end of the previous period or of a semester — a right reminder there.
+        from edusync.modules.pedagogy.application.followup import REMIND_DAYS_BEFORE_END
+        ends = [r[0] for r in c.execute(H.text("""SELECT p.ends_on FROM pedagogy_calendars k JOIN pedagogy_calendar_periods p ON p.calendar_id=k.id
+            WHERE k.school_id=:s AND k.status='VALIDATED' AND p.entry_closed_at IS NULL"""), {"s": str(A["id"])}).all()]
+        quiet = next(d for d in (end - _td(days=n) for n in range(5, 120))
+                     if not any(d <= e <= d + _td(days=REMIND_DAYS_BEFORE_END) for e in ends))
+        automatic_reminders(c, A["id"], today=quiet)
         far = c.execute(H.text("SELECT count(*) FROM notifications WHERE user_id=:u AND category='PEDAGOGIE'"), {"u": str(t1.user_id)}).scalar()
         automatic_reminders(c, A["id"], today=end - _td(days=2))
         near = c.execute(H.text("SELECT count(*) FROM notifications WHERE user_id=:u AND category='PEDAGOGIE'"), {"u": str(t1.user_id)}).scalar()
