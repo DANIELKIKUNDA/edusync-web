@@ -29,9 +29,26 @@ const step = (name, ok, detail = '') => { steps.push({name, ok: !!ok, detail: St
 const browser = await chromium.launch(process.env.ROBOT_CHROME ? {executablePath: process.env.ROBOT_CHROME} : {});
 const ctx = await browser.newContext({viewport: {width: 1366, height: 900}, locale: 'fr-FR', timezoneId: 'Africa/Lubumbashi', acceptDownloads: true});
 const page = await ctx.newPage();
+// Tracer: when does the page READ each API answer (json / text)? A page « loading » with its answer received says where.
+await ctx.addInitScript(() => {
+  for (const k of ['json', 'text']) {
+    const orig = Response.prototype[k];
+    Response.prototype[k] = function () {
+      const u = (this.url || '').replace(location.origin, ''); const t0 = performance.now(); const p = orig.call(this);
+      if (u.includes('/api/') && !u.includes('/live/') && !u.includes('/stream')) {
+        console.debug(`LECTURE ${k} début ${u}`);
+        p.then(() => console.debug(`LECTURE ${k} fin ${Math.round(performance.now() - t0)}ms ${u}`), e => console.debug(`LECTURE ${k} erreur ${u} ${e}`));
+      }
+      return p;
+    };
+  }
+});
 page.on('pageerror', e => errors.push(`${where} : ${String(e).slice(0, 200)}`));
 const consoleErrors = [];
-page.on('console', m => { if (['error', 'warning'].includes(m.type())) consoleErrors.push(`${where} · ${m.type()} : ${m.text().slice(0, 200)}`); });
+const reads = [];
+page.on('console', m => { const t = m.text();
+  if (t.startsWith('LECTURE')) { reads.push(`${where} · ${t.slice(0, 160)}`); return; }
+  if (['error', 'warning'].includes(m.type())) consoleErrors.push(`${where} · ${m.type()} : ${t.slice(0, 200)}`); });
 // Does the device storage (IndexedDB, used for offline copies) answer? A blocked storage held every page back (10/12/2026).
 const storageProbe = () => page.evaluate(() => new Promise(res => {
   const t0 = Date.now(); const timer = setTimeout(() => res('IndexedDB : pas de réponse en 5 s'), 5000);
@@ -65,8 +82,10 @@ const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 async function scenario(name, run) {
   try { await run(); } catch (e) {
     step(`${name} — arrêté`, false, String(e).split('\n')[0]); errors.push(`${name} : ${String(e).slice(0, 300)}`); await shot(`erreur-${name}`);
-    const net = {...netReport(), storage: await storageProbe(), console: consoleErrors.slice(-8)}; network.push({scenario: name, ...net});
-    console.log(`RÉSEAU ${tag} · ${name} — en attente : ${net.pending.join(' | ') || 'aucune'} — dernières : ${net.last.slice(-12).join(' | ')} — ${net.storage} — console : ${net.console.join(' | ') || 'rien'}`);
+    const net = {...netReport(), storage: await storageProbe(), console: consoleErrors.slice(-8), reads: reads.filter(r => /pedagogy/.test(r)).slice(-20), dom: await page.evaluate(() => (document.querySelector('.pgb, .pg') || document.body).innerText.slice(0, 400)).catch(e => String(e))}; network.push({scenario: name, ...net});
+    console.log(`RÉSEAU ${tag} · ${name} — en attente : ${net.pending.join(' | ') || 'aucune'} — dernières : ${net.last.slice(-12).join(' | ')} — ${net.storage} — console : ${net.console.join(' | ') || 'rien'}
+  LECTURES : ${net.reads.join(' | ')}
+  ÉCRAN : ${String(net.dom).replace(/\s+/g, ' ')}`);
   }
 }
 
