@@ -39,7 +39,9 @@ await ctx.addInitScript(() => {
       if (f.memoizedProps && typeof f.memoizedProps === 'object' && 'item' in f.memoizedProps && 'canChangeModel' in f.memoizedProps) {
         let h = f.memoizedState; const v = [];
         for (let i = 0; h && i < 10; i++, h = h.next) v.push(h.memoizedState);
-        return `classe ${f.memoizedProps.item?.label} · colonne ${v[1]} · résultats ${v[2] ? 'OUI' : 'non'} · erreur ${JSON.stringify(v[4])} · donner ${v[7] ? 'oui' : 'non'} · délib ${v[9]}`;
+        const t = x => x === null ? 'null' : x === undefined ? 'undefined' : typeof x === 'object' ? (Array.isArray(x) ? 'tableau' : Object.keys(x).slice(0, 3).join('/')) : JSON.stringify(x);
+        let id = f._robotId; if (!id) { id = f._robotId = Math.random().toString(36).slice(2, 6); if (f.alternate) f.alternate._robotId = id; }
+        return `instance ${id} · classe ${f.memoizedProps.item?.label} · colonne ${v[1]} · résultats ${t(v[2])} · dispo ${t(v[3])} · erreur ${JSON.stringify(v[4])} · manquantes ${t(v[6])} · donner ${t(v[7])} · proclamation ${t(v[8])} · délib ${v[9]}`;
       }
       if (f.sibling) stack.push(f.sibling); if (f.child) stack.push(f.child); }
     return 'pas de page de classe';
