@@ -136,6 +136,9 @@ jobs:
         run: |
           tail -80 "$RUNNER_TEMP/robot-api.log" || true
           tail -40 "$RUNNER_TEMP/robot-app.log" || true
+      - name: Journal du serveur gardé avec le résultat
+        if: always()
+        run: cp "$RUNNER_TEMP/robot-api.log" "$RUNNER_TEMP/robot-bulletins/" 2>/dev/null || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:

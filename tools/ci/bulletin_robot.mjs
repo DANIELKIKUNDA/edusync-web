@@ -22,7 +22,7 @@ const OUT = process.env.ROBOT_OUT || 'robot-bulletins';
 const role = process.argv[2] || 'prefet', phase = process.argv[3] || '1', tag = `${role}-${phase}`;
 const data = JSON.parse(readFileSync(process.env.ROBOT_ACCOUNTS, 'utf8'));
 const acc = data.accounts[role];
-const steps = [], errors = [], pdfs = [];
+const steps = [], errors = [], pdfs = [], network = [];
 let where = 'connexion', n = 0;
 const step = (name, ok, detail = '') => { steps.push({name, ok: !!ok, detail: String(detail).slice(0, 200)}); console.log(`${ok ? 'PASS' : 'FAIL'} ${tag} · ${name}${detail ? ' — ' + detail : ''}`); };
 
@@ -38,6 +38,15 @@ const save = (buf, how) => {
 };
 ctx.on('response', async r => { try { if ((r.headers()['content-type'] || '').includes('application/pdf')) save(await r.body(), new URL(r.url()).pathname); } catch {} });
 page.on('download', async d => { try { const p = await d.path(); if (p) save(readFileSync(p), 'téléchargement'); } catch {} });
+// Every API request is noted (path, status, duration): a screen that stays « loading » says which request never came back.
+const pending = new Map(), done = [];
+const short = u => { try { const x = new URL(u); return x.pathname.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, ':id') + (x.search ? '?…' : ''); } catch { return u; } };
+page.on('request', r => { if (r.url().includes('/api/')) pending.set(r, Date.now()); });
+page.on('requestfinished', async r => { if (!pending.has(r)) return; const t = Date.now() - pending.get(r); pending.delete(r);
+  const st = (await r.response().catch(() => null))?.status(); done.push(`${st} ${t}ms ${r.method()} ${short(r.url())}`); });
+page.on('requestfailed', r => { if (!pending.has(r)) return; pending.delete(r); done.push(`ÉCHEC ${r.failure()?.errorText} ${r.method()} ${short(r.url())}`); });
+const netReport = () => ({pending: [...pending.entries()].map(([r, t]) => `${Math.round((Date.now() - t) / 1000)}s ${r.method()} ${short(r.url())}`),
+  last: done.slice(-25)});
 const shot = async name => page.screenshot({path: join(DIR, `${name.replace(/[^\p{L}\p{N}]+/gu, '_')}.png`), fullPage: true}).catch(() => {});
 const wait = ms => page.waitForTimeout(ms);
 const count = () => pdfs.length;
@@ -45,7 +54,11 @@ const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // One scenario never stops the others: a failure is written down (with a screenshot) and the robot goes on.
 async function scenario(name, run) {
-  try { await run(); } catch (e) { step(`${name} — arrêté`, false, String(e).split('\n')[0]); errors.push(`${name} : ${String(e).slice(0, 300)}`); await shot(`erreur-${name}`); }
+  try { await run(); } catch (e) {
+    step(`${name} — arrêté`, false, String(e).split('\n')[0]); errors.push(`${name} : ${String(e).slice(0, 300)}`); await shot(`erreur-${name}`);
+    const net = netReport(); network.push({scenario: name, ...net});
+    console.log(`RÉSEAU ${tag} · ${name} — en attente : ${net.pending.join(' | ') || 'aucune'} — dernières : ${net.last.slice(-12).join(' | ')}`);
+  }
 }
 
 async function pedagogy(tab) {
@@ -229,7 +242,7 @@ try {
   // Right after login the app prepares every page for offline work (many requests): wait until the network is quiet, as the
   // PDF robot does — otherwise the first screens queue behind it on the single test server.
   const t0 = Date.now(); await page.waitForLoadState('networkidle', {timeout: 150000}).catch(() => {}); await wait(5000);
-  console.log(`${tag} : préparation hors ligne terminée en ${Math.round((Date.now() - t0) / 1000)} s`);
+  console.log(`${tag} : préparation hors ligne terminée en ${Math.round((Date.now() - t0) / 1000)} s · en attente : ${netReport().pending.join(' | ') || 'aucune'}`);
   if (tag === 'titulaire-1') {
     await scenario('cote tapée', typeMissingMark);
     for (const label of data.titulaire_proclaims) await scenario(`proclamation ${label}`, () => proclaimClass(label));   // in primaire the titular proclaims
@@ -247,7 +260,7 @@ try {
   errors.push(`robot arrêté (${where}) : ${String(e).slice(0, 300)}`);
   await shot('erreur');
 } finally {
-  writeFileSync(join(OUT, `${tag}.json`), JSON.stringify({role, phase, steps, pdfs, errors, model_change: data.model_change}, null, 1));
+  writeFileSync(join(OUT, `${tag}.json`), JSON.stringify({role, phase, steps, pdfs, errors, network, model_change: data.model_change}, null, 1));
   await browser.close();
   console.log(`${tag} : ${steps.filter(s => s.ok).length}/${steps.length} étapes · ${pdfs.length} PDF · erreurs ${errors.length}`);
 }
