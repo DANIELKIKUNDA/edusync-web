@@ -115,7 +115,7 @@ def test_pdf_is_a4_landscape_with_labels_dates_logo_and_page_numbers(school):
     reader = PdfReader(BytesIO(pdf)); page = reader.pages[0]
     assert (round(float(page.mediabox.width)), round(float(page.mediabox.height))) == (842, 595)     # A4 landscape, not A3
     text = "\n".join(_pdf_text(pdf))
-    for label in ("REGISTRE FINANCIER DE CLASSE", "Élèves redevables", "Montant attendu", "Montant régularisé", "Reste à recouvrer",
+    for label in ("REGISTRE FINANCIER DE CLASSE", "Élèves concernés", "Montant attendu", "Montant régularisé", "Reste à recouvrer",
                   "Élèves en ordre", "Élèves non en ordre", "Taux de recouvrement", "Total", "Page 1 / ", "Section fictive"):
         assert label in text, label
     # Owner, 2026-12-06: no separate year summary / signature block at the end (the figures stay in the table footer).
@@ -186,7 +186,7 @@ def test_xlsx_every_pupil_and_footer_cell_is_framed_with_real_dates_and_numbers(
     assert isinstance(date.value, datetime.datetime) and date.value.date() == datetime.date(2026, 9, 15) and date.number_format == "DD/MM/YYYY"
     assert ws.cell(first, 5).value == 60 and ws.cell(first, 5).number_format == D.XLSX_MONEY
     labels = [ws.cell(r, 1).value for r in range(last_pupil + 1, last_pupil + 8)]
-    assert labels == ["Élèves redevables", "Montant attendu", "Montant régularisé", "Reste à recouvrer", "Élèves en ordre", "Élèves non en ordre", "Taux de recouvrement"]
+    assert labels == ["Élèves concernés", "Montant attendu", "Montant régularisé", "Reste à recouvrer", "Élèves en ordre", "Élèves non en ordre", "Taux de recouvrement"]
     sep = [ws.cell(r, 5).value for r in range(last_pupil + 1, last_pupil + 8)]          # under « Septembre »
     assert sep == [2, 120, 120, 0, 2, 0, "100,0 %"]
     total = [ws.cell(r, n).value for r in range(last_pupil + 1, last_pupil + 8)]          # « Total »: the year

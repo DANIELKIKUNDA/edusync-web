@@ -290,7 +290,8 @@ class PostgresPeriodicReportsRepository:
         y = self._year(school_id, year_id)
         scope_where, scope_params = self._scope_clause(scopes)
         rows = self.c.execute(self._scoped_sql(f"""SELECT upper(coalesce(ft.code,'')) AS fee_code, coalesce(ft.label, 'Autres frais') AS fee_name, fc.currency,
-                count(DISTINCT fc.enrollment_id) AS students, sum(coalesce(fc.gross_amount, fc.net_amount)) AS gross_expected,
+                count(DISTINCT fc.enrollment_id) FILTER (WHERE fc.net_amount - finance_charge_decision_amount(fc.id) > 0) AS students,
+                count(DISTINCT fc.enrollment_id) - count(DISTINCT fc.enrollment_id) FILTER (WHERE fc.net_amount - finance_charge_decision_amount(fc.id) > 0) AS exempted, sum(coalesce(fc.gross_amount, fc.net_amount)) AS gross_expected,
                 sum(coalesce(fc.discount_amount,0)) + sum(finance_charge_decision_amount(fc.id)) AS discounts,
                 sum(fc.net_amount - finance_charge_decision_amount(fc.id)) AS net_expected, sum(fc.paid_amount+{outside_cash('fc')}) AS paid
               FROM finance_charges fc JOIN enrollments e ON e.id=fc.enrollment_id LEFT JOIN school_classes sc_scope ON sc_scope.id=e.class_id LEFT JOIN school_sections ss_scope ON ss_scope.id=sc_scope.section_id LEFT JOIN fee_types ft ON ft.id=fc.fee_type_id
