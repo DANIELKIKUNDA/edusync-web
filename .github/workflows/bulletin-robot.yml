@@ -31,7 +31,7 @@ jobs:
   robot:
     name: Robot bulletins — cotes, bulletins officiels, proclamation, comme une personne
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       CI: "true"
       PYTHONUTF8: "1"
@@ -117,14 +117,17 @@ jobs:
         if: steps.playwright-cache.outputs.cache-hit == 'true'
         working-directory: frontend
         run: npx playwright install-deps chromium
-      - name: Le robot travaille — le titulaire tape la cote qui manque, puis le préfet imprime et proclame
+      - name: Le robot travaille — cotes, proclamations, E13, nouveau modèle, deux délibérations, repêchage
         working-directory: frontend
         env:
           ROBOT_ACCOUNTS: ${{ runner.temp }}/bulletin-accounts.json
           ROBOT_OUT: ${{ runner.temp }}/robot-bulletins
         run: |
-          node ../tools/ci/bulletin_robot.mjs titulaire
-          node ../tools/ci/bulletin_robot.mjs prefet
+          # four times, as in a school: titular, préfet (1st deliberation), titular (repêchage %), préfet (2nd deliberation)
+          node ../tools/ci/bulletin_robot.mjs titulaire 1
+          node ../tools/ci/bulletin_robot.mjs prefet 1
+          node ../tools/ci/bulletin_robot.mjs titulaire 2
+          node ../tools/ci/bulletin_robot.mjs prefet 2
       - name: Vérification — base, bulletins et listes reçus
         working-directory: backend
         run: python ../tools/ci/bulletin_verify.py "$RUNNER_TEMP/robot-bulletins" "$RUNNER_TEMP/bulletin-accounts.json"

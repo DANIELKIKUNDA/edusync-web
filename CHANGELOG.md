@@ -25,6 +25,12 @@ seulement comme « compilation » pour le support.
   proclame ; puis comme le préfet, qui fait de même pour la classe des humanités (« Proclamer quand même » avec un élève
   non classé). La vérification lit la base et chaque PDF : une page par élève, identité du bulletin, année en cours,
   l'élève passé de « N.C. » à classé grâce à la cote tapée.
+- Le robot joue aussi **tous les cas de fin d'année**, en quatre temps comme dans une école : points **E13** de la 4e et
+  fiche E13 ; **« Le bulletin de cette année est arrivé »** pour la 3e (points changés, cotes converties, bulletin
+  reconstruit) ; **1re délibération** de la 2e (critères de la classe, règle financière, relèvements, un échec et un
+  repêchage décidés par le conseil) ; **% de repêchage** tapés par l'enseignant ; **2e délibération**. Chaque bulletin
+  est contrôlé : A4, une page par élève, identité, année en cours, MAXIMA GÉNÉRAUX en rouge ; une image de chaque bulletin
+  est gardée avec le résultat.
 
 ## [1.9.0] — 2026-12-10
 

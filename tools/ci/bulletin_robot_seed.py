@@ -43,9 +43,22 @@ NAME = "ÉCOLE ROBOT BULLETINS"
 # The préfet is limited to the SECONDAIRE section (database rule, migration 0009); in primaire the titular proclaims.
 ROLES = {"prefet": ("PREFET_ETUDES", "SECTION", "SECONDAIRE"), "titulaire": ("ENSEIGNANT", "SCHOOL", None)}
 # (section, class label, level, option) — linked to the official referential by « accept suggestions »
-CLASSES = [("PRIMAIRE", "1re A", "P1", None), ("SECONDAIRE", "1re CG A", "H1", "CG")]
+CLASSES = [("PRIMAIRE", "1re A", "P1", None), ("SECONDAIRE", "1re CG A", "H1", "CG"),
+           ("SECONDAIRE", "2e CG", "H2", "CG"),     # the whole year: 1st deliberation, financial rule, repêchage, 2nd deliberation
+           ("SECONDAIRE", "3e CG", "H3", "CG"),     # « Le bulletin de cette année est arrivé » (marks converted)
+           ("SECONDAIRE", "4e CG", "H4", "CG")]     # E13 points fixed by the titular
 PUPILS = {"1re A": [("KABONGO", "Amani", "M", .8), ("MUTOMBO", "Bora", "F", .7), ("ILUNGA", "Chiku", "F", .55), ("TSHIBANDA", "Dieu", "M", .4)],
-          "1re CG A": [("KASONGO", "Dunia", "M", .75), ("MWAMBA", "Eza", "F", .65), ("NGOY", "Fahari", "M", .5), ("BANZA", "Gloire", "F", .6)]}
+          "1re CG A": [("KASONGO", "Dunia", "M", .75), ("MWAMBA", "Eza", "F", .65), ("NGOY", "Fahari", "M", .5), ("BANZA", "Gloire", "F", .6)],
+          # ATOU succeeds but owes fees (financial rule); BOLA 48 % and CIBU 47 % are raised; DIKA 30 % is not deliberated
+          # (the conseil writes « Échec »); ELIKIA 44 % goes to repêchage by decision of the conseil.
+          "2e CG": [("ATOU", "Hope", "F", .62), ("BOLA", "Imani", "M", .48), ("CIBU", "Jolie", "F", .47), ("DIKA", "Kito", "M", .30),
+                    ("ELIKIA", "Lumbu", "F", .44)],
+          "3e CG": [("FURAHA", "Malaika", "F", .7), ("GANZA", "Neema", "M", .55), ("HERI", "Olive", "F", .45)],
+          "4e CG": [("IMANI", "Pendo", "M", .6), ("JABARI", "Rehema", "F", .5), ("KAMALI", "Safi", "M", .4)]}
+FULL_YEAR = {"2e CG"}                 # every column of the year (P1 … EX2); the other classes: the 1st period only
+WEAK_FIRST = {"BOLA", "CIBU"}         # one weaker course: the relèvement has somewhere to add points
+OWES_FEES = "ATOU"
+E13 = {"IMANI": 69, "JABARI": 64, "KAMALI": 52}
 TYPED = ("1re A", "KABONGO")          # the mark the teacher robot types on the screen
 LEFT_MISSING = ("1re CG A", "BANZA")  # stays missing: non classé → « proclamer quand même ? »
 
@@ -58,8 +71,9 @@ def main(out_path: Path) -> None:
     sid, yid = uuid.uuid4(), uuid.uuid4()
     code = "ROBOT-" + uuid.uuid4().hex[:4].upper()
     out: dict = {"school": NAME, "accounts": {}, "classes": {}, "typed": {}, "left_missing": {},
-                 "prefet_classes": [label for sec, label, *_ in CLASSES if sec == "SECONDAIRE"],
-                 "titulaire_proclaims": [label for sec, label, *_ in CLASSES if sec == "PRIMAIRE"]}
+                 "prefet_classes": ["1re CG A"], "titulaire_proclaims": ["1re A"],
+                 "deliberation": {"class": "2e CG", "owes_fees": OWES_FEES, "raised": sorted(WEAK_FIRST), "echec": "DIKA", "repechage": "ELIKIA"},
+                 "model_change": {"class": "3e CG"}, "e13": {"class": "4e CG", "percents": E13}}
     with ENGINE.begin() as c:
         sql(c, """INSERT INTO schools(id,code,name,address,city,province,phone,email,mineduc_code,commune,educational_province)
                   VALUES(:i,:c,:n,'Av. du Robot 7','Lubumbashi','Haut-Katanga','+243 990 000 777','robot@exemple.test',
@@ -68,15 +82,16 @@ def main(out_path: Path) -> None:
         sql(c, "INSERT INTO saas_entitlements(school_id,module_code,source,status,reason) VALUES(:s,'ACADEMIC','MANUAL','ACTIVE','robot bulletins')", s=sid)
         sql(c, """INSERT INTO academic_years(id,school_id,code,label,start_date,end_date,status)
                   VALUES(:i,:s,'2026-2027','2026-2027','2026-09-01','2027-07-01','ACTIVE')""", i=yid, s=sid)
-        sections, classes = {}, {}
+        sections, classes, options = {}, {}, {}
         for sec, label, level, option in CLASSES:
             if sec not in sections:
                 sections[sec] = uuid.uuid4()
                 sql(c, "INSERT INTO school_sections(id,school_id,code,label) VALUES(:i,:s,:c,:c)", i=sections[sec], s=sid, c=sec)
             opt = None
-            if option:
-                opt = uuid.uuid4()
-                sql(c, "INSERT INTO school_options(id,school_id,section_id,code,label) VALUES(:i,:s,:sec,:c,:c)", i=opt, s=sid, sec=sections[sec], c=option)
+            if option and option not in options:
+                options[option] = uuid.uuid4()
+                sql(c, "INSERT INTO school_options(id,school_id,section_id,code,label) VALUES(:i,:s,:sec,:c,:c)", i=options[option], s=sid, sec=sections[sec], c=option)
+            opt = options.get(option)
             classes[label] = uuid.uuid4()
             sql(c, """INSERT INTO school_classes(id,school_id,academic_year_id,section_id,option_id,reference_code,code,label)
                       VALUES(:i,:s,:y,:sec,:o,:r,:c,:c)""", i=classes[label], s=sid, y=yid, sec=sections[sec], o=opt, r=level, c=label)
@@ -127,23 +142,39 @@ def main(out_path: Path) -> None:
 
     with ENGINE.begin() as c:
         for label, cid in classes.items():
-            lines = sql(c, """SELECT l.course_code,k.label,l.max_p1 FROM pedagogy_programme_lines l JOIN ref_courses k ON k.code=l.course_code
+            lines = sql(c, """SELECT l.course_code,k.label,l.calculable,l.taught,l.max_p1,l.max_p2,l.max_ex1,l.max_p3,l.max_p4,l.max_ex2
+                FROM pedagogy_programme_lines l JOIN ref_courses k ON k.code=l.course_code
                 JOIN pedagogy_programmes p ON p.id=l.programme_id JOIN pedagogy_class_links lk ON lk.ref_class_code=p.ref_class_code AND lk.school_id=p.school_id
-                WHERE lk.class_id=:c AND p.status='VALIDATED' AND l.calculable AND l.max_p1>0 ORDER BY l.sort_order""", c=cid).all()
-            assert len(lines) >= 5, f"{label} : programme officiel absent ({len(lines)} cours)"
+                WHERE lk.class_id=:c AND p.status='VALIDATED' AND l.taught ORDER BY l.sort_order""", c=cid).mappings().all()
+            calc = [x for x in lines if x["calculable"] and (x["max_p1"] or 0) > 0]
+            assert len(calc) >= 5, f"{label} : programme officiel absent ({len(calc)} cours)"
             ref = sql(c, "SELECT ref_class_code FROM pedagogy_class_links WHERE class_id=:c", c=cid).scalar_one()
-            out["classes"][label] = {"id": str(cid), "ref": ref, "courses": len(lines), "pupils": [k[0] for k in PUPILS[label]]}
+            out["classes"][label] = {"id": str(cid), "ref": ref, "courses": len(calc), "pupils": [k[0] for k in PUPILS[label]],
+                                     "course_labels": [x["label"] for x in calc]}
+            columns = (("P1", "max_p1"), ("P2", "max_p2"), ("EX1", "max_ex1"), ("P3", "max_p3"), ("P4", "max_p4"), ("EX2", "max_ex2")) \
+                if label in FULL_YEAR else (("P1", "max_p1"),)
             for last, *_ in PUPILS[label]:
                 pid, share = pupils[(label, last)]
-                for i, (course, course_label, mx) in enumerate(lines):
-                    if i == 0 and (label, last) in (TYPED, LEFT_MISSING):
+                for i, line in enumerate(lines if label in FULL_YEAR else calc):
+                    if label not in FULL_YEAR and i == 0 and (label, last) in (TYPED, LEFT_MISSING):
                         key = "typed" if (label, last) == TYPED else "left_missing"
-                        out[key] = {"class": label, "class_id": str(cid), "pupil": last, "student_id": str(pid), "course_code": course,
-                                    "course_label": course_label, "max": int(mx), "value": int(mx) * 3 // 4}
+                        out[key] = {"class": label, "class_id": str(cid), "pupil": last, "student_id": str(pid), "course_code": line["course_code"],
+                                    "course_label": line["label"], "max": int(line["max_p1"]), "value": int(line["max_p1"]) * 3 // 4}
                         continue
-                    sql(c, """INSERT INTO pedagogy_grades(school_id,academic_year_id,class_id,student_id,course_code,period_code,status,value,max_value,entered_by)
-                              VALUES(:s,:y,:c,:st,:k,'P1','NOTE',:v,:mx,:m)""", s=sid, y=yid, c=cid, st=pid, k=course, v=int(int(mx) * share), mx=mx,
-                        m=actors["titulaire"].membership_id)
+                    r = share - (.12 if i == 0 and last in WEAK_FIRST else 0)
+                    for per, col in columns:
+                        mx = int(line[col] or 0)
+                        if not mx:
+                            continue
+                        sql(c, """INSERT INTO pedagogy_grades(school_id,academic_year_id,class_id,student_id,course_code,period_code,status,value,max_value,entered_by)
+                                  VALUES(:s,:y,:c,:st,:k,:p,'NOTE',:v,:mx,:m)""", s=sid, y=yid, c=cid, st=pid, k=line["course_code"], p=per,
+                            v=min(mx, round(mx * r)), mx=mx, m=actors["titulaire"].membership_id)
+        # the financial rule needs a real debt: ATOU's minerval of September is overdue
+        enr = sql(c, "SELECT e.id FROM enrollments e JOIN students s ON s.id=e.student_id WHERE e.school_id=:s AND s.last_name=:l",
+                  s=sid, l=OWES_FEES).scalar_one()
+        sql(c, """INSERT INTO finance_charges(id,school_id,enrollment_id,label,currency,net_amount,paid_amount,due_date)
+                  VALUES(:i,:s,:e,'Minerval — Septembre','CDF',50000,10000,'2026-09-30')""", i=uuid.uuid4(), s=sid, e=enr)
+        out["pupil_ids"] = {last: str(pid) for (label, last), (pid, _) in pupils.items()}
     out_path.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"École robot bulletins {code} : " + ", ".join(f"{k} ({v['ref']}, {v['courses']} cours)" for k, v in out["classes"].items()))
 
