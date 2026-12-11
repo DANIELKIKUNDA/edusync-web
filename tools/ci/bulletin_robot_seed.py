@@ -43,7 +43,8 @@ ENGINE = create_engine(URL, future=True)
 NAME = "ÉCOLE ROBOT BULLETINS"
 # The préfet is limited to the SECONDAIRE section (database rule, migration 0009); in primaire the titular proclaims.
 ROLES = {"prefet": ("PREFET_ETUDES", "SECTION", "SECONDAIRE"), "titulaire": ("ENSEIGNANT", "SCHOOL", None),
-         "discipline": ("DIRECTEUR_DISCIPLINE", "SECTION", "SECONDAIRE")}
+         "discipline": ("DIRECTEUR_DISCIPLINE", "SECTION", "SECONDAIRE"),
+         "admin": ("ADMIN_SYSTEME_ECOLE", "SCHOOL", None)}      # « Qui voit quoi dans mon école » (12/12/2026)
 # (section, class label, level, option) — linked to the official referential by « accept suggestions »
 CLASSES = [("PRIMAIRE", "1re A", "P1", None), ("SECONDAIRE", "1re CG A", "H1", "CG"),
            ("SECONDAIRE", "2e CG", "H2", "CG"),     # the whole year: 1st deliberation, financial rule, repêchage, 2nd deliberation

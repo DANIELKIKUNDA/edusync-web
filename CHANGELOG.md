@@ -31,6 +31,11 @@ seulement comme « compilation » pour le support.
   `GET /finance/standing/classes` et `GET /finance/standing` : qui est en ordre dans une classe, au niveau ouvert, pour
   le titulaire (sa classe), l'enseignant (ses classes), la direction et les directeurs (leurs sections). Migration 0143.
 - Essai sur vraie base (15 contrôles : chaque public, chaque niveau) et tests unitaires.
+- **Écran « Qui voit quoi »** dans les Paramètres (Documents & sécurité) : un modèle en un toucher, puis un choix par public.
+- **Carte « Paiements de ma classe »** sur l'accueil, seulement si l'école l'a ouverte : chaque classe avec « 32/49 en
+  ordre » ; un toucher ouvre la liste (frais et mois au choix), coupée au niveau ouvert. Lecture seule.
+- Le robot (téléphone) : la personne qui gère les accès choisit « Collaboratif » ; le titulaire voit qui est en ordre
+  sans aucun montant ; le préfet ne voit plus « Finance » mais suit qui est en ordre dans sa section.
 
 ## [1.14.0] — 2026-12-11
 

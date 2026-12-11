@@ -1,0 +1,29 @@
+/* « Qui voit quoi dans mon école » (12/12/2026) — téléphone d'abord, cibles ≥ 48 px. */
+.vp{display:grid;gap:12px}
+.vp-intro,.vp-foot{margin:0;color:var(--es-muted);font-size:14px}
+.vp-note{display:flex;gap:8px;align-items:center;margin:0;padding:10px 12px;border-radius:12px;background:#f3f6ff;font-size:14px}
+.vp-templates{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+.vp-templates button{position:relative;display:grid;gap:4px;text-align:left;min-height:72px;padding:12px 14px;border-radius:14px;border:1.5px solid var(--es-line);background:var(--es-surface);color:var(--es-ink);cursor:pointer}
+.vp-templates button.on{border-color:var(--es-primary,#1f4fd1);box-shadow:0 0 0 3px rgba(31,79,209,.15)}
+.vp-templates small{color:var(--es-muted);font-size:13px}
+.vp-badge{position:absolute;top:10px;right:10px;display:inline-flex;gap:4px;align-items:center;font-size:12px;color:var(--es-primary,#1f4fd1)}
+.vp-h{margin:6px 0 0;font-size:15px}
+.vp-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.vp-list li{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:10px 12px;border-radius:12px;border:1px solid var(--es-line);background:var(--es-surface);flex-wrap:wrap}
+.vp-list li div{display:grid;min-width:0}.vp-list small{color:var(--es-muted);font-size:12.5px}
+.vp-list select{min-height:48px;min-width:220px;max-width:100%;border-radius:10px;border:1px solid var(--es-line);padding:0 10px;font-size:15px;background:#fff}
+/* « Paiements de ma classe » */
+.cs-pay{display:grid;gap:8px;padding:14px;border-radius:16px;border:1px solid var(--es-line);background:var(--es-surface)}
+.cs-pay h3{display:flex;gap:8px;align-items:center;margin:0;font-size:16px}
+.cs-pay ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.cs-pay li button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;width:100%;min-height:56px;padding:8px 10px;border-radius:12px;border:1px solid var(--es-line);background:#fff;text-align:left;cursor:pointer;color:var(--es-ink)}
+.cs-pay li span{display:grid;min-width:0}.cs-pay li small{color:var(--es-muted);font-size:12.5px}
+.cs-pay-n{text-align:right;font-size:15px}.cs-pay-n b{font-size:20px}
+.cs-pay-bar{grid-column:1/-1;display:block;height:6px;border-radius:9px;background:#e6eaf2;overflow:hidden}.cs-pay-bar em{display:block;height:100%;background:var(--es-ok,#16794a)}
+.cs-pay-more{color:var(--es-muted)}
+.cs-pay-sheet{display:grid;gap:10px}
+.cs-pay-pick{display:grid;gap:4px}.cs-pay-pick select{min-height:48px;border-radius:10px;border:1px solid var(--es-line);padding:0 10px;font-size:15px}
+.cs-pay-sum{margin:0;font-size:15px}.cs-pay-sum b{font-size:22px}
+.cs-pay-rows{list-style:none;margin:0;padding:0;display:grid;gap:4px;max-height:55vh;overflow:auto}
+.cs-pay-rows li{display:flex;justify-content:space-between;gap:8px;padding:10px 12px;border-radius:10px;background:#fff;border:1px solid var(--es-line)}
+.cs-pay-rows li.no small{color:var(--es-bad,#c62828)}.cs-pay-rows li.ok small{color:var(--es-ok,#16794a)}
