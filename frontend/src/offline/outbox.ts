@@ -82,6 +82,10 @@ const OFFLINE_WRITES: Array<[RegExp, string, string]> = [
   [/^\/api\/v1\/finance\/cash\/payments\/[0-9a-f-]{36}\/reverse$/, 'REVERSAL', 'Annulation de paiement (sera exécutée au retour du réseau)'],
   [/^\/api\/v1\/finance\/cash\/day\/close$/, 'CASH_DAY_CLOSE', 'Clôture de la journée (sera exécutée au retour du réseau)'],
   [/^\/api\/v1\/communications\/send$/, 'MESSAGE', 'Message aux familles'],
+  // Owner, 11/12/2026 (« on refuse d'imprimer les reçus hors ligne »): the paper state of a receipt (printed, failed, the
+  // older ones moved to « Envoyés ») is kept on the device and replayed — it never changes the payment itself.
+  [/^\/api\/v1\/finance\/checkout\/receipt-queue\/([0-9a-f-]{36}\/)?status$/, 'RECEIPT', 'État papier d’un reçu'],
+  [/^\/api\/v1\/finance\/checkout\/receipt-queue\/clear-older$/, 'RECEIPT', 'Reçus des jours passés classés dans « Envoyés »'],
   // V2 lot 3b (owner 2026-11-22): a teacher marks without network; the server keeps the same mark once (same value =
   // no change) and reports a real conflict instead of overwriting (tools/ci/pedagogy_grades_postgres_integration.py).
   [/^\/api\/v1\/pedagogy\/grades\/cell$/, 'GRADE', 'Cote'],

@@ -34,6 +34,7 @@ from edusync.bootstrap.dependencies import require_school_actor  # noqa: E402
 from edusync.modules.school_modules.application.service import grant_v1_modules  # noqa: E402
 from edusync.shared.application.context import ActorContext  # noqa: E402
 from edusync.shared.infrastructure.security import hash_password  # noqa: E402
+from edusync.modules.pedagogy.domain import grades as gd  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 REG = json.loads((ROOT / "contracts/CAPABILITY_REGISTRY.json").read_text(encoding="utf-8"))
@@ -52,7 +53,9 @@ CLASSES = [("PRIMAIRE", "1re A", "P1", None), ("SECONDAIRE", "1re CG A", "H1", "
            ("SECONDAIRE", "1re CG B", "H1", "CG"),  # marks: absent, pasted column, two phones, closed period, conduct
            ("SECONDAIRE", "2e CG B", "H2", "CG"),   # a deliberation validated then cancelled
            ("SECONDAIRE", "4e CG B", "H4", "CG"),   # E13 applied then cancelled
-           ("SECONDAIRE", "1re CG C", "H1", "CG")]  # « Reprise en cours d'année »: no mark at all, the paper bulletins are recopied
+           ("SECONDAIRE", "1re CG C", "H1", "CG"),  # « Reprise en cours d'année »: no mark at all, the paper bulletins are recopied
+           ("SECONDAIRE", "1re CG D", "H1", "CG"),  # a pupil arrived after the 1st period; a pupil who changes class
+           ("PRIMAIRE", "2e A", "P2", None)]         # primary, the whole year: deliberation without repêchage, an exam missed
 PUPILS = {"1re A": [("KABONGO", "Amani", "M", .8), ("MUTOMBO", "Bora", "F", .7), ("ILUNGA", "Chiku", "F", .55), ("TSHIBANDA", "Dieu", "M", .4)],
           "1re CG A": [("KASONGO", "Dunia", "M", .75), ("MWAMBA", "Eza", "F", .65), ("NGOY", "Fahari", "M", .5), ("BANZA", "Gloire", "F", .6)],
           # ATOU succeeds but owes fees (financial rule); BOLA 48 % and CIBU 47 % are raised; DIKA 30 % is not deliberated
@@ -64,8 +67,13 @@ PUPILS = {"1re A": [("KABONGO", "Amani", "M", .8), ("MUTOMBO", "Bora", "F", .7),
           "1re CG B": [("LUBALA", "Tumaini", "F", .7), ("MALU", "Upendo", "M", .55), ("NSIMBA", "Vumi", "F", .45), ("OMBENI", "Wema", "M", .6)],
           "2e CG B": [("PANDA", "Xavi", "M", .62), ("RUBEN", "Yema", "F", .48), ("SAFARI", "Zuri", "M", .30)],
           "4e CG B": [("TAMBWE", "Ada", "F", .6), ("UMBA", "Baraka", "M", .5), ("VITA", "Cikuru", "F", .45)],
-          "1re CG C": [("WALE", "Dalia", "F", 0), ("YAV", "Enoch", "M", 0), ("ZOLA", "Fanny", "F", 0)]}
-FULL_YEAR = {"2e CG", "2e CG B"}                 # every column of the year (P1 … EX2); the other classes: the 1st period only
+          "1re CG C": [("WALE", "Dalia", "F", 0), ("YAV", "Enoch", "M", 0), ("ZOLA", "Fanny", "F", 0)],
+          "1re CG D": [("ABEDI", "Gaby", "M", .7), ("BAHATI", "Hawa", "F", .6), ("CHANGE", "Ilunga", "M", .65), ("TARDIF", "Jojo", "F", 0)],
+          "2e A": [("DUNIA", "Kapinga", "F", .75), ("EBONGO", "Lisa", "M", .55), ("FIKIRI", "Mado", "F", .44)]}
+LATE = {"TARDIF": "2026-11-25"}       # enrolled after the end of the 1st period, no mark of it: the titular gives them
+MOVES = {"CHANGE": "1re CG A"}        # moves from 1re CG D to 1re CG A (same programme): his marks follow him
+EXAM_MISSED = ("2e A", "EBONGO")      # « a » at the 1st exam in one course: non classé → rattrapage proposed
+FULL_YEAR = {"2e CG", "2e CG B", "2e A"}                 # every column of the year (P1 … EX2); the other classes: the 1st period only
 WEAK_FIRST = {"BOLA", "CIBU"}         # one weaker course: the relèvement has somewhere to add points
 OWES_FEES = "ATOU"
 E13 = {"IMANI": 69, "JABARI": 64, "KAMALI": 52}
@@ -86,7 +94,9 @@ def main(out_path: Path) -> None:
                  "model_change": {"class": "3e CG"}, "e13": {"class": "4e CG", "percents": E13},
                  "marks": {"class": "1re CG B"}, "cancel": {"proclaim": "1re CG B", "deliberation": "2e CG B", "e13": "4e CG B",
                  "e13_percents": {"TAMBWE": 66, "UMBA": 58, "VITA": 51}},
-                 "reprise": {"class": "1re CG C"}}
+                 "reprise": {"class": "1re CG C"},
+                 "late": {"class": "1re CG D", "pupil": "TARDIF"}, "move": {"from": "1re CG D", "to": "1re CG A", "pupil": "CHANGE"},
+                 "primary": {"class": "2e A", "exam_missed": "EBONGO"}}
     with ENGINE.begin() as c:
         sql(c, """INSERT INTO schools(id,code,name,address,city,province,phone,email,mineduc_code,commune,educational_province)
                   VALUES(:i,:c,:n,'Av. du Robot 7','Lubumbashi','Haut-Katanga','+243 990 000 777','robot@exemple.test',
@@ -116,7 +126,7 @@ def main(out_path: Path) -> None:
                 sql(c, """INSERT INTO students(id,school_id,family_id,matricule,last_name,middle_name,first_name,gender,birth_date,birth_place)
                           VALUES(:i,:s,:f,:m,:l,'ROBOT',:fn,:g,'2015-03-12','Lubumbashi')""", i=pid, s=sid, f=fam, m=f"R-{last}", l=last, fn=first, g=gender)
                 sql(c, """INSERT INTO enrollments(id,school_id,student_id,academic_year_id,class_id,status,enrolled_on)
-                          VALUES(:i,:s,:st,:y,:c,'VALIDATED','2026-09-01')""", i=uuid.uuid4(), s=sid, st=pid, y=yid, c=classes[label])
+                          VALUES(:i,:s,:st,:y,:c,'VALIDATED',:d)""", i=uuid.uuid4(), s=sid, st=pid, y=yid, c=classes[label], d=LATE.get(last, "2026-09-01"))
                 pupils[(label, last)] = (pid, share)
         actors = {}
         for slug, (role, scope_type, scope_value) in ROLES.items():
@@ -155,7 +165,7 @@ def main(out_path: Path) -> None:
 
     with ENGINE.begin() as c:
         for label, cid in classes.items():
-            lines = sql(c, """SELECT l.course_code,k.label,l.calculable,l.taught,l.max_p1,l.max_p2,l.max_ex1,l.max_p3,l.max_p4,l.max_ex2
+            lines = sql(c, """SELECT l.course_code,k.label,l.calculable,l.taught,l.max_p1,l.max_p2,l.max_ex1,l.max_p3,l.max_p4,l.max_ex2,l.max_p5,l.max_p6,l.max_ex3
                 FROM pedagogy_programme_lines l JOIN ref_courses k ON k.code=l.course_code
                 JOIN pedagogy_programmes p ON p.id=l.programme_id JOIN pedagogy_class_links lk ON lk.ref_class_code=p.ref_class_code AND lk.school_id=p.school_id
                 WHERE lk.class_id=:c AND p.status='VALIDATED' AND l.taught ORDER BY l.sort_order""", c=cid).mappings().all()
@@ -164,11 +174,13 @@ def main(out_path: Path) -> None:
             ref = sql(c, "SELECT ref_class_code FROM pedagogy_class_links WHERE class_id=:c", c=cid).scalar_one()
             out["classes"][label] = {"id": str(cid), "ref": ref, "courses": len(calc), "pupils": [k[0] for k in PUPILS[label]],
                                      "course_labels": [x["label"] for x in calc]}
-            columns = (("P1", "max_p1"), ("P2", "max_p2"), ("EX1", "max_ex1"), ("P3", "max_p3"), ("P4", "max_p4"), ("EX2", "max_ex2")) \
-                if label in FULL_YEAR else (("P1", "max_p1"),)
+            # the whole year: every column (semesters P1…EX2, trimesters P1…EX3); else the 1st period only
+            columns = tuple(gd.COLUMN_OF.items()) if label in FULL_YEAR else (("P1", "max_p1"),)
             for last, *_ in PUPILS[label]:
                 if label == "1re CG C":
                     break                         # the school starts EduSync now: every past mark is still on paper
+                if last in LATE:
+                    continue                      # arrived after the 1st period: no mark of it yet
                 pid, share = pupils[(label, last)]
                 for i, line in enumerate(lines if label in FULL_YEAR else calc):
                     if label == "1re CG B" and (i == 1 or (i == 2 and last == PUPILS[label][0][0])):
@@ -183,9 +195,11 @@ def main(out_path: Path) -> None:
                         mx = int(line[col] or 0)
                         if not mx:
                             continue
+                        missed = (label, last) == EXAM_MISSED and per == "EX1" and i == 0
                         sql(c, """INSERT INTO pedagogy_grades(school_id,academic_year_id,class_id,student_id,course_code,period_code,status,value,max_value,entered_by)
-                                  VALUES(:s,:y,:c,:st,:k,:p,'NOTE',:v,:mx,:m)""", s=sid, y=yid, c=cid, st=pid, k=line["course_code"], p=per,
-                            v=min(mx, round(mx * r)), mx=mx, m=actors["titulaire"].membership_id)
+                                  VALUES(:s,:y,:c,:st,:k,:p,:status,:v,:mx,:m)""", s=sid, y=yid, c=cid, st=pid, k=line["course_code"], p=per,
+                            status="ABSENT" if missed else "NOTE", v=None if missed else min(mx, round(mx * r)), mx=mx,
+                            m=actors["titulaire"].membership_id)
         # the financial rule needs a real debt: ATOU's minerval of September is overdue
         enr = sql(c, "SELECT e.id FROM enrollments e JOIN students s ON s.id=e.student_id WHERE e.school_id=:s AND s.last_name=:l",
                   s=sid, l=OWES_FEES).scalar_one()

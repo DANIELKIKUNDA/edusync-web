@@ -212,6 +212,21 @@ with ENGINE.connect() as c:
         n = q("""SELECT count(*) FROM pedagogy_grade_history h JOIN pedagogy_grades g ON g.id=h.grade_id
                  WHERE g.class_id=:c AND h.source='REPRISE'""", c=cid[rp["class"]]).scalar()
         check(f"reprise en cours d'année : les cotes recopiées à l'écran sont dans la base, tracées « REPRISE » (5)", n >= 5, n)
+    lt, mv, pr = accounts.get("late"), accounts.get("move"), accounts.get("primary")
+    if lt:
+        n = q("SELECT count(*) FROM pedagogy_grades WHERE student_id=:s AND period_code='P1' AND status='NOTE'", s=ids[lt["pupil"]]).scalar()
+        check(f"élève arrivé après la 1re période : le titulaire a donné sa cote ({lt['pupil']})", n >= 1, n)
+    if mv:
+        n = q("SELECT count(*) FROM pedagogy_grades WHERE student_id=:s AND class_id=:c", s=ids[mv["pupil"]], c=cid[mv["to"]]).scalar()
+        t = q("""SELECT count(*) FROM pedagogy_grade_history h JOIN pedagogy_grades g ON g.id=h.grade_id
+                 WHERE g.student_id=:s AND h.source='CHGT_CLASSE'""", s=ids[mv["pupil"]]).scalar()
+        check(f"changement de classe : les cotes de {mv['pupil']} ont suivi vers {mv['to']} (tracées)", n > 0 and t > 0, (n, t))
+    if pr:
+        props = q("SELECT proposals FROM pedagogy_deliberations WHERE class_id=:c AND status='APPLIED' AND round=1", c=cid[pr["class"]]).scalar()
+        items = (props.get("pupils", props) if isinstance(props, dict) else props) or []
+        dec = {next((k for k, v in ids.items() if v == str(x.get("student_id"))), "?"): x.get("decision") for x in items}
+        check(f"primaire : délibération validée, pas de repêchage, {pr['exam_missed']} au rattrapage (examen manqué)",
+              dec and "REPECHAGE" not in dec.values() and dec.get(pr["exam_missed"]) == "RATTRAPAGE", dec)
 last = [b for b in bulletins if class_of(b[2]) == accounts["deliberation"]["class"]]
 page = next((x for x in (last[-1][2] if last else []) if accounts["deliberation"]["repechage"] in x), "")
 check("bulletin après délibérations : « repêchage » écrit sur la page de l'État de l'élève repêché", "repêchage" in page.lower() or "repechage" in page.lower(), norm(page)[:120])

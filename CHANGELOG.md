@@ -16,6 +16,21 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.11.0] — 2026-12-11
+
+### Ajouté
+- **« Changer de classe » dans la fiche d'un élève** (le serveur savait le faire, aucun écran ne le permettait) : nouvelle
+  classe, date (aujourd'hui, déjà mise), motif. Les cotes des cours que la nouvelle classe enseigne aussi suivent l'élève.
+- **Le robot (téléphone) joue les derniers cas** : élève arrivé après la 1re période (le titulaire donne ses cotes depuis
+  « Ce qui empêche de classer ») ; changement de classe (les cotes suivent) ; primaire en fin d'année (pas de repêchage,
+  un examen manqué → rattrapage proposé). 16 scénarios.
+
+### Corrigé
+- **Reçus sans réseau** (propriétaire, 11/12/2026 : « on refuse d'imprimer les reçus hors ligne ») : « Imprimer les reçus
+  affichés » et « Imprimer la sélection » assemblent les copies de chaque reçu gardées sur l'appareil en un seul document ;
+  « Confirmer imprimé », « Échec » et « Les classer dans Envoyés » sont gardés sur l'appareil et envoyés au retour du
+  réseau (les paiements ne changent pas).
+
 ## [1.10.0] — 2026-12-11
 
 ### Ajouté — module Pédagogie (V2)

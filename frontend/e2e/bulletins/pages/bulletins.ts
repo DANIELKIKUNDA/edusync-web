@@ -72,3 +72,17 @@ export class BulletinsPage {
   async openDeliberation() { await this.page.getByRole('button', {name: 'Ouvrir la délibération'}).click(); }
   async openModelChange() { await this.page.getByRole('button', {name: 'Le bulletin de cette année est arrivé'}).click(); }
 }
+
+/** « Ce qui empêche de classer »: the titular gives the marks of a pupil who arrived after the period. */
+export async function giveLateMarks(page: Page, pupil: string, value: string) {
+  const panel = page.getByRole('region', {name: 'Ce qui empêche de classer'});
+  const row = panel.locator('li').filter({hasText: pupil});
+  await expect(row, `${pupil} : signalé « arrivé après la période »`).toContainText('arriv');
+  await row.getByRole('button', {name: /^Donner : /}).first().click();
+  const cell = page.getByRole('textbox', {name: new RegExp(`^Cote de ${pupil}`)});
+  await expect(cell).toBeVisible();
+  await expect(page.locator('.pgr-row').filter({has: cell})).toContainText('Arrivé après la période');
+  await cell.fill(value); await cell.press('Enter');
+  await expect(page.locator('.pgr-row').filter({has: cell})).toHaveClass(/pgr-saved/);
+  await page.locator('button.pgr-back').click();
+}

@@ -8,6 +8,8 @@ import {friendlyError} from './platform/errors';
 import {formatDate,formatMoney} from './platform/format';
 import './checkout.css';
 import {useLive} from './platform/live';
+// 11/12/2026: without network the paper state of a receipt is kept on the device and sent back later (outbox).
+const OFFLINE_KEPT='Gardé sur l’appareil : la file des reçus sera mise à jour dès le retour du réseau. Les paiements ne changent pas.';
 
 const EMPTY:ReceiptQueueData={counts:{PENDING:0,SUBMITTED:0,PRINTED:0,FAILED:0},items:[],has_more:false};
 type Filter=ReceiptQueueStatus|'ALL';
@@ -54,14 +56,14 @@ export default function ReceiptQueue({token,canPrint}:{token:string;canPrint:boo
   }catch(e){setError(friendlyError(e))}finally{setBusy(false)}
  }
  async function openItem(item:ReceiptQueueItem){try{setBusy(true);const pdf=await receiptQueuePdf(token,[item.payment_id],receiptWorkstationFormat());setPreview({url:URL.createObjectURL(pdf),title:`Reçu ${item.receipt_number}`})}catch(e){setError(friendlyError(e))}finally{setBusy(false)}}
- async function change(item:ReceiptQueueItem,status:'PENDING'|'PRINTED'|'FAILED'){try{setBusy(true);await receiptQueueStatus(token,item.payment_id,status,status==='FAILED'?'Imprimante indisponible ou impression interrompue':undefined);setSelected(ids=>ids.filter(id=>id!==item.payment_id));await load();setNotice(status==='PRINTED'?'Sortie papier confirmée par le caissier.':status==='FAILED'?'Échec conservé pour reprise.':'Reçu remis en attente.')}catch(e){setError(friendlyError(e))}finally{setBusy(false)}}
+ async function change(item:ReceiptQueueItem,status:'PENDING'|'PRINTED'|'FAILED'){try{setBusy(true);const out:any=await receiptQueueStatus(token,item.payment_id,status,status==='FAILED'?'Imprimante indisponible ou impression interrompue':undefined);setSelected(ids=>ids.filter(id=>id!==item.payment_id));await load();if(out?.offline_queued){setNotice(OFFLINE_KEPT);return}setNotice(status==='PRINTED'?'Sortie papier confirmée par le caissier.':status==='FAILED'?'Échec conservé pour reprise.':'Reçu remis en attente.')}catch(e){setError(friendlyError(e))}finally{setBusy(false)}}
  async function clearOlder(n:number){
   if(!await confirmAction({title:'Classer les reçus des jours passés',message:`${n} reçu${n>1?'s':''} d’avant aujourd’hui quitte${n>1?'nt':''} « À imprimer » et passe${n>1?'nt':''} dans « Envoyés ». Un ticket manquant se réimprime depuis « Envoyés ». Les paiements ne changent pas.`,confirmLabel:'Classer'}))return;
-  try{setBusy(true);setError('');const r=await receiptQueueClearOlder(token);await load();setNotice(`${r.moved} reçu${r.moved>1?'s':''} classé${r.moved>1?'s':''} dans « Envoyés ».`);}
+  try{setBusy(true);setError('');const r:any=await receiptQueueClearOlder(token);await load();if(r?.offline_queued){setNotice(OFFLINE_KEPT);return}setNotice(`${r.moved} reçu${r.moved>1?'s':''} classé${r.moved>1?'s':''} dans « Envoyés ».`);}
   catch(e){setError(friendlyError(e))}finally{setBusy(false)}
  }
  async function confirmSelected(idsToConfirm:string[]){
-  try{setBusy(true);await receiptQueueBatchStatus(token,idsToConfirm,'PRINTED');setSelected([]);await load();setNotice('Sortie papier confirmée pour la sélection.');}
+  try{setBusy(true);const out:any=await receiptQueueBatchStatus(token,idsToConfirm,'PRINTED');setSelected([]);await load();setNotice(out?.offline_queued?OFFLINE_KEPT:'Sortie papier confirmée pour la sélection.');}
   catch(e){setError(friendlyError(e))}finally{setBusy(false)}
  }
  async function retry(){try{setBusy(true);const failed=data.items.filter(item=>item.status==='FAILED');for(const item of failed)await receiptQueueStatus(token,item.payment_id,'PENDING');await load();setBusy(false);await print(failed.map(item=>item.payment_id))}catch(e){setError(friendlyError(e));setBusy(false)}}
