@@ -77,7 +77,7 @@ export class BulletinsPage {
 export async function giveLateMarks(page: Page, pupil: string, value: string) {
   const panel = page.getByRole('region', {name: 'Ce qui empêche de classer'});
   const row = panel.locator('li').filter({hasText: pupil});
-  await expect(row, `${pupil} : signalé « arrivé après la période »`).toContainText('arriv');
+  await expect(row, `${pupil} : signalé « arrivé après la période »`).toContainText(/arriv/i);
   await row.getByRole('button', {name: /^Donner : /}).first().click();
   const cell = page.getByRole('textbox', {name: new RegExp(`^Cote de ${pupil}`)});
   await expect(cell).toBeVisible();

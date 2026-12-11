@@ -12,6 +12,10 @@ export class StudentsPage {
       if (await side.isVisible().catch(() => false)) await side.click();
       else { await p.getByRole('button', {name: 'Tous les modules'}).click(); await p.getByRole('dialog', {name: 'Menu EduSync'}).getByRole('button', {name: 'Élèves', exact: true}).click(); }
     }
+    // on a phone « Élèves » opens on its overview: the list with the search is the « Annuaire élèves » tab
+    const directory = p.getByRole('button', {name: /Annuaire élèves/}).or(p.getByRole('tab', {name: /Annuaire élèves/})).first();
+    await expect(directory.or(p.getByLabel('Rechercher un élève')).first()).toBeVisible({timeout: 30_000});
+    if (!(await p.getByLabel('Rechercher un élève').isVisible().catch(() => false))) await directory.click();
     await expect(p.getByLabel('Rechercher un élève')).toBeVisible({timeout: 30_000});
   }
   async openCard(name: string) {
