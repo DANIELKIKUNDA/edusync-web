@@ -325,6 +325,11 @@ jobs:
         env:
           CI: "true"
         run: python ../tools/ci/pedagogy_model_change_postgres_integration.py
+      - name: Intégration — reprise en cours d'année, bulletins papier recopiés élève par élève (PostgreSQL réel)
+        working-directory: backend
+        env:
+          CI: "true"
+        run: python ../tools/ci/pedagogy_reprise_postgres_integration.py
       - name: Arrêt PostgreSQL isolé
         if: always()
         run: docker rm -f "$PG_CONTAINER" 2>/dev/null || true

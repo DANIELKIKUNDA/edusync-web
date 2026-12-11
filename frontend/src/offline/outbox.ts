@@ -85,6 +85,8 @@ const OFFLINE_WRITES: Array<[RegExp, string, string]> = [
   // V2 lot 3b (owner 2026-11-22): a teacher marks without network; the server keeps the same mark once (same value =
   // no change) and reports a real conflict instead of overwriting (tools/ci/pedagogy_grades_postgres_integration.py).
   [/^\/api\/v1\/pedagogy\/grades\/cell$/, 'GRADE', 'Cote'],
+  // 11/12/2026: « Reprise en cours d'année » — a recopied paper mark, same safe replay (the server never replaces a mark)
+  [/^\/api\/v1\/pedagogy\/reprise\/cell$/, 'GRADE', 'Cote recopiée (reprise)'],
   [/^\/api\/v1\/pedagogy\/conduct\/facts$/, 'CONDUCT', 'Fait de conduite'],
   [/^\/api\/v1\/pedagogy\/conduct\/facts\/batch$/, 'CONDUCT', 'Faits de conduite (groupe)'],
   [/^\/api\/v1\/communications\/templates$/, 'MESSAGE', 'Modèle de message'],

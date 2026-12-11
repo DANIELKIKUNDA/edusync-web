@@ -16,6 +16,18 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.10.0] — 2026-12-11
+
+### Ajouté — module Pédagogie (V2)
+- **« Reprise en cours d'année »** (propriétaire, 11/12/2026, maquette validée) : une école qui commence EduSync après
+  quelques périodes recopie ses **bulletins papier, élève par élève**, comme on lit le bulletin (cours en lignes, périodes
+  passées en colonnes). L'assistant de la classe le propose de lui-même ; les périodes passées sont déjà cochées ; pavé de
+  chiffres, Entrée = case suivante, sous la moitié en rouge, barre de progression, bilan puis « Voir les résultats et
+  proclamer ». **Le titulaire et la direction** recopient tous les cours, **seulement les périodes déjà finies et
+  seulement les cases vides** (une cote déjà dans EduSync n'est jamais remplacée) ; chaque case est tracée « REPRISE ».
+  **Sans réseau** : la page s'ouvre depuis le téléphone et chaque cote part plus tard, sans doublon. Migration 0142.
+- Le robot (téléphone) joue la reprise ; un essai sur vraie base en vérifie les règles (10 contrôles).
+
 ## [1.9.3] — 2026-12-11
 
 ### Ajouté
