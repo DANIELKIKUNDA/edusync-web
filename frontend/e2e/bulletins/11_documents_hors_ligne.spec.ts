@@ -12,7 +12,10 @@ test('sans réseau — le titulaire imprime les bulletins et la liste de proclam
   const ready = page.waitForResponse(r => r.url().includes('/pedagogy/documents/offline-copy') && r.url().includes('kind=bulletins')
     && r.url().includes(classId) && r.ok(), {timeout: 240_000});
   await b.openClass(cls);
-  await page.reload();                                  // a new round of preparation, with this class remembered as opened
+  // the round started at login may already have copied it (then « at most every 2 hours » holds it back): forget that,
+  // and start a new round with this class first
+  await page.evaluate(() => localStorage.removeItem('edusync.pedagogy.docs'));
+  await page.reload();
   await ready;
   await page.waitForTimeout(3_000)
   await page.context().setOffline(true);
