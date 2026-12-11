@@ -330,6 +330,11 @@ jobs:
         env:
           CI: "true"
         run: python ../tools/ci/pedagogy_reprise_postgres_integration.py
+      - name: Intégration — documents de la Pédagogie sans réseau, copies identiques préparées à l'avance (PostgreSQL réel)
+        working-directory: backend
+        env:
+          CI: "true"
+        run: python ../tools/ci/pedagogy_documents_offline_postgres_integration.py
       - name: Arrêt PostgreSQL isolé
         if: always()
         run: docker rm -f "$PG_CONTAINER" 2>/dev/null || true

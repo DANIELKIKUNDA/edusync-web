@@ -16,6 +16,17 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.14.0] — 2026-12-11
+
+### Ajouté — module Pédagogie (V2), hors ligne (étape 3, partie 3 : les documents)
+- **Les documents s'impriment sans réseau** (option A validée) : bulletins officiels de la classe, listes de proclamation,
+  fiche E13, fiche des points. Avec le réseau, le téléphone garde en arrière-plan une copie toute prête des documents de
+  ses classes, fabriquée par les mêmes fonctions et avec les mêmes droits que l'impression normale (identique au pixel
+  près). Sans réseau, il imprime cette copie et dit « Copie du … » : une cote donnée depuis, sans réseau, n'y est pas
+  encore. Sans réseau, le bulletin d'un seul élève vient avec la copie de toute la classe.
+- Serveur : `GET /pedagogy/documents/offline-copy` ; un essai sur vraie base (7 contrôles) ; le robot (téléphone)
+  imprime bulletins et liste de proclamation le réseau coupé.
+
 ## [1.13.0] — 2026-12-11
 
 ### Ajouté — module Pédagogie (V2), hors ligne (étape 3, partie 2)

@@ -124,7 +124,7 @@ export function cacheableSchoolPath(path:string){
     || /^\/api\/v1\/pedagogy\/reprise$/.test(path)
     // 11/12/2026 (étape 3, « tout le module 100 % hors ligne »): every Pédagogie screen to READ opens from the device —
     // never a PDF (documents come with part 3) nor an action. offline/pedagogy_sync.ts prepares them in the background.
-    || /^\/api\/v1\/pedagogy\/(referential(\/classes\/[^/]+)?|calendars|class-links|programmes(\/[0-9a-f-]{36})?|courses|teachers|teaching|my-teaching|conduct\/(classes|scale|class\/[0-9a-f-]{36})|grades\/(sheet|progress|missing)|results\/(class|missing)|proclamations\/state|bulletins\/availability|deliberations\/(criteria|preview|repechage|repechage\/mine|second)|e13|model-changes(\/[0-9a-f-]{36})?)$/.test(path)
+    || /^\/api\/v1\/pedagogy\/(referential(\/classes\/[^/]+)?|calendars|class-links|programmes(\/[0-9a-f-]{36})?|courses|teachers|teaching|my-teaching|conduct\/(classes|scale|class\/[0-9a-f-]{36})|grades\/(sheet|progress|missing)|results\/(class|missing)|proclamations\/state|bulletins\/availability|deliberations\/(criteria|preview|repechage|repechage\/mine|second)|e13|model-changes(\/[0-9a-f-]{36})?|documents\/offline-copy)$/.test(path)
     // 2026-12-08 (audit hors ligne des 13 rôles): screens to READ without network that the allow-list refused —
     // Surveillance (every role), Synchronisation, the school logo. Accès & rôles stays out (identities: tests/offline.test.ts). Changing them still needs the network.
     || /^\/api\/v1\/(supervision\/incidents|sync\/(devices|outbox\/pending|conflicts|review-conflicts)|documents\/branding\/logo)$/.test(path);
@@ -132,6 +132,8 @@ export function cacheableSchoolPath(path:string){
 // Largest answers kept on the device: the class packs and « Qui n'a pas payé ? » of a whole school (every pupil not in
 // order, measured ≈ 300 KB for 480 pupils) — the default 256 KB dropped the latter silently (2026-12-02).
 // The pupil directory too: a page of 200 pupils measured 283 KB and was dropped (2026-12-02).
+// 11/12/2026 (étape 3, partie 3): the ready copy of a Pédagogie document (the bulletins of a whole class can weigh MB).
+const DOCUMENT_COPIES=/\/pedagogy\/documents\/offline-copy$/;
 const LARGE_READS=/\/(reprise|referential|programmes|preview|class-offline-pack|direction-report|report-preview|journal|offline-copy|offline-details|contribution-register|schooling\/students|offline-export-rows)$/;
 export function cacheablePath(path:string, kind:OfflineContextKind|undefined=known?.kind){
   return kind==='PLATFORM'?cacheablePlatformPath(path):kind==='SCHOOL'?cacheableSchoolPath(path):false;
@@ -139,7 +141,7 @@ export function cacheablePath(path:string, kind:OfflineContextKind|undefined=kno
 export async function rememberPlatformRead(url:URL, response:Response, expectedScope:string|null=known?.scope||null){
   const context=known;
   if(!context || context.scope!==expectedScope || !response.ok || !cacheablePath(url.pathname,context.kind) || !response.headers.get('Content-Type')?.includes('application/json'))return;
-  try{const body=await response.clone().text();if(body.length>(LARGE_READS.test(url.pathname)?2_000_000:256_000)||known?.scope!==expectedScope)return;await platformSnapshot(context.scope,url.pathname+url.search,body,OFFLINE_POLICY[context.kind].maxReads)}catch{/* caching must not block a live read */}
+  try{const body=await response.clone().text();if(body.length>(DOCUMENT_COPIES.test(url.pathname)?12_000_000:LARGE_READS.test(url.pathname)?2_000_000:256_000)||known?.scope!==expectedScope)return;await platformSnapshot(context.scope,url.pathname+url.search,body,OFFLINE_POLICY[context.kind].maxReads)}catch{/* caching must not block a live read */}
 }
 export async function cachedPlatformRead(url:URL, expectedScope:string|null=known?.scope||null):Promise<Response|null>{
   const context=known;

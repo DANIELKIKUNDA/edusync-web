@@ -13,6 +13,7 @@ import {MyClassesTab, TeachersTab} from './pedagogy_teachers';
 import {GradeEntry, GradeProgressTab} from './pedagogy_grades';
 import {MyRepechages, RepechageScreen} from './pedagogy_repechage';
 import {BulletinsTab} from './pedagogy_bulletins';
+import {PEDAGOGY_COPY_EVENT} from './api';
 import {ConductArea} from './pedagogy_conduct';
 import './pedagogy_grades.css';
 import './pedagogy_teachers.css';
@@ -44,6 +45,13 @@ const TABS: [Tab, string, (has: (c: string) => boolean) => boolean][] = [
 
 export default function PedagogyPage({token, permissions = []}: {token: string; permissions?: string[]}) {
   const has = (c: string) => permissions.includes(c);
+  // 11/12/2026 (étape 3, partie 3): a document printed from the copy kept on the phone says when that copy was made
+  useEffect(() => {
+    const told = (e: Event) => { const at = (e as CustomEvent).detail?.made_at as string | undefined;
+      toast.message(`Copie ${at ? `du ${new Date(at).toLocaleString('fr-FR', {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'})}` : 'gardée sur l’appareil'}`,
+        {description: 'Préparée avec le réseau : une cote donnée depuis, sans réseau, n’y est pas encore.'}); };
+    window.addEventListener(PEDAGOGY_COPY_EVENT, told); return () => window.removeEventListener(PEDAGOGY_COPY_EVENT, told);
+  }, []);
   const tabs = TABS.filter(([, , show]) => show(has));
   const first = tabs[0]?.[0] ?? 'referential';
   const [tab, setTab] = useState<Tab>(() => { try { const t = sessionStorage.getItem('edusync.pedagogy.tab') as Tab; return tabs.some(([k]) => k === t) ? t : first; } catch { return first; } });

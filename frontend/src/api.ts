@@ -946,10 +946,7 @@ export async function cancelFact(token:string,factId:string,reason:string){retur
 /** Printable grade sheet (empty, or with the marks): downloaded as a file (works on every phone). */
 export async function downloadGradeSheetPdf(token:string,classId:string,course:string,period:string,withMarks:boolean,fileName:string){
   const q=new URLSearchParams({class_id:classId,course_code:course,period,with_marks:String(withMarks)});
-  const r=await fetch(`${API}/pedagogy/grades/sheet.pdf?${q}`,{headers:auth(token)});
-  if(!r.ok)throw new UserFacingError(await serverDetail(r,'Fiche imprimable indisponible'));
-  const url=URL.createObjectURL(await r.blob());const a=document.createElement('a');a.href=url;a.download=fileName;a.click();
-  window.setTimeout(()=>URL.revokeObjectURL(url),2000)}
+  return pedagogyPdf(token,`/pedagogy/grades/sheet.pdf?${q}`,{kind:'points',class_id:classId,course_code:course,period,with_marks:String(withMarks)},fileName,'Fiche imprimable indisponible')}
 export type MissingTeacher={membership_id:string;full_name:string;items:{class_id:string;class_label:string;course_code:string;course_label:string;period:string;missing:number}[]};
 export async function getGradesMissing(token:string){return json<{teachers:MissingTeacher[]}>(await fetch(`${API}/pedagogy/grades/missing`,{headers:auth(token)}),'Suivi indisponible')}
 export async function remindTeachers(token:string,membershipIds?:string[]){return json<{teachers:number;sent:number}>(await fetch(`${API}/pedagogy/grades/remind`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify({membership_ids:membershipIds??null})}),'Relance impossible')}
@@ -970,10 +967,24 @@ export async function getBulletinAvailability(token:string,classId:string){
   return json<BulletinAvailability>(await fetch(`${API}/pedagogy/bulletins/availability?class_id=${encodeURIComponent(classId)}`,{headers:auth(token)}),'Bulletins indisponibles')}
 /** The official MINEDUC bulletins of a class (or one pupil), filled: downloaded as a file (works on every phone). */
 /* V2 lot 4e — the class's « liste de proclamation » and the section's « synthèse des résultats » of one column. */
-async function downloadPdf(token:string,path:string,query:Record<string,string>,fileName:string,fallback:string){
-  const r=await fetch(`${API}${path}?${new URLSearchParams(query)}`,{headers:auth(token)});
-  if(!r.ok)throw new UserFacingError(await serverDetail(r,fallback));
-  const url=URL.createObjectURL(await r.blob());const a=document.createElement('a');a.href=url;a.download=fileName;a.click();
+async function downloadPdf(token:string,path:string,query:Record<string,string>,fileName:string,fallback:string,copy?:Record<string,string>){
+  return pedagogyPdf(token,`${path}?${new URLSearchParams(query)}`,copy,fileName,fallback)}
+/* Étape 3, partie 3 (11/12/2026, option A): a Pédagogie document printed WITHOUT network comes from the copy the phone
+   prepared with the network (offline/pedagogy_sync.ts), identical to the server's; the screen says when it was made. */
+export const PEDAGOGY_COPY_EVENT='edusync:pedagogy-copy';
+async function pedagogyPdf(token:string,livePath:string,copy:Record<string,string>|undefined,fileName:string,fallback:string){
+  let blob:Blob|null=null;let failure:unknown=null;
+  try{const r=await fetch(`${API}${livePath}`,{headers:auth(token)});
+    if(r.ok)blob=await r.blob();else if(r.status<500||!copy)throw new UserFacingError(await serverDetail(r,fallback));}
+  catch(e){if(!copy||(e instanceof UserFacingError&&!['OFFLINE_NOT_CACHED','OFFLINE_READ_ONLY','SESSION_RESTORING'].includes(e.code)))throw e;failure=e}
+  if(!blob&&copy){
+    const c=await fetch(`${API}/pedagogy/documents/offline-copy?${new URLSearchParams(copy)}`,{headers:auth(token)}).catch(()=>null);
+    if(!c||!c.ok){if(failure)throw new UserFacingError('Ce document n’est pas encore copié sur cet appareil : ouvrez-le une fois avec le réseau.','OFFLINE_NOT_CACHED');throw new UserFacingError(c?await serverDetail(c,fallback):fallback)}
+    const {data,made_at}=await c.json() as {data:string;made_at?:string};
+    blob=new Blob([Uint8Array.from(atob(data),ch=>ch.charCodeAt(0))],{type:'application/pdf'});
+    window.dispatchEvent(new CustomEvent(PEDAGOGY_COPY_EVENT,{detail:{made_at}}));
+  }
+  const url=URL.createObjectURL(blob!);const a=document.createElement('a');a.href=url;a.download=fileName;a.click();
   window.setTimeout(()=>URL.revokeObjectURL(url),2000)}
 /* V2 — E13, the « points scolaires » of the 4e (owner 2026-11-27): the titular fixes each pupil's percentage of the year. */
 export type E13View={class:{id:string;label:string};maximum:number;can_apply:boolean;
@@ -988,7 +999,7 @@ export async function applyE13(token:string,classId:string,items:{student_id:str
 export async function cancelE13(token:string,id:string){
   return json<{status:string}>(await fetch(`${API}/pedagogy/e13/${encodeURIComponent(id)}/cancel`,{method:'POST',headers:mutationHeaders(token)}),'Annulation impossible')}
 export function downloadE13Sheet(token:string,classId:string,fileName:string){
-  return downloadPdf(token,'/pedagogy/e13/sheet.pdf',{class_id:classId},fileName,'Fiche E13 indisponible')}
+  return downloadPdf(token,'/pedagogy/e13/sheet.pdf',{class_id:classId},fileName,'Fiche E13 indisponible',{kind:'e13',class_id:classId})}
 /* V2 — deliberations of the end of the year (owner 2026-11-27). */
 export type DeliberationCriteria={deliberate_from:number;success:number;light_margin:number;max_light:number|null;financial_courses:number;repechage:boolean;
   source:'DEFAULT'|'SCHOOL'|'LEVEL'|'CLASS';level:string;level_label:string;can_edit_class?:boolean;can_edit_school?:boolean};
@@ -1024,7 +1035,7 @@ export async function getMyRepechages(token:string){
 export async function applySecondDeliberation(token:string,body:{class_id:string;overrides:{student_id:string;decision:string;motive:string}[]}){
   return json<SecondRound>(await fetch(`${API}/pedagogy/deliberations/second/apply`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify(body)}),'Deuxième délibération refusée')}
 export function downloadProclamation(token:string,classId:string,column:string,fileName:string){
-  return downloadPdf(token,'/pedagogy/proclamations/class.pdf',{class_id:classId,column},fileName,'Liste de proclamation indisponible')}
+  return downloadPdf(token,'/pedagogy/proclamations/class.pdf',{class_id:classId,column},fileName,'Liste de proclamation indisponible',{kind:'proclamation',class_id:classId,column})}
 /* 11/12/2026 — « Reprise en cours d'année »: the paper bulletins recopied pupil by pupil (titular / direction, past periods,
    empty cells only). The cell goes to the device outbox without network (Idempotency-Key, safe replay). */
 export type RepriseCell={status:string|null;value:number|null;version:number|null}|null;
@@ -1046,10 +1057,8 @@ export function downloadSynthesis(token:string,sectionCode:string,column:string,
   return downloadPdf(token,'/pedagogy/proclamations/synthesis.pdf',{section_code:sectionCode,column},fileName,'Synthèse indisponible')}
 export async function downloadBulletins(token:string,classId:string,fileName:string,studentId?:string){
   const q=new URLSearchParams({class_id:classId});if(studentId)q.set('student_id',studentId);
-  const r=await fetch(`${API}/pedagogy/bulletins/class.pdf?${q}`,{headers:auth(token)});
-  if(!r.ok)throw new UserFacingError(await serverDetail(r,'Bulletins indisponibles'));
-  const url=URL.createObjectURL(await r.blob());const a=document.createElement('a');a.href=url;a.download=fileName;a.click();
-  window.setTimeout(()=>URL.revokeObjectURL(url),2000)}
+  // without network one pupil's bulletin comes with the copy of the whole class (the pupil's page is in it)
+  return pedagogyPdf(token,`/pedagogy/bulletins/class.pdf?${q}`,{kind:'bulletins',class_id:classId},fileName,'Bulletins indisponibles')}
 
 // ---------------------------------------------------------------- V2 lot 4c — le bulletin de cette année est arrivé (2026-11-26)
 export type ModelLine={course_code:string;label:string;sort_order:number;source:'OFFICIEL'|'AJOUT_ETAT';mandatory:boolean;has_exam:boolean;

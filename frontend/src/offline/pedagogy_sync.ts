@@ -59,6 +59,15 @@ export function usePedagogyCopies(token: string, permissions: string[]) {
           // the screen opens on the 1st period: it is always kept, even before it is over
           const columns = [...new Set(['P1', ...over])];
           for (const url of pedagogyScreens(c.class_id, columns).slice(1)) void (await get(url)).body?.cancel().catch(() => undefined);
+          // part 3: the ready copies of the documents (bulletins when the official model is ready, each proclamation list
+          // of a period over, the fiche E13 of a 4e) — identical to the server's, printed offline from the device
+          const docs = (q: Record<string, string>) => `/api/v1/pedagogy/documents/offline-copy?${new URLSearchParams({class_id: c.class_id, ...q})}`;
+          const avail = await json(`/api/v1/pedagogy/bulletins/availability?class_id=${encodeURIComponent(c.class_id)}`);
+          if (avail?.ready) void (await get(docs({kind: 'bulletins'}))).body?.cancel().catch(() => undefined);
+          for (const col of over) void (await get(docs({kind: 'proclamation', column: col}))).body?.cancel().catch(() => undefined);
+          const e13 = await get(`/api/v1/pedagogy/e13?class_id=${encodeURIComponent(c.class_id)}`);
+          if (e13.ok) { void e13.body?.cancel().catch(() => undefined); void (await get(docs({kind: 'e13'}))).body?.cancel().catch(() => undefined); }
+          else void e13.body?.cancel().catch(() => undefined);
           if (over.includes('TG')) for (const url of [`/api/v1/pedagogy/deliberations/criteria?class_id=${encodeURIComponent(c.class_id)}`,
             `/api/v1/pedagogy/deliberations/preview?class_id=${encodeURIComponent(c.class_id)}`]) void (await get(url)).body?.cancel().catch(() => undefined);
         }

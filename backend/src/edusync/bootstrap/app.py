@@ -51,6 +51,7 @@ from edusync.modules.pedagogy.api.model_changes import router as pedagogy_model_
 from edusync.modules.pedagogy.api.proclamations import router as pedagogy_proclamations_router
 from edusync.modules.pedagogy.api.e13 import router as pedagogy_e13_router
 from edusync.modules.pedagogy.api.reprise import router as pedagogy_reprise_router
+from edusync.modules.pedagogy.api.documents_offline import router as pedagogy_documents_offline_router
 from edusync.modules.pedagogy.api.deliberations import router as pedagogy_deliberations_router
 from edusync.modules.subscriptions.api.school_router import router as school_subscription_router
 from edusync.modules.subscriptions.api.payment_webhooks import router as subscription_payment_webhooks_router
@@ -240,6 +241,7 @@ def create_app(*, settings: Settings | None = None, services: AppServices | None
     app.include_router(pedagogy_proclamations_router, prefix="/api/v1/pedagogy")
     app.include_router(pedagogy_e13_router, prefix="/api/v1/pedagogy")
     app.include_router(pedagogy_reprise_router, prefix="/api/v1/pedagogy")
+    app.include_router(pedagogy_documents_offline_router, prefix="/api/v1/pedagogy")
     app.include_router(pedagogy_deliberations_router, prefix="/api/v1/pedagogy")
     app.include_router(pedagogy_conduct_router, prefix="/api/v1/pedagogy")
     return app
