@@ -7,6 +7,7 @@
    Patterns: sequential with a pause (a phone stays responsive), stops at the first silence (the previous copy stays usable),
    refreshed every 15 minutes, never while offline. */
 import {useEffect} from 'react';
+import {pedagogyCopyPath} from '../api';
 
 const PAUSE_MS = 80, EVERY_MS = 15 * 60_000, DOCS_EVERY_MS = 2 * 60 * 60_000, RECENT_DAYS = 7;
 const RECENT_KEY = 'edusync.pedagogy.recent', DOCS_KEY = 'edusync.pedagogy.docs';
@@ -75,7 +76,7 @@ export function usePedagogyCopies(token: string, permissions: string[]) {
           // the periods proclaimed plus the last period over.
           const wanted = titular.has(c.class_id) || (recent[c.class_id] ?? 0) > now - RECENT_DAYS * 86_400_000;
           if (wanted && (docsAt[c.class_id] ?? 0) < now - DOCS_EVERY_MS) {
-            const docs = (q: Record<string, string>) => `/api/v1/pedagogy/documents/offline-copy?${new URLSearchParams({class_id: c.class_id, ...q})}`;
+            const docs = (q: Record<string, string>) => '/api/v1' + pedagogyCopyPath({class_id: c.class_id, ...q});
             const avail = await json(`/api/v1/pedagogy/bulletins/availability?class_id=${encodeURIComponent(c.class_id)}`);
             if (avail?.ready) void (await get(docs({kind: 'bulletins'}))).body?.cancel().catch(() => undefined);
             const lists: string[] = (state?.columns ?? []).filter((x: {over: boolean; proclaimed: unknown}) => x.over && x.proclaimed).map((x: {code: string}) => x.code);

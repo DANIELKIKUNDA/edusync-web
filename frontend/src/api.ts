@@ -972,13 +972,17 @@ async function downloadPdf(token:string,path:string,query:Record<string,string>,
 /* Étape 3, partie 3 (11/12/2026, option A): a Pédagogie document printed WITHOUT network comes from the copy the phone
    prepared with the network (offline/pedagogy_sync.ts), identical to the server's; the screen says when it was made. */
 export const PEDAGOGY_COPY_EVENT='edusync:pedagogy-copy';
+/** The ONE address of a document copy, its parameters always in the same order: the device keeps and finds it by this
+ *  exact address (11/12/2026, robot: kept as « class, kind » and looked for as « kind, class », it was never found). */
+export function pedagogyCopyPath(copy:Record<string,string>){
+  return `/pedagogy/documents/offline-copy?${new URLSearchParams(Object.keys(copy).sort().map(k=>[k,copy[k]]))}`}
 async function pedagogyPdf(token:string,livePath:string,copy:Record<string,string>|undefined,fileName:string,fallback:string){
   let blob:Blob|null=null;let failure:unknown=null;
   try{const r=await fetch(`${API}${livePath}`,{headers:auth(token)});
     if(r.ok)blob=await r.blob();else if(r.status<500||!copy)throw new UserFacingError(await serverDetail(r,fallback));}
   catch(e){if(!copy||(e instanceof UserFacingError&&!['OFFLINE_NOT_CACHED','OFFLINE_READ_ONLY','SESSION_RESTORING'].includes(e.code)))throw e;failure=e}
   if(!blob&&copy){
-    const c=await fetch(`${API}/pedagogy/documents/offline-copy?${new URLSearchParams(copy)}`,{headers:auth(token)}).catch(()=>null);
+    const c=await fetch(`${API}${pedagogyCopyPath(copy)}`,{headers:auth(token)}).catch(()=>null);
     if(!c||!c.ok){if(failure)throw new UserFacingError('Ce document n’est pas encore copié sur cet appareil : ouvrez-le une fois avec le réseau.','OFFLINE_NOT_CACHED');throw new UserFacingError(c?await serverDetail(c,fallback):fallback)}
     const {data,made_at}=await c.json() as {data:string;made_at?:string};
     blob=new Blob([Uint8Array.from(atob(data),ch=>ch.charCodeAt(0))],{type:'application/pdf'});

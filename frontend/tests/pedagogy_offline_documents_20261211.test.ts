@@ -29,3 +29,9 @@ it('sans réseau, la liste de proclamation sort de la copie et dit sa date', asy
   expect(clicked).toHaveBeenCalled();
   expect(told).toHaveBeenCalled();
 });
+
+it('la copie se range et se retrouve à la même adresse, quel que soit l’ordre des renseignements', async () => {
+  const {pedagogyCopyPath} = await import('../src/api');
+  expect(pedagogyCopyPath({kind: 'bulletins', class_id: 'c1'})).toBe(pedagogyCopyPath({class_id: 'c1', kind: 'bulletins'}));
+  expect(pedagogyCopyPath({column: 'P1', class_id: 'c1', kind: 'proclamation'})).toBe('/pedagogy/documents/offline-copy?class_id=c1&column=P1&kind=proclamation');
+});
