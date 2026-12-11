@@ -224,6 +224,9 @@ export async function completeEnrollmentDossier(token:string,d:EnrollmentDossier
 export async function cancelEnrollmentDossier(token:string,d:EnrollmentDossier,reason:string):Promise<EnrollmentDossier>{const r=await fetch(`${API}/schooling/enrollment-dossiers/${encodeURIComponent(d.id)}/cancel`,{method:'POST',headers:mutationHeaders(token,{'Content-Type':'application/json'}),body:JSON.stringify({reason,expected_version:d.version})});if(!r.ok)throw new Error(await errorDetail(r,'Annulation impossible'));return r.json()}
 export async function enrollFamily(token:string,input:EnrollmentBatchInput){const r=await fetch(`${API}/schooling/enrollments/family`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify(input)});if(!r.ok)throw new Error(await errorDetail(r,'Inscription impossible'));return r.json();}
 export async function updateStudent(token:string,id:string,version:number,input:Partial<Pick<SchoolingStudent,'last_name'|'middle_name'|'first_name'|'gender'|'birth_date'|'birth_place'|'nationality'|'address'|'previous_school'>>){const r=await fetch(`${API}/schooling/students/${id}`,{method:'PATCH',headers:mutationHeaders(token,{'If-Match':String(version)}),body:JSON.stringify(input)});if(!r.ok)throw new Error(await errorDetail(r,'Modification élève impossible'));return r.json();}
+/** 11/12/2026: a pupil moves to another class of the year (his marks follow him — pedagogy class_change). Offline: kept in the outbox. */
+export async function changeStudentClass(token:string,id:string,body:{class_id:string;effective_date:string;reason:string}){
+  return json<any>(await fetch(`${API}/schooling/students/${encodeURIComponent(id)}/class-change`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify(body)}),'Changement de classe non enregistré')}
 export async function studentLifecycle(token:string,id:string,version:number,eventType:'ABANDON'|'TRANSFER'|'REINTEGRATE'|'SUSPEND',input:{effective_date:string;reason:string;destination?:string|null}){const path=eventType==='ABANDON'?'abandon':eventType==='TRANSFER'?'transfer':eventType==='SUSPEND'?'suspend':'reintegrate';const r=await fetch(`${API}/schooling/students/${id}/${path}`,{method:'POST',headers:mutationHeaders(token,{'If-Match':String(version)}),body:JSON.stringify(input)});if(!r.ok)throw new Error(await errorDetail(r,'Opération scolaire impossible'));return r.json();}
 export async function listFamilies(token:string,q='',params:{limit?:number;offset?:number}={}):Promise<{items:SchoolFamily[];limit?:number;offset?:number;has_more?:boolean}>{const qs=new URLSearchParams();if(q)qs.set('q',q);qs.set('limit',String(params.limit??50));qs.set('offset',String(params.offset??0));const r=await fetch(`${API}/schooling/families?${qs}`,{headers:auth(token)});if(!r.ok)throw new Error(await errorDetail(r,'Répertoire familles indisponible'));return r.json();}
 export async function addFamilyGuardian(token:string,familyId:string,input:GuardianInput){const r=await fetch(`${API}/schooling/families/${familyId}/guardians`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify(input)});if(!r.ok)throw new Error(await errorDetail(r,'Responsable impossible à ajouter'));return r.json();}
@@ -603,6 +606,10 @@ async function receiptPdfWithLocalCopy(url: string, init: RequestInit, token: st
   if (response?.ok) return namedBlob(response);
   if (response && (!paymentId || response.status < 500)) throw new UserFacingError(await serverDetail(response, 'Reçu indisponible'));
   if (!paymentId) throw new UserFacingError('Reçu indisponible');
+  return localReceiptCopy(token, paymentId, format);
+}
+/** The device's own copy of one receipt (prepared in advance by school_sync), for printing without network. */
+async function localReceiptCopy(token: string, paymentId: string, format?: ReceiptFormat): Promise<Blob> {
   const copy = await fetch(`${API}${receiptOfflinePath(paymentId, format)}`, {headers: auth(token)});
   if (!copy.ok) throw new UserFacingError(await serverDetail(copy, 'Copie locale du reçu indisponible'));
   const {pdf} = await copy.json() as {pdf?: string};
@@ -629,9 +636,27 @@ export async function receiptQueueBatchStatus(token:string,ids:string[],status:'
  return json<{items:{payment_id:string;status:ReceiptQueueStatus}[]}>(response,'Mise à jour des reçus impossible');
 }
 export async function receiptQueuePdf(token: string, ids: string[], format?: ReceiptFormat): Promise<Blob> {
-  return receiptPdfWithLocalCopy(`${API}/finance/checkout/receipt-queue/pdf${format ? qp({format}) : ''}`,
-    {method: 'POST', headers: mutationHeaders(token), body: JSON.stringify({payment_ids: ids})}, token,
-    ids.length === 1 ? ids[0] : undefined, format);
+  const url = `${API}/finance/checkout/receipt-queue/pdf${format ? qp({format}) : ''}`;
+  const init = () => ({method: 'POST', headers: mutationHeaders(token), body: JSON.stringify({payment_ids: ids})});
+  if (ids.length === 1) return receiptPdfWithLocalCopy(url, init(), token, ids[0], format);
+  // Owner, 11/12/2026 (screenshot: « Hors connexion : cette action demande le réseau » in « File des reçus »): several
+  // receipts printed without network — the device's own copy of each receipt, put together into one document.
+  try { const r = await fetch(url, init()); if (r.ok) return namedBlob(r); if (r.status < 500) throw new UserFacingError(await serverDetail(r, 'Reçus indisponibles')); }
+  catch (error) { if (error instanceof UserFacingError && !['OFFLINE_READ_ONLY', 'SESSION_RESTORING'].includes(error.code)) throw error; }
+  const {PDFDocument} = await import('pdf-lib');
+  const out = await PDFDocument.create(); let missing = 0;
+  for (const id of ids) {
+    try {
+      const one = await localReceiptCopy(token, id, format);
+      const doc = await PDFDocument.load(await one.arrayBuffer());
+      for (const page of await out.copyPages(doc, doc.getPageIndices())) out.addPage(page);
+    } catch { missing++; }
+  }
+  if (!out.getPageCount()) throw new UserFacingError('Aucun de ces reçus n’est encore copié sur cet appareil : ouvrez-les une fois avec le réseau.');
+  const blob = new Blob([new Uint8Array(await out.save())], {type: 'application/pdf'});
+  localReceiptPdfs.add(blob);
+  if (missing) reportTechnical(new Error(`${missing} reçu(s) sans copie locale`), 'receipt-queue-offline');
+  return blob;
 }
 export async function getPrintSettings(token:string){return json<PrintSettings>(await fetch(`${API}/finance/checkout/print-settings`,{headers:auth(token)}),'Réglages indisponibles')}
 export async function putPrintSettings(token:string,body:{receipt_policy:PrintSettings['receipt_policy'];receipt_format:PrintSettings['receipt_format'];receipt_prefix:string;receipt_copies:number;report_prefix?:string}){return json<PrintSettings>(await fetch(`${API}/finance/checkout/print-settings`,{method:'PUT',headers:mutationHeaders(token),body:JSON.stringify(body)}),'Enregistrement impossible')}
