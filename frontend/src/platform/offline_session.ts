@@ -122,6 +122,9 @@ export function cacheableSchoolPath(path:string){
     || /^\/api\/v1\/import\/batches\/(students|staff|finance-history)$/.test(path)
     // 11/12/2026: the paper bulletins of a class to recopy (« Reprise en cours d'année ») open without network
     || /^\/api\/v1\/pedagogy\/reprise$/.test(path)
+    // 11/12/2026 (étape 3, « tout le module 100 % hors ligne »): every Pédagogie screen to READ opens from the device —
+    // never a PDF (documents come with part 3) nor an action. offline/pedagogy_sync.ts prepares them in the background.
+    || /^\/api\/v1\/pedagogy\/(referential(\/classes\/[^/]+)?|calendars|class-links|programmes(\/[0-9a-f-]{36})?|courses|teachers|teaching|my-teaching|conduct\/(classes|scale|class\/[0-9a-f-]{36})|grades\/(sheet|progress|missing)|results\/(class|missing)|proclamations\/state|bulletins\/availability|deliberations\/(criteria|preview|repechage|repechage\/mine|second)|e13|model-changes(\/[0-9a-f-]{36})?)$/.test(path)
     // 2026-12-08 (audit hors ligne des 13 rôles): screens to READ without network that the allow-list refused —
     // Surveillance (every role), Synchronisation, the school logo. Accès & rôles stays out (identities: tests/offline.test.ts). Changing them still needs the network.
     || /^\/api\/v1\/(supervision\/incidents|sync\/(devices|outbox\/pending|conflicts|review-conflicts)|documents\/branding\/logo)$/.test(path);
@@ -129,7 +132,7 @@ export function cacheableSchoolPath(path:string){
 // Largest answers kept on the device: the class packs and « Qui n'a pas payé ? » of a whole school (every pupil not in
 // order, measured ≈ 300 KB for 480 pupils) — the default 256 KB dropped the latter silently (2026-12-02).
 // The pupil directory too: a page of 200 pupils measured 283 KB and was dropped (2026-12-02).
-const LARGE_READS=/\/(reprise|class-offline-pack|direction-report|report-preview|journal|offline-copy|offline-details|contribution-register|schooling\/students|offline-export-rows)$/;
+const LARGE_READS=/\/(reprise|referential|programmes|preview|class-offline-pack|direction-report|report-preview|journal|offline-copy|offline-details|contribution-register|schooling\/students|offline-export-rows)$/;
 export function cacheablePath(path:string, kind:OfflineContextKind|undefined=known?.kind){
   return kind==='PLATFORM'?cacheablePlatformPath(path):kind==='SCHOOL'?cacheableSchoolPath(path):false;
 }

@@ -16,6 +16,16 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.12.0] — 2026-12-11
+
+### Ajouté — module Pédagogie (V2), hors ligne (étape 3, partie 1)
+- **Tous les écrans de la Pédagogie s'ouvrent sans réseau** : classes, résultats et places de chaque période finie, « Ce
+  qui empêche de classer », proclamation, disponibilité du bulletin, conduite, suivi des cotes, référentiel, calendrier,
+  programmes, repêchages à encoder, et l'aperçu de la délibération en fin d'année. Avec le réseau, le téléphone prépare
+  ces copies en arrière-plan (une demande après l'autre, avec une pause, toutes les 15 minutes) ; sans réseau, l'écran
+  les montre. Les documents (PDF) et les actions viendront dans les parties 2 et 3.
+- Le robot (téléphone) coupe le réseau et ouvre les classes, les résultats et la conduite (titulaire et préfet).
+
 ## [1.11.0] — 2026-12-11
 
 ### Ajouté
