@@ -22,11 +22,15 @@ export class ConductPage {
     if ((await row.locator('.pcd-row').getAttribute('aria-expanded')) !== 'true') await row.locator('.pcd-row').click();
     const btn = row.locator('.pcd-rules button').nth(rule); const label = (await btn.locator('span').innerText()).trim();
     await btn.click();
+    // after a report the pupil's card closes (one gesture per pupil): open it again to see the fact
+    await expect(row.locator('.pcd-row')).toHaveAttribute('aria-expanded', 'false');
+    await row.locator('.pcd-row').click();
     await expect(row.locator('.pcd-recent')).toContainText(label);
     return label;
   }
   async cancelLast(pupil: string, reason: string) {
     const row = this.row(pupil);
+    if ((await row.locator('.pcd-row').getAttribute('aria-expanded')) !== 'true') await row.locator('.pcd-row').click();
     await row.locator('.pcd-recent li').first().getByRole('button', {name: 'Annuler'}).click();
     await this.page.getByLabel('Motif *').fill(reason);
     await this.page.getByRole('button', {name: 'Confirmer'}).click();

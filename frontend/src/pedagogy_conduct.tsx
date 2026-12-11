@@ -80,7 +80,8 @@ function ClassConduct({token, classId}: {token: string; classId: string}) {
   }
   if (error) return <div className="sc-error" role="alert"><NavGlyph g="alert" size={18}/><div><b>Conduite indisponible</b><small>{error}</small></div></div>;
   if (!data) return <Skeleton lines={6}/>;
-  const s = data.summary;
+  // 11/12/2026 (robot): the counters follow the pupils on screen — after a report they used to stay at « 0 fait signalé »
+  const s = {pupils: data.pupils.length, to_follow: data.pupils.filter(p => p.to_follow).length, facts: data.pupils.reduce((n, p) => n + (p.facts || 0), 0)};
   return <>
     <div className="pg-summary" aria-label="Résumé">
       <div><b>{data.period.code}</b><small>{data.period.label}{data.period.current ? ' · en cours' : ''}{data.period.closed ? ' · figée' : ''}</small></div>

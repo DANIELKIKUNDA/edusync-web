@@ -28,6 +28,11 @@ seulement comme « compilation » pour le support.
   annulée ; délibération et E13 annulés ; conduite (un fait, plusieurs élèves, fait annulé, ajustement) ; nouveau bulletin
   de l'État avec ordre changé, cours pas enseigné ici, cours retiré, cours ajouté — et un changement abandonné.
 
+### Corrigé (trouvé par le robot sur téléphone)
+- **Bulletins › une classe du primaire ne déborde plus sur le côté du téléphone** : les longs boutons « Donner : cours ·
+  période » du panneau « Ce qui empêche de classer » passent à la ligne.
+- **Conduite : le compteur « faits signalés » suit les élèves** (il restait à 0 après un signalement).
+
 ## [1.9.2] — 2026-12-11
 
 ### Changé

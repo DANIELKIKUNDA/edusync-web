@@ -76,8 +76,11 @@ export async function phoneQuality(page: Page, screen: string) {
     const scope = document.querySelector('.pg') || document.body;
     const small = [...scope.querySelectorAll('button, select, input:not([type=checkbox]):not([type=radio])')].filter(vis)
       .filter(e => e.getBoundingClientRect().height < 40).map(e => (e.getAttribute('aria-label') || (e as HTMLElement).innerText || e.tagName).trim().slice(0, 30));
-    return {overflow: document.documentElement.scrollWidth - W, small: [...new Set(small)].slice(0, 6)};
+    const scroller = (el: Element) => { for (let e = el.parentElement; e && e !== document.body; e = e.parentElement) { const ox = getComputedStyle(e).overflowX; if (ox === 'auto' || ox === 'scroll') return true; } return false; };
+    const wide = [...scope.querySelectorAll('*')].filter(e => vis(e) && e.getBoundingClientRect().right > W + 1 && !scroller(e))
+      .map(e => `${e.tagName.toLowerCase()}.${String((e as HTMLElement).className || '').split(' ')[0]} « ${((e as HTMLElement).innerText || '').trim().slice(0, 30)} »`);
+    return {overflow: document.documentElement.scrollWidth - W, small: [...new Set(small)].slice(0, 6), wide: [...new Set(wide)].slice(-4)};
   });
-  expect.soft(m.overflow, `${screen} : rien ne déborde sur le côté du téléphone`).toBeLessThanOrEqual(1);
+  expect.soft(m.overflow, `${screen} : rien ne déborde sur le côté du téléphone — dépasse : ${m.wide.join(' | ')}`).toBeLessThanOrEqual(1);
   expect.soft(m.small, `${screen} : boutons et cases assez grands pour le doigt (≥ 40 px)`).toEqual([]);
 }

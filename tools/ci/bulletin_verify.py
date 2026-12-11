@@ -198,14 +198,14 @@ with ENGINE.connect() as c:
     if cn:
         n = q("SELECT count(*) FROM pedagogy_proclamations WHERE class_id=:c AND status='CANCELLED' AND length(cancel_reason)>=5", c=cid[cn["proclaim"]]).scalar()
         check(f"{cn['proclaim']} : proclamation annulée par la direction, motif gardé", n > 0, n)
-        rows = q("SELECT status FROM pedagogy_deliberations WHERE class_id=:c", c=cid[cn["deliberation"]]).scalars().all()
-        check(f"{cn['deliberation']} : délibération validée puis annulée", "CANCELLED" in rows and "APPLIED" not in rows, rows)
-        rows = q("SELECT status FROM pedagogy_e13 WHERE class_id=:c", c=cid[cn["e13"]]).scalars().all()
-        check(f"{cn['e13']} : E13 appliqué puis annulé", rows == ["CANCELLED"], rows)
+        found = q("SELECT status FROM pedagogy_deliberations WHERE class_id=:c", c=cid[cn["deliberation"]]).scalars().all()
+        check(f"{cn['deliberation']} : délibération validée puis annulée", "CANCELLED" in found and "APPLIED" not in found, found)
+        found = q("SELECT status FROM pedagogy_e13 WHERE class_id=:c", c=cid[cn["e13"]]).scalars().all()
+        check(f"{cn['e13']} : E13 appliqué puis annulé", found == ["CANCELLED"], found)
         ref = classes[accounts["model_change"]["class"]]["ref"]
-        rows = q("""SELECT status FROM pedagogy_model_changes WHERE ref_class_code=:r AND school_id=(SELECT school_id FROM school_classes WHERE id=:c)""",
+        found = q("""SELECT status FROM pedagogy_model_changes WHERE ref_class_code=:r AND school_id=(SELECT school_id FROM school_classes WHERE id=:c)""",
                  r=ref, c=cid[accounts["model_change"]["class"]]).scalars().all()
-        check("nouveau bulletin : deux changements appliqués, un abandonné", rows.count("APPLIED") >= 2 and "CANCELLED" in rows, rows)
+        check("nouveau bulletin : deux changements appliqués, un abandonné", found.count("APPLIED") >= 2 and "CANCELLED" in found, found)
 last = [b for b in bulletins if class_of(b[2]) == accounts["deliberation"]["class"]]
 page = next((x for x in (last[-1][2] if last else []) if accounts["deliberation"]["repechage"] in x), "")
 check("bulletin après délibérations : « repêchage » écrit sur la page de l'État de l'élève repêché", "repêchage" in page.lower() or "repechage" in page.lower(), norm(page)[:120])
