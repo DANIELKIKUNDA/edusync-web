@@ -144,7 +144,8 @@ with ENGINE.connect() as c:
     # « Le bulletin de cette année est arrivé »
     mc = accounts["model_change"]
     ref = classes[mc["class"]]["ref"]
-    ch = q("SELECT id,status FROM pedagogy_model_changes WHERE ref_class_code=:r AND school_id=(SELECT school_id FROM school_classes WHERE id=:c) ORDER BY opened_at DESC LIMIT 1",
+    # the weight change of the year scenario: the first change of this class's model (later scenarios add others, one abandoned)
+    ch = q("SELECT id,status FROM pedagogy_model_changes WHERE ref_class_code=:r AND school_id=(SELECT school_id FROM school_classes WHERE id=:c) ORDER BY opened_at LIMIT 1",
            r=ref, c=cid[mc["class"]]).first()
     check(f"nouveau bulletin de l'État pour la {mc['class']} : appliqué", ch and ch[1] == "APPLIED", ch)
     conv = q("SELECT count(*), count(*) FILTER (WHERE new_value = round(old_value::numeric * new_max / old_max)) FROM pedagogy_grade_conversions WHERE change_id=:i",
