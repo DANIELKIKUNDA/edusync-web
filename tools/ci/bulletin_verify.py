@@ -41,17 +41,7 @@ def norm(s: str) -> str:
     return " ".join(s.split())
 
 
-# 1. What the robot did on the screens
-model = {}
-for tag in TAGS:
-    f = out / f"{tag}.json"
-    log = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {"steps": [], "errors": ["journal absent"]}
-    for s in log["steps"]:
-        check(f"{tag} — {s['name']}", s["ok"], s.get("detail", ""))
-    check(f"{tag} : aucune erreur dans la page ni arrêt du robot", not log["errors"], "; ".join(log["errors"])[:160])
-    # 10/12/2026: without the real-time service the live stream used to reconnect without pause (184 000 times in a run)
-    check(f"{tag} : le « direct » ne boucle pas (au plus 60 reconnexions)", log.get("live", 0) <= 60, log.get("live"))
-    model.update({k: v for k, v in (log.get("model_change") or {}).items() if v is not None})
+# 1. The screens themselves are checked by Playwright Test (frontend/e2e/bulletins): report and traces in the artefact.
 
 # 2. The PDFs received, read like a person reads them
 red_maxima: dict[str, bool] = {}
