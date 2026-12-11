@@ -885,7 +885,7 @@ export async function getMissingMarks(token:string,classId:string){
 /* V2 lot 4g — « Proclamer »: the titular (or the direction) archives the list as read; the assistant says what to do now. */
 export type ProclamationColumn={code:string;label:string;over:boolean;classified:number;non_classified:number;ready:boolean;
   proclaimed:{id:string;at:string;by:string;non_classified:number}|null};
-export type ProclamationState={class:{id:string;label:string};can_proclaim:boolean;columns:ProclamationColumn[];
+export type ProclamationState={class:{id:string;label:string};can_proclaim:boolean;can_cancel?:boolean;columns:ProclamationColumn[];
   next:{column:string;kind:'READY'|'WAITING';message:string}|null};
 export async function getProclamationState(token:string,classId:string){
   return json<ProclamationState>(await fetch(`${API}/pedagogy/proclamations/state?class_id=${encodeURIComponent(classId)}`,{headers:auth(token)}),'Proclamation indisponible')}
@@ -1000,6 +1000,14 @@ export async function applySecondDeliberation(token:string,body:{class_id:string
   return json<SecondRound>(await fetch(`${API}/pedagogy/deliberations/second/apply`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify(body)}),'Deuxième délibération refusée')}
 export function downloadProclamation(token:string,classId:string,column:string,fileName:string){
   return downloadPdf(token,'/pedagogy/proclamations/class.pdf',{class_id:classId,column},fileName,'Liste de proclamation indisponible')}
+/** 11/12/2026: the list as it was read (archive, identical) and the direction's exceptional cancellation, with a reason. */
+export function downloadProclamationArchive(token:string,proclamationId:string,fileName:string){
+  return downloadPdf(token,`/pedagogy/proclamations/archives/${encodeURIComponent(proclamationId)}.pdf`,{},fileName,'Liste proclamée indisponible')}
+export async function cancelProclamation(token:string,proclamationId:string,reason:string){
+  return json<{id:string;status:string}>(await fetch(`${API}/pedagogy/proclamations/${encodeURIComponent(proclamationId)}/cancel`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify({reason})}),'Proclamation non annulée')}
+/** 11/12/2026: the discipline director adjusts a pupil's conduct of a period (+/- points, with a reason). */
+export async function adjustConduct(token:string,body:{class_id:string;student_id:string;period:string;points:number;reason:string}){
+  return json<Partial<ConductPupil>&{student_id:string}>(await fetch(`${API}/pedagogy/conduct/adjust`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify(body)}),'Conduite non ajustée')}
 export function downloadSynthesis(token:string,sectionCode:string,column:string,fileName:string){
   return downloadPdf(token,'/pedagogy/proclamations/synthesis.pdf',{section_code:sectionCode,column},fileName,'Synthèse indisponible')}
 export async function downloadBulletins(token:string,classId:string,fileName:string,studentId?:string){

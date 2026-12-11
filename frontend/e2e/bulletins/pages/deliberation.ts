@@ -36,5 +36,11 @@ export class DeliberationPage {
     await p.getByRole('alertdialog', {name: 'Valider la deuxième délibération'}).getByRole('button', {name: /Oui, valider/}).click();
     await expect(p.getByText('2e délibération validée')).toBeVisible({timeout: 60_000});
   }
+  async cancel() {
+    const p = this.page;
+    await p.getByRole('button', {name: 'Annuler la délibération'}).click();
+    await p.getByRole('alertdialog', {name: 'Annuler la délibération'}).getByRole('button', {name: /Oui, annuler/}).click();
+    await expect(p.getByRole('region', {name: 'Critères de délibération'}), "annulée : on revient aux critères, rien n'est validé").toBeVisible({timeout: 60_000});
+  }
   async back() { await this.page.locator('.pgb-head button.pgr-back').first().click(); }
 }

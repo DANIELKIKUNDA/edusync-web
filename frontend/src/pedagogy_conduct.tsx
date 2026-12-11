@@ -1,7 +1,8 @@
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {toast} from 'sonner';
-import {cancelFact, getConductClass, getConductClasses, reportFact, reportFactBatch, type ConductClass, type ConductPupil} from './api';
+import {adjustConduct, cancelFact, getConductClass, getConductClasses, reportFact, reportFactBatch, type ConductClass, type ConductPupil} from './api';
 import {ReasonDialog} from './pedagogy_calendar';
+import {Modal} from './platform/account';
 import {ConductTab as ConductScaleTab} from './pedagogy_teachers';
 import {friendlyError} from './platform/errors';
 import {useLive} from './platform/live';
@@ -51,6 +52,7 @@ function ClassConduct({token, classId}: {token: string; classId: string}) {
   const [onlyFollow, setOnlyFollow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [cancelling, setCancelling] = useState<null | {id: string; label: string}>(null);
+  const [adjusting, setAdjusting] = useState<ConductPupil | null>(null);
   const [many, setMany] = useState(false); const [picked, setPicked] = useState<string[]>([]);   // « toute la rangée bavarde »
   const load = useCallback(() => { getConductClass(token, classId).then(setData).catch(e => setError(friendlyError(e))); }, [token, classId]);
   useEffect(load, [load]);
@@ -108,6 +110,7 @@ function ClassConduct({token, classId}: {token: string; classId: string}) {
         {p.recent.length > 0 && <ul className="pcd-recent">{p.recent.map(f => <li key={f.id}>
           <span>{new Date(f.occurred_on + 'T12:00:00').toLocaleDateString('fr-FR', {day: 'numeric', month: 'short'})} · {f.label} <b>{f.points > 0 ? `+${f.points}` : f.points}</b></span>
           {f.can_cancel && <button type="button" onClick={() => setCancelling({id: f.id, label: f.label})}>Annuler</button>}</li>)}</ul>}
+        {data.can_manage && <button type="button" className="pcd-follow" onClick={() => setAdjusting(p)}>Ajuster les points{p.adjustment ? ` (${p.adjustment > 0 ? '+' : ''}${p.adjustment})` : ''}</button>}
       </div>}
     </li>)}</ul>
     {many && picked.length > 0 && <div className="pcd-bar" role="region" aria-label="Signaler pour les élèves choisis">
@@ -115,8 +118,37 @@ function ClassConduct({token, classId}: {token: string; classId: string}) {
       <div className="pcd-rules">{data.rules.map(r => <button key={r.code} type="button" disabled={busy} className={r.points > 0 ? 'plus' : r.grave ? 'grave' : ''}
         onClick={() => void reportMany(r)}><span>{r.label}</span><b>{r.points > 0 ? `+${r.points}` : r.points}</b></button>)}</div>
     </div>}
+    {adjusting && <AdjustDialog pupil={adjusting} period={data.period.label} onClose={() => setAdjusting(null)}
+      onConfirm={async (points, reason) => { const p = adjusting; setAdjusting(null);
+        try { update(await adjustConduct(token, {class_id: classId, student_id: p.student_id, period: data.period.code, points, reason})); toast.success('Conduite ajustée'); }
+        catch (e) { toast.error(friendlyError(e)); } }}/>}
     {cancelling && <ReasonDialog title={`Annuler « ${cancelling.label} »`} hint="Le fait ne compte plus dans la conduite ; il reste dans l’historique avec votre motif."
       onClose={() => setCancelling(null)} onConfirm={async reason => { const id = cancelling.id; setCancelling(null);
         try { update(await cancelFact(token, id, reason)); toast.success('Fait annulé'); } catch (e) { toast.error(friendlyError(e)); } }}/>}
   </>;
+}
+
+/** 11/12/2026: the discipline director adjusts the conduct of a period — big − / + buttons (phone), a reason, never typed
+ *  in a free number field first (users with no computer experience). */
+function AdjustDialog({pupil, period, onClose, onConfirm}: {pupil: ConductPupil; period: string; onClose: () => void;
+  onConfirm: (points: number, reason: string) => void | Promise<void>}) {
+  const [points, setPoints] = useState(0); const [reason, setReason] = useState(''); const [error, setError] = useState('');
+  const after = Math.max(0, Math.min(100, pupil.points + points));
+  return <Modal title={`Ajuster la conduite — ${pupil.name}`} onClose={onClose}>
+    <form className="es-form" noValidate onSubmit={e => { e.preventDefault();
+      if (!points) { setError('Choisissez des points à ajouter ou à retirer.'); return; }
+      if (reason.trim().length < 5) { setError('Écrivez le motif en quelques mots.'); return; }
+      void onConfirm(points, reason.trim()); }}>
+      <p className="es-hint">{period} : {pupil.points} points aujourd’hui. L’ajustement s’ajoute aux faits signalés ; il reste dans l’historique avec votre motif.</p>
+      <div className="pcd-adjust" role="group" aria-label="Points à ajuster">
+        <button type="button" className="es-btn" aria-label="Retirer 5 points" onClick={() => setPoints(x => Math.max(-100, x - 5))}>−5</button>
+        <output aria-live="polite"><b>{points > 0 ? `+${points}` : points}</b><small>→ {after} points</small></output>
+        <button type="button" className="es-btn" aria-label="Ajouter 5 points" onClick={() => setPoints(x => Math.min(100, x + 5))}>+5</button>
+      </div>
+      <label htmlFor="pcd-reason">Motif *</label>
+      <textarea id="pcd-reason" rows={3} maxLength={300} value={reason} onChange={e => setReason(e.target.value)} placeholder="Ex. : comportement exemplaire pendant la sortie"/>
+      {error && <div className="es-alert es-alert-bad" role="alert">{error}</div>}
+      <div className="es-modal-foot"><button type="button" className="es-btn es-btn-ghost" onClick={onClose}>Annuler</button><button className="es-btn es-btn-primary">Ajuster</button></div>
+    </form>
+  </Modal>;
 }

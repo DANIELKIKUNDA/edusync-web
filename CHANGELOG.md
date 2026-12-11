@@ -16,6 +16,18 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.9.3] — 2026-12-11
+
+### Ajouté
+- **Trois écrans qui manquaient** (le serveur savait déjà le faire, personne ne pouvait s'en servir) : **réimprimer la
+  liste proclamée** à l'identique ; **annuler une proclamation** (direction seulement, avec un motif ; la liste reste dans
+  les archives) ; **ajuster la conduite** d'un élève (directeur de discipline : gros boutons −5 / +5 et un motif).
+- **Le robot bulletins joue tous les autres cas, sur téléphone** : « Abs. », colonne de cotes collée, fiche des points
+  imprimée, deux téléphones sur la même case (le conflit est montré, jamais écrasé), période clôturée (seule une case
+  vide se donne encore, en rattrapage), relance d'un enseignant, réouverture avec motif ; proclamation réimprimée puis
+  annulée ; délibération et E13 annulés ; conduite (un fait, plusieurs élèves, fait annulé, ajustement) ; nouveau bulletin
+  de l'État avec ordre changé, cours pas enseigné ici, cours retiré, cours ajouté — et un changement abandonné.
+
 ## [1.9.2] — 2026-12-11
 
 ### Changé

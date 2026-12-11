@@ -6,18 +6,20 @@ import {join} from 'node:path';
 import {LoginPage} from './pages/login';
 
 export type School = {
-  accounts: Record<'prefet' | 'titulaire', {email: string; password: string}>;
+  accounts: Record<'prefet' | 'titulaire' | 'discipline', {email: string; password: string}>;
   classes: Record<string, {id: string; ref: string; pupils: string[]; course_labels: string[]}>;
   typed: {class: string; pupil: string; course_label: string; value: number; max: number};
   left_missing: {class: string; pupil: string};
   prefet_classes: string[]; titulaire_proclaims: string[];
   deliberation: {class: string; owes_fees: string; raised: string[]; echec: string; repechage: string};
   model_change: {class: string}; e13: {class: string; percents: Record<string, number>};
+  marks: {class: string; pupils: string[]; absent_course: string; paste_course: string; catch_up_course: string; catch_up_pupil: string; conflict_course: string};
+  cancel: {proclaim: string; deliberation: string; e13: string; e13_percents: Record<string, number>};
 };
 export const school: School = JSON.parse(readFileSync(process.env.ROBOT_ACCOUNTS || 'bulletin-accounts.json', 'utf8'));
 const OUT = process.env.ROBOT_OUT || 'robot-bulletins';
 
-type Fixtures = {phone: (role: 'prefet' | 'titulaire', tag: string) => Promise<Page>};
+type Fixtures = {phone: (role: 'prefet' | 'titulaire' | 'discipline', tag: string) => Promise<Page>};
 export const test = base.extend<Fixtures>({
   phone: async ({browser, playwright}, use, testInfo) => {
     const opened: {page: Page; live: number; tag: string}[] = [];

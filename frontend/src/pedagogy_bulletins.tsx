@@ -1,6 +1,6 @@
 import React, {useCallback, useEffect, useState} from 'react';
 import {toast} from 'sonner';
-import {applyE13, cancelE13, downloadBulletins, downloadE13Sheet, downloadProclamation, downloadSynthesis, getBulletinAvailability, getClassResults, getE13,
+import {applyE13, cancelE13, cancelProclamation, downloadBulletins, downloadProclamationArchive, downloadE13Sheet, downloadProclamation, downloadSynthesis, getBulletinAvailability, getClassResults, getE13,
   getGradeProgress, getMissingMarks, getMyTeaching, getProclamationState, proclaimColumn,
   type BulletinAvailability, type ClassResults, type E13View, type MissingMarks, type ProclamationState} from './api';
 import {DeliberationScreen} from './pedagogy_deliberation';
@@ -10,6 +10,7 @@ import {useLive} from './platform/live';
 import {NavGlyph} from './platform/nav_icons';
 import {Button, Skeleton} from './platform/ui';
 import {ModelChangeDialog} from './pedagogy_model_change';
+import {ReasonDialog} from './pedagogy_calendar';
 
 /* V2 lot 4 — « Bulletins » (owner 2026-11-23: « des bulletins identiques aux vrais … utilisés comme archives ; l'enseignant
    va les utiliser pour remplir les bulletins cartonnés »). One task per screen: choose the class → see its results →
@@ -99,7 +100,14 @@ function MissingPanel({data, onGive}: {data: MissingMarks; onGive: (course: stri
    now, and « Proclamer » for the titular (or the direction). With pupils still non classés it asks first, never blocks. */
 function ClassAssistant({token, state, column, onDone, onColumn}: {token: string; state: ProclamationState; column: string; onDone: () => void; onColumn: (c: string) => void}) {
   const [busy, setBusy] = useState(false); const [ask, setAsk] = useState<{message: string; names: string[]} | null>(null);
+  const [cancelling, setCancelling] = useState(false);
   const col = state.columns.find(c => c.code === column);
+  async function reprint() {
+    if (!col?.proclaimed) return;
+    setBusy(true);
+    try { await downloadProclamationArchive(token, col.proclaimed.id, `proclamation-lue-${state.class.label}-${column}.pdf`.replace(/\s+/g, '-')); }
+    catch (e) { toast.error(friendlyError(e)); } finally { setBusy(false); }
+  }
   async function go(accept = false) {
     setBusy(true);
     try {
@@ -113,7 +121,9 @@ function ClassAssistant({token, state, column, onDone, onColumn}: {token: string
     {state.next && <p><NavGlyph g="sparkles" size={18}/><span>{state.next.message}</span>
       {state.next.column !== column && <button type="button" className="pcd-follow" onClick={() => onColumn(state.next!.column)}>Voir</button>}</p>}
     {col?.proclaimed ? <p className="pgb-done"><NavGlyph g="checkCircle" size={18}/><span>{col.label} proclamé le {new Date(col.proclaimed.at).toLocaleDateString('fr-FR')}
-      {col.proclaimed.by ? ` par ${col.proclaimed.by}` : ''} : la liste est gardée telle qu’elle a été lue.</span></p>
+      {col.proclaimed.by ? ` par ${col.proclaimed.by}` : ''} : la liste est gardée telle qu’elle a été lue.</span>
+      <span className="pgb-synth"><Button size="sm" icon="print" disabled={busy} onClick={() => void reprint()}>Réimprimer la liste lue</Button>
+        {state.can_cancel && <Button size="sm" variant="quiet" disabled={busy} onClick={() => setCancelling(true)}>Annuler la proclamation</Button>}</span></p>
       : col?.over && state.can_proclaim ? <Button variant={col.ready ? 'primary' : 'secondary'} icon="checkCircle" disabled={busy} onClick={() => void go()}>
         {busy ? 'Proclamation…' : `Proclamer — ${col.label.toLowerCase()}`}</Button>
       : col && !col.over ? <small>{col.label} : on proclame quand la période est finie.</small> : null}
@@ -121,6 +131,12 @@ function ClassAssistant({token, state, column, onDone, onColumn}: {token: string
       <b>{ask.message}</b>{ask.names.length > 0 && <small>{ask.names.join(' · ')}</small>}
       <div className="pgb-synth"><Button variant="primary" disabled={busy} onClick={() => void go(true)}>Proclamer quand même</Button>
         <Button disabled={busy} onClick={() => setAsk(null)}>Attendre les cotes</Button></div></div>}
+    {cancelling && col?.proclaimed && <ReasonDialog title={`Annuler la proclamation — ${col.label.toLowerCase()}`}
+      hint="Exceptionnel (liste proclamée par erreur). La liste lue reste dans les archives avec votre motif ; on pourra proclamer à nouveau."
+      placeholder="Ex. : liste proclamée avant les cotes de rattrapage"
+      onClose={() => setCancelling(false)} onConfirm={async reason => { const id = col.proclaimed!.id; setCancelling(false);
+        try { await cancelProclamation(token, id, reason); toast.success('Proclamation annulée : la liste reste dans les archives.'); onDone(); }
+        catch (e) { toast.error(friendlyError(e)); } }}/>}
   </section>;
 }
 
