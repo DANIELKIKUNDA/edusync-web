@@ -11,6 +11,7 @@ import {NavGlyph} from './platform/nav_icons';
 import {Button, Skeleton} from './platform/ui';
 import {ModelChangeDialog} from './pedagogy_model_change';
 import {ReasonDialog} from './pedagogy_calendar';
+import {keptToast, wasKept} from './offline/kept';
 import {RepriseScreen} from './pedagogy_reprise';
 
 /* V2 lot 4 — « Bulletins » (owner 2026-11-23: « des bulletins identiques aux vrais … utilisés comme archives ; l'enseignant
@@ -110,9 +111,12 @@ function ClassAssistant({token, state, column, onDone, onColumn}: {token: string
     catch (e) { toast.error(friendlyError(e)); } finally { setBusy(false); }
   }
   async function go(accept = false) {
+    // asked on the phone itself when pupils are still non classés (the copy of the class says so) — also without network
+    if (!accept && col && col.non_classified > 0) { setAsk({message: `${col.non_classified} élève${col.non_classified > 1 ? 's' : ''} encore non classé${col.non_classified > 1 ? 's' : ''} : proclamer quand même ? Ils seront non classés sur la liste.`, names: []}); return; }
     setBusy(true);
     try {
       const out = await proclaimColumn(token, {class_id: state.class.id, column, accept_non_classes: accept});
+      if (wasKept(out)) { setAsk(null); keptToast('Proclamation'); return; }
       if ('confirm' in out) { setAsk({message: out.message, names: out.names}); return; }
       setAsk(null); toast.success(`Résultats proclamés : la liste est gardée telle qu’elle a été lue (${out.classified} classés${out.non_classified ? `, ${out.non_classified} non classés` : ''}).`);
       onDone();
@@ -136,7 +140,7 @@ function ClassAssistant({token, state, column, onDone, onColumn}: {token: string
       hint="Exceptionnel (liste proclamée par erreur). La liste lue reste dans les archives avec votre motif ; on pourra proclamer à nouveau."
       placeholder="Ex. : liste proclamée avant les cotes de rattrapage"
       onClose={() => setCancelling(false)} onConfirm={async reason => { const id = col.proclaimed!.id; setCancelling(false);
-        try { await cancelProclamation(token, id, reason); toast.success('Proclamation annulée : la liste reste dans les archives.'); onDone(); }
+        try { if (wasKept(await cancelProclamation(token, id, reason))) { keptToast('Annulation de la proclamation'); return; } toast.success('Proclamation annulée : la liste reste dans les archives.'); onDone(); }
         catch (e) { toast.error(friendlyError(e)); } }}/>}
   </section>;
 }
@@ -163,12 +167,13 @@ function E13Panel({token, classId, label, onDone}: {token: string; classId: stri
   async function apply() {
     setBusy(true);
     try { const out = await applyE13(token, classId, view!.pupils.map(p => ({student_id: p.student_id, percent: Number(pct[p.student_id])})));
+      if (wasKept(out)) { keptToast('Points E13'); setAsk(null); return; }
       toast.success(`Points E13 appliqués : les bulletins de ${out.items.length} élèves sont refaits.`); setAsk(null); load(); onDone(); }
     catch (e) { toast.error(friendlyError(e)); } finally { setBusy(false); }
   }
   async function cancel() {
     setBusy(true);
-    try { await cancelE13(token, view!.active!.id); toast.success('Points E13 annulés : les cotes d’avant sont revenues.'); setAsk(null); load(); onDone(); }
+    try { if (wasKept(await cancelE13(token, view!.active!.id))) { keptToast('Annulation des points E13'); setAsk(null); return; } toast.success('Points E13 annulés : les cotes d’avant sont revenues.'); setAsk(null); load(); onDone(); }
     catch (e) { toast.error(friendlyError(e)); } finally { setBusy(false); }
   }
   return <section className="pgb-e13" aria-label="Points E13">

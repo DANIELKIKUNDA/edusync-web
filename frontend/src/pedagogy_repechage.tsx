@@ -5,6 +5,7 @@ import {applySecondDeliberation, cancelDeliberation, getMyRepechages, getRepecha
 import {friendlyError} from './platform/errors';
 import {NavGlyph} from './platform/nav_icons';
 import {Button, Skeleton} from './platform/ui';
+import {keptToast, wasKept} from './offline/kept';
 
 /* V2 — the repêchage and the second deliberation (owner 2026-11-28, préfet des études). The teacher of each course gives
    the repêchage in % (one field per pupil, saved as soon as it is typed); EduSync says at once what the law says (under
@@ -17,14 +18,15 @@ const VERDICT: Record<string, [string, string]> = {A_REUSSI: ['A réussi', 'ok']
 function PercentField({token, classId, studentId, course, locked, onSaved}: {token: string; classId: string; studentId: string;
   course: SecondPupil['courses'][number]; locked: boolean; onSaved: (d: SecondRound) => void}) {
   const [text, setText] = useState(course.percent === null ? '' : String(course.percent));
-  const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'kept' | 'error'>('idle');
   useEffect(() => { setText(course.percent === null ? '' : String(course.percent)); }, [course.percent]);
   const value = text === '' ? null : Number(text);
   const bad = value !== null && (!Number.isInteger(value) || value < 0 || value > 100);
   async function save() {
     if (bad || value === course.percent) return;
     setState('saving');
-    try { onSaved(await putRepechage(token, {class_id: classId, student_id: studentId, course_code: course.code, percent: value})); setState('saved'); }
+    try { const out = await putRepechage(token, {class_id: classId, student_id: studentId, course_code: course.code, percent: value});
+      if (wasKept(out)) { setState('kept'); return; } onSaved(out); setState('saved'); }
     catch (e) { setState('error'); toast.error(friendlyError(e)); }
   }
   const tone = value === null || bad ? '' : value >= 50 ? 'ok' : 'bad';
@@ -33,7 +35,7 @@ function PercentField({token, classId, studentId, course, locked, onSaved}: {tok
     <span className="prp-input"><input inputMode="numeric" aria-label={`Repêchage en ${course.label} (%)`} value={text} disabled={locked || !course.can_enter}
       maxLength={3} placeholder="—" onChange={e => { setText(e.target.value.replace(/\D/g, '')); setState('idle'); }}
       onBlur={() => void save()} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}/><b>%</b></span>
-    <small className="prp-state">{bad ? 'De 0 à 100' : state === 'saving' ? 'Enregistrement…' : state === 'error' ? 'Non enregistré'
+    <small className="prp-state">{bad ? 'De 0 à 100' : state === 'saving' ? 'Enregistrement…' : state === 'kept' ? 'Gardé sur le téléphone' : state === 'error' ? 'Non enregistré'
       : value === null ? 'À encoder' : value >= 50 ? 'Réussi' : 'Échec (moins de 50 %)'}</small>
   </label>;
 }
@@ -75,13 +77,15 @@ export function RepechagePanel({token, classId, label, onDone}: {token: string; 
   const badOverride = Object.values(overrides).some(o => o.motive.trim().length < 5);
   async function apply() {
     setBusy(true);
-    try { setData(await applySecondDeliberation(token, {class_id: classId, overrides: Object.entries(overrides).map(([student_id, o]) => ({student_id, ...o}))}));
+    try { const out = await applySecondDeliberation(token, {class_id: classId, overrides: Object.entries(overrides).map(([student_id, o]) => ({student_id, ...o}))});
+      if (wasKept(out)) { keptToast('Deuxième délibération'); setAsk(null); return; }
+      setData(out);
       toast.success('Deuxième délibération validée : les bulletins disent « passe » ou « double ».'); setAsk(null); setOverrides({}); onDone?.(); }
     catch (e) { toast.error(friendlyError(e)); } finally { setBusy(false); }
   }
   async function cancel() {
     setBusy(true);
-    try { await cancelDeliberation(token, data!.applied!.id); toast.success('Deuxième délibération annulée : les % peuvent être corrigés.'); setAsk(null); load(); onDone?.(); }
+    try { if (wasKept(await cancelDeliberation(token, data!.applied!.id))) { keptToast('Annulation de la 2e délibération'); setAsk(null); return; } toast.success('Deuxième délibération annulée : les % peuvent être corrigés.'); setAsk(null); load(); onDone?.(); }
     catch (e) { toast.error(friendlyError(e)); } finally { setBusy(false); }
   }
   return <section className="prp" aria-label="Repêchage et deuxième délibération">

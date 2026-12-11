@@ -16,6 +16,16 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.13.0] — 2026-12-11
+
+### Ajouté — module Pédagogie (V2), hors ligne (étape 3, partie 2)
+- **Les actions de fin d'année se font sans réseau** : % de repêchage, proclamer (« proclamer quand même » demandé sur le
+  téléphone s'il reste des non classés), annuler une proclamation, valider ou annuler la 1re et la 2e délibération,
+  appliquer ou annuler les points E13. Chaque action est gardée sur l'appareil et part au retour du réseau ; le serveur
+  revérifie tout à ce moment-là et refuse un double. L'écran dit « gardé sur l'appareil » au lieu de faire comme si
+  c'était déjà fait. L'ajustement de conduite reste en ligne (il compterait double).
+- Le robot (téléphone) proclame le réseau coupé ; la proclamation est dans la base au retour du réseau.
+
 ## [1.12.0] — 2026-12-11
 
 ### Ajouté — module Pédagogie (V2), hors ligne (étape 3, partie 1)

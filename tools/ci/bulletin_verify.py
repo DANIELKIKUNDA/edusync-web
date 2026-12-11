@@ -212,6 +212,10 @@ with ENGINE.connect() as c:
         n = q("""SELECT count(*) FROM pedagogy_grade_history h JOIN pedagogy_grades g ON g.id=h.grade_id
                  WHERE g.class_id=:c AND h.source='REPRISE'""", c=cid[rp["class"]]).scalar()
         check(f"reprise en cours d'année : les cotes recopiées à l'écran sont dans la base, tracées « REPRISE » (5)", n >= 5, n)
+    if accounts.get("cancel"):
+        n = q("SELECT count(*) FROM pedagogy_proclamations WHERE class_id=:c AND column_code='P1' AND status='PROCLAIMED'",
+              c=cid[accounts["cancel"]["deliberation"]]).scalar()
+        check(f"proclamation faite sans réseau ({accounts['cancel']['deliberation']}) : envoyée au retour du réseau", n == 1, n)
     lt, mv, pr = accounts.get("late"), accounts.get("move"), accounts.get("primary")
     if lt:
         n = q("SELECT count(*) FROM pedagogy_grades WHERE student_id=:s AND period_code='P1' AND status='NOTE'", s=ids[lt["pupil"]]).scalar()
