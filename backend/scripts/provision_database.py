@@ -270,6 +270,8 @@ def main() -> None:
             ("0141_finance_payment_rhythm_start", "0141_finance_payment_rhythm_start.sql"),
             # 2026-12-11: « Reprise en cours d'année » — origin REPRISE for the paper bulletins recopied pupil by pupil.
             ("0142_pedagogy_reprise", "0142_pedagogy_reprise.sql"),
+            # 2026-12-12: « Qui voit quoi dans mon école » — each school sets what each public sees of the payments.
+            ("0143_school_visibility_policies", "0143_school_visibility_policies.sql"),
         ]
         # CI only (rbac-contract job): stop after a given migration to snapshot the state BEFORE a later one.
         until = os.environ.get("EDUSYNC_MIGRATE_UNTIL", "").strip()

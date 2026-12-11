@@ -92,7 +92,8 @@ def _issue_platform_session(conn, services: AppServices, request: Request, respo
 
 def _issue_school_session(conn, services: AppServices, request: Request, response: Response, user, school, membership, *,
                           mfa_method: str | None, mfa_required: bool = False, mfa_verified_at: datetime | None = None) -> dict:
-    permissions = PostgresMembershipRepository(conn).permissions(membership.id)
+    from edusync.modules.visibility.policy import narrow as _visibility_narrow
+    permissions = _visibility_narrow(conn, school.id, user.id, PostgresMembershipRepository(conn).permissions(membership.id))
     _retire_browser_session(conn, request, services, user.id)
     raw_session, session_id, session_expires = _new_device_session(conn, services.settings, user=user, school=school, membership=membership, user_agent=request.headers.get("user-agent", ""),
                                                                    mfa_method=mfa_method, mfa_required=mfa_required, mfa_verified_at=mfa_verified_at)
@@ -726,7 +727,8 @@ def refresh_session(request:Request,response:Response,services:AppServices=Depen
         result={'access_token':token,'token_type':'bearer','expires_in':services.settings.access_token_minutes*60,'scope':claims['scope'].upper(),'user':dict(user_row)}
         if row['school_id']:
             school_row=conn.execute(text("SELECT id,code,name FROM schools WHERE id=:id"),{'id':row['school_id']}).mappings().one()
-            permissions=PostgresMembershipRepository(conn).permissions(row['membership_id'])
+            from edusync.modules.visibility.policy import narrow as _visibility_narrow
+            permissions=_visibility_narrow(conn,row['school_id'],row['user_id'],PostgresMembershipRepository(conn).permissions(row['membership_id']))
             result.update({'school':dict(school_row),'permissions':sorted(permissions)})
         return result
 
