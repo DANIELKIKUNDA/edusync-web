@@ -29,7 +29,7 @@ export class StudentsPage {
     const dlg = p.getByRole('dialog').filter({hasText: 'Changer de classe'});
     await dlg.locator('.cs-trigger, button[aria-haspopup]').first().click();
     await p.getByLabel('Rechercher une classe').fill(to);
-    await p.locator('.cs-list button, .cs-list [role=option]').filter({hasText: new RegExp(`(^|\\s)${to}(\\s|$)`)}).first().click();
+    await p.getByRole('listbox', {name: 'Classes'}).getByRole('option').filter({has: p.locator('.cs-optLabel', {hasText: new RegExp(`^${to}$`)})}).first().click();
     await dlg.locator('#cc-reason').fill(reason);
     await dlg.getByRole('button', {name: 'Changer de classe', exact: true}).click();
     await expect(dlg).toBeHidden({timeout: 30_000});

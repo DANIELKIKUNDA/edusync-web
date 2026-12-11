@@ -30,6 +30,8 @@ seulement comme « compilation » pour le support.
   affichés » et « Imprimer la sélection » assemblent les copies de chaque reçu gardées sur l'appareil en un seul document ;
   « Confirmer imprimé », « Échec » et « Les classer dans Envoyés » sont gardés sur l'appareil et envoyés au retour du
   réseau (les paiements ne changent pas).
+- **Fiche de cotes : « Arrivé après la période »** s'affiche sur toute période finie, pas seulement clôturée — l'enseignant
+  sait pourquoi la case est vide (trouvé par le robot).
 
 ## [1.10.0] — 2026-12-11
 

@@ -165,8 +165,10 @@ def _sheet(conn, actor: ActorContext, ctx: dict, period: str) -> dict:
     maximum = ctx["maxima"][period]
     state = ctx["periods"].get(period, {"state": "DRAFT", "allowed": False, "label": period})
     closed = state["state"] == "CLOSED"
-    arrivals = _arrivals(conn, actor, ctx) if closed else {}
-    marked = _marked(conn, actor, ctx, period) if closed else set()
+    # 11/12/2026 (robot): « Arrivé après la période » is told on every sheet of a period over, not only once it is closed —
+    # otherwise the teacher sees an empty cell without knowing why. Who may give the mark does not change (catch_up below).
+    arrivals = _arrivals(conn, actor, ctx)
+    marked = _marked(conn, actor, ctx, period)
     pupils = []
     for p in _pupils(conn, actor, ctx):
         m = marks.get(p["student_id"])
