@@ -2,7 +2,8 @@
 bulletins, pupil by pupil, the way the bulletin is read (courses in rows, periods in columns).
 
 Decided by the owner: the titular of the class and the direction of its section give every course, ONLY for periods
-already over and ONLY in empty cells (a mark already in EduSync is never replaced). Each mark recopied is traced
+already over and ONLY in empty cells (a mark given in EduSync is never replaced; a mark recopied by the reprise stays
+correctable by the reprise — a typo must be fixable by the person who just typed it). Each mark recopied is traced
 (origin REPRISE). Works offline: the cell is replayed safely from the device outbox (same rules, idempotency key).
 
 GET  /pedagogy/reprise?class_id=…   the class, its past periods, its courses (official order), its pupils and their cells
@@ -138,8 +139,11 @@ def reprise_cell(body: CellIn, actor: ActorContext = Depends(require_school_acto
             raise HTTPException(422, str(exc)) from exc
         current = conn.execute(text("""SELECT id,status,value,version FROM pedagogy_grades WHERE class_id=:c AND student_id=:st AND course_code=:k
             AND period_code=:p FOR UPDATE"""), {"c": str(body.class_id), "st": str(body.student_id), "k": course, "p": period}).mappings().first()
-        if current is not None and current["status"] is not None and not (current["status"] == status and current["value"] == value):
-            # the owner's rule: a mark already in EduSync is never replaced by the recopy (an offline replay of the same mark passes)
+        recopied = current is not None and conn.execute(text("""SELECT source FROM pedagogy_grade_history WHERE grade_id=:g
+            ORDER BY changed_at DESC, id DESC LIMIT 1"""), {"g": str(current["id"])}).scalar() == "REPRISE"
+        if current is not None and current["status"] is not None and not recopied and not (current["status"] == status and current["value"] == value):
+            # the owner's rule: a mark already in EduSync is never replaced by the recopy (an offline replay of the same mark passes).
+            # 11/12/2026 (robot): a mark RECOPIED by the reprise stays correctable by the reprise (a typo: 7 for 17), traced again.
             raise HTTPException(409, {"code": "ALREADY_GIVEN", "message": "Cette case a déjà une cote dans EduSync : la reprise ne la remplace pas.",
                                       "current": {"status": current["status"], "value": current["value"], "version": current["version"]}})
         ctx_write = {"maxima": {period: maximum}, "line": {"course_code": course, "has_exam": bool(line["has_exam"])},

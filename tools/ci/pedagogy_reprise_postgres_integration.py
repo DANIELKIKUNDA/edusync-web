@@ -53,8 +53,16 @@ def run() -> None:
     check("la cote recopiée est tracée « REPRISE »", src and src[0] == "REPRISE", src)
     check("rejouée depuis un téléphone sans réseau (même cote) : rien ne change", cell(titular, amani, str(mx // 2)).status_code == 200)
     r = cell(titular, amani, str(mx // 2 - 1))
-    check("une cote déjà dans EduSync n'est jamais remplacée par la reprise", r.status_code == 409 and "ALREADY_GIVEN" in r.text, (r.status_code, r.text[:160]))
-    check("« a » (absent) se recopie aussi", cell(prefet, bora, "a").status_code == 200)
+    check("une cote RECOPIÉE se corrige par la reprise (faute de frappe), tracée à nouveau", r.status_code == 200 and r.json()["value"] == mx // 2 - 1, (r.status_code, r.text[:160]))
+    # a mark GIVEN by the course teacher in EduSync is never replaced by the recopy
+    as_(prefet).put(f"/api/v1/pedagogy/teaching/{h}/courses/{course['code']}", json={"membership_id": str(other.membership_id)})
+    g = as_(other).put("/api/v1/pedagogy/grades/cell", json={"class_id": str(h), "course_code": course["code"], "period": per,
+                                                             "student_id": bora, "input": str(mx // 2)})
+    r = cell(titular, bora, str(mx // 2 - 1))
+    check("une cote donnée par l'enseignant du cours n'est jamais remplacée par la reprise", g.status_code == 200 and r.status_code == 409
+          and "ALREADY_GIVEN" in r.text, (g.status_code, r.status_code, r.text[:160]))
+    other_course = next(c["code"] for c in data["courses"] if c["code"] != course["code"] and c["max"].get(per))
+    check("« a » (absent) se recopie aussi", cell(prefet, bora, "a", k=other_course).status_code == 200)
     check("plus que le maximum : refusé", cell(titular, bora, str(mx + 1), k=next(c["code"] for c in data["courses"] if c["code"] != course["code"] and c["max"].get(per))).status_code == 422)
     future = next((code for code in ("P3", "P4", "EX2") if code not in {p["code"] for p in data["periods"]}), None)
     if future:

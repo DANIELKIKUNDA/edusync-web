@@ -24,7 +24,8 @@ seulement comme « compilation » pour le support.
   passées en colonnes). L'assistant de la classe le propose de lui-même ; les périodes passées sont déjà cochées ; pavé de
   chiffres, Entrée = case suivante, sous la moitié en rouge, barre de progression, bilan puis « Voir les résultats et
   proclamer ». **Le titulaire et la direction** recopient tous les cours, **seulement les périodes déjà finies et
-  seulement les cases vides** (une cote déjà dans EduSync n'est jamais remplacée) ; chaque case est tracée « REPRISE ».
+  seulement les cases vides** (une cote donnée par un enseignant n'est jamais remplacée) ; chaque case est tracée « REPRISE ».
+  Une cote **recopiée** reste corrigeable par la reprise (faute de frappe), à nouveau tracée — trouvé par le robot.
   **Sans réseau** : la page s'ouvre depuis le téléphone et chaque cote part plus tard, sans doublon. Migration 0142.
 - Le robot (téléphone) joue la reprise ; un essai sur vraie base en vérifie les règles (10 contrôles).
 

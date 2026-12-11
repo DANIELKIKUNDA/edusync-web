@@ -23,9 +23,12 @@ export function RepriseScreen({token, classId, label, onBack}: {token: string; c
   const [view, setView] = useState<RepriseView | null>(null); const [error, setError] = useState('');
   const [step, setStep] = useState<Step>({kind: 'periods'});
   const [chosen, setChosen] = useState<string[]>([]);
+  // the cells already given when the screen opened: shown, never offered; a cell typed now stays correctable (a typo)
+  const [locked, setLocked] = useState<Set<string>>(new Set());
   useEffect(() => {
     getReprise(token, classId).then(v => {
       setView(v);
+      setLocked(new Set(v.pupils.flatMap(u => Object.entries(u.cells).flatMap(([c, ps]) => Object.entries(ps).filter(([, x]) => given(x)).map(([p]) => `${u.student_id}|${c}|${p}`)))));
       // pre-chosen: every past period that still has an empty cell
       setChosen(v.periods.filter(p => v.pupils.some(u => Object.values(u.cells).some(c => c[p.code] !== undefined && !given(c[p.code])))).map(p => p.code));
     }).catch(e => setError(friendlyError(e)));
@@ -58,22 +61,23 @@ export function RepriseScreen({token, classId, label, onBack}: {token: string; c
       <Button variant="primary" onClick={onBack}>Voir les résultats et proclamer</Button>
     </div>;
   }
-  return <PupilPage token={token} classId={classId} view={view} chosen={chosen} index={step.index} head={head}
+  return <PupilPage token={token} classId={classId} view={view} chosen={chosen} index={step.index} head={head} locked={locked}
     onCell={(sid, course, period, cell) => setView(v => v && {...v, pupils: v.pupils.map(p => p.student_id !== sid ? p
       : {...p, cells: {...p.cells, [course]: {...p.cells[course], [period]: cell}}})})}
     onGo={i => setStep(i >= view.pupils.length ? {kind: 'done'} : {kind: 'pupil', index: Math.max(0, i)})}/>;
 }
 
-function PupilPage({token, classId, view, chosen, index, head, onCell, onGo}: {token: string; classId: string; view: RepriseView; chosen: string[];
-  index: number; head: React.ReactNode; onCell: (sid: string, course: string, period: string, cell: RepriseCell) => void; onGo: (i: number) => void}) {
+function PupilPage({token, classId, view, chosen, index, head, locked, onCell, onGo}: {token: string; classId: string; view: RepriseView; chosen: string[];
+  index: number; head: React.ReactNode; locked: Set<string>; onCell: (sid: string, course: string, period: string, cell: RepriseCell) => void; onGo: (i: number) => void}) {
   const pupil = view.pupils[index];
   const periods = view.periods.filter(p => chosen.includes(p.code));
   const [text, setText] = useState<Record<string, string>>({}); const [state, setState] = useState<Record<string, CellState>>({});
   const inputs = useRef<(HTMLInputElement | null)[]>([]);
   useEffect(() => { setText({}); setState({}); inputs.current = []; window.scrollTo({top: 0}); }, [pupil.student_id]);
   // the cells to type, in the reading order of the paper bulletin: along the row, then the next course
-  const order = useMemo(() => view.courses.flatMap(c => periods.filter(p => pupil.cells[c.code]?.[p.code] !== undefined && !given(pupil.cells[c.code][p.code]))
-    .map(p => `${c.code}|${p.code}`)), [view.courses, periods, pupil]);
+  const isLocked = (c: string, p: string) => locked.has(`${pupil.student_id}|${c}|${p}`);
+  const order = useMemo(() => view.courses.flatMap(c => periods.filter(p => pupil.cells[c.code]?.[p.code] !== undefined && !isLocked(c.code, p.code))
+    .map(p => `${c.code}|${p.code}`)), [view.courses, periods, pupil, locked]);
   const next = (key: string) => { const i = order.indexOf(key); inputs.current[i + 1]?.focus(); inputs.current[i + 1]?.select(); };
   async function save(course: string, period: string, raw: string) {
     const key = `${course}|${period}`; const value = raw.trim().toLowerCase();
@@ -102,9 +106,9 @@ function PupilPage({token, classId, view, chosen, index, head, onCell, onGo}: {t
         {periods.map(p => {
           const cell = pupil.cells[c.code]?.[p.code]; const key = `${c.code}|${p.code}`; const max = c.max[p.code];
           if (cell === undefined || !max) return <span key={p.code} role="cell" className="prs-none">—</span>;
-          if (given(cell)) return <span key={p.code} role="cell" className={`prs-given ${cell!.status === 'NOTE' && cell!.value !== null && cell!.value * 2 < max ? 'red' : ''}`}
+          if (isLocked(c.code, p.code)) return <span key={p.code} role="cell" className={`prs-given ${cell!.status === 'NOTE' && cell!.value !== null && cell!.value * 2 < max ? 'red' : ''}`}
             title="Déjà dans EduSync : gardée">{shown(cell)}<small>/{max}</small></span>;
-          const i = ++k; const t = text[key] ?? ''; const n = /^\d+$/.test(t) ? Number(t) : null;
+          const i = ++k; const t = text[key] ?? shown(cell); const n = /^\d+$/.test(t) ? Number(t) : null;
           return <span key={p.code} role="cell" className={`prs-cell prs-${state[key] ?? 'idle'}`}>
             <input ref={el => { inputs.current[i] = el; }} inputMode="numeric" enterKeyHint="next" maxLength={3} autoComplete="off" value={t}
               className={n !== null && n * 2 < max ? 'red' : ''} aria-label={`${c.label} — ${p.label}, sur ${max}`}
