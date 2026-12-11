@@ -6,18 +6,20 @@ import {join} from 'node:path';
 import {LoginPage} from './pages/login';
 
 export type School = {
-  accounts: Record<'prefet' | 'titulaire', {email: string; password: string}>;
+  accounts: Record<'prefet' | 'titulaire' | 'discipline', {email: string; password: string}>;
   classes: Record<string, {id: string; ref: string; pupils: string[]; course_labels: string[]}>;
   typed: {class: string; pupil: string; course_label: string; value: number; max: number};
   left_missing: {class: string; pupil: string};
   prefet_classes: string[]; titulaire_proclaims: string[];
   deliberation: {class: string; owes_fees: string; raised: string[]; echec: string; repechage: string};
   model_change: {class: string}; e13: {class: string; percents: Record<string, number>};
+  marks: {class: string; pupils: string[]; absent_course: string; paste_course: string; catch_up_course: string; catch_up_pupil: string; conflict_course: string};
+  cancel: {proclaim: string; deliberation: string; e13: string; e13_percents: Record<string, number>};
 };
 export const school: School = JSON.parse(readFileSync(process.env.ROBOT_ACCOUNTS || 'bulletin-accounts.json', 'utf8'));
 const OUT = process.env.ROBOT_OUT || 'robot-bulletins';
 
-type Fixtures = {phone: (role: 'prefet' | 'titulaire', tag: string) => Promise<Page>};
+type Fixtures = {phone: (role: 'prefet' | 'titulaire' | 'discipline', tag: string) => Promise<Page>};
 export const test = base.extend<Fixtures>({
   phone: async ({browser, playwright}, use, testInfo) => {
     const opened: {page: Page; live: number; tag: string}[] = [];
@@ -74,8 +76,11 @@ export async function phoneQuality(page: Page, screen: string) {
     const scope = document.querySelector('.pg') || document.body;
     const small = [...scope.querySelectorAll('button, select, input:not([type=checkbox]):not([type=radio])')].filter(vis)
       .filter(e => e.getBoundingClientRect().height < 40).map(e => (e.getAttribute('aria-label') || (e as HTMLElement).innerText || e.tagName).trim().slice(0, 30));
-    return {overflow: document.documentElement.scrollWidth - W, small: [...new Set(small)].slice(0, 6)};
+    const scroller = (el: Element) => { for (let e = el.parentElement; e && e !== document.body; e = e.parentElement) { const ox = getComputedStyle(e).overflowX; if (ox === 'auto' || ox === 'scroll') return true; } return false; };
+    const wide = [...scope.querySelectorAll('*')].filter(e => vis(e) && e.getBoundingClientRect().right > W + 1 && !scroller(e))
+      .map(e => `${e.tagName.toLowerCase()}.${String((e as HTMLElement).className || '').split(' ')[0]} « ${((e as HTMLElement).innerText || '').trim().slice(0, 30)} »`);
+    return {overflow: document.documentElement.scrollWidth - W, small: [...new Set(small)].slice(0, 6), wide: [...new Set(wide)].slice(-4)};
   });
-  expect.soft(m.overflow, `${screen} : rien ne déborde sur le côté du téléphone`).toBeLessThanOrEqual(1);
+  expect.soft(m.overflow, `${screen} : rien ne déborde sur le côté du téléphone — dépasse : ${m.wide.join(' | ')}`).toBeLessThanOrEqual(1);
   expect.soft(m.small, `${screen} : boutons et cases assez grands pour le doigt (≥ 40 px)`).toEqual([]);
 }

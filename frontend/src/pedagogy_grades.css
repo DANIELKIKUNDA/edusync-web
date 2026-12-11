@@ -145,7 +145,9 @@ div.pgr-conflict .ui-btn{min-height:44px}
 .pgb-missing h3{display:flex;align-items:center;gap:8px;margin:0;font-size:15px;color:var(--es-ink)}
 .pgb-missing ul{list-style:none;margin:0;padding:0;display:grid;gap:10px}
 .pgb-missing li{display:grid;gap:4px}.pgb-missing li small{color:var(--es-muted);font-size:13px}
-.pgb-gaps{display:flex;flex-wrap:wrap;gap:6px}.pgb-gaps .ui-btn{min-height:40px}
+.pgb-gaps{display:flex;flex-wrap:wrap;gap:6px;min-width:0}.pgb-gaps .ui-btn{min-height:40px}
+/* 11/12/2026 (robot, téléphone 360 px) : un long « Donner : cours · période » passe à la ligne au lieu de faire déborder la page */
+.pgb-missing,.pgb-missing li{min-width:0}.pgb-gaps .ui-btn,.pgb-gap{max-width:100%;white-space:normal;text-align:left;overflow-wrap:anywhere}
 .pgb-gap{display:inline-flex;flex-direction:column;padding:6px 10px;border-radius:10px;border:1px solid var(--es-line);font-size:12.5px;color:var(--es-ink)}
 .pgb-gap em{font-style:normal;color:var(--es-muted);font-size:11.5px}
 .pgb-ok{display:flex;align-items:center;gap:8px;margin:4px 0;color:var(--es-ok, var(--es-ink));font-weight:600}
@@ -223,3 +225,7 @@ div.pgr-conflict .ui-btn{min-height:44px}
 .prp-mine button span{flex:1;display:grid}.prp-mine small{color:var(--es-muted);font-size:13px}
 .pdl-pick{display:flex;flex-wrap:wrap;gap:4px 14px;margin:0;padding:8px 10px;border-radius:10px;border:1px solid var(--es-line)}
 .pdl-pick legend{font-size:13.5px;font-weight:600;color:var(--es-ink)}
+/* 11/12/2026 — ajuster la conduite : gros boutons − / + pour le doigt */
+.pcd-adjust{display:flex;align-items:center;justify-content:center;gap:16px;margin:8px 0 14px}
+.pcd-adjust .es-btn{min-width:64px;min-height:52px;font-size:1.15rem;font-weight:700}
+.pcd-adjust output{display:flex;flex-direction:column;align-items:center;min-width:90px}.pcd-adjust output b{font-size:1.6rem}

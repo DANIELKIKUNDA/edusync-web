@@ -119,13 +119,13 @@ function Timeline({periods, year, gaps}: {periods: {code: string; starts_on: str
   </div>;
 }
 
-export function ReasonDialog({title, hint, onClose, onConfirm}: {title: string; hint: string; onClose: () => void; onConfirm: (reason: string) => void | Promise<void>}) {
+export function ReasonDialog({title, hint, onClose, onConfirm, placeholder = 'Ex. : vacances déplacées par la province'}: {title: string; hint: string; onClose: () => void; onConfirm: (reason: string) => void | Promise<void>; placeholder?: string}) {
   const [reason, setReason] = useState(''); const [error, setError] = useState('');
   return <Modal title={title} onClose={onClose}>
     <form className="es-form" onSubmit={e => { e.preventDefault(); if (reason.trim().length < 5) { setError('Écrivez le motif en quelques mots.'); return; } void onConfirm(reason.trim()); }} noValidate>
       <p className="es-hint">{hint}</p>
       <label htmlFor="pc-reason">Motif *</label>
-      <textarea id="pc-reason" rows={3} maxLength={500} value={reason} onChange={e => setReason(e.target.value)} placeholder="Ex. : vacances déplacées par la province"/>
+      <textarea id="pc-reason" rows={3} maxLength={500} value={reason} onChange={e => setReason(e.target.value)} placeholder={placeholder}/>
       {error && <div className="es-alert es-alert-bad" role="alert">{error}</div>}
       <div className="es-modal-foot"><button type="button" className="es-btn es-btn-ghost" onClick={onClose}>Annuler</button><button className="es-btn es-btn-primary">Confirmer</button></div>
     </form>

@@ -144,7 +144,8 @@ with ENGINE.connect() as c:
     # « Le bulletin de cette année est arrivé »
     mc = accounts["model_change"]
     ref = classes[mc["class"]]["ref"]
-    ch = q("SELECT id,status FROM pedagogy_model_changes WHERE ref_class_code=:r AND school_id=(SELECT school_id FROM school_classes WHERE id=:c) ORDER BY opened_at DESC LIMIT 1",
+    # the weight change of the year scenario: the first change of this class's model (later scenarios add others, one abandoned)
+    ch = q("SELECT id,status FROM pedagogy_model_changes WHERE ref_class_code=:r AND school_id=(SELECT school_id FROM school_classes WHERE id=:c) ORDER BY opened_at LIMIT 1",
            r=ref, c=cid[mc["class"]]).first()
     check(f"nouveau bulletin de l'État pour la {mc['class']} : appliqué", ch and ch[1] == "APPLIED", ch)
     conv = q("SELECT count(*), count(*) FILTER (WHERE new_value = round(old_value::numeric * new_max / old_max)) FROM pedagogy_grade_conversions WHERE change_id=:i",
@@ -172,6 +173,40 @@ with ENGINE.connect() as c:
     check("2e délibération validée", 2 in rounds, sorted(rounds))
     check(f"2e délibération : {d['repechage']} (60 %) a réussi", two.get(d["repechage"], {}).get("decision") == "A_REUSSI", two.get(d["repechage"], {}).get("decision"))
     check(f"2e délibération : {d['owes_fees']} (règle financière) a réussi", two.get(d["owes_fees"], {}).get("decision") == "A_REUSSI", two.get(d["owes_fees"], {}).get("decision"))
+    # 11/12/2026 — every other case played on the phone
+    mk, cn = accounts.get("marks"), accounts.get("cancel")
+    if mk:
+        b_id = cid[mk["class"]]
+        course = lambda label: q("SELECT code FROM ref_courses WHERE label=:l ORDER BY code LIMIT 1", l=label).scalar()
+        st = q("""SELECT g.status FROM pedagogy_grades g WHERE g.class_id=:c AND g.student_id=:s AND g.period_code='P1'
+                  AND g.course_code IN (SELECT code FROM ref_courses WHERE label=:l)""", c=b_id, s=ids[mk["pupils"][1]], l=mk["absent_course"]).scalar()
+        check(f"« Abs. » enregistré pour {mk['pupils'][1]} (absent : cote manquante)", st == "ABSENT", st)
+        n = q("""SELECT count(*) FROM pedagogy_grades g WHERE g.class_id=:c AND g.period_code='P1' AND g.status='NOTE'
+                 AND g.course_code IN (SELECT code FROM ref_courses WHERE label=:l)""", c=b_id, l=mk["paste_course"]).scalar()
+        check(f"colonne collée : {len(mk['pupils'])} cotes de {mk['paste_course']} dans la base", n == len(mk["pupils"]), n)
+        v = q("""SELECT g.value FROM pedagogy_grades g WHERE g.class_id=:c AND g.student_id=:s AND g.period_code='P1'
+                 AND g.course_code IN (SELECT code FROM ref_courses WHERE label=:l)""", c=b_id, s=ids[mk["pupils"][2]], l=mk["conflict_course"]).scalar()
+        check("deux téléphones : la cote gardée est celle choisie au conflit (3)", v == 3, v)
+        n = q("""SELECT count(*) FROM pedagogy_grade_history h JOIN pedagogy_grades g ON g.id=h.grade_id WHERE g.class_id=:c AND g.student_id=:s
+                 AND h.source='RATTRAPAGE'""", c=b_id, s=ids[mk["catch_up_pupil"]]).scalar()
+        check(f"période clôturée : la case vide de {mk['catch_up_pupil']} donnée en rattrapage (tracé)", n > 0, n)
+        n = q("SELECT count(*) FROM notifications WHERE category='PEDAGOGIE' AND school_id=(SELECT school_id FROM school_classes WHERE id=:c)", c=b_id).scalar()
+        check("relance : l'enseignant a reçu sa liste dans sa cloche", n > 0, n)
+        n = q("""SELECT count(*) FROM pedagogy_conduct_facts f WHERE f.school_id=(SELECT school_id FROM school_classes WHERE id=:c) AND f.cancelled_at IS NOT NULL""", c=b_id).scalar()
+        check("conduite : un fait annulé avec motif (gardé dans l'historique)", n > 0, n)
+        n = q("SELECT count(*) FROM pedagogy_conduct_adjustments WHERE student_id=:s AND points=10", s=ids[mk["pupils"][3]]).scalar()
+        check(f"conduite : ajustement +10 de la discipline pour {mk['pupils'][3]}", n > 0, n)
+    if cn:
+        n = q("SELECT count(*) FROM pedagogy_proclamations WHERE class_id=:c AND status='CANCELLED' AND length(cancel_reason)>=5", c=cid[cn["proclaim"]]).scalar()
+        check(f"{cn['proclaim']} : proclamation annulée par la direction, motif gardé", n > 0, n)
+        found = q("SELECT status FROM pedagogy_deliberations WHERE class_id=:c", c=cid[cn["deliberation"]]).scalars().all()
+        check(f"{cn['deliberation']} : délibération validée puis annulée", "CANCELLED" in found and "APPLIED" not in found, found)
+        found = q("SELECT status FROM pedagogy_e13 WHERE class_id=:c", c=cid[cn["e13"]]).scalars().all()
+        check(f"{cn['e13']} : E13 appliqué puis annulé", found == ["CANCELLED"], found)
+        ref = classes[accounts["model_change"]["class"]]["ref"]
+        found = q("""SELECT status FROM pedagogy_model_changes WHERE ref_class_code=:r AND school_id=(SELECT school_id FROM school_classes WHERE id=:c)""",
+                 r=ref, c=cid[accounts["model_change"]["class"]]).scalars().all()
+        check("nouveau bulletin : deux changements appliqués, un abandonné", found.count("APPLIED") >= 2 and "CANCELLED" in found, found)
 last = [b for b in bulletins if class_of(b[2]) == accounts["deliberation"]["class"]]
 page = next((x for x in (last[-1][2] if last else []) if accounts["deliberation"]["repechage"] in x), "")
 check("bulletin après délibérations : « repêchage » écrit sur la page de l'État de l'élève repêché", "repêchage" in page.lower() or "repechage" in page.lower(), norm(page)[:120])

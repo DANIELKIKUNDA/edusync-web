@@ -168,7 +168,9 @@ def proclamation_state(class_id: UUID, actor: ActorContext = Depends(require_sch
                         "message": f"{rs.LABELS[code]} : {nc} élève{'s' if nc > 1 else ''} encore non classé{'s' if nc > 1 else ''}. "
                                    "Faites donner les cotes qui manquent, ou proclamez quand même : ils seront non classés sur la liste."}
     return {"class": {"id": str(class_id), "label": data["class"]["label"]},
-            "can_proclaim": bool(data["class"]["is_titular"]) or _direction_of(actor, section), "columns": columns, "next": todo}
+            "can_proclaim": bool(data["class"]["is_titular"]) or _direction_of(actor, section),
+            # 11/12/2026: the screen offers « Annuler la proclamation » to the direction only (the server checks again)
+            "can_cancel": _direction_of(actor, section), "columns": columns, "next": todo}
 
 
 @router.post("/proclamations/proclaim")

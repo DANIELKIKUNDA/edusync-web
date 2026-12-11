@@ -52,6 +52,23 @@ export class BulletinsPage {
     await expectPdf(p, 'fiche E13', () => panel.getByRole('button', {name: 'Fiche E13'}).click());
   }
 
+  /** The list as it was read (archive) — then the direction's exceptional cancellation, with a reason. */
+  async reprintProclamation() {
+    await expectPdf(this.page, 'liste proclamée réimprimée', () => this.page.getByRole('button', {name: 'Réimprimer la liste lue'}).click());
+  }
+  async cancelProclamation(reason: string) {
+    await this.page.getByRole('button', {name: 'Annuler la proclamation'}).click();
+    await this.page.getByLabel('Motif *').fill(reason);
+    await this.page.getByRole('button', {name: 'Confirmer'}).click();
+    await expect(this.page.getByRole('button', {name: /^Proclamer — /})).toBeVisible();
+  }
+  async cancelE13() {
+    const panel = this.page.getByRole('region', {name: 'Points E13'});
+    await panel.getByRole('button', {name: 'Annuler les points E13'}).click();
+    await this.page.getByRole('alertdialog', {name: 'Annuler les points E13'}).getByRole('button', {name: /Oui, annuler/}).click();
+    await expect(panel.getByRole('button', {name: 'Refaire les bulletins avec ces pourcentages'}).or(panel.getByRole('button', {name: /pourcentage.* à taper/}))).toBeVisible({timeout: 60_000});
+  }
+
   async openDeliberation() { await this.page.getByRole('button', {name: 'Ouvrir la délibération'}).click(); }
   async openModelChange() { await this.page.getByRole('button', {name: 'Le bulletin de cette année est arrivé'}).click(); }
 }
