@@ -91,6 +91,16 @@ const OFFLINE_WRITES: Array<[RegExp, string, string]> = [
   [/^\/api\/v1\/pedagogy\/grades\/cell$/, 'GRADE', 'Cote'],
   // 11/12/2026: « Reprise en cours d'année » — a recopied paper mark, same safe replay (the server never replaces a mark)
   [/^\/api\/v1\/pedagogy\/reprise\/cell$/, 'GRADE', 'Cote recopiée (reprise)'],
+  // 11/12/2026 (étape 3, partie 2): the end-of-year actions without network. The server checks every rule again on return
+  // and refuses a double (« déjà proclamée », « déjà validée », « déjà annulée »). The conduct adjustment stays online
+  // (not yet protected against a double).
+  [/^\/api\/v1\/pedagogy\/deliberations\/repechage$/, 'GRADE', 'Repêchage (%)'],
+  [/^\/api\/v1\/pedagogy\/proclamations\/proclaim$/, 'PEDAGOGY', 'Proclamation'],
+  [/^\/api\/v1\/pedagogy\/proclamations\/[0-9a-f-]{36}\/cancel$/, 'PEDAGOGY', 'Proclamation annulée'],
+  [/^\/api\/v1\/pedagogy\/deliberations\/(apply|second\/apply)$/, 'PEDAGOGY', 'Délibération'],
+  [/^\/api\/v1\/pedagogy\/deliberations\/[0-9a-f-]{36}\/cancel$/, 'PEDAGOGY', 'Délibération annulée'],
+  [/^\/api\/v1\/pedagogy\/e13\/apply$/, 'PEDAGOGY', 'Points E13'],
+  [/^\/api\/v1\/pedagogy\/e13\/[0-9a-f-]{36}\/cancel$/, 'PEDAGOGY', 'Points E13 annulés'],
   [/^\/api\/v1\/pedagogy\/conduct\/facts$/, 'CONDUCT', 'Fait de conduite'],
   [/^\/api\/v1\/pedagogy\/conduct\/facts\/batch$/, 'CONDUCT', 'Faits de conduite (groupe)'],
   [/^\/api\/v1\/communications\/templates$/, 'MESSAGE', 'Modèle de message'],

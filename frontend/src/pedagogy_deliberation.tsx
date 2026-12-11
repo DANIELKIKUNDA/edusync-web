@@ -6,6 +6,7 @@ import {friendlyError} from './platform/errors';
 import {NavGlyph} from './platform/nav_icons';
 import {Button, Skeleton} from './platform/ui';
 import {RepechagePanel} from './pedagogy_repechage';
+import {keptToast, wasKept} from './offline/kept';
 
 /* V2 — the first deliberation of the year (owner 2026-11-27, préfet des études: « la délibération se fait ensemble ; chaque
    école fixe ses critères »). One screen, in the order of the conseil de classe: the criteria → what EduSync proposes
@@ -116,13 +117,14 @@ export function DeliberationScreen({token, classId, label, onBack}: {token: stri
     || (o.decision === 'REPECHAGE' && !(o.repechage ?? data.pupils.find(p => p.student_id === sid)?.repechage ?? []).length));
   async function apply() {
     setBusy(true);
-    try { await applyDeliberation(token, {class_id: classId, exclude: [...excluded], overrides: Object.entries(overrides).map(([student_id, o]) => ({student_id, ...o}))});
+    try { const out = await applyDeliberation(token, {class_id: classId, exclude: [...excluded], overrides: Object.entries(overrides).map(([student_id, o]) => ({student_id, ...o}))});
+      if (wasKept(out)) { keptToast('Délibération'); setAsk(null); return; }
       toast.success('Délibération validée : les nouvelles cotes sont sur les bulletins.'); setAsk(null); setExcluded(new Set()); setOverrides({}); load(); }
     catch (e) { toast.error(friendlyError(e)); } finally { setBusy(false); }
   }
   async function cancel() {
     setBusy(true);
-    try { await cancelDeliberation(token, data!.applied!.id); toast.success('Délibération annulée : les cotes d’avant sont revenues.'); setAsk(null); load(); }
+    try { if (wasKept(await cancelDeliberation(token, data!.applied!.id))) { keptToast('Annulation de la délibération'); setAsk(null); return; } toast.success('Délibération annulée : les cotes d’avant sont revenues.'); setAsk(null); load(); }
     catch (e) { toast.error(friendlyError(e)); } finally { setBusy(false); }
   }
   const chips: [string, string, number][] = [['ALL', 'Tous', s.pupils], ['REUSSITE', 'Réussites', s.reussite], ['REPECHAGE', 'Repêchages', s.repechage],
