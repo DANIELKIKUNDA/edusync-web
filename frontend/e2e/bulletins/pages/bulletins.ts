@@ -81,7 +81,7 @@ export async function giveLateMarks(page: Page, pupil: string, value: string) {
   await row.getByRole('button', {name: /^Donner : /}).first().click();
   const cell = page.getByRole('textbox', {name: new RegExp(`^Cote de ${pupil}`)});
   await expect(cell).toBeVisible();
-  await expect(page.locator('.pgr-row').filter({has: cell})).toContainText('Arrivé après la période');
+  await expect.soft(page.locator('.pgr-row').filter({has: cell}), 'la ligne dit « Arrivé après la période »').toContainText('Arrivé après la période', {timeout: 5000});
   await cell.fill(value); await cell.press('Enter');
   await expect(page.locator('.pgr-row').filter({has: cell})).toHaveClass(/pgr-saved/);
   await page.locator('button.pgr-back').click();
