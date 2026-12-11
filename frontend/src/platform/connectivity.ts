@@ -45,6 +45,7 @@ function confirmedOffline(){
   return snap.state==='OFFLINE'||browserOffline();
 }
 const sleep=(ms:number)=>new Promise(r=>setTimeout(r,ms));
+export const REMEMBER_BUDGET_MS=1500;
 function retryable(input:RequestInfo|URL,init?:RequestInit){const method=(init?.method||((input as Request)?.method)||'GET').toUpperCase();if(method==='GET'||method==='HEAD')return true;const h=new Headers(init?.headers);return h.has('Idempotency-Key')}
 /* Owner, 2026-11-15: « Hors connexion » shown while online, cleared only by signing out. Root cause: the background renewal
    called refreshAccessSession() WITHOUT any time limit. On a network that silently stops answering (or a tab frozen by
@@ -171,7 +172,10 @@ export async function resilientFetch(input:RequestInfo|URL,init?:RequestInit):Pr
       const local=school?await packRead(url):null;if(local)return local;
       const cached=await cachedPlatformRead(url,scope);if(cached)return cached;
     }
-    if(read)await rememberPlatformRead(url,response,scope);return response;}
+    // 10/12/2026 (robot bulletins: pages « loading » forever while the server had answered in milliseconds): the copy kept
+    // on the device for offline work never holds the answer back — it has 1.5 s, then the screen shows the answer and the
+    // copy finishes in the background.
+    if(read)await Promise.race([rememberPlatformRead(url,response,scope).catch(()=>undefined),sleep(REMEMBER_BUDGET_MS)]);return response;}
   catch(error){
     // Connection lost during the write: the server may or may not have it — replaying the SAME key later is safe.
     // One failed request is not a lost network: the operation is kept / the read is answered from the device, but the whole

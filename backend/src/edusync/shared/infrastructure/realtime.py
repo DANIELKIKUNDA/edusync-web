@@ -14,6 +14,18 @@ from typing import AsyncIterator
 
 STREAM_MAX_SECONDS = 300   # the client reconnects with a fresh access token; a revoked session stops within 5 min
 HEARTBEAT_SECONDS = 20
+UNAVAILABLE_HOLD_SECONDS = 25   # Redis down: hold the (quiet) stream, then close — never a reconnect storm
+
+
+async def _unavailable(is_disconnected) -> AsyncIterator[bytes]:
+    """Redis unreachable (10/12/2026, robot bulletins: 184 000 reconnects in one run saturated the API). Say so, ask the
+    client to wait 30 s, and keep the connection open and quiet for a while instead of failing at once."""
+    yield b"retry: 30000\nevent: unavailable\ndata: {}\n\n"
+    started = time.monotonic()
+    while time.monotonic() - started < UNAVAILABLE_HOLD_SECONDS:
+        if await is_disconnected():
+            return
+        await asyncio.sleep(1)
 
 
 # Inboxes changed by the current request (automatic alerts). The live-changes middleware publishes them once the request has
@@ -53,7 +65,12 @@ async def inbox_events(redis_url: str, user_id, school_id, is_disconnected) -> A
     r = aioredis.Redis.from_url(redis_url, socket_connect_timeout=2)
     pubsub = r.pubsub()
     try:
-        await pubsub.subscribe(channel(user_id, school_id))
+        try:
+            await pubsub.subscribe(channel(user_id, school_id))
+        except Exception:  # noqa: BLE001 — Redis down: a calm answer, not a reconnect storm
+            async for chunk in _unavailable(is_disconnected):
+                yield chunk
+            return
         yield b"retry: 5000\nevent: ready\ndata: {}\n\n"
         started, last_beat = time.monotonic(), time.monotonic()
         while time.monotonic() - started < STREAM_MAX_SECONDS:
@@ -131,7 +148,12 @@ async def school_events(redis_url: str, school_id, is_disconnected) -> AsyncIter
     r = aioredis.Redis.from_url(redis_url, socket_connect_timeout=2)
     pubsub = r.pubsub()
     try:
-        await pubsub.subscribe(school_channel(school_id))
+        try:
+            await pubsub.subscribe(school_channel(school_id))
+        except Exception:  # noqa: BLE001 — Redis down: a calm answer, not a reconnect storm
+            async for chunk in _unavailable(is_disconnected):
+                yield chunk
+            return
         yield b"retry: 3000" + NL + b"event: ready" + NL + b"data: {}" + NL + NL
         started, last_beat = time.monotonic(), time.monotonic()
         while time.monotonic() - started < STREAM_MAX_SECONDS:

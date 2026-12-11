@@ -16,6 +16,33 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.9.1] — 2026-12-10
+
+### Corrigé
+- **Le « direct » ne boucle plus quand le service temps réel (Redis) est en panne** — trouvé par le robot bulletins :
+  l'écran se reconnectait sans pause (184 000 fois en un passage) et noyait le serveur ; les autres pages attendaient des
+  minutes. Le serveur répond maintenant « réessayez dans 30 s » et garde la connexion calme ; l'écran attend 2 s, 4 s,
+  8 s… jusqu'à 30 s. Même règle pour la cloche des notifications.
+- **Une page n'attend plus la copie gardée sur l'appareil** : chaque lecture attendait d'avoir rangé sa copie hors ligne
+  avant de s'afficher ; si l'appareil tardait, la page restait « en chargement » alors que le serveur avait répondu. La
+  copie a maintenant 1,5 s au plus, puis la réponse s'affiche (la copie se termine en arrière-plan).
+- **Bulletins › une classe : choisir la période déjà affichée ne bloque plus la page** — la page effaçait ses résultats
+  pour recharger la même période, et rien ne les rechargeait : elle restait « en chargement » (trouvé par le robot).
+
+### Ajouté
+- **Robot bulletins avant chaque fusion** (propriétaire, 10/12/2026 : « il faut des vrais tests réels ») : dans une base
+  jetable, une école d'essai fictive avec le module Pédagogie ; un vrai navigateur se connecte comme le titulaire, tape à
+  l'écran la cote qui manque, imprime les bulletins officiels et la liste de proclamation de sa classe du primaire et la
+  proclame ; puis comme le préfet, qui fait de même pour la classe des humanités (« Proclamer quand même » avec un élève
+  non classé). La vérification lit la base et chaque PDF : une page par élève, identité du bulletin, année en cours,
+  l'élève passé de « N.C. » à classé grâce à la cote tapée.
+- Le robot joue aussi **tous les cas de fin d'année**, en quatre temps comme dans une école : points **E13** de la 4e et
+  fiche E13 ; **« Le bulletin de cette année est arrivé »** pour la 3e (points changés, cotes converties, bulletin
+  reconstruit) ; **1re délibération** de la 2e (critères de la classe, règle financière, relèvements, un échec et un
+  repêchage décidés par le conseil) ; **% de repêchage** tapés par l'enseignant ; **2e délibération**. Chaque bulletin
+  est contrôlé : A4, une page par élève, identité, année en cours, MAXIMA GÉNÉRAUX en rouge ; une image de chaque bulletin
+  est gardée avec le résultat.
+
 ## [1.9.0] — 2026-12-10
 
 ### Ajouté — module Pédagogie (V2), lot 4 : bulletins

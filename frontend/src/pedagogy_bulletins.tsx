@@ -204,6 +204,9 @@ function ClassBulletins({token, item, canChangeModel, onBack}: {token: string; i
   const loadAvail = useCallback(() => { getBulletinAvailability(token, item.class_id).then(setAvail).catch(() => undefined); }, [token, item.class_id]);
   useEffect(loadAvail, [loadAvail]);
   useLive(['pedagogy'], load);
+  // 10/12/2026 (robot bulletins): choosing the column already shown emptied the results and nothing reloaded them — the page
+  // stayed « loading » for ever. Only a real change of column empties and reloads.
+  const pickColumn = (c: string) => { if (c === column) return; setData(null); setColumn(c); };
   async function proclaim() {
     setBusy('procl');
     try { await downloadProclamation(token, item.class_id, column, `proclamation-${fileOf(item.label)}-${column}.pdf`); }
@@ -241,14 +244,14 @@ function ClassBulletins({token, item, canChangeModel, onBack}: {token: string; i
         <small>Les totaux du bulletin suivent le programme de l’école : revoyez le programme dans « Programmes » pour qu’il redevienne l’officiel.</small>
       </div>}
     </div>
-    {procl && <ClassAssistant token={token} state={procl} column={column} onDone={load} onColumn={c => { setData(null); setColumn(c); }}/>}
+    {procl && <ClassAssistant token={token} state={procl} column={column} onDone={load} onColumn={pickColumn}/>}
     <E13Panel token={token} classId={item.class_id} label={item.label} onDone={load}/>
     <section className="pgb-delib" aria-label="Délibération"><div><b>Fin d’année : délibération</b>
       <small>Critères de l’école, relèvement, péréquation, repêchage — EduSync prépare, le conseil de classe décide.</small></div>
       <Button icon="users" onClick={() => setDelib(true)}>Ouvrir la délibération</Button></section>
     {missing && <MissingPanel data={missing} onGive={(course, period) => setGiving({course, period})}/>}
     <label className="pgb-col">Résultats de
-      <select value={column} onChange={e => { setData(null); setColumn(e.target.value); }}>
+      <select value={column} onChange={e => pickColumn(e.target.value)}>
         {data.columns.map(c => <option key={c.code} value={c.code}>{c.label}</option>)}</select></label>
     <div className="pgb-synth">
       <Button icon="print" disabled={!!busy || ranked.length + nc.length === 0} onClick={() => void proclaim()}>

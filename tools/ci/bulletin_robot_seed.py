@@ -1,0 +1,183 @@
+"""Robot bulletins — école d'essai FICTIVE dans une base PostgreSQL jetable (propriétaire, 10/12/2026 : « il faut des vrais
+tests réels »).
+
+Crée « ÉCOLE ROBOT BULLETINS » avec le module Pédagogie, l'identité du bulletin (code de l'État, commune, province
+éducationnelle), deux classes reliées au référentiel officiel (1re primaire, 1re Commerciale & Gestion), le calendrier et
+les programmes officiels validés, des élèves inventés et leurs cotes de la 1re période. Il manque volontairement :
+  * une cote en 1re A (le robot enseignant la tape à l'écran : l'élève doit passer de « non classé » à classé) ;
+  * une cote en 1re CG A (l'élève reste non classé : la proclamation doit demander « proclamer quand même ? »).
+Deux comptes avec un mot de passe NEUF tiré au hasard : le préfet des études et l'enseignant titulaire des deux classes.
+Les comptes et les cibles sont écrits dans le fichier donné en argument (dossier temporaire du runner, jamais le dépôt).
+
+    CI=true python tools/ci/bulletin_robot_seed.py "$RUNNER_TEMP/bulletin-accounts.json"
+
+Refuse toute base qui n'est pas sur 127.0.0.1 / localhost, et exige CI=true.
+"""
+from __future__ import annotations
+
+import json
+import os
+import secrets
+import sys
+import uuid
+from pathlib import Path
+
+URL = os.environ["EDUSYNC_OWNER_DATABASE_URL"]
+assert os.environ.get("CI") == "true", "CI jetable seulement"
+assert "127.0.0.1" in URL or "localhost" in URL, "Base distante interdite"
+
+from fastapi.testclient import TestClient  # noqa: E402
+from sqlalchemy import create_engine, text  # noqa: E402
+
+from edusync.bootstrap.app import create_app  # noqa: E402
+from edusync.bootstrap.dependencies import require_school_actor  # noqa: E402
+from edusync.modules.school_modules.application.service import grant_v1_modules  # noqa: E402
+from edusync.shared.application.context import ActorContext  # noqa: E402
+from edusync.shared.infrastructure.security import hash_password  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[2]
+REG = json.loads((ROOT / "contracts/CAPABILITY_REGISTRY.json").read_text(encoding="utf-8"))
+ALIAS = {c["code"]: c["alias_of"] for c in REG["capabilities"] if c.get("alias_of")}
+ENGINE = create_engine(URL, future=True)
+NAME = "ÉCOLE ROBOT BULLETINS"
+# The préfet is limited to the SECONDAIRE section (database rule, migration 0009); in primaire the titular proclaims.
+ROLES = {"prefet": ("PREFET_ETUDES", "SECTION", "SECONDAIRE"), "titulaire": ("ENSEIGNANT", "SCHOOL", None)}
+# (section, class label, level, option) — linked to the official referential by « accept suggestions »
+CLASSES = [("PRIMAIRE", "1re A", "P1", None), ("SECONDAIRE", "1re CG A", "H1", "CG"),
+           ("SECONDAIRE", "2e CG", "H2", "CG"),     # the whole year: 1st deliberation, financial rule, repêchage, 2nd deliberation
+           ("SECONDAIRE", "3e CG", "H3", "CG"),     # « Le bulletin de cette année est arrivé » (marks converted)
+           ("SECONDAIRE", "4e CG", "H4", "CG")]     # E13 points fixed by the titular
+PUPILS = {"1re A": [("KABONGO", "Amani", "M", .8), ("MUTOMBO", "Bora", "F", .7), ("ILUNGA", "Chiku", "F", .55), ("TSHIBANDA", "Dieu", "M", .4)],
+          "1re CG A": [("KASONGO", "Dunia", "M", .75), ("MWAMBA", "Eza", "F", .65), ("NGOY", "Fahari", "M", .5), ("BANZA", "Gloire", "F", .6)],
+          # ATOU succeeds but owes fees (financial rule); BOLA 48 % and CIBU 47 % are raised; DIKA 30 % is not deliberated
+          # (the conseil writes « Échec »); ELIKIA 44 % goes to repêchage by decision of the conseil.
+          "2e CG": [("ATOU", "Hope", "F", .62), ("BOLA", "Imani", "M", .48), ("CIBU", "Jolie", "F", .47), ("DIKA", "Kito", "M", .30),
+                    ("ELIKIA", "Lumbu", "F", .44)],
+          "3e CG": [("FURAHA", "Malaika", "F", .7), ("GANZA", "Neema", "M", .55), ("HERI", "Olive", "F", .45)],
+          "4e CG": [("IMANI", "Pendo", "M", .6), ("JABARI", "Rehema", "F", .5), ("KAMALI", "Safi", "M", .4)]}
+FULL_YEAR = {"2e CG"}                 # every column of the year (P1 … EX2); the other classes: the 1st period only
+WEAK_FIRST = {"BOLA", "CIBU"}         # one weaker course: the relèvement has somewhere to add points
+OWES_FEES = "ATOU"
+E13 = {"IMANI": 69, "JABARI": 64, "KAMALI": 52}
+TYPED = ("1re A", "KABONGO")          # the mark the teacher robot types on the screen
+LEFT_MISSING = ("1re CG A", "BANZA")  # stays missing: non classé → « proclamer quand même ? »
+
+
+def sql(cx, q: str, **p):
+    return cx.execute(text(q), p)
+
+
+def main(out_path: Path) -> None:
+    sid, yid = uuid.uuid4(), uuid.uuid4()
+    code = "ROBOT-" + uuid.uuid4().hex[:4].upper()
+    out: dict = {"school": NAME, "accounts": {}, "classes": {}, "typed": {}, "left_missing": {},
+                 "prefet_classes": ["1re CG A"], "titulaire_proclaims": ["1re A"],
+                 "deliberation": {"class": "2e CG", "owes_fees": OWES_FEES, "raised": sorted(WEAK_FIRST), "echec": "DIKA", "repechage": "ELIKIA"},
+                 "model_change": {"class": "3e CG"}, "e13": {"class": "4e CG", "percents": E13}}
+    with ENGINE.begin() as c:
+        sql(c, """INSERT INTO schools(id,code,name,address,city,province,phone,email,mineduc_code,commune,educational_province)
+                  VALUES(:i,:c,:n,'Av. du Robot 7','Lubumbashi','Haut-Katanga','+243 990 000 777','robot@exemple.test',
+                         '7-710625','Kampemba','HAUT-KATANGA 1')""", i=sid, c=code, n=NAME)
+        grant_v1_modules(c, sid)
+        sql(c, "INSERT INTO saas_entitlements(school_id,module_code,source,status,reason) VALUES(:s,'ACADEMIC','MANUAL','ACTIVE','robot bulletins')", s=sid)
+        sql(c, """INSERT INTO academic_years(id,school_id,code,label,start_date,end_date,status)
+                  VALUES(:i,:s,'2026-2027','2026-2027','2026-09-01','2027-07-01','ACTIVE')""", i=yid, s=sid)
+        sections, classes, options = {}, {}, {}
+        for sec, label, level, option in CLASSES:
+            if sec not in sections:
+                sections[sec] = uuid.uuid4()
+                sql(c, "INSERT INTO school_sections(id,school_id,code,label) VALUES(:i,:s,:c,:c)", i=sections[sec], s=sid, c=sec)
+            opt = None
+            if option and option not in options:
+                options[option] = uuid.uuid4()
+                sql(c, "INSERT INTO school_options(id,school_id,section_id,code,label) VALUES(:i,:s,:sec,:c,:c)", i=options[option], s=sid, sec=sections[sec], c=option)
+            opt = options.get(option)
+            classes[label] = uuid.uuid4()
+            sql(c, """INSERT INTO school_classes(id,school_id,academic_year_id,section_id,option_id,reference_code,code,label)
+                      VALUES(:i,:s,:y,:sec,:o,:r,:c,:c)""", i=classes[label], s=sid, y=yid, sec=sections[sec], o=opt, r=level, c=label)
+        pupils: dict = {}
+        for label, kids in PUPILS.items():
+            for last, first, gender, share in kids:
+                fam, pid = uuid.uuid4(), uuid.uuid4()
+                sql(c, "INSERT INTO families(id,school_id,code,display_name) VALUES(:i,:s,:c,:n)", i=fam, s=sid, c=f"F-{last}", n=f"Famille {last.title()}")
+                sql(c, """INSERT INTO students(id,school_id,family_id,matricule,last_name,middle_name,first_name,gender,birth_date,birth_place)
+                          VALUES(:i,:s,:f,:m,:l,'ROBOT',:fn,:g,'2015-03-12','Lubumbashi')""", i=pid, s=sid, f=fam, m=f"R-{last}", l=last, fn=first, g=gender)
+                sql(c, """INSERT INTO enrollments(id,school_id,student_id,academic_year_id,class_id,status,enrolled_on)
+                          VALUES(:i,:s,:st,:y,:c,'VALIDATED','2026-09-01')""", i=uuid.uuid4(), s=sid, st=pid, y=yid, c=classes[label])
+                pupils[(label, last)] = (pid, share)
+        actors = {}
+        for slug, (role, scope_type, scope_value) in ROLES.items():
+            email, password = f"robot-{slug}@exemple.test", secrets.token_urlsafe(18) + "#7a"
+            uid, mid = uuid.uuid4(), uuid.uuid4()
+            sql(c, "INSERT INTO users(id,email,full_name,password_hash,active,version) VALUES(:i,:e,:n,:h,true,1)",
+                i=uid, e=email, n=f"Robot {role.replace('_', ' ').title()}", h=hash_password(password))
+            sql(c, "INSERT INTO school_memberships(id,school_id,user_id,active,version) VALUES(:i,:s,:u,true,1)", i=mid, s=sid, u=uid)
+            rid = sql(c, "SELECT id FROM rbac_roles WHERE code=:c AND school_id IS NULL", c=role).scalar_one()
+            a = sql(c, """INSERT INTO rbac_assignments(user_id,role_id,school_id,membership_id,active,reason)
+                          VALUES(:u,:r,:s,:m,true,'robot bulletins') RETURNING id""", u=uid, r=rid, s=sid, m=mid).scalar_one()
+            sql(c, "INSERT INTO rbac_assignment_scopes(assignment_id,scope_type,scope_value) VALUES(:a,:t,:v)", a=a, t=scope_type, v=scope_value)
+            caps = set(REG["standard_roles"][role]["capabilities"])
+            caps |= {ALIAS[x] for x in caps if x in ALIAS}
+            actors[slug] = ActorContext(user_id=uid, school_id=sid, membership_id=mid, permissions=frozenset(caps),
+                                        capability_scopes=tuple((x, "SCHOOL", None) for x in sorted(caps)))   # set-up only, whole school
+            out["accounts"][slug] = {"email": email, "password": password, "school_code": code}
+
+    # The direction's set-up through the real API, school-wide as in the CI tests (préfet + primary director's work).
+    app = create_app()
+    current = {"a": actors["prefet"]}
+    app.dependency_overrides[require_school_actor] = lambda: current["a"]
+    with TestClient(app, raise_server_exceptions=False) as api:
+        def ok(r, what):
+            assert r.status_code in (200, 201), f"{what} : {r.status_code} {r.text[:300]}"
+            return r.json()
+        ok(api.post("/api/v1/pedagogy/class-links/accept-suggestions"), "classes reliées")
+        ok(api.post("/api/v1/pedagogy/programmes/adopt-official", json={}), "programmes officiels")
+        for cal in ok(api.get("/api/v1/pedagogy/calendars"), "calendriers")["calendars"]:
+            ok(api.put(f"/api/v1/pedagogy/calendars/{cal['structure']}", json={"periods": [{k: p[k] for k in ("code", "starts_on", "ends_on")} for p in cal["periods"]]}), "calendrier")
+            ok(api.post(f"/api/v1/pedagogy/calendars/{cal['structure']}/validate"), "calendrier validé")
+        teacher = str(actors["titulaire"].membership_id)
+        for label, cid in classes.items():
+            ok(api.post(f"/api/v1/pedagogy/teaching/{cid}/assign-all", json={"membership_id": teacher}), f"cours de la {label}")
+            ok(api.put(f"/api/v1/pedagogy/teaching/{cid}/titular", json={"membership_id": teacher}), f"titulaire de la {label}")
+
+    with ENGINE.begin() as c:
+        for label, cid in classes.items():
+            lines = sql(c, """SELECT l.course_code,k.label,l.calculable,l.taught,l.max_p1,l.max_p2,l.max_ex1,l.max_p3,l.max_p4,l.max_ex2
+                FROM pedagogy_programme_lines l JOIN ref_courses k ON k.code=l.course_code
+                JOIN pedagogy_programmes p ON p.id=l.programme_id JOIN pedagogy_class_links lk ON lk.ref_class_code=p.ref_class_code AND lk.school_id=p.school_id
+                WHERE lk.class_id=:c AND p.status='VALIDATED' AND l.taught ORDER BY l.sort_order""", c=cid).mappings().all()
+            calc = [x for x in lines if x["calculable"] and (x["max_p1"] or 0) > 0]
+            assert len(calc) >= 5, f"{label} : programme officiel absent ({len(calc)} cours)"
+            ref = sql(c, "SELECT ref_class_code FROM pedagogy_class_links WHERE class_id=:c", c=cid).scalar_one()
+            out["classes"][label] = {"id": str(cid), "ref": ref, "courses": len(calc), "pupils": [k[0] for k in PUPILS[label]],
+                                     "course_labels": [x["label"] for x in calc]}
+            columns = (("P1", "max_p1"), ("P2", "max_p2"), ("EX1", "max_ex1"), ("P3", "max_p3"), ("P4", "max_p4"), ("EX2", "max_ex2")) \
+                if label in FULL_YEAR else (("P1", "max_p1"),)
+            for last, *_ in PUPILS[label]:
+                pid, share = pupils[(label, last)]
+                for i, line in enumerate(lines if label in FULL_YEAR else calc):
+                    if label not in FULL_YEAR and i == 0 and (label, last) in (TYPED, LEFT_MISSING):
+                        key = "typed" if (label, last) == TYPED else "left_missing"
+                        out[key] = {"class": label, "class_id": str(cid), "pupil": last, "student_id": str(pid), "course_code": line["course_code"],
+                                    "course_label": line["label"], "max": int(line["max_p1"]), "value": int(line["max_p1"]) * 3 // 4}
+                        continue
+                    r = share - (.12 if i == 0 and last in WEAK_FIRST else 0)
+                    for per, col in columns:
+                        mx = int(line[col] or 0)
+                        if not mx:
+                            continue
+                        sql(c, """INSERT INTO pedagogy_grades(school_id,academic_year_id,class_id,student_id,course_code,period_code,status,value,max_value,entered_by)
+                                  VALUES(:s,:y,:c,:st,:k,:p,'NOTE',:v,:mx,:m)""", s=sid, y=yid, c=cid, st=pid, k=line["course_code"], p=per,
+                            v=min(mx, round(mx * r)), mx=mx, m=actors["titulaire"].membership_id)
+        # the financial rule needs a real debt: ATOU's minerval of September is overdue
+        enr = sql(c, "SELECT e.id FROM enrollments e JOIN students s ON s.id=e.student_id WHERE e.school_id=:s AND s.last_name=:l",
+                  s=sid, l=OWES_FEES).scalar_one()
+        sql(c, """INSERT INTO finance_charges(id,school_id,enrollment_id,label,currency,net_amount,paid_amount,due_date)
+                  VALUES(:i,:s,:e,'Minerval — Septembre','CDF',50000,10000,'2026-09-30')""", i=uuid.uuid4(), s=sid, e=enr)
+        out["pupil_ids"] = {last: str(pid) for (label, last), (pid, _) in pupils.items()}
+    out_path.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(f"École robot bulletins {code} : " + ", ".join(f"{k} ({v['ref']}, {v['courses']} cours)" for k, v in out["classes"].items()))
+
+
+if __name__ == "__main__":
+    main(Path(sys.argv[1]))
