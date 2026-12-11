@@ -1,0 +1,250 @@
+{
+  "config": {
+    "argv": [
+      "C:\\Program Files\\nodejs\\node.exe",
+      "C:\\Users\\cs-ap\\dev\\edusync-web\\frontend\\node_modules\\@playwright\\test\\cli.js",
+      "test",
+      "-c",
+      "e2e/playwright.config.ts",
+      "--list"
+    ],
+    "configFile": "C:\\Users\\cs-ap\\dev\\edusync-web\\frontend\\e2e\\playwright.config.ts",
+    "rootDir": "C:/Users/cs-ap/dev/edusync-web/frontend/e2e/bulletins",
+    "failOnFlakyTests": false,
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": null,
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {},
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "C:/Users/cs-ap/dev/edusync-web/frontend/e2e/robot-bulletins/playwright",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {},
+        "id": "telephone",
+        "name": "telephone",
+        "testDir": "C:/Users/cs-ap/dev/edusync-web/frontend/e2e/bulletins",
+        "testIgnore": [],
+        "testMatch": [
+          "**/*.@(spec|test).?(c|m)[jt]s?(x)"
+        ],
+        "timeout": 900000
+      }
+    ],
+    "filteredProjects": [
+      {
+        "grep": {},
+        "grepInvert": null,
+        "outputDir": "C:\\Users\\cs-ap\\dev\\edusync-web\\frontend\\e2e\\robot-bulletins\\playwright",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {},
+        "name": "telephone",
+        "testDir": "C:\\Users\\cs-ap\\dev\\edusync-web\\frontend\\e2e\\bulletins",
+        "snapshotDir": "C:\\Users\\cs-ap\\dev\\edusync-web\\frontend\\e2e\\bulletins",
+        "testIgnore": [],
+        "testMatch": "**/*.@(spec|test).?(c|m)[jt]s?(x)",
+        "timeout": 900000,
+        "use": {
+          "baseURL": "http://127.0.0.1:5380/",
+          "locale": "fr-FR",
+          "timezoneId": "Africa/Lubumbashi",
+          "trace": "retain-on-failure",
+          "screenshot": "only-on-failure",
+          "video": "off",
+          "actionTimeout": 20000,
+          "navigationTimeout": 60000,
+          "acceptDownloads": true,
+          "userAgent": "Mozilla/5.0 (Linux; Android 11; Pixel 5) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.8078.4 Mobile Safari/537.36",
+          "viewport": {
+            "width": 360,
+            "height": 740
+          },
+          "screen": {
+            "width": 393,
+            "height": 851
+          },
+          "deviceScaleFactor": 2,
+          "isMobile": true,
+          "hasTouch": true,
+          "defaultBrowserType": "chromium"
+        },
+        "dependencies": [],
+        "ignoreSnapshots": false,
+        "__projectId": "telephone"
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list",
+        null
+      ],
+      [
+        "html",
+        {
+          "outputFolder": "robot-bulletins/rapport",
+          "open": "never"
+        }
+      ],
+      [
+        "json",
+        {
+          "outputFile": "robot-bulletins/resultats.json"
+        }
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "default",
+    "updateSourceMethod": "patch",
+    "version": "1.64.1",
+    "workers": 1,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "annee_scolaire.spec.ts",
+      "file": "annee_scolaire.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "1 — le titulaire : cote manquante, proclamation au primaire, points E13 de la 4e",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 900000,
+              "annotations": [
+                {
+                  "type": "serial",
+                  "location": {
+                    "file": "C:\\Users\\cs-ap\\dev\\edusync-web\\frontend\\e2e\\bulletins\\annee_scolaire.spec.ts",
+                    "line": 0,
+                    "column": 0
+                  }
+                }
+              ],
+              "expectedStatus": "passed",
+              "projectId": "telephone",
+              "projectName": "telephone",
+              "results": [],
+              "status": "skipped"
+            }
+          ],
+          "id": "df7183b34b4715662661-072294b786d1e0bcf3a8",
+          "file": "annee_scolaire.spec.ts",
+          "line": 12,
+          "column": 1
+        },
+        {
+          "title": "2 — le préfet : proclamer quand même, nouveau bulletin de l'État, 1re délibération",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 900000,
+              "annotations": [
+                {
+                  "type": "serial",
+                  "location": {
+                    "file": "C:\\Users\\cs-ap\\dev\\edusync-web\\frontend\\e2e\\bulletins\\annee_scolaire.spec.ts",
+                    "line": 0,
+                    "column": 0
+                  }
+                }
+              ],
+              "expectedStatus": "passed",
+              "projectId": "telephone",
+              "projectName": "telephone",
+              "results": [],
+              "status": "skipped"
+            }
+          ],
+          "id": "df7183b34b4715662661-afba5daa1a524bc075bf",
+          "file": "annee_scolaire.spec.ts",
+          "line": 40,
+          "column": 1
+        },
+        {
+          "title": "3 — le titulaire : les pourcentages de repêchage",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 900000,
+              "annotations": [
+                {
+                  "type": "serial",
+                  "location": {
+                    "file": "C:\\Users\\cs-ap\\dev\\edusync-web\\frontend\\e2e\\bulletins\\annee_scolaire.spec.ts",
+                    "line": 0,
+                    "column": 0
+                  }
+                }
+              ],
+              "expectedStatus": "passed",
+              "projectId": "telephone",
+              "projectName": "telephone",
+              "results": [],
+              "status": "skipped"
+            }
+          ],
+          "id": "df7183b34b4715662661-2899c6ed13fd2ea5ad5a",
+          "file": "annee_scolaire.spec.ts",
+          "line": 79,
+          "column": 1
+        },
+        {
+          "title": "4 — le préfet : 2e délibération et bulletins de fin d'année",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 900000,
+              "annotations": [
+                {
+                  "type": "serial",
+                  "location": {
+                    "file": "C:\\Users\\cs-ap\\dev\\edusync-web\\frontend\\e2e\\bulletins\\annee_scolaire.spec.ts",
+                    "line": 0,
+                    "column": 0
+                  }
+                }
+              ],
+              "expectedStatus": "passed",
+              "projectId": "telephone",
+              "projectName": "telephone",
+              "results": [],
+              "status": "skipped"
+            }
+          ],
+          "id": "df7183b34b4715662661-48088e5269ecc266f6d4",
+          "file": "annee_scolaire.spec.ts",
+          "line": 89,
+          "column": 1
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-12-11T05:43:52.906Z",
+    "duration": 100.33699999999999,
+    "expected": 0,
+    "skipped": 4,
+    "unexpected": 0,
+    "flaky": 0
+  }
+}

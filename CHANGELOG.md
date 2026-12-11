@@ -16,6 +16,15 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.9.2] — 2026-12-11
+
+### Changé
+- **Robot bulletins refait avec Playwright Test, joué sur un téléphone** (propriétaire, 11/12/2026 : « à chaque niveau
+  appliquer des vrais patterns » ; le module sera utilisé à 99 % sur téléphone). Une fiche par écran (connexion,
+  Pédagogie, Mes classes, Bulletins, délibération, nouveau bulletin de l'État), des repères comme une personne (rôle et
+  nom des boutons), une trace complète à chaque échec, un rapport lisible, Redis comme en vrai. Sur chaque écran, des
+  contrôles « qualité téléphone » : rien ne déborde sur le côté, boutons assez grands pour le doigt.
+
 ## [1.9.1] — 2026-12-10
 
 ### Corrigé
