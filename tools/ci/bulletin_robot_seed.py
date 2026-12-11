@@ -51,7 +51,8 @@ CLASSES = [("PRIMAIRE", "1re A", "P1", None), ("SECONDAIRE", "1re CG A", "H1", "
            # 11/12/2026 — every other case, one class each so that no scenario disturbs another:
            ("SECONDAIRE", "1re CG B", "H1", "CG"),  # marks: absent, pasted column, two phones, closed period, conduct
            ("SECONDAIRE", "2e CG B", "H2", "CG"),   # a deliberation validated then cancelled
-           ("SECONDAIRE", "4e CG B", "H4", "CG")]   # E13 applied then cancelled
+           ("SECONDAIRE", "4e CG B", "H4", "CG"),   # E13 applied then cancelled
+           ("SECONDAIRE", "1re CG C", "H1", "CG")]  # « Reprise en cours d'année »: no mark at all, the paper bulletins are recopied
 PUPILS = {"1re A": [("KABONGO", "Amani", "M", .8), ("MUTOMBO", "Bora", "F", .7), ("ILUNGA", "Chiku", "F", .55), ("TSHIBANDA", "Dieu", "M", .4)],
           "1re CG A": [("KASONGO", "Dunia", "M", .75), ("MWAMBA", "Eza", "F", .65), ("NGOY", "Fahari", "M", .5), ("BANZA", "Gloire", "F", .6)],
           # ATOU succeeds but owes fees (financial rule); BOLA 48 % and CIBU 47 % are raised; DIKA 30 % is not deliberated
@@ -62,7 +63,8 @@ PUPILS = {"1re A": [("KABONGO", "Amani", "M", .8), ("MUTOMBO", "Bora", "F", .7),
           "4e CG": [("IMANI", "Pendo", "M", .6), ("JABARI", "Rehema", "F", .5), ("KAMALI", "Safi", "M", .4)],
           "1re CG B": [("LUBALA", "Tumaini", "F", .7), ("MALU", "Upendo", "M", .55), ("NSIMBA", "Vumi", "F", .45), ("OMBENI", "Wema", "M", .6)],
           "2e CG B": [("PANDA", "Xavi", "M", .62), ("RUBEN", "Yema", "F", .48), ("SAFARI", "Zuri", "M", .30)],
-          "4e CG B": [("TAMBWE", "Ada", "F", .6), ("UMBA", "Baraka", "M", .5), ("VITA", "Cikuru", "F", .45)]}
+          "4e CG B": [("TAMBWE", "Ada", "F", .6), ("UMBA", "Baraka", "M", .5), ("VITA", "Cikuru", "F", .45)],
+          "1re CG C": [("WALE", "Dalia", "F", 0), ("YAV", "Enoch", "M", 0), ("ZOLA", "Fanny", "F", 0)]}
 FULL_YEAR = {"2e CG", "2e CG B"}                 # every column of the year (P1 … EX2); the other classes: the 1st period only
 WEAK_FIRST = {"BOLA", "CIBU"}         # one weaker course: the relèvement has somewhere to add points
 OWES_FEES = "ATOU"
@@ -83,7 +85,8 @@ def main(out_path: Path) -> None:
                  "deliberation": {"class": "2e CG", "owes_fees": OWES_FEES, "raised": sorted(WEAK_FIRST), "echec": "DIKA", "repechage": "ELIKIA"},
                  "model_change": {"class": "3e CG"}, "e13": {"class": "4e CG", "percents": E13},
                  "marks": {"class": "1re CG B"}, "cancel": {"proclaim": "1re CG B", "deliberation": "2e CG B", "e13": "4e CG B",
-                 "e13_percents": {"TAMBWE": 66, "UMBA": 58, "VITA": 51}}}
+                 "e13_percents": {"TAMBWE": 66, "UMBA": 58, "VITA": 51}},
+                 "reprise": {"class": "1re CG C"}}
     with ENGINE.begin() as c:
         sql(c, """INSERT INTO schools(id,code,name,address,city,province,phone,email,mineduc_code,commune,educational_province)
                   VALUES(:i,:c,:n,'Av. du Robot 7','Lubumbashi','Haut-Katanga','+243 990 000 777','robot@exemple.test',
@@ -164,6 +167,8 @@ def main(out_path: Path) -> None:
             columns = (("P1", "max_p1"), ("P2", "max_p2"), ("EX1", "max_ex1"), ("P3", "max_p3"), ("P4", "max_p4"), ("EX2", "max_ex2")) \
                 if label in FULL_YEAR else (("P1", "max_p1"),)
             for last, *_ in PUPILS[label]:
+                if label == "1re CG C":
+                    break                         # the school starts EduSync now: every past mark is still on paper
                 pid, share = pupils[(label, last)]
                 for i, line in enumerate(lines if label in FULL_YEAR else calc):
                     if label == "1re CG B" and (i == 1 or (i == 2 and last == PUPILS[label][0][0])):

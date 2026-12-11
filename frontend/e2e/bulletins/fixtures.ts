@@ -15,6 +15,7 @@ export type School = {
   model_change: {class: string}; e13: {class: string; percents: Record<string, number>};
   marks: {class: string; pupils: string[]; absent_course: string; paste_course: string; catch_up_course: string; catch_up_pupil: string; conflict_course: string};
   cancel: {proclaim: string; deliberation: string; e13: string; e13_percents: Record<string, number>};
+  reprise: {class: string};
 };
 export const school: School = JSON.parse(readFileSync(process.env.ROBOT_ACCOUNTS || 'bulletin-accounts.json', 'utf8'));
 const OUT = process.env.ROBOT_OUT || 'robot-bulletins';

@@ -207,6 +207,11 @@ with ENGINE.connect() as c:
         found = q("""SELECT status FROM pedagogy_model_changes WHERE ref_class_code=:r AND school_id=(SELECT school_id FROM school_classes WHERE id=:c)""",
                  r=ref, c=cid[accounts["model_change"]["class"]]).scalars().all()
         check("nouveau bulletin : deux changements appliqués, un abandonné", found.count("APPLIED") >= 2 and "CANCELLED" in found, found)
+    rp = accounts.get("reprise")
+    if rp:
+        n = q("""SELECT count(*) FROM pedagogy_grade_history h JOIN pedagogy_grades g ON g.id=h.grade_id
+                 WHERE g.class_id=:c AND h.source='REPRISE'""", c=cid[rp["class"]]).scalar()
+        check(f"reprise en cours d'année : les cotes recopiées à l'écran sont dans la base, tracées « REPRISE » (5)", n >= 5, n)
 last = [b for b in bulletins if class_of(b[2]) == accounts["deliberation"]["class"]]
 page = next((x for x in (last[-1][2] if last else []) if accounts["deliberation"]["repechage"] in x), "")
 check("bulletin après délibérations : « repêchage » écrit sur la page de l'État de l'élève repêché", "repêchage" in page.lower() or "repechage" in page.lower(), norm(page)[:120])

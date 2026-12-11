@@ -11,6 +11,7 @@ import {NavGlyph} from './platform/nav_icons';
 import {Button, Skeleton} from './platform/ui';
 import {ModelChangeDialog} from './pedagogy_model_change';
 import {ReasonDialog} from './pedagogy_calendar';
+import {RepriseScreen} from './pedagogy_reprise';
 
 /* V2 lot 4 — « Bulletins » (owner 2026-11-23: « des bulletins identiques aux vrais … utilisés comme archives ; l'enseignant
    va les utiliser pour remplir les bulletins cartonnés »). One task per screen: choose the class → see its results →
@@ -210,7 +211,7 @@ function ClassBulletins({token, item, canChangeModel, onBack}: {token: string; i
   const [column, setColumn] = useState('P1'); const [data, setData] = useState<ClassResults | null>(null);
   const [avail, setAvail] = useState<BulletinAvailability | null>(null); const [error, setError] = useState(''); const [busy, setBusy] = useState('');
   const [missing, setMissing] = useState<MissingMarks | null>(null); const [giving, setGiving] = useState<{course: string; period: string} | null>(null);
-  const [procl, setProcl] = useState<ProclamationState | null>(null); const [delib, setDelib] = useState(false);
+  const [procl, setProcl] = useState<ProclamationState | null>(null); const [delib, setDelib] = useState(false); const [reprise, setReprise] = useState(false);
   const load = useCallback(() => {
     getClassResults(token, item.class_id, column).then(setData).catch(e => setError(friendlyError(e)));
     getMissingMarks(token, item.class_id).then(setMissing).catch(() => setMissing(null));
@@ -236,6 +237,7 @@ function ClassBulletins({token, item, canChangeModel, onBack}: {token: string; i
   const head = <div className="pgb-head">
     <button type="button" className="pgr-back" onClick={onBack}><NavGlyph g="chevronLeft" size={18}/>Classes</button>
     <h3>{item.label}</h3></div>;
+  if (reprise) return <RepriseScreen token={token} classId={item.class_id} label={item.label} onBack={() => { setReprise(false); load(); }}/>;
   if (delib) return <DeliberationScreen token={token} classId={item.class_id} label={item.label} onBack={() => { setDelib(false); load(); }}/>;
   if (giving) return <GradeEntry token={token} classId={item.class_id} course={giving.course} period={giving.period} backLabel={item.label}
     onBack={() => { setGiving(null); load(); }}/>;
@@ -265,6 +267,10 @@ function ClassBulletins({token, item, canChangeModel, onBack}: {token: string; i
     <section className="pgb-delib" aria-label="Délibération"><div><b>Fin d’année : délibération</b>
       <small>Critères de l’école, relèvement, péréquation, repêchage — EduSync prépare, le conseil de classe décide.</small></div>
       <Button icon="users" onClick={() => setDelib(true)}>Ouvrir la délibération</Button></section>
+    {missing && missing.pupils.length > 0 && procl?.can_proclaim && <section className="pgb-reprise" aria-label="Reprise en cours d’année">
+      <b>Votre école a commencé EduSync en cours d’année ?</b>
+      <small>Recopiez les cotes des périodes passées depuis les bulletins papier, élève par élève, comme on lit le bulletin.</small>
+      <Button variant="primary" icon="doc" onClick={() => setReprise(true)}>Recopier les bulletins papier</Button></section>}
     {missing && <MissingPanel data={missing} onGive={(course, period) => setGiving({course, period})}/>}
     <label className="pgb-col">Résultats de
       <select value={column} onChange={e => pickColumn(e.target.value)}>

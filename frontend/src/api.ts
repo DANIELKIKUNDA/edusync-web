@@ -1000,6 +1000,15 @@ export async function applySecondDeliberation(token:string,body:{class_id:string
   return json<SecondRound>(await fetch(`${API}/pedagogy/deliberations/second/apply`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify(body)}),'Deuxième délibération refusée')}
 export function downloadProclamation(token:string,classId:string,column:string,fileName:string){
   return downloadPdf(token,'/pedagogy/proclamations/class.pdf',{class_id:classId,column},fileName,'Liste de proclamation indisponible')}
+/* 11/12/2026 — « Reprise en cours d'année »: the paper bulletins recopied pupil by pupil (titular / direction, past periods,
+   empty cells only). The cell goes to the device outbox without network (Idempotency-Key, safe replay). */
+export type RepriseCell={status:string|null;value:number|null;version:number|null}|null;
+export type RepriseView={class:{id:string;label:string;structure:string};periods:{code:string;label:string;closed:boolean}[];
+  courses:{code:string;label:string;max:Record<string,number>}[];pupils:{student_id:string;name:string;cells:Record<string,Record<string,RepriseCell>>;filled:number;total:number}[];empty:number};
+export async function getReprise(token:string,classId:string){return json<RepriseView>(await fetch(`${API}/pedagogy/reprise?class_id=${encodeURIComponent(classId)}`,{headers:auth(token)}),'Reprise indisponible')}
+export async function putRepriseCell(token:string,body:{class_id:string;student_id:string;course_code:string;period:string;input:string;expected_version?:number|null}){
+  const r=await fetch(`${API}/pedagogy/reprise/cell`,{method:'PUT',headers:{...mutationHeaders(token),'Content-Type':'application/json'},body:JSON.stringify(body)});
+  return json<{status:string|null;value:number|null;version:number|null;failing?:boolean;offline_queued?:boolean}>(r,'Cote non enregistrée')}
 /** 11/12/2026: the list as it was read (archive, identical) and the direction's exceptional cancellation, with a reason. */
 export function downloadProclamationArchive(token:string,proclamationId:string,fileName:string){
   return downloadPdf(token,`/pedagogy/proclamations/archives/${encodeURIComponent(proclamationId)}.pdf`,{},fileName,'Liste proclamée indisponible')}

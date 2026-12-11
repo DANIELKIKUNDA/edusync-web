@@ -1,0 +1,30 @@
+/* « Reprise en cours d'année » (11/12/2026) — mobile first: the paper bulletin of one pupil, ≥ 44 px targets, numeric keys. */
+.prs{display:grid;gap:12px;min-width:0}
+.prs-card{display:grid;gap:4px;padding:14px;border-radius:16px;border:1px solid var(--es-line);background:var(--es-surface)}
+.prs-card small{color:var(--es-muted);margin-bottom:4px}
+.prs-check{display:flex;align-items:center;gap:12px;min-height:48px;border-top:1px solid var(--es-line);font-size:15px}
+.prs-check input{width:22px;height:22px;accent-color:var(--es-primary,#1f4fd1)}
+.prs-note{margin:0;color:var(--es-muted);font-size:14px}.prs-note.ok{color:var(--es-ok,#16794a)}
+.prs-pupil{position:sticky;top:0;z-index:5;display:grid;gap:8px;padding:10px 0 8px;background:var(--es-bg)}
+.prs-pupil>div{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.prs-pupil b{font-size:17px}.prs-pupil small{color:var(--es-muted)}
+.prs-bar{display:block;height:8px;border-radius:9px;background:var(--es-line);overflow:hidden}.prs-bar span{display:block;height:100%;background:var(--es-ok,#16794a)}
+.prs-tip{margin:0;font-size:13.5px;color:var(--es-muted)}
+.prs-table{display:grid;gap:0;border:1px solid var(--es-line);border-radius:14px;background:var(--es-surface);overflow:hidden}
+.prs-row{display:grid;grid-template-columns:minmax(0,1fr) repeat(var(--prs-cols,3),58px);align-items:center;gap:4px;padding:6px 8px;border-top:1px solid var(--es-line)}
+.prs-row:first-child{border-top:0}
+.prs-th{font-size:11px;color:var(--es-muted);font-weight:600;text-align:center}.prs-th span:first-child{text-align:left}
+.prs-course{font-weight:600;font-size:14px;overflow-wrap:anywhere;min-width:0}
+.prs-cell,.prs-given,.prs-none{display:flex;flex-direction:column;align-items:center;gap:1px}
+.prs-cell input{width:54px;height:44px;border:1.5px solid var(--es-line);border-radius:10px;text-align:center;font-size:17px;font-weight:700;background:#fff;color:var(--es-ink)}
+.prs-cell input:focus{outline:none;border-color:var(--es-primary,#1f4fd1);box-shadow:0 0 0 3px rgba(31,79,209,.2)}
+.prs-cell input.red,.prs-given.red{color:var(--es-bad,#c62828)}
+.prs-saved input{border-color:var(--es-ok,#16794a)}.prs-queued input{border-color:var(--es-warn,#b45309)}.prs-error input{border-color:var(--es-bad,#c62828)}
+.prs-cell small,.prs-given small{font-size:10px;color:var(--es-muted)}
+.prs-given{font-weight:700;font-size:16px;color:var(--es-ink)}.prs-none{color:var(--es-muted)}
+.prs-save{display:flex;align-items:center;gap:6px;margin:0;font-size:12.5px;color:var(--es-ok,#16794a)}.prs-save.queued{color:var(--es-warn,#b45309)}
+.prs-nav{position:sticky;bottom:72px;display:grid;grid-template-columns:1fr 2fr;gap:8px;padding:8px 0;background:var(--es-bg)}
+.prs-nav .ui-btn{min-height:52px;font-size:16px}
+.prs-done{display:grid;justify-items:center;gap:2px;padding:18px;border-radius:16px;background:var(--es-surface);border:1px solid var(--es-line)}
+.prs-done b{font-size:40px;color:var(--es-ok,#16794a)}
+.pgb-reprise{display:grid;gap:8px;padding:12px;border-radius:14px;border:1px solid #c7d6ff;background:#f3f6ff}
+@media (min-width:720px){.prs{max-width:760px}.prs-row{grid-template-columns:minmax(0,1fr) repeat(var(--prs-cols,3),70px)}}
