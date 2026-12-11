@@ -12,6 +12,7 @@ import {Button, Skeleton} from './platform/ui';
 import {ModelChangeDialog} from './pedagogy_model_change';
 import {ReasonDialog} from './pedagogy_calendar';
 import {keptToast, wasKept} from './offline/kept';
+import {rememberOpenedClass} from './offline/pedagogy_sync';
 import {RepriseScreen} from './pedagogy_reprise';
 
 /* V2 lot 4 — « Bulletins » (owner 2026-11-23: « des bulletins identiques aux vrais … utilisés comme archives ; l'enseignant
@@ -225,6 +226,7 @@ function ClassBulletins({token, item, canChangeModel, onBack}: {token: string; i
   useEffect(load, [load]);
   const loadAvail = useCallback(() => { getBulletinAvailability(token, item.class_id).then(setAvail).catch(() => undefined); }, [token, item.class_id]);
   useEffect(loadAvail, [loadAvail]);
+  useEffect(() => rememberOpenedClass(item.class_id), [item.class_id]);
   useLive(['pedagogy'], load);
   // 10/12/2026 (robot bulletins): choosing the column already shown emptied the results and nothing reloaded them — the page
   // stayed « loading » for ever. Only a real change of column empties and reloads.

@@ -8,7 +8,12 @@
    refreshed every 15 minutes, never while offline. */
 import {useEffect} from 'react';
 
-const PAUSE_MS = 80, EVERY_MS = 15 * 60_000;
+const PAUSE_MS = 80, EVERY_MS = 15 * 60_000, DOCS_EVERY_MS = 2 * 60 * 60_000, RECENT_DAYS = 7;
+const RECENT_KEY = 'edusync.pedagogy.recent', DOCS_KEY = 'edusync.pedagogy.docs';
+const readMap = (key: string): Record<string, number> => { try { return JSON.parse(localStorage.getItem(key) || '{}') || {}; } catch { return {}; } };
+const writeMap = (key: string, value: Record<string, number>) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* private mode */ } };
+/** The class page records that it was opened: its documents are then prepared for offline printing (7 days). */
+export function rememberOpenedClass(classId: string) { const m = readMap(RECENT_KEY); m[classId] = Date.now(); writeMap(RECENT_KEY, m); }
 type ClassRef = {class_id: string};
 
 export function pedagogyScreens(classId: string, overColumns: string[]): string[] {
@@ -41,9 +46,10 @@ export function usePedagogyCopies(token: string, permissions: string[]) {
         for (const url of ['/api/v1/pedagogy/referential', '/api/v1/pedagogy/calendars', '/api/v1/pedagogy/conduct/classes',
           '/api/v1/pedagogy/conduct/scale']) void (await get(url)).body?.cancel().catch(() => undefined);
         const classes = new Map<string, ClassRef>();
+        const titular = new Set<string>();
         if (teacher) {
           const mine = await json('/api/v1/pedagogy/my-teaching');
-          for (const t of mine?.titular_of ?? []) classes.set(t.class_id, t);
+          for (const t of mine?.titular_of ?? []) { classes.set(t.class_id, t); titular.add(t.class_id); }
           void (await get('/api/v1/pedagogy/deliberations/repechage/mine')).body?.cancel().catch(() => undefined);
         }
         if (direction) {
@@ -52,7 +58,10 @@ export function usePedagogyCopies(token: string, permissions: string[]) {
           for (const url of ['/api/v1/pedagogy/class-links', '/api/v1/pedagogy/programmes', '/api/v1/pedagogy/teaching', '/api/v1/pedagogy/grades/missing'])
             void (await get(url)).body?.cancel().catch(() => undefined);
         }
-        for (const c of classes.values()) {
+        // the classes opened lately first (what the person is working on), then the others
+        const recent = readMap(RECENT_KEY), docsAt = readMap(DOCS_KEY), now = Date.now();
+        const ordered = [...classes.values()].sort((a, b) => (recent[b.class_id] ?? 0) - (recent[a.class_id] ?? 0));
+        for (const c of ordered) {
           if (!active) return;
           const state = await json(`/api/v1/pedagogy/proclamations/state?class_id=${encodeURIComponent(c.class_id)}`);
           const over = (state?.columns ?? []).filter((x: {over: boolean}) => x.over).map((x: {code: string}) => x.code);
@@ -61,13 +70,22 @@ export function usePedagogyCopies(token: string, permissions: string[]) {
           for (const url of pedagogyScreens(c.class_id, columns).slice(1)) void (await get(url)).body?.cancel().catch(() => undefined);
           // part 3: the ready copies of the documents (bulletins when the official model is ready, each proclamation list
           // of a period over, the fiche E13 of a 4e) — identical to the server's, printed offline from the device
-          const docs = (q: Record<string, string>) => `/api/v1/pedagogy/documents/offline-copy?${new URLSearchParams({class_id: c.class_id, ...q})}`;
-          const avail = await json(`/api/v1/pedagogy/bulletins/availability?class_id=${encodeURIComponent(c.class_id)}`);
-          if (avail?.ready) void (await get(docs({kind: 'bulletins'}))).body?.cancel().catch(() => undefined);
-          for (const col of over) void (await get(docs({kind: 'proclamation', column: col}))).body?.cancel().catch(() => undefined);
-          const e13 = await get(`/api/v1/pedagogy/e13?class_id=${encodeURIComponent(c.class_id)}`);
-          if (e13.ok) { void e13.body?.cancel().catch(() => undefined); void (await get(docs({kind: 'e13'}))).body?.cancel().catch(() => undefined); }
-          else void e13.body?.cancel().catch(() => undefined);
+          // Measured by the robot (11/12/2026): drawing every document of every class every 15 minutes saturated the server.
+          // Only the classes the person is titular of or opened these 7 days, at most every 2 hours, and only the lists of
+          // the periods proclaimed plus the last period over.
+          const wanted = titular.has(c.class_id) || (recent[c.class_id] ?? 0) > now - RECENT_DAYS * 86_400_000;
+          if (wanted && (docsAt[c.class_id] ?? 0) < now - DOCS_EVERY_MS) {
+            const docs = (q: Record<string, string>) => `/api/v1/pedagogy/documents/offline-copy?${new URLSearchParams({class_id: c.class_id, ...q})}`;
+            const avail = await json(`/api/v1/pedagogy/bulletins/availability?class_id=${encodeURIComponent(c.class_id)}`);
+            if (avail?.ready) void (await get(docs({kind: 'bulletins'}))).body?.cancel().catch(() => undefined);
+            const lists: string[] = (state?.columns ?? []).filter((x: {over: boolean; proclaimed: unknown}) => x.over && x.proclaimed).map((x: {code: string}) => x.code);
+            if (over.length) lists.push(over[over.length - 1]);
+            for (const col of [...new Set(lists)]) void (await get(docs({kind: 'proclamation', column: col}))).body?.cancel().catch(() => undefined);
+            const e13 = await get(`/api/v1/pedagogy/e13?class_id=${encodeURIComponent(c.class_id)}`);
+            if (e13.ok) { void e13.body?.cancel().catch(() => undefined); void (await get(docs({kind: 'e13'}))).body?.cancel().catch(() => undefined); }
+            else void e13.body?.cancel().catch(() => undefined);
+            docsAt[c.class_id] = Date.now(); writeMap(DOCS_KEY, docsAt);
+          }
           if (over.includes('TG')) for (const url of [`/api/v1/pedagogy/deliberations/criteria?class_id=${encodeURIComponent(c.class_id)}`,
             `/api/v1/pedagogy/deliberations/preview?class_id=${encodeURIComponent(c.class_id)}`]) void (await get(url)).body?.cancel().catch(() => undefined);
         }

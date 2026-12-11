@@ -7,8 +7,14 @@ test('sans réseau — le titulaire imprime les bulletins et la liste de proclam
   const page = await phone('titulaire', 'documents-hors-ligne');
   const b = new BulletinsPage(page);
   const cls = school.titulaire_proclaims[0];
+  const classId = school.classes[cls].id;
+  // the copy of this class's bulletins is ready when the device has read it (the class just opened comes first)
+  const ready = page.waitForResponse(r => r.url().includes('/pedagogy/documents/offline-copy') && r.url().includes('kind=bulletins')
+    && r.url().includes(classId) && r.ok(), {timeout: 240_000});
   await b.openClass(cls);
-  await page.waitForTimeout(40_000);                    // the background preparation, documents included
+  await page.reload();                                  // a new round of preparation, with this class remembered as opened
+  await ready;
+  await page.waitForTimeout(3_000)
   await page.context().setOffline(true);
   await b.openClass(cls);
   await test.step('réseau coupé : « Bulletins officiels de la classe »', async () => {

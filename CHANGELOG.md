@@ -24,6 +24,9 @@ seulement comme « compilation » pour le support.
   ses classes, fabriquée par les mêmes fonctions et avec les mêmes droits que l'impression normale (identique au pixel
   près). Sans réseau, il imprime cette copie et dit « Copie du … » : une cote donnée depuis, sans réseau, n'y est pas
   encore. Sans réseau, le bulletin d'un seul élève vient avec la copie de toute la classe.
+- **Économe pour le serveur** (mesuré par le robot : tout redessiner toutes les 15 minutes le saturait) : les documents
+  ne sont préparés que pour les classes dont on est titulaire ou qu'on a ouvertes ces 7 jours, au plus toutes les 2 heures
+  par classe, et seulement les listes des périodes proclamées et de la dernière période finie.
 - Serveur : `GET /pedagogy/documents/offline-copy` ; un essai sur vraie base (7 contrôles) ; le robot (téléphone)
   imprime bulletins et liste de proclamation le réseau coupé.
 
