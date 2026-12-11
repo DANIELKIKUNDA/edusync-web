@@ -24,7 +24,7 @@ export const test = base.extend<Fixtures>({
     await use(async (role, tag) => {
       const ctx = await browser.newContext({...testInfo.project.use});
       const page = await ctx.newPage();
-      const entry = {page, live: 0, tag}; opened.push(entry);
+      const entry = {page, live: 0, tag}; opened.push(entry); (page as any).__tag = tag;
       const dir = join(OUT, tag); mkdirSync(dir, {recursive: true});
       let n = 0;
       const keep = async (buf: Buffer, what: string) => {
@@ -48,13 +48,22 @@ export const test = base.extend<Fixtures>({
 });
 export {expect};
 
-/** Names the next PDF received (kept as <n>-<what>.pdf). */
+/** The next PDF the click gives — shown in the page, or downloaded as a file (what a phone does): a real PDF, kept. */
 export const expectPdf = async (page: Page, what: string, click: () => Promise<unknown>) => {
   (page as any).__what = what;
-  const pdf = page.waitForResponse(r => (r.headers()['content-type'] || '').includes('application/pdf'), {timeout: 60_000});
+  const viaFile = page.waitForEvent('download', {timeout: 60_000}).then(async d => {
+    const path = await d.path(); const buf = path ? readFileSync(path) : Buffer.alloc(0);
+    const dir = join(OUT, (page as any).__tag || 'pdf'); mkdirSync(dir, {recursive: true});
+    writeFileSync(join(dir, `dl-${what.replace(/[^\p{L}\p{N}]+/gu, '_').slice(0, 70)}.pdf`), buf);
+    return buf;
+  });
+  const viaPage = page.waitForResponse(r => (r.headers()['content-type'] || '').includes('application/pdf'), {timeout: 60_000})
+    .then(r => r.body().catch(() => Buffer.alloc(0)));
   await click();
-  const r = await pdf;
-  expect((await r.body()).subarray(0, 5).toString(), `${what} : un vrai PDF`).toBe('%PDF-');
+  // a downloaded file's response has no readable body here: the download itself is the document
+  const first = await Promise.any([viaFile, viaPage.then(b => (b.length ? b : viaFile))]);
+  expect(first.subarray(0, 5).toString(), `${what} : un vrai PDF`).toBe('%PDF-');
+  viaFile.catch(() => undefined); viaPage.catch(() => undefined);
 };
 
 /** « Qualité téléphone » of the screen as a person sees it — soft: reported, never stops the scenario. */

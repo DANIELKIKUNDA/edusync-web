@@ -7,7 +7,8 @@ import {BulletinsPage} from './pages/bulletins';
 import {DeliberationPage} from './pages/deliberation';
 import {ModelChangeDialog} from './pages/model_change';
 
-test.describe.configure({mode: 'serial'});
+// One worker keeps the order of the school year; a failure in one time does not hide what the next times would show.
+test.describe.configure({mode: 'default'});
 
 test('1 — le titulaire : cote manquante, proclamation au primaire, points E13 de la 4e', async ({phone}) => {
   const page = await phone('titulaire', 'titulaire-1');
