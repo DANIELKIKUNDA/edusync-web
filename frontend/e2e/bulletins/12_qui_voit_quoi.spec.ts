@@ -9,7 +9,7 @@ test('qui voit quoi — « Collaboratif » : le titulaire voit qui est en ordre,
     const nav = admin.getByRole('navigation', {name: 'Navigation rapide'}).getByRole('button', {name: 'Paramètres'});
     if (await nav.isVisible().catch(() => false)) await nav.click();
     else { await admin.getByRole('button', {name: 'Tous les modules'}).click(); await admin.getByRole('dialog', {name: 'Menu EduSync'}).getByRole('button', {name: 'Paramètres', exact: true}).click(); }
-    await admin.getByText('Qui voit quoi', {exact: true}).first().click();
+    await admin.getByText('Qui voit quoi', {exact: true}).locator('visible=true').first().click();   // the phone's card, not the hidden desktop tab
     await admin.getByRole('region', {name: 'Modèles prêts'}).getByRole('button', {name: /Collaboratif/}).click();
     await expect(admin.getByRole('region', {name: 'Modèles prêts'}).getByRole('button', {name: /Collaboratif/})).toContainText('Choisi');
     await phoneQuality(admin, 'Qui voit quoi');
