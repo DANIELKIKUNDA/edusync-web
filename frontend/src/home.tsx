@@ -9,7 +9,7 @@ import {ALL_DOMAINS,useLive} from './platform/live';
 import {setFinanceTarget,type FinanceTarget} from './finance_nav';
 import {auditActionLabel} from './platform/labels';
 import {displayTitle} from './platform/format';
-import {ClassStandingCard, MyClassCard} from './class_standing';
+import {ClassStandingCard, ConductWeekCard, MyClassCard, MyCoursesCard} from './class_standing';
 import {Button,Card,EmptyState,PageHeader,ProgressJourney,Section,Skeleton,StatusBadge,type JourneyStep} from './platform/ui';
 import {listStudents,type SchoolingStudent,cashCurrent,cashJournal,cashSessionByFee,cashDaySummary,checkoutProducts,financeDecisions,generatedReports,documentHistory,getSchoolingSummary,getPersonnelSummary,feeTrackingOverview,getAccessDashboard,getEffectifsCounts,getEffectifsMovements,getSettingsOverview,recoveryMonthly,stewardshipCounts,stewardshipDashboard,
   type AccessMe,type AccessWidget,type EffectifsCounts,type SettingsOverview} from './api';
@@ -269,9 +269,12 @@ export default function HomePage({token,me,schoolName,userName,onNavigate,yearId
     {search&&<button type="button" className="sh-search" onClick={()=>setSpot(true)} aria-haspopup="dialog"><NavGlyph g="search" size={18}/><span>{search.label}</span><small>nom, matricule ou famille · Ctrl K</small></button>}
     {spot&&<StudentSpotlight token={token} onClose={()=>setSpot(false)} onPick={pick}/>}
     {/* 12/12/2026: « Paiements de ma classe » — only when the school opened it to this person (« Qui voit quoi »). */}
+    {/* 13/12/2026 — home by role: each card shows only for the person concerned (a préfet who teaches sees both). */}
+    <ScreenBoundary compact label="my-courses"><MyCoursesCard token={token} onOpen={()=>onNavigate('pedagogy')}/></ScreenBoundary>
     <ScreenBoundary compact label="my-class"><MyClassCard token={token}/></ScreenBoundary>
+    <ScreenBoundary compact label="conduct-week"><ConductWeekCard token={token} onOpen={()=>onNavigate('pedagogy')}/></ScreenBoundary>
     <ScreenBoundary compact label="class-standing"><ClassStandingCard token={token}/></ScreenBoundary>
-    {me.widgets.length===0?<EmptyState icon="home" title="Aucun suivi pour votre rôle" text="Les modules auxquels vous avez accès sont dans le menu."/>:<>
+    {me.widgets.length===0?(me.permissions.includes('pedagogy.grades.enter')||me.permissions.includes('pedagogy.conduct.manage')?null:<EmptyState icon="home" title="Aucun suivi pour votre rôle" text="Les modules auxquels vous avez accès sont dans le menu."/>):<>
       {readiness&&<ScreenBoundary compact label="readiness"><Readiness token={token} open={openSettings} go={()=>openSettings('overview')}/></ScreenBoundary>}
       {executive&&(()=>{
         /* Order (owner, 2026-11-08): the money, the pupils, the day's points, then recovery and the cash desks; checks only

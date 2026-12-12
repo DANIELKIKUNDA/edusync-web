@@ -1,5 +1,5 @@
 import React, {useEffect, useState} from 'react';
-import {getMyClasses, getStanding, getStandingClasses, type MyClass, type Standing} from './api';
+import {getConductWeek, getMyClasses, getMyGradesTodo, getStanding, type ConductWeek, type GradesTodo, getStandingClasses, type MyClass, type Standing} from './api';
 import {Modal} from './platform/account';
 import {friendlyError} from './platform/errors';
 import {NavGlyph} from './platform/nav_icons';
@@ -75,5 +75,41 @@ export function MyClassCard({token}: {token: string}) {
         {c.arrived_this_month > 0 ? `${c.arrived_this_month} arrivé${c.arrived_this_month > 1 ? 's' : ''} ce mois` : ''}
         {c.arrived_this_month > 0 && c.transferred > 0 ? ' · ' : ''}{c.transferred > 0 ? `${c.transferred} transféré${c.transferred > 1 ? 's' : ''}` : ''}</small>}
     </li>)}</ul>
+  </section>;
+}
+
+/* « Mes cours » (owner, 2026-12-12: « un enseignant qui n'est pas titulaire, son tableau est totalement différent » ; a préfet
+   or a director who also teaches sees it too) — what is still to type in HIS courses for the period now open. */
+export function MyCoursesCard({token, onOpen}: {token: string; onOpen: () => void}) {
+  const [d, setD] = useState<GradesTodo | null>(null);
+  useEffect(() => { getMyGradesTodo(token).then(setD).catch(() => setD(null)); }, [token]);
+  if (!d?.teaches) return null;
+  const total = d.items.reduce((n, i) => n + i.missing, 0);
+  return <section className="cs-pay my-courses" aria-label="Mes cours">
+    <h3><i className="mc-ico mc-all"><NavGlyph g="doc" size={18}/></i>Mes cours</h3>
+    {total === 0 ? <p className="mc-done"><NavGlyph g="checkCircle" size={18}/>Toutes vos cotes de la période sont saisies.</p> : <>
+      <p className="mc-sum"><b>{total}</b> cote{total > 1 ? 's' : ''} à saisir</p>
+      <ul>{d.items.slice(0, 5).map(i => <li key={`${i.class_id}${i.course_code}${i.period}`}><button type="button" onClick={onOpen}>
+        <span><b>{i.course_label}</b><small>{i.class_label} · {i.period}</small></span>
+        <span className="cs-pay-n"><b>{i.missing}</b><small>à saisir</small></span></button></li>)}</ul>
+      <button type="button" className="es-btn es-btn-primary mc-go" onClick={onOpen}>Saisir mes cotes</button></>}
+  </section>;
+}
+
+/* The discipline director's week (owner, 2026-12-12) — facts of the last 7 days in his sections, the serious ones first. */
+export function ConductWeekCard({token, onOpen}: {token: string; onOpen: () => void}) {
+  const [d, setD] = useState<ConductWeek | null>(null);
+  useEffect(() => { getConductWeek(token).then(setD).catch(() => setD(null)); }, [token]);
+  if (!d?.manages) return null;
+  return <section className="cs-pay conduct-week" aria-label="Conduite de la semaine">
+    <h3><i className="mc-ico mc-out"><NavGlyph g="shield" size={18}/></i>Conduite · 7 derniers jours</h3>
+    <div className="my-class-figs">
+      <span className="mc-all"><i><NavGlyph g="alert" size={18}/></i><b>{d.facts ?? 0}</b><small>faits</small></span>
+      <span className={`mc-out ${d.grave ? 'warn' : ''}`}><i><NavGlyph g="shield" size={18}/></i><b>{d.grave ?? 0}</b><small>graves</small></span>
+      <span className="mc-m"><i><NavGlyph g="users" size={18}/></i><b>{d.pupils ?? 0}</b><small>élèves</small></span>
+    </div>
+    {(d.classes ?? []).length > 0 && <ul>{d.classes!.map(c => <li key={c.class_id}><button type="button" onClick={onOpen}>
+      <span><b>{c.label}</b><small>{c.grave ? `${c.grave} grave${c.grave > 1 ? 's' : ''}` : 'aucun fait grave'}</small></span>
+      <span className="cs-pay-n"><b>{c.facts}</b><small>faits</small></span></button></li>)}</ul>}
   </section>;
 }

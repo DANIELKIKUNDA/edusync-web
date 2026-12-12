@@ -16,6 +16,9 @@ test('qui voit quoi — « Collaboratif » : le titulaire voit qui est en ordre,
   });
 
   const titular = await phone('titulaire', 'qui-voit-quoi-titulaire');
+  await test.step('l\'enseignant : la carte « Mes cours » (ce qu\'il reste à saisir)', async () => {
+    await expect(titular.getByRole('region', {name: 'Mes cours'})).toBeVisible({timeout: 30_000});
+  });
   await test.step('le titulaire : la carte « Ma classe » (élèves, filles, garçons, abandons)', async () => {
     const mine = titular.getByRole('region', {name: 'Ma classe'});
     await expect(mine).toBeVisible({timeout: 30_000});
@@ -32,6 +35,11 @@ test('qui voit quoi — « Collaboratif » : le titulaire voit qui est en ordre,
     await expect(sheet.getByText(/en ordre/).first()).toBeVisible();
     await expect(sheet.getByText(/FC|reste/), 'niveau 1 : aucun montant').toHaveCount(0);
     await expect(sheet.getByText(school.deliberation.owes_fees)).toBeVisible();
+  });
+
+  const discipline = await phone('discipline', 'accueil-discipline');
+  await test.step('le directeur de discipline : la carte « Conduite de la semaine »', async () => {
+    await expect(discipline.getByRole('region', {name: 'Conduite de la semaine'})).toBeVisible({timeout: 30_000});
   });
 
   const prefet = await phone('prefet', 'qui-voit-quoi-prefet');

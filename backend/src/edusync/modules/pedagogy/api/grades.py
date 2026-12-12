@@ -456,6 +456,27 @@ def grades_missing(actor: ActorContext = Depends(require_school_actor), services
     return {"teachers": [{k: v for k, v in t.items() if k != "user_id"} for t in teachers]}
 
 
+@router.get("/grades/mine/todo")
+def my_grades_todo(actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services),
+                   _module: ActorContext = Depends(require_pedagogy)):
+    """« Aujourd'hui » of a teacher (owner, 2026-12-12: each role its own home; a préfet or a director who also teaches sees
+    his courses too): the cells still empty in HIS courses for the period now open, the biggest first."""
+    from edusync.modules.pedagogy.application.followup import missing
+    if ENTER not in actor.permissions:
+        return {"teaches": False, "items": []}
+    with _tx(services, actor) as conn:
+        year = active_year(conn, actor)
+        teaches = conn.execute(text("SELECT 1 FROM pedagogy_teaching_assignments WHERE school_id=:s AND membership_id=:m LIMIT 1"),
+                               {"s": str(actor.school_id), "m": str(actor.membership_id)}).first() is not None
+        items = []
+        for structure, period in _current_periods(conn, actor, year).items():
+            for t in missing(conn, actor.school_id, year["id"], structure, period):
+                if t["membership_id"] == str(actor.membership_id):
+                    items += t["items"]
+    items.sort(key=lambda i: -i["missing"])
+    return {"teaches": teaches, "items": items}
+
+
 @router.post("/grades/remind")
 def grades_remind(body: RemindIn | None = None, actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services),
                   _module: ActorContext = Depends(require_pedagogy)):

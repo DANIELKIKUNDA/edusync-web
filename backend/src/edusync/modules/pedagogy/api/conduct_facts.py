@@ -283,6 +283,25 @@ def cancel_fact(fact_id: UUID, body: CancelIn, actor: ActorContext = Depends(req
     return {"cancelled": True, "student_id": str(f["student_id"]), **conduct}
 
 
+@router.get("/conduct/week")
+def conduct_week(actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services),
+                 _module: ActorContext = Depends(require_pedagogy)):
+    """Home of the discipline director (owner, 2026-12-12): the facts of the last 7 days in his sections, the serious ones,
+    and the classes with the most facts. Nothing when the person does not manage conduct."""
+    if MANAGE not in actor.permissions:
+        return {"manages": False}
+    with _tx(services, actor) as conn:
+        rows = conn.execute(text("""SELECT c.id, c.label, s.code AS section_code, count(*) AS facts, count(*) FILTER (WHERE f.grave) AS grave,
+              count(DISTINCT f.student_id) AS pupils
+            FROM pedagogy_conduct_facts f JOIN school_classes c ON c.id=f.class_id JOIN school_sections s ON s.id=c.section_id
+            WHERE f.school_id=:s AND f.cancelled_at IS NULL AND f.occurred_on >= CURRENT_DATE - 6
+            GROUP BY c.id, c.label, s.code ORDER BY count(*) DESC"""), {"s": str(actor.school_id)}).mappings().all()
+    mine = [r for r in rows if _manages(actor, r["section_code"])]
+    return {"manages": True, "facts": sum(r["facts"] for r in mine), "grave": sum(r["grave"] for r in mine),
+            "pupils": sum(r["pupils"] for r in mine),
+            "classes": [{"class_id": str(r["id"]), "label": r["label"], "facts": r["facts"], "grave": r["grave"]} for r in mine[:5]]}
+
+
 @router.post("/conduct/adjust")
 def adjust(body: AdjustIn, actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services),
            _module: ActorContext = Depends(require_pedagogy)):

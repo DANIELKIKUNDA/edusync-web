@@ -238,6 +238,11 @@ export type Standing={class_label:string;level:number;fees:{key:string;label:str
   data:{level:number;fee_label:string;period_label:string;title:string;column:string;counts:{students:number;in_order:number;not_in_order:number};rows:StandingRow[];currency?:string;remaining?:string}|null};
 /** 13/12/2026 — « Ma classe »: the titular's own classes, counted like « Effectifs » (no money). */
 export type MyClass={class_id:string;label:string;section_label:string;active:number;active_f:number;active_m:number;abandoned:number;transferred:number;arrived_this_month:number};
+/** 13/12/2026 — home by role: the teacher's cells still empty (period now open), the discipline director's week. */
+export type GradesTodo={teaches:boolean;items:{class_id:string;class_label:string;course_code:string;course_label:string;period:string;missing:number}[]};
+export async function getMyGradesTodo(token:string){return json<GradesTodo>(await fetch(`${API}/pedagogy/grades/mine/todo`,{headers:auth(token)}),'Cotes indisponibles')}
+export type ConductWeek={manages:boolean;facts?:number;grave?:number;pupils?:number;classes?:{class_id:string;label:string;facts:number;grave:number}[]};
+export async function getConductWeek(token:string){return json<ConductWeek>(await fetch(`${API}/pedagogy/conduct/week`,{headers:auth(token)}),'Conduite indisponible')}
 export async function getMyClasses(token:string){return json<{items:MyClass[]}>(await fetch(`${API}/classes/mine`,{headers:auth(token)}),'Classe indisponible')}
 export async function getStandingClasses(token:string){return json<{items:{class_id:string;label:string;section_label:string;level:number}[]}>(await fetch(`${API}/finance/standing/classes`,{headers:auth(token)}),'Classes indisponibles')}
 export async function getStanding(token:string,classId:string,column?:string){const q=new URLSearchParams({class_id:classId});if(column)q.set('column',column);
