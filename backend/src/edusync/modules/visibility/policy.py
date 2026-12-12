@@ -93,6 +93,15 @@ def narrow(conn, school_id, user_id, permissions, scopes=None):
     return narrowed, tuple(s for s in scopes if not is_money(s[0]) or s in kept_scopes or (s[0] in kept_codes and not kept_scopes))
 
 
+# ------------------------------------------------------------------------------------------- « Ma classe »
+def titular_classes(conn, school_id, membership_id) -> list[str]:
+    """The classes of which the person is titular (pedagogy module or personnel file), whatever the school's policy."""
+    return [str(r[0]) for r in conn.execute(text("""SELECT class_id FROM pedagogy_class_titulars WHERE school_id=:s AND membership_id=:m
+        UNION SELECT a.titular_class_id FROM staff_assignments a JOIN staff_access_links l ON l.staff_id=a.staff_id AND l.active
+         WHERE a.school_id=:s AND l.membership_id=:m AND a.is_titular AND (a.end_date IS NULL OR a.end_date>=CURRENT_DATE)"""),
+        {"s": str(school_id), "m": str(membership_id)}) if r[0]]
+
+
 # ------------------------------------------------------------------------------------------- the « in order » view
 def standing_classes(conn, school_id, user_id, membership_id) -> dict[str, int]:
     """Every class the person may follow, with the level the school opened to him for it (the highest of his publics)."""

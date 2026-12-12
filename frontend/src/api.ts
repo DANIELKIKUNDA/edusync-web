@@ -236,6 +236,9 @@ export async function putVisibilityPolicy(token:string,body:{template?:string;le
 export type StandingRow={student_id:string;student_name:string;in_order:boolean;late?:number;missing?:string[];remaining?:string;partial?:boolean};
 export type Standing={class_label:string;level:number;fees:{key:string;label:string;periods:{key:string;label:string}[]}[];
   data:{level:number;fee_label:string;period_label:string;title:string;column:string;counts:{students:number;in_order:number;not_in_order:number};rows:StandingRow[];currency?:string;remaining?:string}|null};
+/** 13/12/2026 — « Ma classe »: the titular's own classes, counted like « Effectifs » (no money). */
+export type MyClass={class_id:string;label:string;section_label:string;active:number;active_f:number;active_m:number;abandoned:number;transferred:number;arrived_this_month:number};
+export async function getMyClasses(token:string){return json<{items:MyClass[]}>(await fetch(`${API}/classes/mine`,{headers:auth(token)}),'Classe indisponible')}
 export async function getStandingClasses(token:string){return json<{items:{class_id:string;label:string;section_label:string;level:number}[]}>(await fetch(`${API}/finance/standing/classes`,{headers:auth(token)}),'Classes indisponibles')}
 export async function getStanding(token:string,classId:string,column?:string){const q=new URLSearchParams({class_id:classId});if(column)q.set('column',column);
   return json<Standing>(await fetch(`${API}/finance/standing?${q}`,{headers:auth(token)}),'Situation indisponible')}

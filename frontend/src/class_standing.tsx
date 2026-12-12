@@ -1,5 +1,5 @@
 import React, {useEffect, useState} from 'react';
-import {getStanding, getStandingClasses, type Standing} from './api';
+import {getMyClasses, getStanding, getStandingClasses, type MyClass, type Standing} from './api';
 import {Modal} from './platform/account';
 import {friendlyError} from './platform/errors';
 import {NavGlyph} from './platform/nav_icons';
@@ -53,4 +53,27 @@ function StandingSheet({token, item, onClose}: {token: string; item: Item; onClo
       {s && !d && <p className="vp-foot">Aucun frais n’est encore généré pour cette classe.</p>}
     </div>
   </Modal>;
+}
+
+/* « Ma classe » (owner, 2026-12-12: « dans ma classe j'ai 49 élèves, filles autant, garçons autant, abandons ») — the
+   titular's classes, counted like « Effectifs ». Shown to every titular, whatever the school's payment policy. */
+export function MyClassCard({token}: {token: string}) {
+  const [items, setItems] = useState<MyClass[] | null>(null);
+  useEffect(() => { getMyClasses(token).then(r => setItems(r.items)).catch(() => setItems([])); }, [token]);
+  if (!items?.length) return null;
+  return <section className="cs-pay my-class" aria-label="Ma classe">
+    <h3><NavGlyph g="users" size={18}/>{items.length === 1 ? `Ma classe · ${items[0].label}` : 'Mes classes'}</h3>
+    <ul>{items.map(c => <li key={c.class_id} className="my-class-row">
+      {items.length > 1 && <b className="my-class-label">{c.label}</b>}
+      <div className="my-class-figs">
+        <span><b>{c.active}</b><small>élèves</small></span>
+        <span><b>{c.active_f}</b><small>filles</small></span>
+        <span><b>{c.active_m}</b><small>garçons</small></span>
+        <span className={c.abandoned ? 'warn' : ''}><b>{c.abandoned}</b><small>abandon{c.abandoned > 1 ? 's' : ''}</small></span>
+      </div>
+      {(c.transferred > 0 || c.arrived_this_month > 0) && <small className="my-class-more">
+        {c.arrived_this_month > 0 ? `${c.arrived_this_month} arrivé${c.arrived_this_month > 1 ? 's' : ''} ce mois` : ''}
+        {c.arrived_this_month > 0 && c.transferred > 0 ? ' · ' : ''}{c.transferred > 0 ? `${c.transferred} transféré${c.transferred > 1 ? 's' : ''}` : ''}</small>}
+    </li>)}</ul>
+  </section>;
 }
