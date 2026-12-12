@@ -26,7 +26,8 @@ test('une cote à la fois — le grand pavé, Suivant, Absent, puis le bilan', a
   await test.step('« Annuler » remet la cote comme avant', async () => {
     await keys.getByRole('button', {name: '5', exact: true}).click();
     await keys.getByRole('button', {name: /^Suivant/}).click();
-    await page.getByRole('button', {name: 'Annuler'}).last().click();
+    // several « enregistré » messages stack up: the one of this mark is in front
+    await page.locator('[data-sonner-toast]').filter({hasText: '« 5 » enregistré'}).getByRole('button', {name: 'Annuler'}).click();
     await expect(page.getByText('Cote remise comme avant')).toBeVisible();
   });
   await test.step('jusqu\'au bout : le bilan', async () => {
