@@ -16,6 +16,18 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.18.0] — 2026-12-13
+
+### Ajouté — l'accueil de chaque rôle
+- **« Mes cours »** (propriétaire, 12/12/2026 : « un enseignant qui n'est pas titulaire, son tableau est totalement
+  différent » ; « un préfet, un directeur peuvent aussi enseigner ») : sur l'accueil de toute personne qui a des cours,
+  ce qu'il reste à saisir dans SES cours pour la période ouverte, le plus gros d'abord, et « Saisir mes cotes ». Quand
+  tout est saisi : « Toutes vos cotes de la période sont saisies ». Un préfet qui enseigne voit ses deux casquettes.
+- **« Conduite · 7 derniers jours »** pour le directeur de discipline (et qui gère la conduite) : faits, faits graves,
+  élèves concernés, et les classes qui ont le plus de faits, dans ses sections.
+- L'enseignant ne voit plus « Aucun suivi pour votre rôle » : son accueil, ce sont ses cartes.
+- `GET /pedagogy/grades/mine/todo`, `GET /pedagogy/conduct/week` ; le robot (téléphone) vérifie les deux cartes.
+
 ## [1.17.0] — 2026-12-13
 
 ### Ajouté — tableau de bord du titulaire
