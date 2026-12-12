@@ -9,6 +9,7 @@ import {ALL_DOMAINS,useLive} from './platform/live';
 import {setFinanceTarget,type FinanceTarget} from './finance_nav';
 import {auditActionLabel} from './platform/labels';
 import {displayTitle} from './platform/format';
+import {ClassStandingCard} from './class_standing';
 import {Button,Card,EmptyState,PageHeader,ProgressJourney,Section,Skeleton,StatusBadge,type JourneyStep} from './platform/ui';
 import {listStudents,type SchoolingStudent,cashCurrent,cashJournal,cashSessionByFee,cashDaySummary,checkoutProducts,financeDecisions,generatedReports,documentHistory,getSchoolingSummary,getPersonnelSummary,feeTrackingOverview,getAccessDashboard,getEffectifsCounts,getEffectifsMovements,getSettingsOverview,recoveryMonthly,stewardshipCounts,stewardshipDashboard,
   type AccessMe,type AccessWidget,type EffectifsCounts,type SettingsOverview} from './api';
@@ -267,6 +268,8 @@ export default function HomePage({token,me,schoolName,userName,onNavigate,yearId
         onClick={()=>a.id==='settings.open'?openSettings('overview'):openAction(a)}>{a.label}</Button>)}/>
     {search&&<button type="button" className="sh-search" onClick={()=>setSpot(true)} aria-haspopup="dialog"><NavGlyph g="search" size={18}/><span>{search.label}</span><small>nom, matricule ou famille · Ctrl K</small></button>}
     {spot&&<StudentSpotlight token={token} onClose={()=>setSpot(false)} onPick={pick}/>}
+    {/* 12/12/2026: « Paiements de ma classe » — only when the school opened it to this person (« Qui voit quoi »). */}
+    <ScreenBoundary compact label="class-standing"><ClassStandingCard token={token}/></ScreenBoundary>
     {me.widgets.length===0?<EmptyState icon="home" title="Aucun suivi pour votre rôle" text="Les modules auxquels vous avez accès sont dans le menu."/>:<>
       {readiness&&<ScreenBoundary compact label="readiness"><Readiness token={token} open={openSettings} go={()=>openSettings('overview')}/></ScreenBoundary>}
       {executive&&(()=>{

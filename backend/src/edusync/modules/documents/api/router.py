@@ -207,8 +207,10 @@ def open_signed_document(token: str = Query(..., min_length=20, max_length=600),
                                   {"s": claim["school_id"], "u": claim["user_id"]}).first()
         if not membership:
             raise HTTPException(403, "Lien invalide")
-        permissions = PostgresMembershipRepository(conn).permissions(membership[0])
-        grants = PostgresAuthorizationRepository(conn).effective_capability_grants(UUID(claim["user_id"]), UUID(claim["school_id"]))
+        from edusync.modules.visibility.policy import narrow as _visibility_narrow
+        permissions, grants = _visibility_narrow(conn, UUID(claim["school_id"]), UUID(claim["user_id"]),
+            PostgresMembershipRepository(conn).permissions(membership[0]),
+            PostgresAuthorizationRepository(conn).effective_capability_grants(UUID(claim["user_id"]), UUID(claim["school_id"])))
         current_actor = ActorContext(user_id=UUID(claim["user_id"]), school_id=UUID(claim["school_id"]),
                                      membership_id=membership[0], permissions=permissions, capability_scopes=grants)
         if "documents.open" not in permissions:

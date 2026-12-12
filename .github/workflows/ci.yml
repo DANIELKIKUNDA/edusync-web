@@ -335,6 +335,11 @@ jobs:
         env:
           CI: "true"
         run: python ../tools/ci/pedagogy_documents_offline_postgres_integration.py
+      - name: Intégration — qui voit quoi dans mon école, niveaux 0 à 4 appliqués par le serveur (PostgreSQL réel)
+        working-directory: backend
+        env:
+          CI: "true"
+        run: python ../tools/ci/visibility_policy_postgres_integration.py
       - name: Intégration — corriger l'élève d'un paiement, totaux du jour inchangés (PostgreSQL réel)
         working-directory: backend
         env:

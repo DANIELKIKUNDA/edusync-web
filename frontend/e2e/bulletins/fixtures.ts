@@ -6,7 +6,7 @@ import {join} from 'node:path';
 import {LoginPage} from './pages/login';
 
 export type School = {
-  accounts: Record<'prefet' | 'titulaire' | 'discipline', {email: string; password: string}>;
+  accounts: Record<'prefet' | 'titulaire' | 'discipline' | 'admin', {email: string; password: string}>;
   classes: Record<string, {id: string; ref: string; pupils: string[]; course_labels: string[]}>;
   typed: {class: string; pupil: string; course_label: string; value: number; max: number};
   left_missing: {class: string; pupil: string};
@@ -21,7 +21,7 @@ export type School = {
 export const school: School = JSON.parse(readFileSync(process.env.ROBOT_ACCOUNTS || 'bulletin-accounts.json', 'utf8'));
 const OUT = process.env.ROBOT_OUT || 'robot-bulletins';
 
-type Fixtures = {phone: (role: 'prefet' | 'titulaire' | 'discipline', tag: string) => Promise<Page>};
+type Fixtures = {phone: (role: 'prefet' | 'titulaire' | 'discipline' | 'admin', tag: string) => Promise<Page>};
 export const test = base.extend<Fixtures>({
   phone: async ({browser, playwright}, use, testInfo) => {
     const opened: {page: Page; live: number; tag: string}[] = [];
