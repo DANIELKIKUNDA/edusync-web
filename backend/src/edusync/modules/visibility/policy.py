@@ -154,7 +154,10 @@ def standing_view(followup: dict, level: int) -> dict:
             row["partial"] = r["status"] == "PARTIAL"
         rows.append(row)
     rows.sort(key=lambda x: (x["in_order"], (x["student_name"] or "").upper()))
-    out = {"level": level, "fee_label": followup["fee_label"], "period_label": followup["period_label"], "title": followup["title"],
+    fee, period = followup["fee_label"], followup["period_label"]
+    # 13/12/2026 (captures): « Minerval — Septembre — Minerval — Septembre » when the period's name already holds the fee
+    title = period if period == fee or period.startswith(fee) else f"{fee} · {period}"
+    out = {"level": level, "fee_label": fee, "period_label": period, "title": title,
            "column": followup["column"], "counts": {k: followup["counts"][k] for k in ("students", "in_order", "not_in_order")}, "rows": rows}
     if level >= 3:
         out.update({"currency": followup["currency"], "remaining": followup["remaining"], "expected": followup["expected"], "rate": followup["rate"]})

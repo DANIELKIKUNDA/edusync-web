@@ -32,3 +32,9 @@ def test_money_capabilities_and_templates():
     assert vp.is_money("finance.dashboard.read") and vp.is_money("students.account.read") and not vp.is_money("students.read")
     assert all(0 <= lv <= vp.MAX_LEVEL[a] for t in vp.TEMPLATES.values() for a, lv in t.items())
     assert vp.UNCHOSEN["DIRECTION_SECTION"] == 4                                          # schools in service: nothing changes
+
+
+def test_title_never_repeats_the_fee():
+    assert vp.standing_view(FOLLOWUP, 1)["title"] == "Frais mensuels · Octobre"
+    same = {**FOLLOWUP, "fee_label": "Minerval — Septembre", "period_label": "Minerval — Septembre"}
+    assert vp.standing_view(same, 1)["title"] == "Minerval — Septembre"

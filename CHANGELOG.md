@@ -16,6 +16,15 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.18.1] — 2026-12-13
+
+### Corrigé — vu sur les captures du téléphone (propriétaire, 13/12/2026)
+- « Paiements de mes classes » : une classe sans frais dit « Aucun frais pour le moment » au lieu de « … » sans fin ;
+  les classes montrées par « Voir toutes les classes » se chargent aussi.
+- Le nom du frais ne se répète plus (« Minerval — Septembre », pas « Minerval — Septembre — Minerval — Septembre »).
+- « Mes classes » montre 3 classes, puis « Voir toutes mes classes ».
+- Passage « captures » du robot (à la demande) : les nouveaux écrans photographiés sur téléphone, rôle par rôle.
+
 ## [1.18.0] — 2026-12-13
 
 ### Ajouté — l'accueil de chaque rôle

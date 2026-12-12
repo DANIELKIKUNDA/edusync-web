@@ -15,14 +15,16 @@ export function ClassStandingCard({token}: {token: string}) {
   const [first, setFirst] = useState<Record<string, Standing | null>>({});
   const [open, setOpen] = useState<Item | null>(null); const [all, setAll] = useState(false);
   useEffect(() => { getStandingClasses(token).then(r => setItems(r.items)).catch(() => setItems([])); }, [token]);
-  useEffect(() => { for (const it of (items ?? []).slice(0, 4)) getStanding(token, it.class_id).then(s => setFirst(x => ({...x, [it.class_id]: s}))).catch(() => undefined); }, [items, token]);
+  const shown = items ? (all ? items : items.slice(0, 6)) : [];
+  // each class shown is read once (also those revealed by « Voir toutes »); a class without fees says so instead of « … »
+  useEffect(() => { for (const it of shown) if (!(it.class_id in first)) getStanding(token, it.class_id).then(s => setFirst(x => ({...x, [it.class_id]: s}))).catch(() => setFirst(x => ({...x, [it.class_id]: null}))); }, [shown.length, token]);
   if (!items?.length) return null;
   return <section className="cs-pay" aria-label="Paiements de mes classes">
     <h3><NavGlyph g="checkCircle" size={18}/>{items.length === 1 ? `Paiements · ${items[0].label}` : 'Paiements de mes classes'}</h3>
-    <ul>{(all ? items : items.slice(0, 6)).map(it => { const d = first[it.class_id]?.data; const c = d?.counts;
+    <ul>{shown.map(it => { const loaded = it.class_id in first; const d = first[it.class_id]?.data; const c = d?.counts;
       return <li key={it.class_id}><button type="button" onClick={() => setOpen(it)}>
-        <span><b>{it.label}</b><small>{d ? d.title : it.section_label}</small></span>
-        {c ? <span className="cs-pay-n"><b>{c.in_order}</b>/{c.students}<small>en ordre</small></span> : <span className="cs-pay-n">…</span>}
+        <span><b>{it.label}</b><small>{d ? d.title : loaded ? 'Aucun frais pour le moment' : it.section_label}</small></span>
+        {c ? <span className="cs-pay-n"><b>{c.in_order}</b>/{c.students}<small>en ordre</small></span> : loaded ? <span className="cs-pay-n"><small>—</small></span> : <span className="cs-pay-n">…</span>}
         <i className="cs-pay-bar"><em style={{width: c && c.students ? `${c.in_order / c.students * 100}%` : '0%'}}/></i>
       </button></li>; })}</ul>
     {items.length > 6 && <button type="button" className="pcd-follow" onClick={() => setAll(x => !x)}>{all ? 'Voir moins' : `Voir toutes les classes (${items.length})`}</button>}
@@ -39,7 +41,7 @@ function StandingSheet({token, item, onClose}: {token: string; item: Item; onClo
       {error && <div className="es-alert es-alert-bad" role="alert">{error}</div>}
       {s && s.fees.length > 0 && <label className="cs-pay-pick"><span>Frais et mois</span>
         <select value={d?.column ?? ''} onChange={e => setColumn(e.target.value)}>
-          {s.fees.map(f => <optgroup key={f.key} label={f.label}>{f.periods.map(p => <option key={p.key} value={p.key}>{f.label} — {p.label}</option>)}</optgroup>)}
+          {s.fees.map(f => <optgroup key={f.key} label={f.label}>{f.periods.map(p => <option key={p.key} value={p.key}>{p.label === f.label || p.label.startsWith(f.label) ? p.label : `${f.label} · ${p.label}`}</option>)}</optgroup>)}
         </select></label>}
       {d && <>
         <p className="cs-pay-sum"><b>{d.counts.in_order}</b> élève{d.counts.in_order > 1 ? 's' : ''} sur {d.counts.students} en ordre
@@ -58,12 +60,12 @@ function StandingSheet({token, item, onClose}: {token: string; item: Item; onClo
 /* « Ma classe » (owner, 2026-12-12: « dans ma classe j'ai 49 élèves, filles autant, garçons autant, abandons ») — the
    titular's classes, counted like « Effectifs ». Shown to every titular, whatever the school's payment policy. */
 export function MyClassCard({token}: {token: string}) {
-  const [items, setItems] = useState<MyClass[] | null>(null);
+  const [items, setItems] = useState<MyClass[] | null>(null); const [all, setAll] = useState(false);
   useEffect(() => { getMyClasses(token).then(r => setItems(r.items)).catch(() => setItems([])); }, [token]);
   if (!items?.length) return null;
   return <section className="cs-pay my-class" aria-label="Ma classe">
     <h3><NavGlyph g="users" size={18}/>{items.length === 1 ? `Ma classe · ${items[0].label}` : 'Mes classes'}</h3>
-    <ul>{items.map(c => <li key={c.class_id} className="my-class-row">
+    <ul>{(all ? items : items.slice(0, 3)).map(c => <li key={c.class_id} className="my-class-row">
       {items.length > 1 && <b className="my-class-label">{c.label}</b>}
       <div className="my-class-figs">
         <span className="mc-all"><i><NavGlyph g="users" size={18}/></i><b>{c.active}</b><small>élèves</small></span>
@@ -75,6 +77,7 @@ export function MyClassCard({token}: {token: string}) {
         {c.arrived_this_month > 0 ? `${c.arrived_this_month} arrivé${c.arrived_this_month > 1 ? 's' : ''} ce mois` : ''}
         {c.arrived_this_month > 0 && c.transferred > 0 ? ' · ' : ''}{c.transferred > 0 ? `${c.transferred} transféré${c.transferred > 1 ? 's' : ''}` : ''}</small>}
     </li>)}</ul>
+    {items.length > 3 && <button type="button" className="pcd-follow" onClick={() => setAll(x => !x)}>{all ? 'Voir moins' : `Voir toutes mes classes (${items.length})`}</button>}
   </section>;
 }
 
