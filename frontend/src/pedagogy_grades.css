@@ -229,3 +229,24 @@ div.pgr-conflict .ui-btn{min-height:44px}
 .pcd-adjust{display:flex;align-items:center;justify-content:center;gap:16px;margin:8px 0 14px}
 .pcd-adjust .es-btn{min-width:64px;min-height:52px;font-size:1.15rem;font-weight:700}
 .pcd-adjust output{display:flex;flex-direction:column;align-items:center;min-width:90px}.pcd-adjust output b{font-size:1.6rem}
+/* Étape 4 — « Une cote à la fois » (téléphone d'abord, grosses touches) */
+.pgr-onebyone{min-height:52px;font-size:16px;display:inline-flex;gap:8px;align-items:center;justify-content:center}
+.pob{display:grid;gap:10px;min-height:calc(100dvh - 170px);align-content:start}
+.pob-top{display:flex;gap:8px;align-items:center;justify-content:space-between}.pob-top>div{display:grid;min-width:0}.pob-top small{color:var(--es-muted)}
+.pob-sync{font-size:12px;padding:4px 10px;border-radius:999px;background:#e8f5ee;color:var(--es-ok,#16794a);white-space:nowrap}.pob-sync.wait{background:#fff4e5;color:var(--es-warn,#b45309)}
+.pob-bar{display:block;height:6px;border-radius:9px;background:#dfe5f1;overflow:hidden}.pob-bar span{display:block;height:100%;background:var(--es-ok,#16794a)}
+.pob-pupil{display:grid;justify-items:center;gap:6px;text-align:center;padding:10px 0}
+.pob-pupil>small{color:var(--es-muted)}.pob-name{font-size:24px;line-height:1.2}
+.pob-val{font-size:64px;font-weight:800;min-width:160px;border-bottom:3px solid var(--es-primary,#1f4fd1);line-height:1.1}.pob-val small{font-size:22px;color:var(--es-muted)}
+.pob-val.red{color:var(--es-bad,#c62828)}.pob-warn{color:var(--es-bad,#c62828);font-weight:600}
+.pob-keys{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:8px;border-radius:16px;background:#dde2eb}
+.pob-keys button{min-height:58px;border:0;border-radius:12px;background:#fff;font-size:26px;font-weight:600;color:var(--es-ink);cursor:pointer}
+.pob-keys .abs{font-size:16px;color:var(--es-warn,#b45309)}
+.pob-keys .prev{font-size:15px;grid-column:span 1}.pob-keys .next{grid-column:span 2;background:var(--es-primary,#1f4fd1);color:#fff;font-size:18px}
+.pob-keys button:disabled{opacity:.4}
+.pob-coach{display:grid;gap:10px;padding:16px;border-radius:16px;border:2px solid var(--es-primary,#1f4fd1);background:var(--es-surface)}
+.pob-coach p{display:flex;gap:10px;margin:0;font-size:15px}.pob-coach span{display:grid;place-items:center;min-width:28px;height:28px;border-radius:50%;background:#e9f0ff;color:#1f4fd1;font-weight:700}
+.pob-end h2{margin:6px 0 0;font-size:26px}.pob-sum{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.pob-sum li{display:flex;justify-content:space-between;padding:12px 14px;border-radius:12px;background:var(--es-surface);border:1px solid var(--es-line)}
+.pob-sum b.bad{color:var(--es-bad,#c62828)}.pob-sum small{color:var(--es-muted);font-weight:400}
+.pob-big{min-height:52px;font-size:16px}

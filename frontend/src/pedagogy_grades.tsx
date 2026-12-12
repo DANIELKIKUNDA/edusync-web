@@ -30,6 +30,8 @@ export function GradeEntry({token, classId, course, onBack, period: first, backL
   const [tip, setTip] = useState(() => { try { return !localStorage.getItem(TIP_KEY); } catch { return true; } });
   const [copyOf, setCopyOf] = useState('');                 // offline: date of the copy kept on the phone
   const [q, setQ] = useState(''); const [onlyEmpty, setOnlyEmpty] = useState(false);
+  // Étape 4 (owner, 2026-12-11, mock-up validated): on a phone the sheet opens « une cote à la fois »; the list stays one touch away
+  const [oneByOne, setOneByOne] = useState(() => typeof window !== 'undefined' && window.matchMedia?.('(max-width: 720px)').matches);
   const search = useRef<HTMLInputElement | null>(null);
   const inputs = useRef<(HTMLInputElement | null)[]>([]);
   const show = (s: GradeSheet) => { setSheet(s);
@@ -83,6 +85,8 @@ export function GradeEntry({token, classId, course, onBack, period: first, backL
   if (error) return <div className="pgr"><button type="button" className="pgr-back" onClick={onBack}><NavGlyph g="chevronLeft" size={18}/>{backLabel}</button>
     <div className="sc-error" role="alert"><NavGlyph g="alert" size={18}/><div><b>Fiche indisponible</b><small>{error}</small></div></div></div>;
   if (!sheet) return <Skeleton lines={8}/>;
+  if (oneByOne && sheet.can_enter && !sheet.catch_up && present.length > 0)
+    return <OneByOne sheet={sheet} rows={rows} pupils={present} max={max} commit={commit} onList={() => setOneByOne(false)} onBack={onBack} backLabel={backLabel}/>;
   const why = sheet.catch_up ? 'Période clôturée : seules les cotes qui manquent se donnent encore ici (rattrapage, sans rien demander). Les cotes déjà données ne changent plus.'
     : !sheet.can_enter ? (STATE_WHY[sheet.period.state] || 'Consultation seule : seul l’enseignant de ce cours saisit ses cotes.') : '';
   const editable = (p: GradePupil) => sheet.can_enter && (!sheet.catch_up || !!p.catch_up);
@@ -103,6 +107,7 @@ export function GradeEntry({token, classId, course, onBack, period: first, backL
     </header>
     {copyOf && <div className="pc-note"><NavGlyph g="wifiOff" size={16}/><span>Hors connexion : fiche enregistrée sur ce téléphone le {new Date(copyOf).toLocaleString('fr-FR', {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'})}. Vos cotes partiront au retour du réseau.</span></div>}
     {why && <div className="pc-note"><NavGlyph g="info" size={16}/><span>{why}</span></div>}
+    {sheet.can_enter && !sheet.catch_up && <button type="button" className="es-btn es-btn-primary pgr-onebyone" onClick={() => setOneByOne(true)}><NavGlyph g="doc" size={16}/>Une cote à la fois</button>}
     {sheet.can_enter && <div className="pgr-find">
       <label className="pg-search"><NavGlyph g="search" size={16}/><span className="sr-only">Trouver un élève</span>
         <input ref={search} value={q} onChange={e => setQ(e.target.value)} placeholder="Trouver un élève (copies dans le désordre)" inputMode="search"
@@ -213,4 +218,90 @@ export function GradeProgressTab({token}: {token: string}) {
           <small><b>{i.complete}</b>/{i.courses} cours complets{i.started > i.complete ? ` · ${i.started - i.complete} en cours` : ''}</small></div>
       </li>)}</ul></section>)}
   </>;
+}
+
+/* « Une cote à la fois » (étape 4, owner 2026-12-11: users with no computer experience, 99 % on a phone). One pupil per
+   screen, very big; EduSync's own keypad (bigger than the phone's, with « Absent » and « Suivant »); each mark is saved by
+   the SAME path as the list (offline outbox, conflict detection); « Annuler » for a few seconds instead of « Êtes-vous
+   sûr ? »; the state of sending always visible; at the end, a summary and the next step. */
+const ONE_TIP_KEY = 'edusync.grades.onebyone.seen';
+function OneByOne({sheet, rows, pupils, max, commit, onList, onBack, backLabel}: {sheet: GradeSheet; rows: Record<string, Row>; pupils: GradePupil[];
+  max: number; commit: (p: GradePupil, text: string) => Promise<void>; onList: () => void; onBack: () => void; backLabel: string}) {
+  const firstEmpty = Math.max(0, pupils.findIndex(p => !rows[p.student_id]?.text));
+  const [i, setI] = useState(firstEmpty); const [text, setText] = useState(''); const [warn, setWarn] = useState('');
+  const [coach, setCoach] = useState(() => { try { return !localStorage.getItem(ONE_TIP_KEY); } catch { return true; } });
+  const p = pupils[i];
+  const commitRef = useRef(commit); commitRef.current = commit;   // « Annuler » a few seconds later uses the latest version
+  useEffect(() => { if (p) setText(rows[p.student_id]?.text ?? ''); setWarn(''); }, [i]);
+  const waiting = pupils.filter(x => rows[x.student_id]?.state === 'queued').length;
+  const done = pupils.filter(x => rows[x.student_id]?.text).length;
+  const key = (k: string) => {
+    setWarn('');
+    if (k === 'back') return setText(t => t.slice(0, -1));
+    if (k === 'a') return setText('a');
+    const t = (text === 'a' ? '' : text) + k;
+    if (Number(t) > max) { setWarn(`Au maximum ${max}`); return; }
+    setText(t.replace(/^0(\d)/, '$1'));
+  };
+  async function next() {
+    if (!p) return;
+    const before = rows[p.student_id]?.text ?? '';
+    if (text !== before) {
+      await commit(p, text);
+      const who = p;
+      toast(`« ${text === 'a' ? 'Absent' : text || 'vide'} » enregistré pour ${who.name}`, {duration: 5000,
+        action: {label: 'Annuler', onClick: () => { void commitRef.current(who, before); toast('Cote remise comme avant'); }}});
+    }
+    setI(x => x + 1);
+  }
+  if (coach) return <div className="pob">
+    <div className="pob-coach"><b>Première fois ici ? 3 conseils</b>
+      <p><span>1</span>Tapez la cote avec les grosses touches, puis <b>Suivant</b> : EduSync passe tout seul à l’élève suivant.</p>
+      <p><span>2</span>Pas de réseau ? <b>Continuez.</b> Vos cotes sont gardées sur le téléphone et partent toutes seules.</p>
+      <p><span>3</span>Une erreur ? Touchez <b>Annuler</b> juste après, ou revenez sur l’élève avec <b>Précédent</b>.</p>
+      <button type="button" className="es-btn es-btn-primary" onClick={() => { setCoach(false); try { localStorage.setItem(ONE_TIP_KEY, '1'); } catch { /* private */ } }}>J’ai compris</button>
+    </div></div>;
+  if (!p) {
+    const marks = pupils.map(x => rows[x.student_id]?.text).filter(t => t && /^\d+$/.test(t)).map(Number);
+    const avg = marks.length ? (marks.reduce((a, b) => a + b, 0) / marks.length) : null;
+    const absent = pupils.filter(x => rows[x.student_id]?.text === 'a').length;
+    const left = pupils.length - done;
+    return <div className="pob pob-end" aria-label="Bilan de la saisie">
+      <header className="pob-top"><div><b>{sheet.course.label} · {sheet.class.label}</b><small>{sheet.period.label} · sur {max}</small></div></header>
+      <h2>{left ? `${done} sur ${pupils.length} élèves` : 'C’est fini'}</h2>
+      <ul className="pob-sum">
+        {avg !== null && <li><span>Moyenne de la classe</span><b>{avg.toLocaleString('fr-FR', {maximumFractionDigits: 1})}</b></li>}
+        <li><span>Sous la moitié</span><b className={marks.some(v => v * 2 < max) ? 'bad' : ''}>{marks.filter(v => v * 2 < max).length} élève(s)</b></li>
+        {absent > 0 && <li><span>Absents</span><b>{absent} <small>à rattraper</small></b></li>}
+        {left > 0 && <li><span>Sans cote</span><b className="bad">{left}</b></li>}
+        {waiting > 0 && <li><span>Gardées sur le téléphone</span><b>{waiting} <small>envoi au retour du réseau</small></b></li>}
+      </ul>
+      {left > 0 && <button type="button" className="es-btn es-btn-primary pob-big" onClick={() => setI(pupils.findIndex(x => !rows[x.student_id]?.text))}>Continuer les élèves sans cote</button>}
+      <button type="button" className="es-btn pob-big" onClick={onList}>Revoir la liste</button>
+      <button type="button" className="es-btn es-btn-ghost pob-big" onClick={onBack}>Retour à {backLabel}</button>
+    </div>;
+  }
+  const n = /^\d+$/.test(text) ? Number(text) : null;
+  return <div className="pob" aria-label="Une cote à la fois">
+    <header className="pob-top">
+      <button type="button" className="pgr-back" onClick={onList}><NavGlyph g="chevronLeft" size={18}/>Liste</button>
+      <div><b>{sheet.course.label} · {sheet.class.label}</b><small>{sheet.period.label} · sur {max}</small></div>
+      <span className={`pob-sync ${waiting ? 'wait' : ''}`} role="status">{waiting ? `${waiting} en attente` : '✓ Envoyé'}</span>
+    </header>
+    <i className="pob-bar"><span style={{width: `${done / pupils.length * 100}%`}}/></i>
+    <div className="pob-pupil">
+      <small>Élève {i + 1} sur {pupils.length}</small>
+      <b className="pob-name">{p.name}</b>
+      <div className={`pob-val ${n !== null && n * 2 < max ? 'red' : ''}`} aria-live="polite" aria-label={`Cote de ${p.name}`}>{text === 'a' ? 'Absent' : text || '·'}<small>/{max}</small></div>
+      {warn && <small className="pob-warn" role="alert">{warn}</small>}
+    </div>
+    <div className="pob-keys" role="group" aria-label="Clavier des cotes">
+      {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map(k => <button key={k} type="button" onClick={() => key(k)}>{k}</button>)}
+      <button type="button" className="abs" onClick={() => key('a')}>Absent</button>
+      <button type="button" onClick={() => key('0')}>0</button>
+      <button type="button" aria-label="Effacer" onClick={() => key('back')}>⌫</button>
+      <button type="button" className="prev" disabled={i === 0} onClick={() => setI(x => Math.max(0, x - 1))}>‹ Précédent</button>
+      <button type="button" className="next" onClick={() => void next()}>Suivant ›</button>
+    </div>
+  </div>;
 }
