@@ -24,6 +24,7 @@ seulement comme « compilation » pour le support.
   les garçons, les abandons, et s'il y en a, les arrivées du mois et les transferts. Comptés avec les **mêmes règles que
   la page Effectifs**. Montrée à tout titulaire, sans aucune information d'argent (les paiements restent réglés par
   « Qui voit quoi »). `GET /classes/mine`. Vérifié sur vraie base et par le robot (téléphone).
+- Icônes modernes dans une pastille de couleur : élèves, filles (♀), garçons (♂), abandons (propriétaire, 13/12/2026).
 
 ## [1.16.1] — 2026-12-13
 

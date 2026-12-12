@@ -66,10 +66,10 @@ export function MyClassCard({token}: {token: string}) {
     <ul>{items.map(c => <li key={c.class_id} className="my-class-row">
       {items.length > 1 && <b className="my-class-label">{c.label}</b>}
       <div className="my-class-figs">
-        <span><b>{c.active}</b><small>élèves</small></span>
-        <span><b>{c.active_f}</b><small>filles</small></span>
-        <span><b>{c.active_m}</b><small>garçons</small></span>
-        <span className={c.abandoned ? 'warn' : ''}><b>{c.abandoned}</b><small>abandon{c.abandoned > 1 ? 's' : ''}</small></span>
+        <span className="mc-all"><i><NavGlyph g="users" size={18}/></i><b>{c.active}</b><small>élèves</small></span>
+        <span className="mc-f"><i><NavGlyph g="female" size={18}/></i><b>{c.active_f}</b><small>filles</small></span>
+        <span className="mc-m"><i><NavGlyph g="male" size={18}/></i><b>{c.active_m}</b><small>garçons</small></span>
+        <span className={`mc-out ${c.abandoned ? 'warn' : ''}`}><i><NavGlyph g="userMinus" size={18}/></i><b>{c.abandoned}</b><small>abandon{c.abandoned > 1 ? 's' : ''}</small></span>
       </div>
       {(c.transferred > 0 || c.arrived_this_month > 0) && <small className="my-class-more">
         {c.arrived_this_month > 0 ? `${c.arrived_this_month} arrivé${c.arrived_this_month > 1 ? 's' : ''} ce mois` : ''}
