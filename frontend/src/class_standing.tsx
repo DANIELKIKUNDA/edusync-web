@@ -13,19 +13,19 @@ type Item = {class_id: string; label: string; section_label: string; level: numb
 export function ClassStandingCard({token}: {token: string}) {
   const [items, setItems] = useState<Item[] | null>(null);
   const [first, setFirst] = useState<Record<string, Standing | null>>({});
-  const [open, setOpen] = useState<Item | null>(null);
+  const [open, setOpen] = useState<Item | null>(null); const [all, setAll] = useState(false);
   useEffect(() => { getStandingClasses(token).then(r => setItems(r.items)).catch(() => setItems([])); }, [token]);
   useEffect(() => { for (const it of (items ?? []).slice(0, 4)) getStanding(token, it.class_id).then(s => setFirst(x => ({...x, [it.class_id]: s}))).catch(() => undefined); }, [items, token]);
   if (!items?.length) return null;
   return <section className="cs-pay" aria-label="Paiements de mes classes">
     <h3><NavGlyph g="checkCircle" size={18}/>{items.length === 1 ? `Paiements · ${items[0].label}` : 'Paiements de mes classes'}</h3>
-    <ul>{items.slice(0, 6).map(it => { const d = first[it.class_id]?.data; const c = d?.counts;
+    <ul>{(all ? items : items.slice(0, 6)).map(it => { const d = first[it.class_id]?.data; const c = d?.counts;
       return <li key={it.class_id}><button type="button" onClick={() => setOpen(it)}>
         <span><b>{it.label}</b><small>{d ? d.title : it.section_label}</small></span>
         {c ? <span className="cs-pay-n"><b>{c.in_order}</b>/{c.students}<small>en ordre</small></span> : <span className="cs-pay-n">…</span>}
         <i className="cs-pay-bar"><em style={{width: c && c.students ? `${c.in_order / c.students * 100}%` : '0%'}}/></i>
       </button></li>; })}</ul>
-    {items.length > 6 && <small className="cs-pay-more">{items.length - 6} autres classes : ouvrez-en une pour la voir.</small>}
+    {items.length > 6 && <button type="button" className="pcd-follow" onClick={() => setAll(x => !x)}>{all ? 'Voir moins' : `Voir toutes les classes (${items.length})`}</button>}
     {open && <StandingSheet token={token} item={open} onClose={() => setOpen(null)}/>}
   </section>;
 }

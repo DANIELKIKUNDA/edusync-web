@@ -19,7 +19,9 @@ test('qui voit quoi — « Collaboratif » : le titulaire voit qui est en ordre,
   await test.step('le titulaire : la carte « Paiements » de ses classes, sans aucun montant', async () => {
     const card = titular.getByRole('region', {name: 'Paiements de mes classes'});
     await expect(card).toBeVisible({timeout: 30_000});
-    await card.getByRole('button').filter({hasText: school.deliberation.class}).first().click();
+    const more = card.getByRole('button', {name: /^Voir toutes les classes/});
+    if (await more.isVisible().catch(() => false)) await more.click();
+    await card.getByRole('button').filter({has: titular.locator('b', {hasText: new RegExp(`^${school.deliberation.class}$`)})}).first().click();
     const sheet = titular.getByRole('dialog').filter({hasText: 'Paiements'});
     await expect(sheet.getByText(/en ordre/).first()).toBeVisible();
     await expect(sheet.getByText(/FC|reste/), 'niveau 1 : aucun montant').toHaveCount(0);
