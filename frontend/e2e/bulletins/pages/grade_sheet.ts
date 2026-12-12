@@ -17,10 +17,13 @@ export class GradeSheet {
   }
   /** On a phone the sheet opens « une cote à la fois » (étape 4): back to the list for the scenarios that type in it. */
   static async toList(page: Page) {
+    // wait until the sheet is there, in one of its two forms (isVisible() never waits)
+    await expect(page.locator('.pob, .pgr').first()).toBeVisible({timeout: 30_000});
     const coach = page.getByRole('button', {name: 'J’ai compris'});
-    if (await coach.isVisible({timeout: 4000}).catch(() => false)) await coach.click();
+    if (await coach.isVisible()) await coach.click();
     const list = page.locator('.pob').getByRole('button', {name: 'Liste'});
-    if (await list.isVisible({timeout: 3000}).catch(() => false)) await list.click();
+    if (await list.isVisible()) await list.click();
+    await expect(page.getByRole('tablist', {name: 'Période'})).toBeVisible({timeout: 30_000});
   }
   cell(pupil: string) { return this.page.getByRole('textbox', {name: new RegExp(`^Cote de ${esc(pupil)}`)}); }
   row(pupil: string) { return this.page.locator('.pgr-row').filter({has: this.cell(pupil)}); }
