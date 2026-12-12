@@ -50,7 +50,7 @@ export function CashExpenseForm({token, onDone}: {token: string; onDone: () => P
 }
 
 /** Counter-operation of a payment: append-only, type and reason required (Desktop reverse_payment). */
-export function useReversal(token: string, onDone: () => Promise<void> | void): [(paymentId: string, reference: string) => void, React.ReactNode] {
+export function useReversal(token: string, onDone: () => Promise<void> | void, only?: 'REAFFECTATION'): [(paymentId: string, reference: string) => void, React.ReactNode] {
   const [target, setTarget] = useState<{id: string; ref: string} | null>(null);
   const [kind, setKind] = useState<'ANNULATION' | 'REMBOURSEMENT' | 'REAFFECTATION'>('ANNULATION');
   // 12/12/2026: « Mauvais élève » — the payment moves to the right pupil, same date and cash desk (the day's totals do not move)
@@ -76,11 +76,11 @@ export function useReversal(token: string, onDone: () => Promise<void> | void): 
   }
   const node = target ? createPortal(<div className="es-modal-backdrop" onMouseDown={e => e.currentTarget === e.target && setTarget(null)}>
     <div className="es-modal" role="dialog" aria-modal="true" aria-label={`Contre-opération sur le reçu ${target.ref}`}>
-      <div className="es-modal-head"><div><h2>Contre-opération · reçu {target.ref}</h2><p>Le paiement reste dans l’historique ; les frais qu’il réglait redeviennent payables.</p></div></div>
+      <div className="es-modal-head"><div><h2>{only ? 'Mauvais élève · ' : 'Contre-opération · reçu '}{target.ref}</h2><p>Le paiement reste dans l’historique ; les frais qu’il réglait redeviennent payables.</p></div></div>
       {error && <div className="error" role="alert">{error}</div>}
       <fieldset className="reversalKind" disabled={busy}><legend>Type</legend>
-        <label className="checkField"><input type="radio" name="rk" checked={kind === 'ANNULATION'} onChange={() => setKind('ANNULATION')}/> Annulation (erreur de saisie)</label>
-        <label className="checkField"><input type="radio" name="rk" checked={kind === 'REMBOURSEMENT'} onChange={() => setKind('REMBOURSEMENT')}/> Remboursement (argent rendu)</label>
+        {!only && <label className="checkField"><input type="radio" name="rk" checked={kind === 'ANNULATION'} onChange={() => setKind('ANNULATION')}/> Annulation (erreur de saisie)</label>}
+        {!only && <label className="checkField"><input type="radio" name="rk" checked={kind === 'REMBOURSEMENT'} onChange={() => setKind('REMBOURSEMENT')}/> Remboursement (argent rendu)</label>}
         <label className="checkField"><input type="radio" name="rk" checked={kind === 'REAFFECTATION'} onChange={() => setKind('REAFFECTATION')}/> Mauvais élève : corriger l’élève (même date, même caisse)</label>
       </fieldset>
       {kind === 'REAFFECTATION' && <div className="reassign">
@@ -98,7 +98,7 @@ export function useReversal(token: string, onDone: () => Promise<void> | void): 
       <div className="es-modal-foot"><button className="es-btn es-btn-ghost" onClick={() => setTarget(null)}>Retour</button>
         <button className="es-btn es-btn-primary" disabled={busy} onClick={() => void submit()}>{busy ? 'Validation…' : 'Valider la contre-opération'}</button></div>
     </div></div>, document.body) : null;
-  return [(id, ref) => { setTarget({id, ref}); setKind('ANNULATION'); setReason(''); setError(''); setQ(''); setFound([]); setPupil(null); setCharges([]); setPicked([]); }, node];
+  return [(id, ref) => { setTarget({id, ref}); setKind(only ?? 'ANNULATION'); setReason(''); setError(''); setQ(''); setFound([]); setPupil(null); setCharges([]); setPicked([]); }, node];
 }
 
 async function openPdf(token: string, kind: 'journal', day: string) {

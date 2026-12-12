@@ -16,6 +16,14 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.16.1] — 2026-12-13
+
+### Corrigé — caisse
+- **« Mauvais élève » accessible pour une journée passée** (propriétaire, 13/12/2026 : « pour une caisse déjà passée, c'est
+  dans quel onglet ? »). La correction n'était proposée que dans la caisse ouverte du jour. Elle est maintenant dans la
+  **File des reçus** (Finance) : on y retrouve n'importe quel reçu, même ancien, par le nom de l'élève ou le numéro, puis
+  « Mauvais élève » ouvre la correction seule (ni annulation ni remboursement). Même date, même caisse, totaux inchangés.
+
 ## [1.16.0] — 2026-12-12
 
 ### Ajouté — caisse
