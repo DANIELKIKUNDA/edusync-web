@@ -9,6 +9,8 @@ export class ConductPage {
     const facts = this.page.getByRole('group', {name: 'Conduite'}).getByRole('button', {name: 'Signaler et suivre'});
     if (await facts.isVisible().catch(() => false)) await facts.click();
     const select = this.page.locator('.pcd-class select');
+    await expect.poll(async () => (await select.locator('option').allInnerTexts()).some(o => o.trim() === cls || o.trim().startsWith(`${cls} ·`)),
+      {timeout: 30_000}).toBe(true);                    // the list of classes arrives from the server
     const opts = (await select.locator('option').allInnerTexts()).map(o => o.trim());
     const i = opts.findIndex(o => o === cls || o.startsWith(`${cls} ·`));
     expect(i, `la classe ${cls} est dans la liste`).toBeGreaterThanOrEqual(0);

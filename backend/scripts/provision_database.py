@@ -270,6 +270,8 @@ def main() -> None:
             ("0141_finance_payment_rhythm_start", "0141_finance_payment_rhythm_start.sql"),
             # 2026-12-11: « Reprise en cours d'année » — origin REPRISE for the paper bulletins recopied pupil by pupil.
             ("0142_pedagogy_reprise", "0142_pedagogy_reprise.sql"),
+            # 2026-12-12: « Qui voit quoi dans mon école » — each school sets what each public sees of the payments.
+            ("0143_school_visibility_policies", "0143_school_visibility_policies.sql"),
         ]
         # CI only (rbac-contract job): stop after a given migration to snapshot the state BEFORE a later one.
         until = os.environ.get("EDUSYNC_MIGRATE_UNTIL", "").strip()
@@ -376,6 +378,9 @@ def main() -> None:
         )
         conn.exec_driver_sql(f"GRANT SELECT ON capability_catalog TO {PLATFORM_ROLE}")
         conn.exec_driver_sql(f"GRANT SELECT ON platform_reserved_capabilities TO {PLATFORM_ROLE}")
+        # 2026-12-12: « Qui voit quoi » is read at sign-in (platform role), read only
+        if _table_exists(conn, "school_visibility_policies"):
+            conn.exec_driver_sql(f"GRANT SELECT ON school_visibility_policies TO {PLATFORM_ROLE}")
         conn.exec_driver_sql(f"REVOKE UPDATE, DELETE ON audit_events FROM {PLATFORM_ROLE}")
         # Second factor (0056): reachable by the platform role only, revoked but never erased; nothing for tenants.
         conn.exec_driver_sql(f"REVOKE DELETE, TRUNCATE ON user_mfa_factors, user_mfa_recovery_codes, mfa_challenges FROM {PLATFORM_ROLE}")

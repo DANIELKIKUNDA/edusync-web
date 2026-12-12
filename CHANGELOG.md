@@ -16,6 +16,27 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.15.0] — 2026-12-12
+
+### Ajouté — « Qui voit quoi dans mon école » (lot 1 : les règles au serveur)
+- **Chaque école choisit ce que chaque public voit des paiements** (propriétaire, 12/12/2026 : « chaque école a sa propre
+  politique » ; « le préfet ne doit pas voir l'argent mais suivre combien sont en ordre » ; « si l'école veut, le préfet
+  voit toutes les finances »). Cinq niveaux : 0 rien · 1 en ordre (un frais et un mois, sans montant) · 2 + mois de
+  retard · 3 + montants dus · 4 finance complète. Cinq publics : titulaire, enseignant, préfet / direction de section,
+  directeur des études, directeur de discipline. Trois modèles prêts (Discret, Collaboratif, Transparent) + réglage fin.
+- **Appliqué par le serveur** : un public réglé sous la finance complète perd les droits sur l'argent qui viennent de ses
+  rôles (un préfet qui est aussi caissier garde ceux du caissier) ; un montant non ouvert ne quitte jamais le serveur.
+  **Une école qui n'a rien choisi ne change pas** (écoles en service : APN, Riziki).
+- `GET/PUT /settings/visibility-policy` (la personne qui gère les accès ; chaque changement tracé) ;
+  `GET /finance/standing/classes` et `GET /finance/standing` : qui est en ordre dans une classe, au niveau ouvert, pour
+  le titulaire (sa classe), l'enseignant (ses classes), la direction et les directeurs (leurs sections). Migration 0143.
+- Essai sur vraie base (15 contrôles : chaque public, chaque niveau) et tests unitaires.
+- **Écran « Qui voit quoi »** dans les Paramètres (Documents & sécurité) : un modèle en un toucher, puis un choix par public.
+- **Carte « Paiements de ma classe »** sur l'accueil, seulement si l'école l'a ouverte : chaque classe avec « 32/49 en
+  ordre » ; un toucher ouvre la liste (frais et mois au choix), coupée au niveau ouvert. Lecture seule.
+- Le robot (téléphone) : la personne qui gère les accès choisit « Collaboratif » ; le titulaire voit qui est en ordre
+  sans aucun montant ; le préfet ne voit plus « Finance » mais suit qui est en ordre dans sa section.
+
 ## [1.14.0] — 2026-12-11
 
 ### Ajouté — module Pédagogie (V2), hors ligne (étape 3, partie 3 : les documents)
