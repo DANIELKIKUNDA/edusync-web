@@ -37,6 +37,19 @@ test('captures — les nouveaux écrans, rôle par rôle', async ({phone}) => {
     await snap(titular, '4-paiements-de-la-classe-sans-montant');
   }
 
+  // étape 4 : « une cote à la fois » — le guide, l'écran avec le grand pavé, le bilan
+  await go(titular, 'Pédagogie');
+  await titular.getByRole('tablist', {name: 'Pédagogie'}).getByRole('tab', {name: 'Mes classes', exact: true}).click();
+  await titular.locator('.pt-mine-list > li').filter({hasText: '1re CG C'}).getByRole('button').nth(1).click();
+  await expect(titular.getByText('Première fois ici ? 3 conseils')).toBeVisible({timeout: 20_000});
+  await snap(titular, '7-une-cote-a-la-fois-guide');
+  await titular.getByRole('button', {name: 'J’ai compris'}).click();
+  const keys = titular.getByRole('group', {name: 'Clavier des cotes'});
+  await keys.getByRole('button', {name: '1', exact: true}).click(); await keys.getByRole('button', {name: '4', exact: true}).click();
+  await snap(titular, '8-une-cote-a-la-fois-pave');
+  while (await keys.isVisible().catch(() => false)) await keys.getByRole('button', {name: /^Suivant/}).click();
+  await snap(titular, '9-une-cote-a-la-fois-bilan');
+
   const discipline = await phone('discipline', 'captures-discipline');
   await expect(discipline.getByRole('region', {name: 'Conduite de la semaine'})).toBeVisible({timeout: 30_000});
   await snap(discipline, '5-accueil-directeur-de-discipline');
