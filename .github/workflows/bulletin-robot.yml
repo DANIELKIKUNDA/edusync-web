@@ -139,6 +139,7 @@ jobs:
         env:
           ROBOT_ACCOUNTS: ${{ runner.temp }}/bulletin-accounts.json
           ROBOT_OUT: ${{ runner.temp }}/robot-bulletins
+          ROBOT_CAPTURES: ${{ github.event.inputs.grep }}
         run: |
           grep="${{ github.event.inputs.grep }}"
           npx playwright test -c e2e/playwright.config.ts ${grep:+--grep "$grep"}
