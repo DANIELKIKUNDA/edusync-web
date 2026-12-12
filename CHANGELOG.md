@@ -16,6 +16,21 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.16.0] — 2026-12-12
+
+### Ajouté — caisse
+- **« Mauvais élève : corriger l'élève »** (propriétaire, 12/12/2026 : une caissière avait enregistré sur un enfant 4 paiements
+  d'autres élèves ; l'argent de ce jour était déjà versé à la hiérarchie). Dans la contre-opération d'un reçu, une troisième
+  possibilité : le paiement passe au **bon élève** avec **sa date, son heure, sa caisse et son montant** — les totaux de cette
+  journée ne changent pas d'un franc. Le registre reste en écriture seule : une contre-écriture « Réaffectation » (aucun
+  argent ne sort) et un nouveau paiement pour le bon élève, nouveau reçu daté du vrai jour. Motif obligatoire, tracé.
+  **La caissière corrige ses propres paiements** (par défaut), même sur une journée clôturée ; **avec le droit superviseur
+  (gestionnaire), tout paiement** si l'école lui donne ce droit. Jamais d'encaissement antidaté. Nouveau droit
+  `finance.payments.reassign` (caissier). Migration 0144.
+- **Encaissement du jour avec les noms** : chaque paiement dit l'élève, ce qu'il règle et le montant (« KALALA Banze —
+  Minerval septembre — 60 000 FC »), et « Voir tous les paiements du jour ».
+- Essai sur vraie base (12 contrôles : totaux du jour inchangés, même caisse et même heure, autre caissière refusée,
+  gestionnaire autorisé, double correction refusée, montant trop grand refusé, traces).
 ## [1.15.0] — 2026-12-12
 
 ### Ajouté — « Qui voit quoi dans mon école » (lot 1 : les règles au serveur)

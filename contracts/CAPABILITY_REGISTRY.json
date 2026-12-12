@@ -11,7 +11,7 @@
  },
  "owner_decides_roles_and_assignments": true,
  "role_assignments_finalized": true,
- "capability_count": 320,
+ "capability_count": 321,
  "capabilities": [
   {
    "code": "access.grants.exception",
@@ -2377,6 +2377,29 @@
    "alias_of": null,
    "replaced_by": null,
    "school_adjustable": false
+  },
+  {
+   "code": "finance.payments.reassign",
+   "domain": "Centre financier",
+   "group": "Encaissements & reçus",
+   "label": "Corriger l’élève d’un paiement (réaffectation, date et caisse inchangées)",
+   "action": "reassign",
+   "risk": "CRITICAL",
+   "offline_policy": "SERVER_ONLY",
+   "audit_required": true,
+   "scope_types": [
+    "SCHOOL"
+   ],
+   "source_status": "OWNER_APPROVED",
+   "prerequisites": [],
+   "outputs": [],
+   "sensitive": false,
+   "notes": "Caissière : ses propres paiements ; avec le droit superviseur (gestionnaire) : tout paiement. Motif obligatoire.",
+   "role_assignment": "OWNER_APPROVED",
+   "lifecycle": "ACTIVE",
+   "alias_of": null,
+   "replaced_by": null,
+   "school_adjustable": true
   },
   {
    "code": "finance.payments.reverse",
@@ -7244,6 +7267,7 @@
     "finance.old_debt.collect",
     "finance.old_debt.read",
     "finance.payments.history.read",
+    "finance.payments.reassign",
     "finance.payments.reverse",
     "finance.products.read",
     "finance.products.sale",

@@ -272,6 +272,8 @@ def main() -> None:
             ("0142_pedagogy_reprise", "0142_pedagogy_reprise.sql"),
             # 2026-12-12: « Qui voit quoi dans mon école » — each school sets what each public sees of the payments.
             ("0143_school_visibility_policies", "0143_school_visibility_policies.sql"),
+            # 2026-12-12: « Corriger l'élève d'un paiement » — réaffectation, date et caisse inchangées.
+            ("0144_finance_payment_reassignment", "0144_finance_payment_reassignment.sql"),
         ]
         # CI only (rbac-contract job): stop after a given migration to snapshot the state BEFORE a later one.
         until = os.environ.get("EDUSYNC_MIGRATE_UNTIL", "").strip()

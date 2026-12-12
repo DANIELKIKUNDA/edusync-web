@@ -284,6 +284,74 @@ class PostgresCashIntegrityRepository:
                 "status": "ANNULE" if reversal_type == "ANNULATION" else "REMBOURSE", "amount": str(p["amount"]), "currency": p["currency"],
                 "authority": authority, "business_date": day.isoformat(), "charges_reopened": len(allocations), "old": dict(p)}
 
+    # ---------- « Corriger l'élève d'un paiement » (owner, 2026-12-12) ----------
+    def reassign_payment(self, school_id: UUID, payment_id: UUID, *, user_id: UUID, to_enrollment_id: UUID, charge_ids: list[UUID],
+                         reason: str, can_supervisor: bool) -> dict[str, Any]:
+        """The money was received for another pupil: a counter-entry REAFFECTATION on the wrong payment and a NEW payment for
+        the right pupil in the SAME session, at the SAME time, for the SAME amount — the day's totals never move (the money
+        of that day is already handed over). Never a payment dated in the past from nothing: only this exact amount moves."""
+        reason = (reason or "").strip()
+        if len(reason) < 5:
+            raise ValueError("Le motif est obligatoire : écrivez ce qui s'est passé")
+        p = self.c.execute(text("""SELECT p.*, s.business_date FROM finance_payments p JOIN finance_cash_sessions s ON s.id=p.cash_session_id
+            WHERE p.id=:id AND p.school_id=:s"""), {"id": payment_id, "s": school_id}).mappings().first()   # append-only: the unique counter-entry prevents a double
+        if not p:
+            raise LookupError("Paiement introuvable")
+        if self.c.execute(text("SELECT 1 FROM finance_payment_reversals WHERE payment_id=:id"), {"id": payment_id}).first():
+            raise ValueError("Ce paiement a déjà été annulé ou corrigé")
+        if str(p["actor_user_id"]) != str(user_id) and not can_supervisor:
+            raise SupervisorRequired("Ce paiement a été encaissé par une autre personne : la correction revient au gestionnaire")
+        if str(p["enrollment_id"]) == str(to_enrollment_id):
+            raise ValueError("Choisissez un autre élève que celui du paiement")
+        if self.c.execute(text("SELECT 1 FROM finance_advance_allocations WHERE payment_id=:p"), {"p": payment_id}).first():
+            raise ValueError("Ce paiement contient une avance sur les mois futurs : annulez-le, puis encaissez à nouveau")
+        target = self.c.execute(text("SELECT id FROM enrollments WHERE id=:e AND school_id=:s"), {"e": to_enrollment_id, "s": school_id}).first()
+        if not target:
+            raise LookupError("Élève introuvable")
+        charges = self.c.execute(text("""SELECT id, effective_net_amount AS net_amount, paid_amount + outside_cash_amount AS paid_amount, currency,
+              coalesce(period_order,999) o, coalesce(sequence_order,999) q
+            FROM finance_charge_effective WHERE school_id=:s AND enrollment_id=:e AND id = ANY(:ids) ORDER BY 5, 6"""),
+            {"s": school_id, "e": to_enrollment_id, "ids": [str(c) for c in charge_ids]}).mappings().all()
+        if not charges or len(charges) != len(set(map(str, charge_ids))):
+            raise ValueError("Choisissez les frais de l'élève que ce paiement règle")
+        if any(c["currency"] != p["currency"] for c in charges):
+            raise ValueError("Les frais choisis ne sont pas dans la monnaie du paiement")
+        left, plan = Decimal(p["amount"]), []
+        for c in charges:
+            room = max(Decimal(c["net_amount"]) - Decimal(c["paid_amount"]), Decimal("0"))
+            take = min(room, left)
+            if take > 0:
+                plan.append((c["id"], take)); left -= take
+        if left > 0:
+            raise ValueError("Le paiement dépasse ce que cet élève doit pour les frais choisis : ajoutez un frais ou choisissez un autre élève")
+        authority = "OWN" if str(p["actor_user_id"]) == str(user_id) else "SUPERVISOR"
+        # 1. the wrong payment stops counting (no money leaves: REAFFECTATION, same session and day)
+        self.c.execute(text("""INSERT INTO finance_payment_reversals(id,school_id,payment_id,reversal_type,amount,currency,reason,authority,cash_session_id,business_date,performed_by)
+            VALUES(:id,:s,:p,'REAFFECTATION',:a,:cur,:r,:auth,:cs,:d,:u)"""), {"id": uuid4(), "s": school_id, "p": payment_id, "a": p["amount"], "cur": p["currency"],
+            "r": reason, "auth": authority, "cs": p["cash_session_id"], "d": p["business_date"], "u": user_id})
+        for a in self.c.execute(text("SELECT charge_id, amount FROM finance_payment_allocations WHERE payment_id=:p"), {"p": payment_id}).mappings().all():
+            self.c.execute(text("UPDATE finance_charges SET paid_amount=paid_amount-:a, updated_at=now() WHERE id=:c AND school_id=:s"),
+                           {"a": a["amount"], "c": a["charge_id"], "s": school_id})
+        # 2. the right pupil's payment: same cash session, same time, same amount, same cashier who received the money
+        from edusync.adapters.postgres_finance_checkout import PostgresFinanceCheckoutRepository
+        new_id, receipt = uuid4(), PostgresFinanceCheckoutRepository(self.c).next_receipt_number(school_id)
+        self.c.execute(text("""INSERT INTO finance_payments(id,school_id,enrollment_id,cash_session_id,actor_user_id,amount,currency,receipt_number,idempotency_key,
+              payment_mode,payment_reference,created_at)
+            VALUES(:id,:s,:e,:cs,:actor,:a,:cur,:r,:k,:mode,:ref,:at)"""), {"id": new_id, "s": school_id, "e": to_enrollment_id, "cs": p["cash_session_id"],
+            "actor": p["actor_user_id"], "a": p["amount"], "cur": p["currency"], "r": receipt, "k": f"reassign:{payment_id}", "mode": p.get("payment_mode") or "CASH",
+            "ref": p.get("payment_reference"), "at": p["created_at"]})
+        for charge_id, amount in plan:
+            self.c.execute(text("INSERT INTO finance_payment_allocations(id,school_id,payment_id,charge_id,amount) VALUES(:id,:s,:p,:c,:a)"),
+                           {"id": uuid4(), "s": school_id, "p": new_id, "c": charge_id, "a": amount})
+            self.c.execute(text("UPDATE finance_charges SET paid_amount=paid_amount+:a, updated_at=now() WHERE id=:c AND school_id=:s"),
+                           {"a": amount, "c": charge_id, "s": school_id})
+        self.c.execute(text("""INSERT INTO finance_payment_reassignments(school_id,old_payment_id,new_payment_id,from_enrollment_id,to_enrollment_id,reason,authority,performed_by)
+            VALUES(:s,:o,:n,:f,:t,:r,:auth,:u)"""), {"s": school_id, "o": payment_id, "n": new_id, "f": p["enrollment_id"], "t": to_enrollment_id,
+            "r": reason, "auth": authority, "u": user_id})
+        return {"old_payment_id": str(payment_id), "old_receipt": p["receipt_number"], "new_payment_id": str(new_id), "new_receipt": receipt,
+                "amount": str(p["amount"]), "currency": p["currency"], "business_date": p["business_date"].isoformat(), "authority": authority,
+                "old": {"enrollment_id": str(p["enrollment_id"]), "receipt_number": p["receipt_number"]}}
+
     # ---------- G-CAI-4 global day closure / reopening ----------
     def close_day(self, school_id: UUID, *, user_id: UUID, day: date | None = None) -> tuple[dict[str, Any], bool]:
         day = day or self.today()

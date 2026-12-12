@@ -7,7 +7,8 @@ import {previewPdf} from './document_io';
 import React, {useEffect, useState} from 'react';
 import {createPortal} from 'react-dom';
 import {toast} from 'sonner';
-import {cashDayPdf, cashExpense, cashExpenseSources, type ExpenseSource, closeSchoolCashDay, reopenSchoolCashDay, reversePayment, schoolCashDay, type SchoolCashDay} from './api';
+import {cashDayPdf, cashExpense, cashExpenseSources, type ExpenseSource, closeSchoolCashDay, reopenSchoolCashDay, reversePayment, schoolCashDay, type SchoolCashDay,
+  checkoutBalance, checkoutSearch, reassignPayment, type CheckoutCharge, type CheckoutPerson} from './api';
 import {friendlyError} from './platform/errors';
 import {confirmAction, promptText} from './platform/dialogs';
 import {formatMoney} from './platform/format';
@@ -51,9 +52,21 @@ export function CashExpenseForm({token, onDone}: {token: string; onDone: () => P
 /** Counter-operation of a payment: append-only, type and reason required (Desktop reverse_payment). */
 export function useReversal(token: string, onDone: () => Promise<void> | void): [(paymentId: string, reference: string) => void, React.ReactNode] {
   const [target, setTarget] = useState<{id: string; ref: string} | null>(null);
-  const [kind, setKind] = useState<'ANNULATION' | 'REMBOURSEMENT'>('ANNULATION'); const [reason, setReason] = useState(''); const [busy, setBusy] = useState(false); const [error, setError] = useState('');
+  const [kind, setKind] = useState<'ANNULATION' | 'REMBOURSEMENT' | 'REAFFECTATION'>('ANNULATION');
+  // 12/12/2026: « Mauvais élève » — the payment moves to the right pupil, same date and cash desk (the day's totals do not move)
+  const [q, setQ] = useState(''); const [found, setFound] = useState<CheckoutPerson[]>([]); const [pupil, setPupil] = useState<CheckoutPerson | null>(null);
+  const [charges, setCharges] = useState<CheckoutCharge[]>([]); const [picked, setPicked] = useState<string[]>([]); const [reason, setReason] = useState(''); const [busy, setBusy] = useState(false); const [error, setError] = useState('');
   async function submit() {
     if (!target) return;
+    if (kind === 'REAFFECTATION') {
+      if (!pupil || !picked.length) { setError('Choisissez le bon élève et les frais que ce paiement règle.'); return; }
+      if (reason.trim().length < 5) { setError('Écrivez le motif en quelques mots.'); return; }
+      try { setBusy(true); setError(''); const out = await reassignPayment(token, target.id, {to_enrollment_id: pupil.enrollment_id, charge_ids: picked, reason: reason.trim()});
+        toast.success(`Corrigé : nouveau reçu ${out.new_receipt} pour ${pupil.last_name} ${pupil.first_name}, daté du ${new Date(out.business_date).toLocaleDateString('fr-FR')}. Les totaux de cette journée ne changent pas.`);
+        setTarget(null); await onDone(); }
+      catch (e) { setError(friendlyError(e)); } finally { setBusy(false); }
+      return;
+    }
     if (reason.trim().length < 3) { setError('Le motif est obligatoire (3 caractères au moins).'); return; }
     try { setBusy(true); setError(''); const out = await reversePayment(token, target.id, {reversal_type: kind, reason: reason.trim()});
       // Owner 2026-12-06: without network the counter-operation is PREPARED on this device and executed by the server on return.
@@ -68,12 +81,24 @@ export function useReversal(token: string, onDone: () => Promise<void> | void): 
       <fieldset className="reversalKind" disabled={busy}><legend>Type</legend>
         <label className="checkField"><input type="radio" name="rk" checked={kind === 'ANNULATION'} onChange={() => setKind('ANNULATION')}/> Annulation (erreur de saisie)</label>
         <label className="checkField"><input type="radio" name="rk" checked={kind === 'REMBOURSEMENT'} onChange={() => setKind('REMBOURSEMENT')}/> Remboursement (argent rendu)</label>
+        <label className="checkField"><input type="radio" name="rk" checked={kind === 'REAFFECTATION'} onChange={() => setKind('REAFFECTATION')}/> Mauvais élève : corriger l’élève (même date, même caisse)</label>
       </fieldset>
+      {kind === 'REAFFECTATION' && <div className="reassign">
+        <p className="es-hint">L’argent a bien été reçu ce jour-là, mais pour un autre élève. Le paiement passe au bon élève avec <b>sa date et sa caisse</b> : les totaux de cette journée ne changent pas.</p>
+        {!pupil ? <><label>Le bon élève<input value={q} placeholder="Nom ou matricule" onChange={e => { setQ(e.target.value); if (e.target.value.trim().length >= 2) void checkoutSearch(token, e.target.value.trim()).then(r => setFound(r.items.slice(0, 8))).catch(() => setFound([])); }}/></label>
+          <ul className="reassign-list">{found.map(p => <li key={p.enrollment_id}><button type="button" onClick={() => { setPupil(p); setPicked([]); void checkoutBalance(token, p.enrollment_id).then(r => setCharges(r.items.filter(c => Number(c.remaining) > 0))).catch(() => setCharges([])); }}>
+            <b>{p.last_name} {p.middle_name} {p.first_name}</b><small>{p.class_label} · {p.matricule}</small></button></li>)}</ul></>
+          : <><p className="reassign-pupil"><b>{pupil.last_name} {pupil.first_name}</b> · {pupil.class_label} <button type="button" className="es-btn es-btn-ghost" onClick={() => { setPupil(null); setCharges([]); }}>Changer</button></p>
+            <fieldset className="reassign-charges"><legend>Ce que ce paiement règle</legend>
+              {charges.length ? charges.map(c => <label key={c.id} className="checkField"><input type="checkbox" checked={picked.includes(c.id)}
+                onChange={e => setPicked(x => e.target.checked ? [...x, c.id] : x.filter(i => i !== c.id))}/> {c.label} — reste {Number(c.remaining).toLocaleString('fr-FR')} {c.currency === 'USD' ? '$' : 'FC'}</label>)
+                : <small>Cet élève ne doit rien.</small>}</fieldset></>}
+      </div>}
       <label className="reversalReason">Motif (obligatoire)<textarea value={reason} maxLength={500} rows={3} onChange={e => setReason(e.target.value)} disabled={busy}/></label>
       <div className="es-modal-foot"><button className="es-btn es-btn-ghost" onClick={() => setTarget(null)}>Retour</button>
         <button className="es-btn es-btn-primary" disabled={busy} onClick={() => void submit()}>{busy ? 'Validation…' : 'Valider la contre-opération'}</button></div>
     </div></div>, document.body) : null;
-  return [(id, ref) => { setTarget({id, ref}); setKind('ANNULATION'); setReason(''); setError(''); }, node];
+  return [(id, ref) => { setTarget({id, ref}); setKind('ANNULATION'); setReason(''); setError(''); setQ(''); setFound([]); setPupil(null); setCharges([]); setPicked([]); }, node];
 }
 
 async function openPdf(token: string, kind: 'journal', day: string) {
