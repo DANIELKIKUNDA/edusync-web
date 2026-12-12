@@ -63,7 +63,7 @@ class PostgresPeriodicReportsRepository:
            WHERE e.school_id=:s AND s.business_date BETWEEN :a AND :b
           UNION ALL
           SELECT r.business_date,r.performed_at,'SORTIE',
-                 CASE WHEN r.reversal_type='REMBOURSEMENT' THEN 'Remboursement' ELSE 'Annulation' END,
+                 CASE WHEN r.reversal_type='REMBOURSEMENT' THEN 'Remboursement' WHEN r.reversal_type='REAFFECTATION' THEN 'Réaffectation (élève corrigé)' ELSE 'Annulation' END,
                  r.reason,p.receipt_number,r.amount,r.currency
             FROM finance_payment_reversals r JOIN finance_payments p ON p.id=r.payment_id
            WHERE r.school_id=:s AND r.business_date BETWEEN :a AND :b

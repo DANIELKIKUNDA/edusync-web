@@ -335,6 +335,11 @@ jobs:
         env:
           CI: "true"
         run: python ../tools/ci/pedagogy_documents_offline_postgres_integration.py
+      - name: Intégration — corriger l'élève d'un paiement, totaux du jour inchangés (PostgreSQL réel)
+        working-directory: backend
+        env:
+          CI: "true"
+        run: python ../tools/ci/payment_reassignment_postgres_integration.py
       - name: Arrêt PostgreSQL isolé
         if: always()
         run: docker rm -f "$PG_CONTAINER" 2>/dev/null || true

@@ -136,7 +136,15 @@ function CashReceipts({common,token}:{common:Common;token:string}){
     const receipts=d.items.filter((i:any)=>i.kind==='RECEIPT');const sum=(cur:string)=>receipts.filter((i:any)=>i.currency===cur).reduce((a:number,i:any)=>a+Number(i.amount||0),0);
     return <><p className="ui-card-value">{n(receipts.length)}<small>{receipts.length>1?'reçus aujourd’hui':'reçu aujourd’hui'}</small></p>
       <p className="ui-card-hint">{money(sum('CDF'))} FC{sum('USD')?` · ${money(sum('USD'))} USD`:''} encaissés{d.items.length>receipts.length?` · ${d.items.length-receipts.length} dépense(s)`:''}</p><FeeSplit items={d.split}/>
-      {receipts.length>0&&<ul className="ui-list">{[...receipts].reverse().slice(0,4).map((i:any,k:number)=><li key={k}><b>{i.reference}</b><small>{money(i.amount)} {i.currency==='CDF'?'FC':i.currency} · {new Date(i.created_at).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}</small></li>)}</ul>}</>}}</Async></Card>}
+      {receipts.length>0&&<DayPayments receipts={receipts}/>}</>}}</Async></Card>}
+/* 12/12/2026 (a cashier: « voir la liste des élèves qui ont payé ce jour ») — each payment with the pupil's name, what it paid
+   and the amount, so a payment recorded on the wrong child is seen the same day. */
+function DayPayments({receipts}:{receipts:any[]}){
+  const [all,setAll]=useState(false);const list=[...receipts].reverse();const shown=all?list:list.slice(0,5);
+  return <><ul className="ui-list day-pay">{shown.map((i:any,k:number)=><li key={k} className={i.reversed?'is-reversed':''}>
+    <span><b>{i.party||i.reference}</b><small>{i.allocation_detail||i.reference}{i.class_label?` · ${i.class_label}`:''}{i.reversed?' · annulé':''}</small></span>
+    <span className="day-pay-amt"><b>{money(i.amount)} {i.currency==='CDF'?'FC':i.currency}</b><small>{new Date(i.created_at).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})} · {i.reference}</small></span></li>)}</ul>
+    {list.length>5&&<button type="button" className="pcd-follow" onClick={e=>{e.stopPropagation();setAll(x=>!x)}}>{all?'Voir moins':`Voir tous les paiements du jour (${list.length})`}</button>}</>}
 function Enrollments({common,token}:{common:Common;token:string}){const s=useData(()=>getSchoolingSummary(token),[token]);
   return <Card level="info" {...common}><Async s={s}>{(d:any)=><><p className="ui-card-value">{n(d.new_enrollments??0)}<small>{(d.new_enrollments??0)>1?'nouvelles inscriptions':'nouvelle inscription'}</small></p>
     <p className="ui-card-hint">{n(d.active_students??0)} élèves actifs{d.families_to_complete?<> · <b>{plural(d.families_to_complete,'contact à compléter','contacts à compléter')}</b></>:''}</p></>}</Async></Card>}

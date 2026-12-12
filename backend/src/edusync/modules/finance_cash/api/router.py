@@ -224,6 +224,23 @@ def reverse_payment(payment_id:UUID,b:ReversalBody,idempotency_key:str|None=_Hea
  except (IdempotencyConflict,IdempotencyInProgress) as e:raise HTTPException(409,str(e)) from e
  except IntegrityError as e:raise HTTPException(409,"Ce paiement a déjà fait l'objet d'une contre-opération") from e
 
+class ReassignBody(BaseModel):
+ to_enrollment_id:UUID;charge_ids:list[UUID]=Field(min_length=1,max_length=40);reason:str=Field(min_length=5,max_length=500)
+@router.post('/payments/{payment_id}/reassign')
+def reassign_payment(payment_id:UUID,b:ReassignBody,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
+ """« Corriger l'élève d'un paiement » (owner, 2026-12-12): same date, same cash session, same amount — the day's totals do
+ not move. The cashier corrects her own payments; with the supervisor right (gestionnaire), any payment. Online only."""
+ need(actor,'finance.payments.reassign');can_sup='finance.payments.reverse.supervisor' in actor.permissions
+ try:
+  with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as c:
+   out=PostgresCashIntegrityRepository(c).reassign_payment(actor.school_id,payment_id,user_id=actor.user_id,to_enrollment_id=b.to_enrollment_id,charge_ids=b.charge_ids,reason=b.reason,can_supervisor=can_sup)
+   old=out.pop('old');_audit(c,actor,'PAYMENT_REASSIGNED','FinancePayment',payment_id,old,{'new_payment_id':out['new_payment_id'],'new_receipt':out['new_receipt'],'to_enrollment_id':str(b.to_enrollment_id),'authority':out['authority']},reason=b.reason)
+   return out
+ except SupervisorRequired as e:raise HTTPException(403,str(e)) from e
+ except LookupError as e:raise HTTPException(404,str(e)) from e
+ except ValueError as e:raise HTTPException(409,str(e)) from e
+ except IntegrityError as e:raise HTTPException(409,"Ce paiement a déjà été annulé ou corrigé") from e
+
 @router.get('/day')
 def school_day(day:str|None=Query(None),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
  """School cash day (Desktop cash_day_summary): status, totals per currency, operations, closure snapshots."""

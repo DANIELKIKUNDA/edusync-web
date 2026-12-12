@@ -268,6 +268,8 @@ def main() -> None:
             # 2026-12-07: plan de paiement d'un élève (montant par versement, mois de fin), pré-rempli à la caisse.
             ("0140_finance_payment_rhythms", "0140_finance_payment_rhythms.sql"),
             ("0141_finance_payment_rhythm_start", "0141_finance_payment_rhythm_start.sql"),
+            # 2026-12-12: « Corriger l'élève d'un paiement » — réaffectation, date et caisse inchangées.
+            ("0144_finance_payment_reassignment", "0144_finance_payment_reassignment.sql"),
             # 2026-12-11: « Reprise en cours d'année » — origin REPRISE for the paper bulletins recopied pupil by pupil.
             ("0142_pedagogy_reprise", "0142_pedagogy_reprise.sql"),
         ]
