@@ -27,3 +27,17 @@
 .cs-pay-rows{list-style:none;margin:0;padding:0;display:grid;gap:4px;max-height:55vh;overflow:auto}
 .cs-pay-rows li{display:flex;justify-content:space-between;gap:8px;padding:10px 12px;border-radius:10px;background:#fff;border:1px solid var(--es-line)}
 .cs-pay-rows li.no small{color:var(--es-bad,#c62828)}.cs-pay-rows li.ok small{color:var(--es-ok,#16794a)}
+/* « Ma classe » (13/12/2026) */
+.my-class-row{display:grid;gap:6px;padding:4px 0}
+.my-class-label{font-size:14px}
+.my-class-figs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.my-class-figs span{display:grid;justify-items:center;padding:8px 4px;border-radius:12px;background:#fff;border:1px solid var(--es-line)}
+.my-class-figs b{font-size:22px}.my-class-figs small{color:var(--es-muted);font-size:12px}
+.my-class-figs span.warn b{color:var(--es-warn,#b45309)}
+.my-class-more{color:var(--es-muted);font-size:12.5px}
+/* « Ma classe » : icônes dans une pastille de couleur (13/12/2026) */
+.my-class-figs span{gap:2px}
+.my-class-figs i{display:grid;place-items:center;width:34px;height:34px;border-radius:11px;margin-bottom:2px}
+.mc-all i{background:#e9f0ff;color:#1f4fd1}.mc-f i{background:#fde8f1;color:#c2185b}.mc-m i{background:#e3f4fb;color:#0277bd}
+.mc-out i{background:#f1f3f7;color:#5b6476}.mc-out.warn i{background:#fff4e5;color:#b45309}
+@media (prefers-color-scheme: dark){.mc-all i{background:#1d2a4d}.mc-f i{background:#3b1a2a}.mc-m i{background:#13303d}.mc-out i{background:#242a36}}

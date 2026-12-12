@@ -16,6 +16,12 @@ test('qui voit quoi — « Collaboratif » : le titulaire voit qui est en ordre,
   });
 
   const titular = await phone('titulaire', 'qui-voit-quoi-titulaire');
+  await test.step('le titulaire : la carte « Ma classe » (élèves, filles, garçons, abandons)', async () => {
+    const mine = titular.getByRole('region', {name: 'Ma classe'});
+    await expect(mine).toBeVisible({timeout: 30_000});
+    await expect(mine).toContainText('filles');
+    await expect(mine).toContainText('garçons');
+  });
   await test.step('le titulaire : la carte « Paiements » de ses classes, sans aucun montant', async () => {
     const card = titular.getByRole('region', {name: 'Paiements de mes classes'});
     await expect(card).toBeVisible({timeout: 30_000});

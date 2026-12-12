@@ -16,6 +16,16 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.17.0] — 2026-12-13
+
+### Ajouté — tableau de bord du titulaire
+- **Carte « Ma classe »** sur l'accueil (propriétaire, 12/12/2026 : « l'enseignant titulaire doit savoir : dans ma classe
+  j'ai 49 élèves, filles, garçons, abandons ») : pour chaque classe dont il est titulaire, les élèves présents, les filles,
+  les garçons, les abandons, et s'il y en a, les arrivées du mois et les transferts. Comptés avec les **mêmes règles que
+  la page Effectifs**. Montrée à tout titulaire, sans aucune information d'argent (les paiements restent réglés par
+  « Qui voit quoi »). `GET /classes/mine`. Vérifié sur vraie base et par le robot (téléphone).
+- Icônes modernes dans une pastille de couleur : élèves, filles (♀), garçons (♂), abandons (propriétaire, 13/12/2026).
+
 ## [1.16.1] — 2026-12-13
 
 ### Corrigé — caisse

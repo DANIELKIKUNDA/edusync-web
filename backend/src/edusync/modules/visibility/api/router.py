@@ -75,6 +75,32 @@ def put_policy(body: PolicyIn, actor: ActorContext = Depends(require_school_acto
         return _out(conn, actor)
 
 
+@router.get("/classes/mine")
+def my_classes(actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services)):
+    """« Ma classe » (owner, 2026-12-12: « l'enseignant titulaire doit savoir : dans ma classe j'ai 49 élèves, filles, garçons,
+    abandons »). The titular's own classes, counted with the SAME rules as « Effectifs ». No money here."""
+    from edusync.adapters.postgres_effectifs import PostgresEffectifsRepository
+    with _tx(services, actor) as conn:
+        ids = vp.titular_classes(conn, actor.school_id, actor.membership_id)
+        if not ids:
+            return {"items": []}
+        year = conn.execute(text("SELECT id FROM academic_years WHERE school_id=:s AND status='ACTIVE' ORDER BY start_date DESC LIMIT 1"),
+                            {"s": str(actor.school_id)}).scalar()
+        if year is None:
+            return {"items": []}
+        repo = PostgresEffectifsRepository(conn)
+        rows = conn.execute(text(repo._base_flags_cte("e.class_id = ANY(CAST(:ids AS uuid[]))") + """
+            SELECT b.class_id, min(b.class_label) label, min(b.section_label) section_label,
+              count(*) FILTER (WHERE NOT abandoned AND NOT transferred)::int active,
+              count(*) FILTER (WHERE NOT abandoned AND NOT transferred AND gender='F')::int active_f,
+              count(*) FILTER (WHERE NOT abandoned AND NOT transferred AND gender='M')::int active_m,
+              count(*) FILTER (WHERE abandoned)::int abandoned, count(*) FILTER (WHERE transferred)::int transferred,
+              count(*) FILTER (WHERE e2.enrolled_on >= date_trunc('month', CURRENT_DATE))::int arrived_this_month
+            FROM base b JOIN enrollments e2 ON e2.id=b.enrollment_id GROUP BY b.class_id ORDER BY min(b.section_label), min(b.class_label)"""),
+            {"sid": str(actor.school_id), "yid": str(year), "ids": ids}).mappings().all()
+    return {"items": [{**dict(r), "class_id": str(r["class_id"])} for r in rows]}
+
+
 @router.get("/finance/standing/classes")
 def standing_classes(actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services)):
     with _tx(services, actor) as conn:

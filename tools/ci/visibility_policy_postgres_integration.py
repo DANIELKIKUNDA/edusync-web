@@ -55,6 +55,10 @@ def run() -> None:
                 p=min(paid, 15000), m=month, o=order)
             paid = max(paid - 15000, 0)
 
+    mine = as_(titular).get("/api/v1/classes/mine").json()["items"]
+    check("« Ma classe » du titulaire : 3 élèves, 2 filles, 1 garçon (sans argent)", len(mine) == 1 and mine[0]["active"] == 3
+          and mine[0]["active_f"] == 2 and mine[0]["active_m"] == 1 and "remaining" not in mine[0], mine)
+    check("« Ma classe » : un enseignant non titulaire n'a pas de classe", as_(teacher).get("/api/v1/classes/mine").json()["items"] == [])
     money = lambda a: {c for c in effective(a, A) if vp.is_money(c)}
     check("sans choix de l'école : rien ne change, le préfet garde sa finance", "finance.dashboard.read" in money(prefet))
     check("sans choix de l'école : le titulaire ne voit pas les paiements", as_(titular).get(f"/api/v1/finance/standing?class_id={h1}").status_code == 403)
