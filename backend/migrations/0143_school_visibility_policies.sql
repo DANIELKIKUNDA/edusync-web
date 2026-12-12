@@ -22,4 +22,10 @@ BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='edusync_tenant') THEN
     GRANT SELECT, INSERT, UPDATE ON school_visibility_policies TO edusync_tenant;
   END IF;
+  -- the sign-in (and the renewal) read it with the platform role, before any school context: read only
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='edusync_platform') THEN
+    GRANT SELECT ON school_visibility_policies TO edusync_platform;
+    DROP POLICY IF EXISTS school_visibility_policies_platform ON school_visibility_policies;
+    CREATE POLICY school_visibility_policies_platform ON school_visibility_policies FOR SELECT TO edusync_platform USING (true);
+  END IF;
 END $$;
