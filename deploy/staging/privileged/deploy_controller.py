@@ -20,7 +20,13 @@ Preflight (before any change): installed compose = exactly the expected services
 Steps  : lock → verify → preflight → pull every image by digest (temporary DOCKER_CONFIG, deleted in every case) →
          verified backup → compose up (project edusync-staging only) → smoke tests → PASS keep | FAIL: ledger exactly
          unchanged and previous version known → rollback to previous digests (+ smoke tests); otherwise safe stop.
-Never  : arbitrary compose / project / image / path, docker prune, actions on non-EduSync resources, token in argv or logs.
+Cleanup: after a PASS only (13/12/2026, owner: disk at 81 %), the old EduSync APPLICATION images are removed one by one,
+         by exact reference ghcr.io/danielkikunda/edusync-{backend,frontend,backup}@sha256:… — the digests of the version in
+         service and of the previous one (rollback) are always kept; an image still used by a container is refused by
+         Docker (no force). Infrastructure images, other projects and anything else are never touched. Best effort: a
+         cleanup failure is logged and never changes the result of the deployment.
+Never  : arbitrary compose / project / image / path, docker prune, forced removal, actions on non-EduSync resources, token
+         in argv or logs.
 """
 from __future__ import annotations
 
@@ -530,6 +536,32 @@ class Controller:
             json.dump(data, f, indent=1, sort_keys=True)
         os.replace(tmp, final)
 
+    # -------------------------------------------------------------- disk: old EduSync application images
+    def remove_old_app_images(self, base: dict[str, str], keep_sets: list[dict[str, str]]) -> None:
+        """Removes, one exact reference at a time, the EduSync application images that are neither in service nor the
+        previous version. No global cleanup, never forced, never an image outside the three fixed repositories."""
+        try:
+            keep = {(name, d[name]) for d in keep_sets for name in ALLOWED_IMAGES if DIGEST_RE.match(d.get(name) or "")}
+            removed, refused = 0, 0
+            for name in ALLOWED_IMAGES:
+                repo = f"{REGISTRY}/{image_repository(name)}"
+                code, out = self.docker(base, "image", "ls", "--digests", "--no-trunc", "--format", "{{.Repository}} {{.Digest}}", repo, timeout=120)
+                if code != 0:
+                    continue
+                digests = sorted({parts[1] for parts in (line.split() for line in out.splitlines())
+                                  if len(parts) == 2 and parts[0] == repo and DIGEST_RE.match(parts[1])})
+                for digest in digests:
+                    if (name, digest) in keep:
+                        continue
+                    if self.docker(base, "image", "rm", pinned_reference(name, digest), timeout=300)[0] == 0:
+                        removed += 1
+                    else:
+                        refused += 1
+            self.log(f"Nettoyage du disque : {removed} ancienne(s) image(s) EduSync retirée(s)"
+                     + (f", {refused} gardée(s) car encore utilisée(s)" if refused else "") + " ; version en service et précédente gardées")
+        except Exception as exc:                       # best effort: never changes the result of the deployment
+            self.log(f"Nettoyage du disque non fait : {type(exc).__name__}")
+
     def log(self, message: str) -> None:
         line = f"{datetime.now(timezone.utc).isoformat(timespec='seconds')} {message}"
         self.log_lines.append(line)
@@ -593,6 +625,7 @@ class Controller:
                 self.write_state("current", {"sha": sha, "ref": ref, "digests": digests, "ledger": ledger_after, "deployed_at": _now()})
                 self.write_state("ledger", {"versions": ledger_after, "sha": sha, "at": _now()})
                 self.log(f"PASS : {sha} déployé ({reason})")
+                self.remove_old_app_images(base, [digests] + ([previous["digests"]] if previous and previous.get("sha") != sha else []))
                 return self.finish(EXIT_OK, sha, {})
             reason = reason if not ok else "registre des migrations illisible après déploiement"
             new_migrations = sorted(set(ledger_after or []) - set(ledger_before or []))

@@ -16,6 +16,18 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.21.1] — 2026-12-13
+
+### Corrigé — disque du serveur de staging (alerte Coolify « high disk usage 81 % » du 12/12/2026)
+- Le déploiement du staging téléchargeait 3 images EduSync à chaque fusion et n'en effaçait jamais aucune. Après chaque
+  déploiement **réussi**, le contrôleur retire maintenant les anciennes images EduSync, **une par une, par leur
+  référence exacte** (`ghcr.io/danielkikunda/edusync-…@sha256:…`) : la version en service et la précédente (retour en
+  arrière) sont toujours gardées ; une image encore utilisée est refusée par Docker (jamais forcé). Jamais de
+  `docker prune`, jamais les images d'infrastructure, de Coolify, d'AtelierPro ou d'un autre projet. Un échec du
+  nettoyage est seulement noté au journal. Aucun nettoyage après un déploiement en échec.
+- Tests : le faux hôte Docker n'accepte que `image rm <une image EduSync par digest>` ; 2 nouveaux scénarios.
+- À appliquer par l'administrateur : réinstaller le contrôleur (CICD.md §3, §12).
+
 ## [1.21.0] — 2026-12-13
 
 ### Ajouté — Pédagogie (V2) : historique « Changements de bulletin » (propriétaire, 13/12/2026)
