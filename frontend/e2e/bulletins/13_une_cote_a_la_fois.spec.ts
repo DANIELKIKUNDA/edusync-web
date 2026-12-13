@@ -7,7 +7,7 @@ test('une cote à la fois — le grand pavé, Suivant, Absent, puis le bilan', a
   const page = await phone('titulaire', 'une-cote-a-la-fois');
   const cls = school.reprise.class, course = school.classes[cls].course_labels[0];
   await new MyClassesPage(page).open();
-  await page.locator('.pt-mine-list > li').filter({hasText: cls}).getByRole('button', {name: course}).first().click();
+  await (await MyClassesPage.card(page, cls)).getByRole('button', {name: course}).first().click();
   await test.step('le guide de la première fois, une seule fois', async () => {
     await expect(page.getByText('Première fois ici ? 3 conseils')).toBeVisible({timeout: 20_000});
     await page.getByRole('button', {name: 'J’ai compris'}).click();

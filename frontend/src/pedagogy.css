@@ -84,3 +84,6 @@
   .pg-open .pg-actions .ui-btn{flex:0 0 auto}
   .pg-actions{flex-wrap:nowrap}.pg-actions .ui-btn{flex:0 0 auto}
 }
+
+/* 13/12/2026 : il reste des onglets à droite → bord adouci */
+.pg-tabs.pg-more{-webkit-mask-image:linear-gradient(to right,#000 82%,transparent);mask-image:linear-gradient(to right,#000 82%,transparent)}

@@ -20,7 +20,8 @@ import {RepriseScreen} from './pedagogy_reprise';
    print. The PDF is the real MINEDUC page of the class, filled by the server (the screen only shows and downloads).
    The direction sees the classes of its sections; a titular sees the classes he holds. */
 
-type ClassItem = {class_id: string; label: string; section_label: string; section_code?: string; structure?: string | null};
+type ClassItem = {class_id: string; label: string; section_label: string; section_code?: string; structure?: string | null;
+  period?: string | null; left?: number};
 /* the columns of a year, as the server names them (domain.results.STRUCTURES / LABELS) */
 const COLUMNS: Record<string, [string, string][]> = {
   SEMESTRIEL: [['P1', '1re période'], ['P2', '2e période'], ['EX1', 'Examen 1'], ['TOT_S1', '1er semestre'], ['P3', '3e période'], ['P4', '4e période'],
@@ -36,7 +37,7 @@ export function BulletinsTab({token, direction, canChangeModel = false}: {token:
   const [open, setOpen] = useState<ClassItem | null>(null);
   useEffect(() => {
     (direction ? getGradeProgress(token).then(r => r.items.map(i => ({class_id: i.class_id, label: i.label, section_label: i.section_label,
-      section_code: i.section_code, structure: i.structure})))
+      section_code: i.section_code, structure: i.structure, period: i.period, left: Math.max(0, i.courses - i.complete)})))
                : getMyTeaching(token).then(r => r.titular_of.map(t => ({class_id: t.class_id, label: t.label, section_label: 'Mes classes'}))))
       .then(setClasses).catch(e => setError(friendlyError(e)));
   }, [token, direction]);
@@ -46,12 +47,15 @@ export function BulletinsTab({token, direction, canChangeModel = false}: {token:
   if (!classes.length) return <p className="pc-intro">{direction ? 'Aucune classe avec un programme en service.' : 'Vous n’êtes titulaire d’aucune classe.'}</p>;
   const sections = [...new Set(classes.map(c => c.section_label))];
   return <>
-    <p className="pc-intro">Le bulletin est la <b>vraie page officielle MINEDUC</b> de la classe, remplie par EduSync : chaque cote est à la place où
-      l’enseignant la recopie sur le bulletin cartonné. Gardez-les comme archives de l’école.</p>
+    <p className="pc-intro">Le bulletin est la <b>page officielle de l’État</b>, remplie par EduSync : chaque cote est à la place où
+      l’enseignant la recopie sur le bulletin cartonné.</p>
     {sections.map(sec => <section key={sec} className="pg-section"><h3>{sec}</h3>
       {direction && <SectionSynthesis token={token} section={sec} classes={classes.filter(c => c.section_label === sec)}/>}
       <ul className="pgb-classes">{classes.filter(c => c.section_label === sec).map(c => <li key={c.class_id}>
-        <button type="button" onClick={() => setOpen(c)}><b>{c.label}</b><span>Résultats et bulletins</span><NavGlyph g="chevronRight" size={16}/></button>
+        <button type="button" onClick={() => setOpen(c)}><b>{c.label}</b>
+          {c.left === undefined ? <span>Résultats et bulletins</span>
+            : <span className={`pc-chip ${c.left ? 'pc-warn' : 'pc-ok'}`}>{c.period ? `${c.period} · ` : ''}{c.left ? `${c.left} cours à finir` : 'Prêt'}</span>}
+          <NavGlyph g="chevronRight" size={16}/></button>
       </li>)}</ul></section>)}
   </>;
 }

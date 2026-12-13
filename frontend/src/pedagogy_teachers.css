@@ -67,3 +67,12 @@
 }
 .pk,.pk>*{min-width:0}
 .pt-list,.pt-mine-list{align-items:start}      /* an opened class never stretches its neighbours */
+
+/* 13/12/2026 « niveau zéro » : chaque classe est fermée et dit ce qui reste ; on la touche pour voir ses cours */
+.pt-open{all:unset;cursor:pointer;box-sizing:border-box;display:flex;align-items:center;gap:10px;min-height:48px;width:100%}
+.pt-open:disabled{cursor:default}
+.pt-open>span:first-child{display:grid;gap:3px;flex:1;min-width:0}.pt-open b{font-size:16px;color:var(--es-ink)}.pt-open small{color:var(--es-muted);font-size:12.5px}
+.pt-open>svg{color:var(--es-muted);transition:transform .15s}.pt-mine-list>li.open .pt-open>svg{transform:rotate(90deg)}
+.pt-open:focus-visible{outline:2px solid var(--es-brand);outline-offset:4px;border-radius:8px}
+.pt-courses-go button em{font-style:normal;font-size:12px;font-weight:800;min-width:20px;height:20px;padding:0 6px;box-sizing:border-box;border-radius:999px;display:inline-grid;place-items:center}
+.pt-courses-go button em.left{background:#fff4e0;color:#9a5b00}.pt-courses-go button em.done{background:#e6f4ea;color:#1b7a3d}

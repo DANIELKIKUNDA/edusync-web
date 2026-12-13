@@ -724,7 +724,7 @@ def bulletins_pdf(ref_class: str, lines: list[rs.Line], school: SchoolHeader, pu
         if table is not None:
             page.merge_page(PdfReader(BytesIO(table)).pages[0])
         page.merge_page(PdfReader(BytesIO(_overlay(layout, ref_class, lines, school, pupil, year_label))).pages[0])
-    writer.add_metadata({"/Title": f"Bulletins {ref_class} — modèle officiel MINEDUC 2024-2025", "/Producer": "EduSync"})
+    writer.add_metadata({"/Title": f"Bulletins {ref_class} — modèle officiel", "/Producer": "EduSync"})
     writer.compress_identical_objects(remove_duplicates=True, remove_unreferenced=True)
     out = BytesIO(); writer.write(out)
     return out.getvalue()
