@@ -16,6 +16,14 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.19.1] — 2026-12-13
+
+### Corrigé — « une cote à la fois », vu sur les captures du robot
+- Le guide de la première fois : le texte des 3 conseils reste un seul paragraphe (les mots en gras ne le coupaient plus
+  en colonnes) et la carte ne déborde plus de l'écran.
+- Le bilan montre la moyenne sur le maximum (« 14 /30 »).
+- Le robot photo va à « Mes classes » par le même chemin que le scénario 13.
+
 ## [1.19.0] — 2026-12-13
 
 ### Ajouté — module Pédagogie (V2), étape 4 : « une cote à la fois » (maquette validée le 11/12/2026)

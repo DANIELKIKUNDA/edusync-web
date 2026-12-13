@@ -256,9 +256,9 @@ function OneByOne({sheet, rows, pupils, max, commit, onList, onBack, backLabel}:
   }
   if (coach) return <div className="pob">
     <div className="pob-coach"><b>Première fois ici ? 3 conseils</b>
-      <p><span>1</span>Tapez la cote avec les grosses touches, puis <b>Suivant</b> : EduSync passe tout seul à l’élève suivant.</p>
-      <p><span>2</span>Pas de réseau ? <b>Continuez.</b> Vos cotes sont gardées sur le téléphone et partent toutes seules.</p>
-      <p><span>3</span>Une erreur ? Touchez <b>Annuler</b> juste après, ou revenez sur l’élève avec <b>Précédent</b>.</p>
+      <p><span>1</span><em>Tapez la cote avec les grosses touches, puis <b>Suivant</b> : EduSync passe tout seul à l’élève suivant.</em></p>
+      <p><span>2</span><em>Pas de réseau ? <b>Continuez.</b> Vos cotes sont gardées sur le téléphone et partent toutes seules.</em></p>
+      <p><span>3</span><em>Une erreur ? Touchez <b>Annuler</b> juste après, ou revenez sur l’élève avec <b>Précédent</b>.</em></p>
       <button type="button" className="es-btn es-btn-primary" onClick={() => { setCoach(false); try { localStorage.setItem(ONE_TIP_KEY, '1'); } catch { /* private */ } }}>J’ai compris</button>
     </div></div>;
   if (!p) {
@@ -270,7 +270,7 @@ function OneByOne({sheet, rows, pupils, max, commit, onList, onBack, backLabel}:
       <header className="pob-top"><div><b>{sheet.course.label} · {sheet.class.label}</b><small>{sheet.period.label} · sur {max}</small></div></header>
       <h2>{left ? `${done} sur ${pupils.length} élèves` : 'C’est fini'}</h2>
       <ul className="pob-sum">
-        {avg !== null && <li><span>Moyenne de la classe</span><b>{avg.toLocaleString('fr-FR', {maximumFractionDigits: 1})}</b></li>}
+        {avg !== null && <li><span>Moyenne de la classe</span><b>{avg.toLocaleString('fr-FR', {maximumFractionDigits: 1})}<small> /{max}</small></b></li>}
         <li><span>Sous la moitié</span><b className={marks.some(v => v * 2 < max) ? 'bad' : ''}>{marks.filter(v => v * 2 < max).length} élève(s)</b></li>
         {absent > 0 && <li><span>Absents</span><b>{absent} <small>à rattraper</small></b></li>}
         {left > 0 && <li><span>Sans cote</span><b className="bad">{left}</b></li>}
