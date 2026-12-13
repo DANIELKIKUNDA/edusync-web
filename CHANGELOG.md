@@ -16,6 +16,22 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.19.0] — 2026-12-13
+
+### Ajouté — module Pédagogie (V2), étape 4 : « une cote à la fois » (maquette validée le 11/12/2026)
+- **Sur téléphone, la fiche de cotes s'ouvre « une cote à la fois »** : un élève par écran, son nom et sa cote en très
+  grand, la barre d'avancement, « Élève 17 sur 40 ». **Le pavé d'EduSync**, plus grand que celui du téléphone : chiffres,
+  « Absent », effacer, « ‹ Précédent », « Suivant › ». Une cote au-dessus du maximum est refusée sur le pavé même
+  (« Au maximum 20 »). Sous la moitié : en rouge.
+- Chaque cote passe par **le même enregistrement que la liste** (sans réseau : gardée sur le téléphone ; deux téléphones :
+  le conflit est montré). En haut, l'état de l'envoi : « ✓ Envoyé » ou « 3 en attente ».
+- **« Annuler » quelques secondes** après chaque cote, au lieu de « Êtes-vous sûr ? ».
+- **Le guide de la première fois** : 3 conseils, puis plus jamais.
+- **Le bilan** : moyenne, sous la moitié, absents à rattraper, élèves sans cote, cotes en attente ; puis « Continuer les
+  élèves sans cote », « Revoir la liste » ou « Retour ».
+- La liste reste à un toucher (« Liste ») ; sur ordinateur, la liste reste l'affichage par défaut, avec le bouton
+  « Une cote à la fois ». Le robot (téléphone) joue le guide, le pavé, « Absent », « Annuler » et le bilan.
+
 ## [1.18.1] — 2026-12-13
 
 ### Corrigé — vu sur les captures du téléphone (propriétaire, 13/12/2026)

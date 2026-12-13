@@ -79,6 +79,8 @@ export async function giveLateMarks(page: Page, pupil: string, value: string) {
   const row = panel.locator('li').filter({hasText: pupil});
   await expect(row, `${pupil} : signalé « arrivé après la période »`).toContainText(/arriv/i);
   await row.getByRole('button', {name: /^Donner : /}).first().click();
+  const {GradeSheet} = await import('./grade_sheet');
+  await GradeSheet.toList(page);                          // on a phone « Donner » opens « une cote à la fois »
   const cell = page.getByRole('textbox', {name: new RegExp(`^Cote de ${pupil}`)});
   await expect(cell).toBeVisible();
   await expect.soft(page.locator('.pgr-row').filter({has: cell}), 'la ligne dit « Arrivé après la période »').toContainText('Arrivé après la période', {timeout: 5000});

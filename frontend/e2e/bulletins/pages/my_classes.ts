@@ -14,6 +14,8 @@ export class MyClassesPage {
     await this.open();
     const card = p.locator('.pt-mine-list > li').filter({hasText: cls});
     await card.getByRole('button', {name: course}).first().click();
+    const {GradeSheet} = await import('./grade_sheet');
+    await GradeSheet.toList(p);
     await p.getByRole('tablist', {name: 'Période'}).getByRole('tab').filter({hasText: period}).click();
     const tip = p.getByRole('button', {name: 'Compris'}); if (await tip.isVisible().catch(() => false)) await tip.click();
     const cell = p.getByRole('textbox', {name: new RegExp(`^Cote de ${esc(pupil)}`)});
