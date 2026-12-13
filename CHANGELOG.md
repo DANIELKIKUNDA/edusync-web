@@ -16,6 +16,15 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.21.0] — 2026-12-13
+
+### Ajouté — Pédagogie (V2) : historique « Changements de bulletin » (propriétaire, 13/12/2026)
+- Dans « Bulletins », la direction voit tous les changements de bulletin de l'année : la classe officielle, la date,
+  « Appliqué », « Annulé » ou « En cours », le nombre de changements et de cotes converties. D'un toucher : ce qui a
+  changé, cours par cours. Rien n'apparaît tant que l'école n'a rien changé.
+- Les deux dernières adresses du serveur qui n'avaient pas d'écran (liste et détail des changements) sont utilisées.
+- Robot : après « Appliquer » puis après « Abandonner », le préfet retrouve le changement dans l'historique.
+
 ## [1.20.0] — 2026-12-13
 
 ### Changé — Pédagogie « niveau zéro », rôle par rôle (relecture des photos du robot, propriétaire 13/12/2026)

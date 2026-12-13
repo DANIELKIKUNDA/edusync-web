@@ -22,6 +22,7 @@ test('nouveau bulletin : ordre changé, cours pas enseigné ici, cours retiré, 
   await dlg.close();
   await b.openClass(cls);
   await b.printBulletins(`${cls} bulletin après ordre et cours changés`);
+  await b.expectInHistory(cls, 'Appliqué');
 });
 
 test('nouveau bulletin commencé puis abandonné : rien ne change', async ({phone}) => {
@@ -32,4 +33,5 @@ test('nouveau bulletin commencé puis abandonné : rien ne change', async ({phon
   const dlg = new ModelChangeDialog(page);
   await dlg.setPoints(0, x => x + 10);
   await dlg.cancelChange();
+  await b.expectInHistory(cls, 'Annulé');
 });

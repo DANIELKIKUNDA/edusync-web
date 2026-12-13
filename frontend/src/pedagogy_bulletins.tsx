@@ -10,6 +10,7 @@ import {useLive} from './platform/live';
 import {NavGlyph} from './platform/nav_icons';
 import {Button, Skeleton} from './platform/ui';
 import {ModelChangeDialog} from './pedagogy_model_change';
+import {ModelChangeHistory} from './pedagogy_model_history';
 import {ReasonDialog} from './pedagogy_calendar';
 import {keptToast, wasKept} from './offline/kept';
 import {rememberOpenedClass} from './offline/pedagogy_sync';
@@ -57,6 +58,7 @@ export function BulletinsTab({token, direction, canChangeModel = false}: {token:
             : <span className={`pc-chip ${c.left ? 'pc-warn' : 'pc-ok'}`}>{c.period ? `${c.period} · ` : ''}{c.left ? `${c.left} cours à finir` : 'Prêt'}</span>}
           <NavGlyph g="chevronRight" size={16}/></button>
       </li>)}</ul></section>)}
+    {direction && <ModelChangeHistory token={token}/>}
   </>;
 }
 

@@ -1107,6 +1107,11 @@ export async function useModelReport(token:string,id:string,signature:string){
   return json<ModelChange>(await mc(token,`/${id}/use-report`,{method:'POST',body:JSON.stringify({signature})}),'Bulletin signalé indisponible')}
 export async function applyModelChange(token:string,id:string){return json<ModelChange>(await mc(token,`/${id}/apply`,{method:'POST',body:'{}'}),'Application impossible')}
 export async function cancelModelChange(token:string,id:string){return json<{cancelled:boolean}>(await mc(token,`/${id}/cancel`,{method:'POST',body:'{}'}),'Annulation impossible')}
+// 13/12/2026 (propriétaire) : l'historique des changements de bulletin de l'année, pour la direction
+export type ModelChangeItem={id:string;ref_class_code:string;label:string;section_code:string;status:'DRAFT'|'APPLIED'|'CANCELLED';origin:'SCHOOL'|'SHARED';
+  opened_at:string;decided_at:string|null;summary:{differences?:Record<string,number>;converted_marks?:number;kept_marks?:number}|null};
+export async function listModelChanges(token:string){return json<{items:ModelChangeItem[]}>(await mc(token,''),'Historique indisponible')}
+export async function getModelChange(token:string,id:string){return json<ModelChange>(await mc(token,`/${encodeURIComponent(id)}`),'Changement indisponible')}
 // Avantage pour un élève déjà inscrit (propriétaire, 29/11/2026, reprise Riziki).
 export type StudentBenefitKind='LARGE_FAMILY'|'STAFF_CHILD';
 export type StudentBenefitsView={items:{kind:StudentBenefitKind;configured_percent:string;notes:string|null;updated_at:string}[];enabled:StudentBenefitKind[]};
