@@ -10,15 +10,14 @@ const DIR = join(process.env.ROBOT_OUT || 'robot-bulletins', 'captures-pedagogie
 mkdirSync(DIR, {recursive: true});
 const slug = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const snap = async (page: Page, name: string) => {
-  await page.waitForLoadState('networkidle').catch(() => undefined);
-  await page.waitForTimeout(2000);
+  await page.waitForTimeout(2500);
   await page.screenshot({path: join(DIR, `${name}.png`), fullPage: true});
 };
 
 for (const role of ['titulaire', 'prefet', 'discipline', 'admin'] as const) {
   test(`captures pédagogie — chaque onglet (${role})`, async ({phone}) => {
     test.skip(!process.env.ROBOT_CAPTURES, 'à la demande seulement (grep « captures pédagogie »)');
-    test.setTimeout(8 * 60_000);
+    test.setTimeout(20 * 60_000);
     const page = await phone(role, `photos-${role}`);
     const ped = new PedagogyPage(page);
     try { await ped.open(); } catch { await snap(page, `${role}-00-pas-de-pedagogie`); return; }

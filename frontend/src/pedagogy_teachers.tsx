@@ -1,8 +1,8 @@
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {toast} from 'sonner';
-import {assignAllCourses, assignCourse, getConductScale, getMyTeaching, getTeaching, saveConductScale, setTitular,
-  type ConductRule, type ConductScale, type MyTeaching, type Teaching, type TeachingClass} from './api';
-import {cachedMine, offlineReady, prefetchMine} from './pedagogy_cache';
+import {assignAllCourses, assignCourse, getConductScale, getMyGradesTodo, getMyTeaching, getTeaching, saveConductScale, setTitular,
+  type ConductRule, type ConductScale, type GradesTodo, type MyTeaching, type Teaching, type TeachingClass} from './api';
+import {cachedMine, prefetchMine} from './pedagogy_cache';
 import {friendlyError} from './platform/errors';
 import {NavGlyph} from './platform/nav_icons';
 import {Button, EmptyState, Skeleton} from './platform/ui';
@@ -82,12 +82,16 @@ function ClassCard({token, cls, teachers, onSaved}: {token: string; cls: Teachin
 export function MyClassesTab({token, onOpen}: {token: string; onOpen?: (classId: string, course: string) => void}) {
   const [data, setData] = useState<MyTeaching | null>(null); const [error, setError] = useState('');
   const [ready, setReady] = useState<{done: number; total: number} | null>(null); const [offlineCopy, setOfflineCopy] = useState('');
+  const [todo, setTodo] = useState<GradesTodo | null>(null);
+  const [opened, setOpened] = useState<Set<string>>(new Set());
   useEffect(() => {
     let alive = true;
     // network: show the classes at once, then keep every sheet on the phone; no network: the copy kept last time
     prefetchMine(token, (done, total) => { if (alive) setReady({done, total}); }).then(m => { if (alive) setData(m); })
       .catch(e => { const c = cachedMine(); if (!alive) return; if (c) { setData(c.mine); setOfflineCopy(c.savedAt); } else setError(msg(e)); });
     getMyTeaching(token).then(m => { if (alive) setData(d => d ?? m); }).catch(() => undefined);
+    // what is left to give in the period now open, course by course (13/12/2026: « niveau zéro » — each class says what is left)
+    getMyGradesTodo(token).then(t => { if (alive) setTodo(t); }).catch(() => undefined);
     return () => { alive = false; };
   }, [token]);
   if (error) return <div className="sc-error" role="alert"><NavGlyph g="alert" size={18}/><div><b>Vos classes sont indisponibles</b><small>{error}</small></div></div>;
@@ -101,12 +105,24 @@ export function MyClassesTab({token, onOpen}: {token: string; onOpen?: (classId:
         {ready && ready.done >= ready.total ? 'Toutes vos fiches sont prêtes pour travailler sans réseau.' : `Préparation des fiches pour travailler sans réseau… ${ready?.done ?? 0}/${total}`}</p>}
     {data.titular_of.length > 0 && <div className="pg-callout"><NavGlyph g="star" size={18}/><div><b>Vous êtes titulaire de {data.titular_of.map(t => t.label).join(', ')}</b>
       <small>{data.titular_of.some(t => t.effective) ? 'Vous suivrez la conduite et les bulletins de ces classes.' : 'Vous suivez ces classes au nom de la direction.'}</small></div></div>}
-    <ul className="pt-mine-list">{data.classes.map(c => <li key={c.class_id}>
-      <div className="pt-head"><div><b>{c.label}</b><small>{c.section_label}</small></div><span className="pc-chip pc-info">{c.courses.length} cours</span></div>
-      <p className="pt-soon">Touchez un cours pour saisir ses cotes.</p>
-      <div className="pt-chips pt-courses-go">{c.courses.map(k => <button type="button" key={k.course_code} onClick={() => onOpen?.(c.class_id, k.course_code)}>
-        {k.label}{offlineReady(c.class_id, k.course_code) && <span className="pt-ready" title="Disponible sans réseau" aria-label="disponible sans réseau"><NavGlyph g="check" size={12}/></span>}<NavGlyph g="chevronRight" size={14}/></button>)}</div>
-    </li>)}</ul>
+    <ul className="pt-mine-list">{data.classes.map(c => {
+      const left = (code: string) => todo?.items.filter(i => i.class_id === c.class_id && i.course_code === code).reduce((n, i) => n + i.missing, 0) ?? null;
+      const toFinish = todo ? c.courses.filter(k => (left(k.course_code) ?? 0) > 0).length : null;
+      const open = data.classes.length === 1 || opened.has(c.class_id);
+      const toggle = () => setOpened(o => { const n = new Set(o); if (n.has(c.class_id)) n.delete(c.class_id); else n.add(c.class_id); return n; });
+      return <li key={c.class_id} className={open ? 'open' : ''}>
+        <button type="button" className="pt-open" aria-expanded={open} onClick={toggle} disabled={data.classes.length === 1}>
+          <span><b>{c.label}</b><small>{c.section_label} · {c.courses.length} cours</small></span>
+          {toFinish !== null && <span className={`pc-chip ${toFinish ? 'pc-warn' : 'pc-ok'}`}>{toFinish ? `${toFinish} à finir` : 'Tout est donné'}</span>}
+          {data.classes.length > 1 && <NavGlyph g="chevronRight" size={18}/>}
+        </button>
+        {open && <>
+          <p className="pt-soon">Touchez un cours pour donner ses cotes.</p>
+          <div className="pt-chips pt-courses-go">{c.courses.map(k => { const n = left(k.course_code);
+            return <button type="button" key={k.course_code} aria-label={`${k.label}${n === null ? '' : n ? ` · ${n} à donner` : ' · fini'}`} onClick={() => onOpen?.(c.class_id, k.course_code)}>
+              {k.label}{n !== null && <em className={n ? 'left' : 'done'}>{n ? n : '✓'}</em>}<NavGlyph g="chevronRight" size={14}/></button>; })}</div>
+        </>}
+      </li>; })}</ul>
   </div>;
 }
 

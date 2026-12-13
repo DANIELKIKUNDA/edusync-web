@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useBackLayer} from './platform/mobile_back';
 import {toast} from 'sonner';
 import {acceptClassSuggestions, getCalendars, getClassLinks, getProgrammes, getTeaching, getReferential, getRefProgramme, linkClass, unlinkClass,
@@ -38,10 +38,25 @@ const TABS: [Tab, string, (has: (c: string) => boolean) => boolean][] = [
   ['bulletins', 'Bulletins', has => has('pedagogy.grades.read') || has('pedagogy.teaching.own.read')],
   ['links', 'Classes', has => MANAGE_ANY.some(has)],
   ['calendar', 'Calendrier', has => has('pedagogy.referential.read')],
-  ['programmes', 'Programmes', has => has('pedagogy.referential.read')],
+  ['programmes', 'Programmes', has => DIRECTION(has)],
   ['teachers', 'Enseignants', has => has('pedagogy.teaching.manage')],
   ['conduct', 'Conduite', has => has('pedagogy.referential.read') || has('pedagogy.conduct.report')],
-  ['referential', 'Référentiel', has => has('pedagogy.referential.read')]];
+  ['referential', 'Options officielles', has => DIRECTION(has)]];
+/* 13/12/2026 (propriétaire, « niveau zéro ») : programmes et options officielles = travail de direction ; l'enseignant et le
+   directeur de discipline ne les voient plus. Chaque rôle arrive sur son onglet principal, en premier dans la barre. */
+function DIRECTION(has: (c: string) => boolean) { return MANAGE_ANY.some(has) || has('pedagogy.grades.read'); }
+function homeTab(has: (c: string) => boolean): Tab | null {
+  if (has('pedagogy.teaching.own.read')) return 'mine';
+  if (MANAGE_ANY.some(has)) return 'steps';
+  if (has('pedagogy.grades.read')) return 'follow';
+  if (['pedagogy.conduct.manage', 'pedagogy.conduct.configure', 'pedagogy.conduct.report'].some(has)) return 'conduct';
+  return null;
+}
+function subtitleFor(has: (c: string) => boolean) {
+  if (DIRECTION(has)) return 'Classes, cotes, conduite et bulletins de l’école.';
+  if (has('pedagogy.teaching.own.read')) return 'Vos classes, vos cotes, la conduite et les bulletins.';
+  return 'La conduite des élèves, classe par classe.';
+}
 
 export default function PedagogyPage({token, permissions = []}: {token: string; permissions?: string[]}) {
   const has = (c: string) => permissions.includes(c);
@@ -52,7 +67,8 @@ export default function PedagogyPage({token, permissions = []}: {token: string; 
         {description: 'Préparée avec le réseau : une cote donnée depuis, sans réseau, n’y est pas encore.'}); };
     window.addEventListener(PEDAGOGY_COPY_EVENT, told); return () => window.removeEventListener(PEDAGOGY_COPY_EVENT, told);
   }, []);
-  const tabs = TABS.filter(([, , show]) => show(has));
+  const home = homeTab(has);
+  const tabs = TABS.filter(([, , show]) => show(has)).sort((a, b) => (b[0] === home ? 1 : 0) - (a[0] === home ? 1 : 0));
   const first = tabs[0]?.[0] ?? 'referential';
   const [tab, setTab] = useState<Tab>(() => { try { const t = sessionStorage.getItem('edusync.pedagogy.tab') as Tab; return tabs.some(([k]) => k === t) ? t : first; } catch { return first; } });
   const [ref, setRef] = useState<Referential | null>(null);
@@ -64,11 +80,16 @@ export default function PedagogyPage({token, permissions = []}: {token: string; 
   useBackLayer(!!entry, () => setEntry(null));   // marking a class: phone back / top-bar « ‹ » returns to « Mes classes » (2026-12-06)
   const go = (t: Tab) => { setEntry(null); setRepechage(null); setTab(t); try { sessionStorage.setItem('edusync.pedagogy.tab', t); } catch { /* private mode */ } window.scrollTo({top: 0}); };
   const changed = () => setNonce(n => n + 1);
+  // the tab bar wider than the phone: a soft edge shows there is more on the right; the chosen tab is brought into view
+  const bar = useRef<HTMLDivElement>(null); const [more, setMore] = useState(false);
+  const fade = () => { const el = bar.current; if (el) setMore(el.scrollLeft + el.clientWidth < el.scrollWidth - 4); };
+  useEffect(() => { const el = bar.current; if (!el) return; fade();
+    (el.querySelector('[aria-selected="true"]') as HTMLElement | null)?.scrollIntoView?.({block: 'nearest', inline: 'nearest'}); }, [tab, entry]);
   return <div className="ui-page pg">
     {/* while marking: focus mode — no header nor tabs, the pupils take the whole phone screen (« ← Mes classes » goes back) */}
-    {!entry && <PageHeader eyebrow={ref ? `Référentiel ${ref.version.code.replace('MINEDUC-', 'MINEDUC ').replace('-V2', '')}` : 'Référentiel officiel'}
-      title="Pédagogie" subtitle="Classes, calendrier et programmes officiels de l’école."/>}
-    {!entry && <div className="pg-tabs" role="tablist" aria-label="Pédagogie">
+    {/* 13/12/2026 (propriétaire) : aucun nom de version du référentiel n'est montré aux utilisateurs */}
+    {!entry && <PageHeader title="Pédagogie" subtitle={subtitleFor(has)}/>}
+    {!entry && <div ref={bar} onScroll={fade} className={`pg-tabs${more ? ' pg-more' : ''}`} role="tablist" aria-label="Pédagogie">
       {tabs.map(([k, label]) => <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'active' : ''} onClick={() => go(k)}>{label}</button>)}
     </div>}
     {error && <div className="sc-error" role="alert"><NavGlyph g="alert" size={18}/><div><b>Pédagogie indisponible</b><small>{error}</small></div></div>}

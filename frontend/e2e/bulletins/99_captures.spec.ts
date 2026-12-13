@@ -40,7 +40,7 @@ test('captures — les nouveaux écrans, rôle par rôle', async ({phone}) => {
   // étape 4 : « une cote à la fois » — le guide, l'écran avec le grand pavé, le bilan
   await titular.keyboard.press('Escape');                    // close the class sheet opened above
   await new (await import('./pages/my_classes')).MyClassesPage(titular).open();
-  await titular.locator('.pt-mine-list > li').filter({hasText: '1re CG C'}).getByRole('button').nth(1).click();
+  await (await (await import('./pages/my_classes')).MyClassesPage.card(titular, '1re CG C')).locator('.pt-courses-go button').first().click();
   await expect(titular.getByText('Première fois ici ? 3 conseils')).toBeVisible({timeout: 20_000});
   await snap(titular, '7-une-cote-a-la-fois-guide');
   await titular.getByRole('button', {name: 'J’ai compris'}).click();

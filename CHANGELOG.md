@@ -16,6 +16,20 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.20.0] — 2026-12-13
+
+### Changé — Pédagogie « niveau zéro », rôle par rôle (relecture des photos du robot, propriétaire 13/12/2026)
+- **Aucune version du référentiel n'est plus montrée** (« Référentiel MINEDUC 2024-2025 » retiré de l'en-tête, du titre des
+  PDF de bulletins) ; l'en-tête dit simplement ce que fait le rôle.
+- **« Mes classes » de l'enseignant** : chaque classe est fermée et dit ce qui reste (« 3 à finir » / « Tout est donné ») ;
+  on la touche pour voir ses cours ; chaque cours dit « 3 à donner » ou « fini ». La petite coche mal placée est retirée.
+- **Chacun ne voit que son travail** : « Programmes » et « Options officielles » (ex-« Référentiel ») sont réservés à la
+  direction ; l'enseignant garde Mes classes, Bulletins, Calendrier, Conduite ; le directeur de discipline arrive sur la
+  Conduite. Chaque rôle arrive sur son onglet principal, placé en premier.
+- **Bulletins (direction)** : chaque classe dit son état pour la période en cours (« P2 · 5 cours à finir » ou « Prêt »).
+- La barre d'onglets montre qu'il en reste à droite (bord adouci) et garde l'onglet choisi visible.
+- Robot photo : chaque onglet de Pédagogie, rôle par rôle (à la demande).
+
 ## [1.19.1] — 2026-12-13
 
 ### Corrigé — « une cote à la fois », vu sur les captures du robot

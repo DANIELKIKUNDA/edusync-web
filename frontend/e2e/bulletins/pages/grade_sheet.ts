@@ -9,7 +9,7 @@ export class GradeSheet {
   constructor(readonly page: Page) {}
   static async open(page: Page, cls: string, course: string, period = 'P1') {
     await new MyClassesPage(page).open();
-    await page.locator('.pt-mine-list > li').filter({hasText: cls}).getByRole('button', {name: course}).first().click();
+    await (await MyClassesPage.card(page, cls)).getByRole('button', {name: course}).first().click();
     await GradeSheet.toList(page);
     await page.getByRole('tablist', {name: 'Période'}).getByRole('tab').filter({hasText: period}).click();
     const tip = page.getByRole('button', {name: 'Compris'}); if (await tip.isVisible().catch(() => false)) await tip.click();

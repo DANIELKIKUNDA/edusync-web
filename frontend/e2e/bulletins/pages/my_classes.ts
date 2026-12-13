@@ -8,11 +8,20 @@ export class MyClassesPage {
   constructor(readonly page: Page) {}
   async open() { await new PedagogyPage(this.page).tab('Mes classes'); }
 
+  /** One class of « Mes classes », opened (each class is folded and says what is left — 13/12/2026). */
+  static async card(page: Page, cls: string) {
+    const card = page.locator('.pt-mine-list > li').filter({has: page.locator('.pt-open b', {hasText: new RegExp(`^${esc(cls)}$`)})});
+    await expect(card).toBeVisible({timeout: 30_000});
+    const head = card.locator('button.pt-open');
+    if (await head.getAttribute('aria-expanded') === 'false') await head.click();
+    return card;
+  }
+
   /** Types one mark on the sheet then Enter — exactly the gesture of a teacher on the phone. */
   async typeMark(cls: string, course: string, period: string, pupil: string, value: number) {
     const p = this.page;
     await this.open();
-    const card = p.locator('.pt-mine-list > li').filter({hasText: cls});
+    const card = await MyClassesPage.card(p, cls);
     await card.getByRole('button', {name: course}).first().click();
     const {GradeSheet} = await import('./grade_sheet');
     await GradeSheet.toList(p);
