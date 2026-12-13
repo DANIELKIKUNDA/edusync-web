@@ -38,8 +38,8 @@ test('captures — les nouveaux écrans, rôle par rôle', async ({phone}) => {
   }
 
   // étape 4 : « une cote à la fois » — le guide, l'écran avec le grand pavé, le bilan
-  await go(titular, 'Pédagogie');
-  await titular.getByRole('tablist', {name: 'Pédagogie'}).getByRole('tab', {name: 'Mes classes', exact: true}).click();
+  await titular.keyboard.press('Escape');                    // close the class sheet opened above
+  await new (await import('./pages/my_classes')).MyClassesPage(titular).open();
   await titular.locator('.pt-mine-list > li').filter({hasText: '1re CG C'}).getByRole('button').nth(1).click();
   await expect(titular.getByText('Première fois ici ? 3 conseils')).toBeVisible({timeout: 20_000});
   await snap(titular, '7-une-cote-a-la-fois-guide');

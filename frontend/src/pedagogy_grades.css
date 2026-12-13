@@ -250,3 +250,6 @@ div.pgr-conflict .ui-btn{min-height:44px}
 .pob-sum li{display:flex;justify-content:space-between;padding:12px 14px;border-radius:12px;background:var(--es-surface);border:1px solid var(--es-line)}
 .pob-sum b.bad{color:var(--es-bad,#c62828)}.pob-sum small{color:var(--es-muted);font-weight:400}
 .pob-big{min-height:52px;font-size:16px}
+
+/* guide : le texte reste un seul bloc (le gras ne devient pas une colonne) ; la carte ne déborde pas */
+.pob-coach{box-sizing:border-box;max-width:100%}.pob-coach p{align-items:flex-start}.pob-coach p em{flex:1;min-width:0;font-style:normal;line-height:1.45}.pob-coach span{flex:0 0 28px}
