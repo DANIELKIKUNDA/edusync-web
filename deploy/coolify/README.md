@@ -280,3 +280,26 @@ Le contrôle `tools/ci/coolify_compose_check.py` refuse un service sans limite d
    - le promoteur et le gestionnaire voient l'alerte dans la cloche (et par e-mail ou push si configurés).
 
 Notez la date et le résultat de chaque point. Tant qu'un point échoue, l'école n'ouvre pas.
+
+## 10. Mises à jour du système et de Traefik (13/12/2026)
+
+Coolify envoie « [ACTION REQUIRED] N server patches available on edusync-production-01 » (22 le 29/11, 26 le 6/12,
+43 le 13/12) et « Traefik proxy outdated » (26/11). Ces mises à jour corrigent des failles : elles ne s'appliquent pas
+seules. À faire par le propriétaire, **une fois par semaine**, à une heure calme (soir ou dimanche) :
+
+1. **Sauvegarde** : État du service › Sauvegarde est verte aujourd'hui (ou Healthchecks « sauvegarde » vert).
+2. **Système** : Coolify › Servers › edusync-production-01 › **Patches** (ou Security › Server patching) › mettre à jour.
+   Si Coolify ou Ubuntu demande un redémarrage : **Restart server**, puis attendre 5 minutes.
+3. **Traefik** : Servers › edusync-production-01 › **Proxy** › mettre à jour vers la version proposée, puis redémarrer le
+   proxy.
+4. **Vérification** :
+   - `https://app.myeducsync.com/health-api` répond `ok` ;
+   - UptimeRobot et Healthchecks « santé » sont verts ;
+   - connexion à l'application, une page d'élève, un reçu.
+5. En cas de problème : Coolify › l'application EduSync › **Redeploy** au même SHA. Les données ne sont pas touchées par
+   une mise à jour du système.
+
+**Disque** : Servers › (chaque serveur) › Configuration › Docker Cleanup — seuil **80 %**, fréquence **quotidienne**,
+« supprimer les images inutilisées » coché. Coolify efface alors les images qui ne servent à aucun conteneur ; les
+images de la version en service ne sont jamais effacées.
+

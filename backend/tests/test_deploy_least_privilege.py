@@ -147,6 +147,7 @@ class FakeHost:
                  foreign_ports=(), busy=(), unavailable=(), networks=(), config_patch=None):
         self.__dict__.update({k: v for k, v in locals().items() if k != "self"})
         self.calls, self.images, self.volumes, self.containers = [], set(), set(), {}
+        self.removed = []
         self.db = None
         self.recorded_ledger = None
         if existing:                                   # a running staging deployed from the OLD digests
@@ -187,7 +188,10 @@ class FakeHost:
 
     def run(self, argv, env, stdin=None, timeout=1800):
         self.calls.append((list(argv), dict(env), stdin))
-        assert argv[0] == "/usr/bin/docker" and "prune" not in argv and "rm" not in argv[1:3]
+        assert argv[0] == "/usr/bin/docker" and "prune" not in argv and "--force" not in argv and "-f" not in argv[1:4]
+        if "rm" in argv[1:3]:                                    # ONLY: image rm <one EduSync application image by digest>
+            assert argv[1:3] == ["image", "rm"] and len(argv) == 4
+            assert re.fullmatch(r"ghcr.io/danielkikunda/edusync-(backend|frontend|backup)@sha256:[0-9a-f]{64}", argv[3])
         assert env["PATH"] == dc.SAFE_PATH and "DOCKER_CONFIG" in env
         assert set(env) <= {"PATH", "LANG", "HOME", "EDUSYNC_ENV_FILE", "COMPOSE_PROJECT_NAME", "DOCKER_CONFIG", "EDUSYNC_PUBLIC_BIND_ADDRESS",
                             *dc.IMAGE_ENV.values(), *dc.INFRA_ENV.values()}
@@ -202,6 +206,19 @@ class FakeHost:
             if any(p in ref for p in self.pull_fail):
                 return 1, "manifest unknown"
             self.images.add(ref)
+            return 0, ""
+        if cmd == "image" and argv[2] == "ls":
+            assert argv[3:7] == ["--digests", "--no-trunc", "--format", "{{.Repository}} {{.Digest}}"]
+            repo = argv[7]
+            assert re.fullmatch(r"ghcr.io/danielkikunda/edusync-(backend|frontend|backup)", repo)
+            return 0, "\n".join(f"{r.split('@')[0]} {r.split('@')[1]}" for r in sorted(self.images) if r.startswith(repo + "@"))
+        if cmd == "image" and argv[2] == "rm":
+            ref = argv[3]
+            in_use = any(c.get("Image") == ref and c.get("State") == "running" for c in self.containers.values())
+            if in_use or ref not in self.images:
+                return 1, "conflict: image is being used by running container"
+            self.images.discard(ref)
+            self.removed.append(ref)
             return 0, ""
         if cmd == "image":
             return (0, "linux/arm64\n") if argv[-1] in self.images else (1, "No such image")
@@ -643,3 +660,27 @@ def test_real_linux_certification_runs_in_ci_and_after_ci():
     for scenario in ("Hôte Docker vierge", "refus PORT_CONFLICT", "verdict ROLLBACK_SUCCESS", "refus BACKUP_REQUIRED_FAILED",
                      "registre divergent", "registre illisible", "registre absent", "verdict ROLLBACK_FAILED", "témoin Coolify intact"):
         assert scenario in stack, scenario
+
+
+# =============================================================== 13/12/2026: old EduSync application images (disk at 81 %)
+def test_cleanup_after_pass_keeps_current_and_previous_and_touches_nothing_else(tmp_path):
+    host = FakeHost()
+    stale = {n: "sha256:" + "e" * 64 for n in dc.ALLOWED_IMAGES}
+    host.images |= {dc.pinned_reference(n, stale[n]) for n in dc.ALLOWED_IMAGES} | {"docker.io/library/atelierpro:1"}
+    code, _, _ = deploy(tmp_path, host)
+    assert code == dc.EXIT_OK
+    assert sorted(host.removed) == sorted(dc.pinned_reference(n, stale[n]) for n in dc.ALLOWED_IMAGES)
+    for n in dc.ALLOWED_IMAGES:                                   # in service + previous (rollback) kept
+        assert dc.pinned_reference(n, NEW[n]) in host.images and dc.pinned_reference(n, OLD[n]) in host.images
+    assert "docker.io/library/atelierpro:1" in host.images and set(dc.INFRA_IMAGES.values()) <= host.images
+    rm = [c[0] for c in host.calls if c[0][1:3] == ["image", "rm"]]
+    assert len(rm) == 3 and all(len(a) == 4 for a in rm)
+
+
+def test_no_cleanup_when_the_deployment_fails(tmp_path):
+    host = FakeHost(broken=(NEW["edusync-backend"],))
+    stale = "sha256:" + "e" * 64
+    host.images.add(dc.pinned_reference("edusync-backend", stale))
+    code, _, _ = deploy(tmp_path, host)
+    assert code != dc.EXIT_OK
+    assert not host.removed and not any(c[0][1:3] == ["image", "rm"] for c in host.calls)

@@ -307,3 +307,30 @@ Défauts réels découverts par la certification Linux elle-même, et corrigés 
   le runner sans les afficher.
 - Images reproductibles : `requirements.lock`, `npm ci`.
 - Amélioration possible : épingler les actions par SHA de commit.
+
+## 12. Disque : anciennes images EduSync (13/12/2026)
+
+Alerte Coolify du 12/12/2026 : « Server (localhost) high disk usage (81 % used) ». Chaque déploiement télécharge les
+3 images applicatives du SHA ; sans nettoyage, elles s'accumulent (une dizaine de fusions par jour).
+
+- **Automatique (contrôleur ≥ 1.21.1)** : après un verdict `DEPLOY_SUCCESS` seulement, `docker image ls` sur les trois
+  dépôts fixés, puis `docker image rm <dépôt>@<digest>` pour chaque digest qui n'est ni celui en service ni le précédent.
+  Jamais `prune`, jamais `--force`, jamais une image d'infrastructure ni d'un autre projet. Journal : « Nettoyage du
+  disque : n ancienne(s) image(s) EduSync retirée(s) ».
+- **Mise en place** : réinstaller le contrôleur depuis un checkout relu (§3), au SHA fusionné :
+
+  ```bash
+  git -C ~/edusync-infra fetch && git -C ~/edusync-infra checkout --detach <SHA fusionné>
+  sudo bash ~/edusync-infra/deploy/staging/privileged/install_deploy_controller.sh
+  ```
+
+- **Libérer la place tout de suite (manuel, administrateur)** — voir d'abord, puis retirer les images EduSync qui ne
+  servent à aucun conteneur (Docker refuse celles qui servent ; le déploiement suivant re-télécharge la précédente) :
+
+  ```bash
+  df -h / && sudo docker system df
+  sudo docker image ls --digests --format '{{.Repository}}@{{.Digest}}' | grep '^ghcr.io/danielkikunda/edusync-' \
+    | while read -r ref; do sudo docker image rm "$ref" >/dev/null 2>&1 && echo "retirée : $ref"; done
+  df -h /
+  ```
+
