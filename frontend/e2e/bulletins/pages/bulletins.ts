@@ -18,6 +18,20 @@ export class BulletinsPage {
     await p.locator('.pgb-classes button').filter({has: p.locator('b', {hasText: new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`)})}).click();
     await expect(this.printButton, `${label} : la page de la classe s'affiche`).toBeVisible({timeout: 60_000});
   }
+  /** « Changements de bulletin » (13/12/2026): the class appears as applied; one tap shows what changed. */
+  async expectInHistory(label: string, status: 'Appliqué' | 'Annulé') {
+    const p = this.page;
+    for (let i = 0; i < 3; i++) {
+      const back = p.locator('.pgb-head button.pgr-back');
+      if (!(await back.first().isVisible().catch(() => false))) break;
+      await back.first().click();
+    }
+    await new PedagogyPage(p).tab('Bulletins');
+    const row = p.getByRole('region', {name: 'Changements de bulletin'}).locator('li').filter({hasText: status}).first();          // listed under its official class
+    await expect(row, `${label} : « ${status} » dans l'historique`).toBeVisible({timeout: 30_000});
+    await row.getByRole('button').first().click();
+    if (status === 'Appliqué') await expect(row.locator('.pmc-diffs li').first()).toBeVisible({timeout: 30_000});
+  }
   get printButton(): Locator { return this.page.getByRole('button', {name: /^Bulletins officiels de la classe/}); }
 
   async column(code: string) { await this.page.locator('label.pgb-col select').selectOption(code); }
