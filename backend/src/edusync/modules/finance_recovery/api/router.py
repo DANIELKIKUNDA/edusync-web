@@ -25,14 +25,14 @@ def _printed(school):
     return {k:(school or {}).get(k) for k in ('name','address','city','province','phone','email','motto')}
 @router.get('/monthly')
 def monthly(year_id:UUID|None=None,currency:str=Query('CDF',pattern='^(CDF|USD)$'),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
-    need(actor,'finance.recovery.monthly.read');y,s,rows,total=load(actor,services,year_id,currency);return {'academic_year':{k:str(v) for k,v in y.items()},'currency':currency,'items':rows,'total':total,'school':_printed(s)}
+    need(actor,'finance.recovery.monthly.read');need(actor,'finance.recovery.tab.monthly');y,s,rows,total=load(actor,services,year_id,currency);return {'academic_year':{k:str(v) for k,v in y.items()},'currency':currency,'items':rows,'total':total,'school':_printed(s)}
 # Existing VF-01 export rights are deliberately reused; no fictitious global export permission is introduced.
 @router.get('/monthly.pdf')
 def pdf(year_id:UUID|None=None,currency:str=Query('CDF',pattern='^(CDF|USD)$'),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
-    need(actor,'finance.recovery.monthly.read');need(actor,'finance.views.vf01.export');y,s,rows,total=load(actor,services,year_id,currency);data=monthly_pdf(school=s,year_label=y['label'],currency=currency,rows=rows,total=total);archive_generated_tx(services,actor,data=data,fmt='PDF',required_capability='finance.recovery.monthly.read',document_code=f'finance.recovery.monthly.{currency}',title=f'Suivi mensuel du recouvrement ({"FC" if currency=="CDF" else currency})',file_name=f'suivi_mensuel_recouvrement_{currency}.pdf',academic_year_id=y['id']);return StreamingResponse(BytesIO(data),media_type='application/pdf',headers={'Content-Disposition':'inline; filename="suivi_mensuel_recouvrement.pdf"'})
+    need(actor,'finance.recovery.monthly.read');need(actor,'finance.recovery.tab.monthly');need(actor,'finance.views.vf01.export');y,s,rows,total=load(actor,services,year_id,currency);data=monthly_pdf(school=s,year_label=y['label'],currency=currency,rows=rows,total=total);archive_generated_tx(services,actor,data=data,fmt='PDF',required_capability='finance.recovery.monthly.read',document_code=f'finance.recovery.monthly.{currency}',title=f'Suivi mensuel du recouvrement ({"FC" if currency=="CDF" else currency})',file_name=f'suivi_mensuel_recouvrement_{currency}.pdf',academic_year_id=y['id']);return StreamingResponse(BytesIO(data),media_type='application/pdf',headers={'Content-Disposition':'inline; filename="suivi_mensuel_recouvrement.pdf"'})
 @router.get('/monthly.xlsx')
 def xlsx(year_id:UUID|None=None,currency:str=Query('CDF',pattern='^(CDF|USD)$'),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
-    need(actor,'finance.recovery.monthly.read');need(actor,'finance.views.vf01.export');y,s,rows,total=load(actor,services,year_id,currency);data=monthly_xlsx(school=s,year_label=y['label'],currency=currency,rows=rows,total=total);archive_generated_tx(services,actor,data=data,fmt='XLSX',required_capability='finance.recovery.monthly.read',document_code=f'finance.recovery.monthly.{currency}',title=f'Suivi mensuel du recouvrement ({"FC" if currency=="CDF" else currency})',file_name=f'suivi_mensuel_recouvrement_{currency}.xlsx',academic_year_id=y['id']);return StreamingResponse(BytesIO(data),media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',headers={'Content-Disposition':'attachment; filename="suivi_mensuel_recouvrement.xlsx"'})
+    need(actor,'finance.recovery.monthly.read');need(actor,'finance.recovery.tab.monthly');need(actor,'finance.views.vf01.export');y,s,rows,total=load(actor,services,year_id,currency);data=monthly_xlsx(school=s,year_label=y['label'],currency=currency,rows=rows,total=total);archive_generated_tx(services,actor,data=data,fmt='XLSX',required_capability='finance.recovery.monthly.read',document_code=f'finance.recovery.monthly.{currency}',title=f'Suivi mensuel du recouvrement ({"FC" if currency=="CDF" else currency})',file_name=f'suivi_mensuel_recouvrement_{currency}.xlsx',academic_year_id=y['id']);return StreamingResponse(BytesIO(data),media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',headers={'Content-Disposition':'attachment; filename="suivi_mensuel_recouvrement.xlsx"'})
 
 from edusync.modules.finance_recovery.application.documents import class_register_pdf,class_register_xlsx,class_register_bundle_pdf,class_register_bundle_xlsx
 # Owner, 2026-11-17: « un préfet dans finance voit toute l'école dans registre des classes, synthèse par classe, synthèse par
@@ -61,17 +61,17 @@ def _register_load(actor,services,year_id,class_id,currency):
         return y,repo.register_identity(actor.school_id),d
 @router.get('/class-register')
 def class_register(class_id:UUID,year_id:UUID|None=None,currency:str=Query('CDF',pattern='^(CDF|USD)$'),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
-    need(actor,'finance.recovery.monthly.read');y,s,d=_register_load(actor,services,year_id,class_id,currency);return {'academic_year':{'id':str(y['id']),'label':y['label']},**d,'school':_printed(s)}
+    need(actor,'finance.recovery.monthly.read');need(actor,'finance.recovery.tab.register');y,s,d=_register_load(actor,services,year_id,class_id,currency);return {'academic_year':{'id':str(y['id']),'label':y['label']},**d,'school':_printed(s)}
 @router.get('/class-register.pdf')
 def class_register_pdf_route(class_id:UUID,year_id:UUID|None=None,currency:str=Query('CDF',pattern='^(CDF|USD)$'),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
-    need(actor,'finance.recovery.monthly.read');need(actor,'finance.views.vf01.export');y,s,d=_register_load(actor,services,year_id,class_id,currency);data=class_register_pdf(school=s,year_label=y['label'],data=d);archive_generated_tx(services,actor,data=data,fmt='PDF',required_capability='finance.recovery.monthly.read',document_code=f'finance.recovery.class_register.{class_id}.{currency}',title=f'Registre de classe ({currency})',file_name=f'registre_classe_{currency}.pdf',academic_year_id=y['id']);return StreamingResponse(BytesIO(data),media_type='application/pdf',headers={'Content-Disposition':'inline; filename="registre_classe.pdf"'})
+    need(actor,'finance.recovery.monthly.read');need(actor,'finance.recovery.tab.register');need(actor,'finance.views.vf01.export');y,s,d=_register_load(actor,services,year_id,class_id,currency);data=class_register_pdf(school=s,year_label=y['label'],data=d);archive_generated_tx(services,actor,data=data,fmt='PDF',required_capability='finance.recovery.monthly.read',document_code=f'finance.recovery.class_register.{class_id}.{currency}',title=f'Registre de classe ({currency})',file_name=f'registre_classe_{currency}.pdf',academic_year_id=y['id']);return StreamingResponse(BytesIO(data),media_type='application/pdf',headers={'Content-Disposition':'inline; filename="registre_classe.pdf"'})
 @router.get('/class-register.xlsx')
 def class_register_xlsx_route(class_id:UUID,year_id:UUID|None=None,currency:str=Query('CDF',pattern='^(CDF|USD)$'),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
-    need(actor,'finance.recovery.monthly.read');need(actor,'finance.views.vf01.export');y,s,d=_register_load(actor,services,year_id,class_id,currency);data=class_register_xlsx(school=s,year_label=y['label'],data=d);archive_generated_tx(services,actor,data=data,fmt='XLSX',required_capability='finance.recovery.monthly.read',document_code=f'finance.recovery.class_register.{class_id}.{currency}',title=f'Registre de classe ({currency})',file_name=f'registre_classe_{currency}.xlsx',academic_year_id=y['id']);return StreamingResponse(BytesIO(data),media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',headers={'Content-Disposition':'attachment; filename="registre_classe.xlsx"'})
+    need(actor,'finance.recovery.monthly.read');need(actor,'finance.recovery.tab.register');need(actor,'finance.views.vf01.export');y,s,d=_register_load(actor,services,year_id,class_id,currency);data=class_register_xlsx(school=s,year_label=y['label'],data=d);archive_generated_tx(services,actor,data=data,fmt='XLSX',required_capability='finance.recovery.monthly.read',document_code=f'finance.recovery.class_register.{class_id}.{currency}',title=f'Registre de classe ({currency})',file_name=f'registre_classe_{currency}.xlsx',academic_year_id=y['id']);return StreamingResponse(BytesIO(data),media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',headers={'Content-Disposition':'attachment; filename="registre_classe.xlsx"'})
 
 @router.get('/class-register-bundle.{fmt}')
 def class_register_bundle(fmt:str,scope:str=Query('section',pattern='^(section|school)$'),section_id:UUID|None=None,year_id:UUID|None=None,currency:str=Query('CDF',pattern='^(CDF|USD)$'),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
-    need(actor,'finance.recovery.monthly.read');need(actor,'finance.views.vf01.export')
+    need(actor,'finance.recovery.monthly.read');need(actor,'finance.recovery.tab.register');need(actor,'finance.views.vf01.export')
     if fmt not in ('pdf','xlsx'):raise HTTPException(404,'Format inconnu')
     if scope=='section' and section_id is None:raise HTTPException(422,'Choisissez une section')
     with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
@@ -147,13 +147,13 @@ def summary_scope_line(kind,lab):
 @router.get('/summary/{kind}.{fmt}')
 def summary_export(kind:str,fmt:str,year_id:UUID|None=None,class_id:UUID|None=None,section_id:UUID|None=None,fee_type_id:UUID|None=None,period_order:int|None=Query(None,ge=1,le=12),currency:str=Query('CDF',pattern='^(CDF|USD)$'),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
     if kind not in ('class','section','school') or fmt not in ('pdf','xlsx'):raise HTTPException(404,'Export inconnu')
-    need(actor,'finance.recovery.monthly.read');need(actor,'finance.views.vf01.export');y,s,rows,total,title,scope=_summary_load(actor,services,kind,year_id,currency,class_id,section_id,period_order,fee_type_id);data=summary_pdf(school=s,title=title,year_label=y['label'],currency=currency,rows=rows,total=total,scope=scope) if fmt=='pdf' else summary_xlsx(school=s,title=title,year_label=y['label'],currency=currency,rows=rows,total=total,scope=scope);archive_generated_tx(services,actor,data=data,fmt='PDF' if fmt=='pdf' else 'XLSX',required_capability='finance.recovery.monthly.read',document_code=f'finance.recovery.summary.{kind}.{currency}',title=title.capitalize(),file_name=f'synthese_{kind}_{currency}.{fmt}',academic_year_id=y['id']);return StreamingResponse(BytesIO(data),media_type='application/pdf' if fmt=='pdf' else 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',headers={'Content-Disposition':f'{"inline" if fmt=="pdf" else "attachment"}; filename="synthese_{kind}_{currency}.{fmt}"'})
+    need(actor,'finance.recovery.monthly.read');need(actor,'finance.recovery.tab.summaries');need(actor,'finance.views.vf01.export');y,s,rows,total,title,scope=_summary_load(actor,services,kind,year_id,currency,class_id,section_id,period_order,fee_type_id);data=summary_pdf(school=s,title=title,year_label=y['label'],currency=currency,rows=rows,total=total,scope=scope) if fmt=='pdf' else summary_xlsx(school=s,title=title,year_label=y['label'],currency=currency,rows=rows,total=total,scope=scope);archive_generated_tx(services,actor,data=data,fmt='PDF' if fmt=='pdf' else 'XLSX',required_capability='finance.recovery.monthly.read',document_code=f'finance.recovery.summary.{kind}.{currency}',title=title.capitalize(),file_name=f'synthese_{kind}_{currency}.{fmt}',academic_year_id=y['id']);return StreamingResponse(BytesIO(data),media_type='application/pdf' if fmt=='pdf' else 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',headers={'Content-Disposition':f'{"inline" if fmt=="pdf" else "attachment"}; filename="synthese_{kind}_{currency}.{fmt}"'})
 
 
 @router.get('/summary/{kind}')
 def summary(kind:str,year_id:UUID|None=None,class_id:UUID|None=None,section_id:UUID|None=None,fee_type_id:UUID|None=None,period_order:int|None=Query(None,ge=1,le=12),currency:str=Query('CDF',pattern='^(CDF|USD)$'),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
     if kind not in ('class','section','school'):raise HTTPException(404,'Synthèse inconnue')
-    need(actor,'finance.recovery.monthly.read');y,s,rows,total,title,scope=_summary_load(actor,services,kind,year_id,currency,class_id,section_id,period_order,fee_type_id);return {'scope':scope,'academic_year':{'id':str(y['id']),'label':y['label']},'title':title,'items':rows,'total':total,'currency':currency,'school':_printed(s)}
+    need(actor,'finance.recovery.monthly.read');need(actor,'finance.recovery.tab.summaries');y,s,rows,total,title,scope=_summary_load(actor,services,kind,year_id,currency,class_id,section_id,period_order,fee_type_id);return {'scope':scope,'academic_year':{'id':str(y['id']),'label':y['label']},'title':title,'items':rows,'total':total,'currency':currency,'school':_printed(s)}
 # ---------------------------------------------------------------- 2026-10-25 — Suivi financier d'un frais (en ordre / non en ordre)
 from edusync.modules.finance_recovery.domain.followup import class_followup as _followup, default_column as _default_column, fee_groups as _fee_groups, offline_pack
 from edusync.modules.finance_recovery.application.documents import followup_pdf as _followup_pdf, followup_xlsx as _followup_xlsx
@@ -174,7 +174,7 @@ def _followup_load(actor, services, class_id, year_id, currency, column, cumulat
 @router.get('/followup')
 def followup(class_id: UUID, column: str | None = Query(None, max_length=200), cumulative: bool = True, year_id: UUID | None = None,
              currency: str = Query('CDF', pattern='^(CDF|USD)$'), actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services)):
-    need(actor, 'finance.recovery.monthly.read')
+    need(actor,'finance.recovery.monthly.read');need(actor,'finance.recovery.tab.followup');
     y, _, out = _followup_load(actor, services, class_id, year_id, currency, column, cumulative)
     return {'academic_year': {'id': str(y['id']), 'label': y['label']}, **out}
 
@@ -182,7 +182,7 @@ def followup(class_id: UUID, column: str | None = Query(None, max_length=200), c
 @router.get('/class-offline-pack')
 def class_offline_pack(class_id: UUID, year_id: UUID, currency: str = Query('CDF', pattern='^(CDF|USD)$'),
                        actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services)):
-    need(actor, 'finance.recovery.monthly.read')
+    need(actor,'finance.recovery.monthly.read');need(actor,'finance.recovery.tab.followup');
     year, _, register = _register_load(actor, services, year_id, class_id, currency)
     return {'academic_year': {'id': str(year['id']), 'label': year['label']}, **offline_pack(register)}
 
@@ -192,7 +192,7 @@ def followup_export(fmt: str, class_id: UUID, column: str | None = Query(None, m
                     year_id: UUID | None = None, currency: str = Query('CDF', pattern='^(CDF|USD)$'),
                     actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services)):
     if fmt not in ('pdf', 'xlsx'): raise HTTPException(404, 'Format inconnu')
-    need(actor, 'finance.recovery.monthly.read'); need(actor, 'finance.views.vf01.export')
+    need(actor,'finance.recovery.monthly.read');need(actor,'finance.recovery.tab.followup'); need(actor, 'finance.views.vf01.export')
     y, school, out = _followup_load(actor, services, class_id, year_id, currency, column, cumulative)
     if not out['data']: raise HTTPException(409, 'Aucun frais généré pour cette classe')
     d = out['data']; name = f"suivi_{(d['class_label'] or 'classe').replace(' ', '_')}_{d['period_label'].replace(' ', '_')}"
@@ -315,7 +315,7 @@ def _direction_load(actor, services, year_id, currency, fee_type_id, period_orde
 def direction_report(year_id: UUID | None = None, fee_type_id: UUID | None = None, period_order: int | None = Query(None, ge=1, le=99),
                      as_of: _date | None = None, currency: str = Query('CDF', pattern='^(CDF|USD)$'),
                      actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services)):
-    need(actor, 'finance.recovery.monthly.read')
+    need(actor,'finance.recovery.monthly.read');need(actor,'finance.recovery.tab.unpaid');
     y, _, report = _direction_load(actor, services, year_id, currency, fee_type_id, period_order, as_of)
     return {'academic_year': {'id': str(y['id']), 'label': y['label']}, **report}
 
@@ -325,7 +325,7 @@ def unpaid_summary(currency: str = Query('CDF', pattern='^(CDF|USD)$'), actor: A
                    services: AppServices = Depends(get_services)):
     """Badge « Impayés » of the phone bar (owner, 2026-11-30): EXACTLY the list « Qui n'a pas payé ? » of today (every fee
     already due, the reader's scope), so the number on the badge is the number of pupils the list shows."""
-    need(actor, 'finance.recovery.monthly.read')
+    need(actor,'finance.recovery.monthly.read');need(actor,'finance.recovery.tab.unpaid');
     try:
         _, _, report = _direction_load(actor, services, None, currency, None, None, None)
     except HTTPException as e:
@@ -338,7 +338,7 @@ def unpaid_summary(currency: str = Query('CDF', pattern='^(CDF|USD)$'), actor: A
 def direction_report_export(year_id: UUID | None = None, fee_type_id: UUID | None = None, period_order: int | None = Query(None, ge=1, le=99),
                             as_of: _date | None = None, currency: str = Query('CDF', pattern='^(CDF|USD)$'),
                             actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services)):
-    need(actor, 'finance.recovery.monthly.read'); need(actor, 'finance.views.vf01.export')
+    need(actor,'finance.recovery.monthly.read');need(actor,'finance.recovery.tab.unpaid'); need(actor, 'finance.views.vf01.export')
     y, school, report = _direction_load(actor, services, year_id, currency, fee_type_id, period_order, as_of)
     data = _direction_report_pdf(school=school, year_label=y['label'], report=report)
     name = 'rapport_recouvrement_' + report['as_of'].isoformat()

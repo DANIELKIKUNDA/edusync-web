@@ -16,6 +16,20 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.22.0] — 2026-12-15
+
+### Ajouté
+- **Recouvrement : un droit par onglet.** `finance.recovery.monthly.read` reste l’entrée du module ; cinq nouveaux droits
+  ouvrent chacun un onglet : suivi mensuel, registres de classe, synthèses (classe, section, école), « Qui n’a pas payé ? »
+  et « Suivi financier ». On peut donner le registre de classe à un assistant sans lui montrer les synthèses.
+- Le serveur contrôle le droit de l’onglet sur chaque route concernée ; l’écran n’affiche que les onglets autorisés
+  (le premier autorisé s’ouvre) et dit « Aucun onglet du recouvrement ne vous est attribué. » s’il n’y en a aucun.
+
+### Compatibilité
+- La migration `0145_recovery_tab_capabilities` donne les cinq droits à **tous** les rôles (standards et personnalisés)
+  qui avaient déjà `finance.recovery.monthly.read` : personne ne perd un accès. Les droits sont cochables séparément dans
+  les rôles personnalisés (groupe « Vues & recouvrement »).
+
 ## [1.21.1] — 2026-12-13
 
 ### Corrigé — disque du serveur de staging (alerte Coolify « high disk usage 81 % » du 12/12/2026)

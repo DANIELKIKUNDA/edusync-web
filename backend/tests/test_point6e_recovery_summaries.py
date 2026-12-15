@@ -13,5 +13,5 @@ def test_register_footer_preserves_original_metrics_and_no_student_rate_column()
 def test_frontend_has_all_three_summaries_and_register_footer():
  from pathlib import Path
  s=(Path(__file__).resolve().parents[2]/'frontend/src/recovery.tsx').read_text()
- assert "setSub('class')" in s and "setSub('section')" in s and "setSub('school')" in s
+ assert all(f"['{k}'," in s for k in ('class','section','school')) and s.count("'finance.recovery.tab.summaries']") == 3  # 15/12/2026: one right per tab
  assert 'Élèves concernés' in s and '<tfoot>' in s
