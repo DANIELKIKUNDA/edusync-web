@@ -743,7 +743,7 @@ def refresh_session(request:Request,response:Response,services:AppServices=Depen
             school_row=conn.execute(text("SELECT id,code,name FROM schools WHERE id=:id"),{'id':row['school_id']}).mappings().one()
             from edusync.modules.visibility.policy import narrow as _visibility_narrow
             permissions=_visibility_narrow(conn,row['school_id'],row['user_id'],PostgresMembershipRepository(conn).permissions(row['membership_id']))
-            result.update({'school':dict(school_row),'permissions':sorted(permissions)})
+            result.update({'school':{**dict(school_row),'currency':_school_currency(services,row['school_id'])},'permissions':sorted(permissions)})   # 2026-12-15 : la devise survit au renouvellement de session (ouverture, rechargement)
         return result
 
 @router.post('/logout',status_code=204)

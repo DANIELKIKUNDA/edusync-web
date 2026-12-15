@@ -16,6 +16,13 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.23.1] — 2026-12-15
+
+### Corrigé
+- **La devise de l’école restait FC après la mise à jour.** À chaque ouverture ou rechargement de la page, la session est
+  renouvelée et l’école renvoyée remplaçait celle de la connexion, sans sa devise. Le renouvellement renvoie maintenant la
+  devise de l’école lui aussi : une école en dollars voit USD d’emblée, sans avoir à se reconnecter.
+
 ## [1.23.0] — 2026-12-15
 
 ### Ajouté
