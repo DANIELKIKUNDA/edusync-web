@@ -16,6 +16,7 @@ import {NavGlyph} from './platform/nav_icons';
 import './cash_desk.css';
 import {useLive} from './platform/live';
 import {DateInput} from './platform/date_input';
+import {schoolCurrency} from './school_currency';
 
 type Cur = 'CDF' | 'USD';
 const money = (v: string | number | null | undefined, c: Cur) => formatMoney(String(v ?? 0), c);
@@ -222,9 +223,9 @@ function PastSessions({token, can, schoolName, reloadKey}: {token: string; can: 
       {(data?.items ?? []).map(s => { const v = [s.cdf.variance, s.usd.variance].filter(x => x != null && cents(x) !== 0n);
         return <button type="button" className="cd-row cd-sess" role="row" key={s.id} onClick={() => setOpen(s)}>
           <span><b>{dayFr(s.business_date)}</b></span><span>{s.cashier_name}</span><span>{hm(s.opened_at)} → {s.closed_at ? hm(s.closed_at) : '…'}</span>
-          <span className="cd-in">{money(s.cdf.receipts, 'CDF')}{cents(s.usd.receipts) ? <small>{money(s.usd.receipts, 'USD')}</small> : null}</span>
-          <span className="cd-out">{money(outflow(s.cdf), 'CDF')}{cents(outflow(s.usd)) ? <small>{money(outflow(s.usd), 'USD')}</small> : null}</span>
-          <span><b>{money(s.cdf.expected_cash, 'CDF')}</b>{cents(s.usd.expected_cash) ? <small>{money(s.usd.expected_cash, 'USD')}</small> : null}</span>
+          {(() => { const [a, b] = (schoolCurrency() === 'USD' ? [['usd', 'USD'], ['cdf', 'CDF']] : [['cdf', 'CDF'], ['usd', 'USD']]) as [['cdf' | 'usd', Cur], ['cdf' | 'usd', Cur]];
+            const two = (f: (x: any) => string) => <>{money(f(s[a[0]]), a[1])}{cents(f(s[b[0]])) ? <small>{money(f(s[b[0]]), b[1])}</small> : null}</>;   // la devise de l'école d'abord (2026-12-15)
+            return <><span className="cd-in">{two(x => x.receipts)}</span><span className="cd-out">{two(x => outflow(x))}</span><span>{two(x => x.expected_cash)}</span></>; })()}
           <span>{s.status !== 'CLOSED' ? '—' : v.length ? <em className="cd-chip out">Écart</em> : <em className="cd-chip in">Conforme</em>}</span>
           <span><em className={`cd-chip ${s.status === 'OPEN' ? 'live' : ''}`}>{s.status === 'OPEN' ? 'Ouverte' : 'Clôturée'}</em></span></button>; })}
       {data && data.items.length === 0 && <p className="cd-empty">Aucune caisse sur cette période.</p>}

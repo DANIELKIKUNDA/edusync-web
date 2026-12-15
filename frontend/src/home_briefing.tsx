@@ -7,6 +7,7 @@ import React,{useEffect,useState} from 'react';
 import {cashDaySummary,financeDecisions,getEffectifsCounts,getEffectifsMovements,getPersonnelSummary,getSchoolingSummary,recoveryMonthly,stewardshipCounts,stewardshipDashboard,type AccessWidget} from './api';
 import {NavGlyph} from './platform/nav_icons';
 import {ALL_DOMAINS,useLive} from './platform/live';
+import {schoolCurrency} from './school_currency';
 
 type Tone='ok'|'warn'|'bad'|'info';
 type Finding={widget:string;tone:Tone;icon:string;title:string;text:string};
@@ -14,7 +15,7 @@ const num=(v:unknown)=>Number(v??0)||0;
 const fc=(v:unknown)=>`${Math.round(num(v)).toLocaleString('fr-FR')} FC`;
 const n=(v:unknown)=>num(v).toLocaleString('fr-FR');
 async function recoveryFinding(token:string,yearId?:string):Promise<Finding|null>{
-  const r=await recoveryMonthly(token,yearId,'CDF');
+  const r=await recoveryMonthly(token,yearId,schoolCurrency());
   const due=(r.items??[]).filter(i=>isClosedSchoolMonth(i.month_label,r.academic_year.start_date));
   const expected=due.reduce((a,i)=>a+num(i.expected),0),paid=due.reduce((a,i)=>a+num(i.regularized_total),0);
   const year=r.total;

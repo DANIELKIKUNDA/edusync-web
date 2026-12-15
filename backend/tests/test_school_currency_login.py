@@ -48,3 +48,20 @@ def test_session_renewal_keeps_the_school_currency():
     assert "'currency':_school_currency(services,row['school_id'])" in renewal
     app = (ROOT / "frontend" / "src" / "App.tsx").read_text(encoding="utf-8")
     assert "openSchool({token:d.access_token,school:d.school," in app   # l'école du renouvellement est reprise telle quelle
+
+
+def test_whole_system_follows_the_school_currency():
+    """Owner 2026-12-15 : « même le graphique du tableau de bord, donc tout le système doit complètement dépendre de la vraie
+    devise ». L'accueil, son briefing, les copies hors ligne (préparées à l'adresse que l'écran demande), la liste des caisses
+    et les assistants de frais partent de la devise de l'école ; plus aucun appel ne demande FC en dur."""
+    src = ROOT / "frontend" / "src"
+    home = (src / "home.tsx").read_text(encoding="utf-8")
+    assert "currency:'CDF'" not in home and "sum('CDF'))} FC" not in home
+    assert "recoveryMonthly(token,yearId,schoolCurrency())" in (src / "home_briefing.tsx").read_text(encoding="utf-8")
+    assert "currency: 'CDF'" not in (src / "offline" / "screen_copies.ts").read_text(encoding="utf-8")
+    api = (src / "api.ts").read_text(encoding="utf-8")
+    assert "currency='CDF'" not in api and "??'CDF'" not in api
+    assert "||'CDF'" not in (src / "finance.tsx").read_text(encoding="utf-8")
+    assert "schoolCurrency() === 'USD'" in (src / "cash_desk.tsx").read_text(encoding="utf-8")
+    for f in ("settings_tariff_assistant.tsx", "settings_wizards.tsx"):
+        assert "default_currency: 'CDF'" not in (src / f).read_text(encoding="utf-8") and "default_currency:'CDF'" not in (src / f).read_text(encoding="utf-8"), f

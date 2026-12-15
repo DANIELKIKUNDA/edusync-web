@@ -67,7 +67,7 @@ export function previewTariffs({year, classes, options, existing, planned}: {yea
       const hit = rules.get(key(scope, ref));
       if (hit) return {cls: c, scope, ...hit};
     }
-    return {cls: c, scope: null, amount: null, currency: 'CDF', status: 'ACTIVE' as TariffStatus, planned: false, label: ''};
+    return {cls: c, scope: null, amount: null, currency: schoolCurrency(), status: 'ACTIVE' as TariffStatus, planned: false, label: ''};
   });
 }
 
@@ -113,7 +113,7 @@ export function TariffAssistant(props: Props) {
     try {
       for (const spec of [...new Map(basket.filter(b => !b.feeId && b.createFee && !byCode.has(b.createFee.code)).map(b => [b.createFee!.code, b.createFee!])).values()]) {
         setProgress(`Création du frais ${spec.label}…`);
-        try { const f = await createFeeType(token, {code: spec.code, label: spec.label, periodicity: spec.periodicity, default_currency: 'CDF', regulatory: spec.regulatory}); byCode.set(spec.code, f.id); }
+        try { const f = await createFeeType(token, {code: spec.code, label: spec.label, periodicity: spec.periodicity, default_currency: schoolCurrency(), regulatory: spec.regulatory}); byCode.set(spec.code, f.id); }
         catch (e) { throw new Error(`${spec.label} : ${friendlyError(e)}`); }
       }
       for (const b of basket) {
