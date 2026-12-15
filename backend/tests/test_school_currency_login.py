@@ -38,3 +38,13 @@ def test_money_screens_start_in_the_school_currency():
               "platform/recovery_chart.tsx", "settings_fees.tsx", "settings_products.tsx", "settings_tariffs.tsx", "settings_tariff_assistant.tsx"):
         s = (src / f).read_text(encoding="utf-8")
         assert "(schoolCurrency)" in s and "('CDF')" not in s, f
+
+
+def test_session_renewal_keeps_the_school_currency():
+    """Owner 2026-12-15 : « après la mise à jour c'est toujours le FC ». À chaque ouverture ou rechargement, la session est
+    renouvelée et l'école renvoyée remplace celle de la connexion : elle doit porter la devise elle aussi."""
+    src = (ROOT / "backend" / "src" / "edusync" / "modules" / "iam" / "api" / "router.py").read_text(encoding="utf-8")
+    renewal = src[src.index("def refresh_session("):]
+    assert "'currency':_school_currency(services,row['school_id'])" in renewal
+    app = (ROOT / "frontend" / "src" / "App.tsx").read_text(encoding="utf-8")
+    assert "openSchool({token:d.access_token,school:d.school," in app   # l'école du renouvellement est reprise telle quelle

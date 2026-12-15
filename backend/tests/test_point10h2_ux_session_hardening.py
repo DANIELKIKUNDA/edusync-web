@@ -25,7 +25,7 @@ def test_access_jwt_is_not_persisted_in_browser_storage():
 
 def test_refresh_restores_authoritative_school_context():
     assert "'user':dict(user_row)" in IAM
-    assert "'school':dict(school_row)" in IAM
+    assert "'school':{**dict(school_row),'currency':" in IAM   # école du serveur, avec sa devise (2026-12-15)
     assert "'permissions':sorted(permissions)" in IAM
     assert 'user_device_sessions' in IAM
 
