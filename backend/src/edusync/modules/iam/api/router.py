@@ -90,6 +90,20 @@ def _issue_platform_session(conn, services: AppServices, request: Request, respo
     }
 
 
+def _school_currency(services: AppServices, school_id) -> str:
+    """Owner 2026-12-15 (ASDI LA BONNE SEMENCE, an école in dollars): the money screens open in the school's own currency, the one
+    its tuition is billed in, instead of always FC. Read in the school's own tenant context (fee_types is RLS-forced); FC when
+    the school has no fee yet or the read fails, so the login itself never depends on it."""
+    try:
+        with services.tenant_db.tenant_transaction(school_id=school_id) as tenant:
+            row = tenant.execute(text("""SELECT default_currency FROM fee_types WHERE school_id=:s AND enabled
+                ORDER BY (upper(code) LIKE 'MINERVAL%') DESC, (periodicity='MONTHLY') DESC, code LIMIT 1"""), {"s": str(school_id)}).first()
+    except Exception:
+        log.warning("school currency unavailable at login", exc_info=True)
+        return "CDF"
+    return row[0] if row and row[0] in ("CDF", "USD") else "CDF"
+
+
 def _issue_school_session(conn, services: AppServices, request: Request, response: Response, user, school, membership, *,
                           mfa_method: str | None, mfa_required: bool = False, mfa_verified_at: datetime | None = None) -> dict:
     from edusync.modules.visibility.policy import narrow as _visibility_narrow
@@ -116,7 +130,7 @@ def _issue_school_session(conn, services: AppServices, request: Request, respons
         "expires_in": services.settings.access_token_minutes * 60,
         "scope": "SCHOOL",
         "user": {"id": str(user.id), "email": user.email, "full_name": user.full_name},
-        "school": {"id": str(school.id), "code": school.code, "name": school.name},
+        "school": {"id": str(school.id), "code": school.code, "name": school.name, "currency": _school_currency(services, school.id)},
         "permissions": sorted(permissions),
     }
 

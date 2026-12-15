@@ -9,6 +9,7 @@ import {PERIODICITY_LABEL} from './platform/format';
 import {NavGlyph} from './platform/nav_icons';
 import {autoCode, FEE_PRESETS} from './settings_wizards';
 import './settings_fees.css';
+import {schoolCurrency} from './school_currency';
 
 type Periodicity = FeeType['periodicity'];
 const PERIODS: [Periodicity, string, string, string][] = [
@@ -72,7 +73,7 @@ function CurrencyChoice({value, onChange}: {value: 'CDF' | 'USD'; onChange: (c: 
 function AddFeeDialog({token, fees, refs, onClose, onDone}: {token: string; fees: FeeType[]; refs: ReferenceCatalog | null; onClose: () => void; onDone: () => Promise<void>}) {
   const existing = new Set(fees.map(f => f.code)); const labels = new Set(fees.map(f => f.label.toLowerCase()));
   const presets = [...FEE_PRESETS, ...(refs?.fee_types ?? []).filter(r => !FEE_PRESETS.some(p => p.code === r.code)).map(r => ({code: r.code, label: r.label, periodicity: r.periodicity as Periodicity, regulatory: false, hint: ''}))];
-  const [label, setLabel] = useState(''); const [periodicity, setPeriodicity] = useState<Periodicity>('ONE_TIME'); const [currency, setCurrency] = useState<'CDF' | 'USD'>('CDF');
+  const [label, setLabel] = useState(''); const [periodicity, setPeriodicity] = useState<Periodicity>('ONE_TIME'); const [currency, setCurrency] = useState<'CDF' | 'USD'>(schoolCurrency);
   const [busy, setBusy] = useState(''); const [error, setError] = useState('');
   async function add(code: string, name: string, p: Periodicity, cur: 'CDF' | 'USD', regulatory = false) {
     try { setBusy(code); setError(''); await createFeeType(token, {code, label: name, periodicity: p, default_currency: cur, regulatory}); toast.success(`${name} ajouté`); await onDone(); return true; }

@@ -13,11 +13,12 @@ import {friendlyError} from './platform/errors';
 import {confirmAction, promptText} from './platform/dialogs';
 import {formatMoney} from './platform/format';
 import {useLive} from './platform/live';
+import {schoolCurrency} from './school_currency';
 
 const money = (v: string | number, c: string) => formatMoney(String(v), c);
 
 export function CashExpenseForm({token, onDone}: {token: string; onDone: () => Promise<void> | void}) {
-  const [category, setCategory] = useState(''); const [amount, setAmount] = useState(''); const [currency, setCurrency] = useState<'CDF' | 'USD'>('CDF');
+  const [category, setCategory] = useState(''); const [amount, setAmount] = useState(''); const [currency, setCurrency] = useState<'CDF' | 'USD'>(schoolCurrency);
   const [reason, setReason] = useState(''); const [reference, setReference] = useState(''); const [busy, setBusy] = useState(false); const [error, setError] = useState('');
   const [sources, setSources] = useState<ExpenseSource[]>([]); const [source, setSource] = useState('');
   useEffect(() => { cashExpenseSources(token).then(setSources).catch(() => setSources([])); }, [token]);

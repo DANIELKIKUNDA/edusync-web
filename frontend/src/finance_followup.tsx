@@ -10,13 +10,14 @@ import {friendlyError} from './platform/errors';
 import {formatMoney} from './platform/format';
 import {NavGlyph} from './platform/nav_icons';
 import './finance_followup.css';
+import {schoolCurrency} from './school_currency';
 
 type View = 'NOT' | 'OK' | 'ALL';
 const revealMobileField=(el:HTMLElement)=>{if(!window.matchMedia?.('(max-width: 800px)').matches)return;window.setTimeout(()=>el.scrollIntoView({block:'center',behavior:'smooth'}),180)};
 export default function FinanceFollowup({token, can, yearId, schoolName}: {token: string; can: (p: string) => boolean; yearId?: string; schoolName?: string}) {
   const [classes, setClasses] = useState<SchoolClass[]>([]);
   const [section, setSection] = useState(''); const [classId, setClassId] = useState('');
-  const [currency, setCurrency] = useState<'CDF' | 'USD'>('CDF'); const [fee, setFee] = useState(''); const [column, setColumn] = useState(''); const [cumulative, setCumulative] = useState(true);
+  const [currency, setCurrency] = useState<'CDF' | 'USD'>(schoolCurrency); const [fee, setFee] = useState(''); const [column, setColumn] = useState(''); const [cumulative, setCumulative] = useState(true);
   const [res, setRes] = useState<(FollowupResponse & {cachedAt?: number}) | null>(null); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   const [view, setView] = useState<View>('NOT'); const [q, setQ] = useState('');
   useEffect(() => {

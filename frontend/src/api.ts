@@ -5,7 +5,7 @@ import { explainHttpError, friendlyHttpMessage, reportTechnical, UserFacingError
 
 export type School={id:string;name:string;code:string;status:'ACTIVE'|'SUSPENDED'|'DISABLED';logo_url?:string|null;email?:string|null;phone?:string|null;version:number};
 export type PlatformLoginResult={access_token:string;token_type:'bearer';expires_in:number;scope:'PLATFORM';user:{id:string;email:string;full_name:string}};
-export type SchoolLoginResult={access_token:string;token_type:'bearer';expires_in:number;scope:'SCHOOL';user:{id:string;email:string;full_name:string};school:{id:string;code:string;name:string};permissions:string[]};
+export type SchoolLoginResult={access_token:string;token_type:'bearer';expires_in:number;scope:'SCHOOL';user:{id:string;email:string;full_name:string};school:{id:string;code:string;name:string;currency?:'CDF'|'USD'};permissions:string[]};
 export type ReadinessItem={code:string;label:string;state:'READY'|'TO_CONFIRM'|'TO_COMPLETE'|'NOT_APPLICABLE';detail:string;blocking_only_for:string[]};
 export type SettingsOverview={school:{id:string;code:string;name:string;email?:string|null;phone?:string|null;logo_url?:string|null;address?:string|null;city?:string|null;province?:string|null;motto?:string|null;mineduc_code?:string|null;commune?:string|null;educational_province?:string|null;version:number};readiness:{percent:number;global_blocking:false;items:ReadinessItem[]};bootstrap?:{suggested_year_code?:string|null;internal_notifications_enabled:boolean;external_sms_enabled:boolean;version:number}|null};
 export type AcademicYear={id:string;code:string;label:string;start_date:string;end_date:string;status:'PREPARED'|'ACTIVE'|'CLOSED'|'ARCHIVED';version:number;enrollment_start?:string|null;enrollment_end?:string|null};

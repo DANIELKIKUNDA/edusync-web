@@ -1,0 +1,40 @@
+"""Owner 2026-12-15 (ASDI LA BONNE SEMENCE, école en dollars) : les écrans d'argent s'ouvrent dans la devise de l'école
+— celle de son minerval — et non toujours en FC. La connexion école la donne ; elle ne doit jamais faire échouer la connexion."""
+from contextlib import contextmanager
+from pathlib import Path
+from types import SimpleNamespace
+
+from edusync.modules.iam.api.router import _school_currency
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def services(rows=None, fail=False):
+    class Conn:
+        def execute(self, sql, params):
+            assert "app.current_school_id" not in str(sql) and "fee_types" in str(sql) and params == {"s": "s-1"}
+            return SimpleNamespace(first=lambda: rows)
+
+    @contextmanager
+    def tenant_transaction(*, school_id):
+        assert school_id == "s-1"           # lu dans le contexte de l'école elle-même (fee_types est sous RLS forcée)
+        if fail: raise RuntimeError("base indisponible")
+        yield Conn()
+
+    return SimpleNamespace(tenant_db=SimpleNamespace(tenant_transaction=tenant_transaction))
+
+
+def test_school_currency_is_the_tuition_currency_and_falls_back_to_fc():
+    assert _school_currency(services(("USD",)), "s-1") == "USD"
+    assert _school_currency(services(("CDF",)), "s-1") == "CDF"
+    assert _school_currency(services(None), "s-1") == "CDF"          # école sans frais encore
+    assert _school_currency(services(fail=True), "s-1") == "CDF"     # la connexion ne dépend jamais de cette lecture
+
+
+def test_money_screens_start_in_the_school_currency():
+    src = ROOT / "frontend" / "src"
+    assert "setSchoolCurrency(session.school.currency)" in (src / "App.tsx").read_text(encoding="utf-8")
+    for f in ("recovery.tsx", "finance.tsx", "finance_followup.tsx", "cash_controls.tsx", "funds_ui.tsx", "payment_rhythm_panel.tsx",
+              "platform/recovery_chart.tsx", "settings_fees.tsx", "settings_products.tsx", "settings_tariffs.tsx", "settings_tariff_assistant.tsx"):
+        s = (src / f).read_text(encoding="utf-8")
+        assert "(schoolCurrency)" in s and "('CDF')" not in s, f
