@@ -8,6 +8,7 @@ import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {recoveryMonthly, type RecoveryMonthlyRow} from '../api';
 import {formatMoney} from './format';
 import './recovery_chart.css';
+import {schoolCurrency} from '../school_currency';
 
 type Row = {ord?: number; month_label: string; expected: string | number; regularized_total: string | number; remaining: string | number; recovery_rate: string | number; debtors?: number | null; in_order?: RecoveryMonthlyRow['in_order']; not_in_order?: RecoveryMonthlyRow['not_in_order']};
 type Data = {items: Row[]; total: Row | null};
@@ -19,7 +20,7 @@ export const short = (label: string) => { const m = MONTHS[label.trim().toLowerC
 
 export function RecoveryChart({token, yearId, compact, onOpen, onPeriod}: {token: string; yearId?: string; compact?: boolean; onOpen?: () => void; onPeriod?: (periodOrder: number | null, currency: 'CDF' | 'USD') => void}) {
   const fine = typeof window !== 'undefined' && !!window.matchMedia?.('(hover: hover) and (pointer: fine)').matches;
-  const [currency, setCurrency] = useState<'CDF' | 'USD'>('CDF');
+  const [currency, setCurrency] = useState<'CDF' | 'USD'>(schoolCurrency);
   const [data, setData] = useState<Data | null>(null); const [error, setError] = useState(''); const [view, setView] = useState<'chart' | 'table'>('chart');
   const [hover, setHover] = useState<number | null>(null);
   // Certification mobile PR #109 (2026-11-20): the chart follows its card down to 200 px (a 280 px floor overflowed at 320 px).

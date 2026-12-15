@@ -16,6 +16,15 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.23.0] — 2026-12-15
+
+### Ajouté
+- **La devise de l’école.** À la connexion, EduSync donne la devise de l’école : celle de son minerval (sinon FC). Tous les
+  écrans d’argent s’ouvrent dans cette devise au lieu de toujours FC : Recouvrement, Suivi financier, suivi des frais,
+  rapports, contrôles de caisse, fonds d’avance, rythmes de paiement, graphique de l’accueil, et les formulaires des
+  paramètres (frais, produits, tarifs). Une école en dollars (ASDI LA BONNE SEMENCE) voit donc USD d’emblée ; le choix FC
+  reste possible. Effacer les filtres revient à la devise de l’école. Une session déjà ouverte la reçoit à la prochaine connexion.
+
 ## [1.22.0] — 2026-12-15
 
 ### Ajouté

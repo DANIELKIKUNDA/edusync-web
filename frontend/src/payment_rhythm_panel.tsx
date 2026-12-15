@@ -6,6 +6,7 @@ import {toast} from 'sonner';
 import {endRhythm,rhythmSuggestions,setRhythm,studentRhythm,type DetectedRhythm,type RhythmPassage,type StudentRhythm} from './api';
 import {confirmAction,promptText} from './platform/dialogs';
 import {friendlyError} from './platform/errors';
+import {schoolCurrency} from './school_currency';
 
 const MONTHS=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
 export const monthName=(ym:string|null|undefined)=>{if(!ym)return '';const [y,m]=ym.split('-').map(Number);return `${MONTHS[m-1]} ${y}`};
@@ -83,7 +84,7 @@ export function rhythmSchedule(owed:number,amount:number,until:string|null|undef
 
 export function PaymentRhythmPanel({token,studentId,canCreate,canCancel}:{token:string;studentId:string;canCreate:boolean;canCancel:boolean}){
   const [v,setV]=useState<StudentRhythm|null>(null);const [busy,setBusy]=useState(false);const [editing,setEditing]=useState(false);
-  const [amount,setAmount]=useState('');const [currency,setCurrency]=useState('CDF');const [until,setUntil]=useState('');const [start,setStart]=useState('');const [reason,setReason]=useState('');
+  const [amount,setAmount]=useState('');const [currency,setCurrency]=useState<string>(schoolCurrency);const [until,setUntil]=useState('');const [start,setStart]=useState('');const [reason,setReason]=useState('');
   const load=()=>studentRhythm(token,studentId).then(setV).catch(()=>setV(null));
   useEffect(()=>{void load()},[token,studentId]);
   if(!v?.enrollment_id)return null;

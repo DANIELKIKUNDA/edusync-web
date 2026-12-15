@@ -10,6 +10,7 @@ import {AdvanceFund, advanceFundReceipt, advanceFunds, allocateAdvanceFund, clos
 import {friendlyError} from './platform/errors';
 import {confirmAction} from './platform/dialogs';
 import {formatMoney} from './platform/format';
+import {schoolCurrency} from './school_currency';
 
 export const FUND_STATUS: Record<string, string> = {ACTIF: 'Disponible', EPUISE: 'Épuisé', ANNULE: 'Annulé', REMBOURSE: 'Remboursé'};
 export const FUND_ORIGIN: Record<string, string> = {PAYMENT_ADVANCE: 'Fonds anticipé reçu', DECISION_CREDIT: 'Crédit issu d’une décision'};
@@ -22,7 +23,7 @@ export async function openFundReceipt(token: string, id: string) {
 
 /** Cash desk: the active pupil's funds — receive, impute, print the fund receipt. */
 export function AdvanceFundsPanel({token, can, enrollmentId, options, onChanged}: {token: string; can: (p: string) => boolean; enrollmentId: string; options: PaymentOptions | null; onChanged: () => Promise<void> | void}) {
-  const [items, setItems] = useState<AdvanceFund[]>([]); const [open, setOpen] = useState(false); const [amount, setAmount] = useState(''); const [currency, setCurrency] = useState<'CDF' | 'USD'>('CDF');
+  const [items, setItems] = useState<AdvanceFund[]>([]); const [open, setOpen] = useState(false); const [amount, setAmount] = useState(''); const [currency, setCurrency] = useState<'CDF' | 'USD'>(schoolCurrency);
   const [mode, setMode] = useState('CASH'); const [reference, setReference] = useState(''); const [busy, setBusy] = useState(false); const [error, setError] = useState('');
   async function load() { try { setItems((await advanceFunds(token, enrollmentId)).items); } catch { setItems([]); } }
   useEffect(() => { void load(); }, [token, enrollmentId]);

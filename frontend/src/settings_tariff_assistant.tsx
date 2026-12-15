@@ -21,6 +21,7 @@ import {formatMoney} from './platform/format';
 import {Button} from './platform/ui';
 import './settings_wizards.css';
 import {DateInput} from './platform/date_input';
+import {schoolCurrency} from './school_currency';
 
 export const SCOPE_PRIORITY: Record<TariffScope, number> = {CLASS: 600, ACADEMIC_CLASS: 500, OPTION_GROUP: 350, SECTION: 200, SCHOOL: 100};
 const SCOPE_LABEL: Record<TariffScope, string> = {SCHOOL: 'Toute l’école', SECTION: 'Section', ACADEMIC_CLASS: 'Niveau', OPTION_GROUP: 'Groupe d’Humanités', CLASS: 'Classe ouverte'};
@@ -186,7 +187,7 @@ function FeeSelect({fees, fee, setFee}: {fees: FeeType[]; fee: string; setFee: (
 /** Desktop wizard tariff step, improved: one amount per row; an empty row creates nothing. */
 function GridMode({year, fees, classes, sections, refs, tariffs, can, options, busy, basket, addToBasket}: ModeProps) {
   const [fee, setFee] = useState(fees.find(f => f.enabled !== false && f.periodicity === 'MONTHLY')?.id ?? '');
-  const [currency, setCurrency] = useState<'CDF' | 'USD'>('CDF'); const [effective, setEffective] = useState(year.start_date); const [source, setSource] = useState('');
+  const [currency, setCurrency] = useState<'CDF' | 'USD'>(schoolCurrency); const [effective, setEffective] = useState(year.start_date); const [source, setSource] = useState('');
   const [amounts, setAmounts] = useState<Record<string, string>>({}); const [pendingRows, setPendingRows] = useState<string[]>([]);
   const [error, setError] = useState('');
   // Switching fee keeps what was already applied for it: the grid reopens with the queued amounts.
@@ -242,7 +243,7 @@ function GridMode({year, fees, classes, sections, refs, tariffs, can, options, b
 function RuleMode({year, fees, classes, sections, refs, tariffs, can, options, busy, basket, addToBasket}: ModeProps) {
   const [fee, setFee] = useState(''); const [scope, setScope] = useState<TariffScope>('ACADEMIC_CLASS'); const [picked, setPicked] = useState<string[]>([]);
   const [amount, setAmount] = useState(''); const [status, setStatus] = useState<TariffStatus>('ACTIVE');
-  const [currency, setCurrency] = useState<'CDF' | 'USD'>('CDF'); const [effective, setEffective] = useState(year.start_date); const [source, setSource] = useState('');
+  const [currency, setCurrency] = useState<'CDF' | 'USD'>(schoolCurrency); const [effective, setEffective] = useState(year.start_date); const [source, setSource] = useState('');
   const [error, setError] = useState('');
   useEffect(() => { const f = fees.find(x => x.id === fee); if (f) setCurrency(f.default_currency); }, [fee]);
   const targets = useMemo(() => tariffTargets({year, classes, sections, refs, options}), [year, classes, sections, refs, options]);

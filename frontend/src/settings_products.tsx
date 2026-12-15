@@ -9,6 +9,7 @@ import {FormField} from './platform/forms';
 import {formatMoney} from './platform/format';
 import {NavGlyph} from './platform/nav_icons';
 import {autoCode, PRODUCT_PRESETS} from './settings_wizards';
+import {schoolCurrency} from './school_currency';
 
 const qty = (v?: string) => Number(v ?? 0);
 const fmtQty = (v?: string) => qty(v).toLocaleString('fr-FR', {maximumFractionDigits: 3});
@@ -55,7 +56,7 @@ export function ProductsSettings({token, items, can, onDone}: {token: string; it
 }
 
 function ProductForm({token, items, preset, onCancel, onSaved}: {token: string; items: SettingsProduct[]; preset: string; onCancel: () => void; onSaved: () => Promise<void>}) {
-  const [label, setLabel] = useState(preset); const [price, setPrice] = useState(''); const [currency, setCurrency] = useState<'CDF' | 'USD'>('CDF');
+  const [label, setLabel] = useState(preset); const [price, setPrice] = useState(''); const [currency, setCurrency] = useState<'CDF' | 'USD'>(schoolCurrency);
   const [tracking, setTracking] = useState(true); const [opening, setOpening] = useState(''); const [low, setLow] = useState('');
   const [busy, setBusy] = useState(false); const [error, setError] = useState('');
   async function submit(e: React.FormEvent) {

@@ -17,6 +17,7 @@ import {formatDate, formatMoney} from './platform/format';
 import {TariffAssistant} from './settings_tariff_assistant';
 import {DateInput} from './platform/date_input';
 import {NavGlyph} from './platform/nav_icons';
+import {schoolCurrency} from './school_currency';
 
 export const TARIFF_GROUPS: [string, string][] = [['GENERAL', 'Humanités générales'], ['TECHNICAL', 'Humanités techniques'], ['OTHER', 'Autre groupe']];
 const SCOPES: [TariffScope, string][] = [['SCHOOL', 'Toute l’école'], ['SECTION', 'Section'], ['ACADEMIC_CLASS', 'Classe académique (niveau)'], ['OPTION_GROUP', 'Groupe d’Humanités'], ['CLASS', 'Classe ouverte']];
@@ -208,7 +209,7 @@ function ExigibilityEditor({initial, busy, onCancel, onSave}: {initial: Pick<Exi
 function RuleForm({token, year, fees, classes, sections, refs, can, onCancel, onSaved}: {token: string; year: AcademicYear; fees: FeeType[]; classes: SchoolClass[];
   sections: SchoolSection[]; refs: ReferenceCatalog | null; can: (x: string) => boolean; onCancel: () => void; onSaved: () => Promise<void>}) {
   const [fee, setFee] = useState(''); const [scope, setScope] = useState<TariffScope>('SCHOOL'); const [target, setTarget] = useState('');
-  const [amount, setAmount] = useState(''); const [currency, setCurrency] = useState<'CDF' | 'USD'>('CDF'); const [status, setStatus] = useState<TariffStatus>('ACTIVE');
+  const [amount, setAmount] = useState(''); const [currency, setCurrency] = useState<'CDF' | 'USD'>(schoolCurrency); const [status, setStatus] = useState<TariffStatus>('ACTIVE');
   const [effective, setEffective] = useState(year.start_date); const [source, setSource] = useState(''); const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({}); const [error, setError] = useState('');
   const yearClasses = classes.filter(c => c.academic_year_id === year.id && (c.status ?? (c.enabled ? 'ACTIVE' : 'INACTIVE')) !== 'ARCHIVED');
