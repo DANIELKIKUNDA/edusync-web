@@ -4,6 +4,7 @@
 // the screen found nothing and showed « pas disponible hors connexion ». The list below was taken from the requests the
 // screens really make, per role (crawl of 6 roles); the server keeps applying the role and section scope to each answer.
 import {isClosedSchoolMonth} from '../recovery_due';
+import {schoolCurrency} from '../school_currency';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 export const localDay = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -73,7 +74,7 @@ export function dailyScreens(perms: string[], yearId: string, now = new Date()):
     `/api/v1/finance/recovery/classes${q({year_id: yearId})}`, `/api/v1/finance/recovery/sections${q({year_id: yearId})}`,
     `/api/v1/finance/recovery/fees${q({year_id: yearId})}`, `/api/v1/finance/recovery/monthly${q({year_id: yearId, currency: 'USD'})}`,
     '/api/v1/finance/recovery/unpaid-summary?currency=CDF',
-    `/api/v1/finance/recovery/summary/school${q({year_id: yearId, currency: 'CDF'})}`);
+    `/api/v1/finance/recovery/summary/school${q({year_id: yearId, currency: schoolCurrency()})}`);
   // « Suivi des frais » (2026-12-05, audit Finance sans réseau) : ses quatre lectures n'étaient jamais préparées.
   if (has(perms, 'finance.analysis.by_fee.read')) u.push('/api/v1/settings/classes/selector?capability=finance.analysis.by_fee.read',
     '/api/v1/finance/fees/taxonomy?currency=CDF', '/api/v1/finance/fees/overview?currency=CDF', '/api/v1/finance/fees/students?currency=CDF&limit=200');
@@ -184,22 +185,22 @@ type Fee = {id: string; periods?: {order: number; label: string}[]};
  *  (measured 2026-12-06 with a section-scoped account: the school-wide copies were never used, the screen stayed empty). */
 export function feeSectionScreens(classes: {section_id?: string | null}[]): string[] {
   const sections = [...new Set(classes.map(c => c.section_id).filter((s): s is string => !!s))];
-  return sections.flatMap(s => [`/api/v1/finance/fees/taxonomy${q({currency: 'CDF', section_id: s})}`,
-    `/api/v1/finance/fees/overview${q({currency: 'CDF', section_id: s})}`, `/api/v1/finance/fees/students${q({currency: 'CDF', section_id: s, limit: 200})}`]);
+  return sections.flatMap(s => [`/api/v1/finance/fees/taxonomy${q({currency: schoolCurrency(), section_id: s})}`,
+    `/api/v1/finance/fees/overview${q({currency: schoolCurrency(), section_id: s})}`, `/api/v1/finance/fees/students${q({currency: schoolCurrency(), section_id: s, limit: 200})}`]);
 }
 
 export function recoveryDetailScreens(classes: {id: string}[], sections: {id: string}[], yearId: string): string[] {
   return [
-    ...classes.flatMap(c => [`/api/v1/finance/recovery/class-register${q({class_id: c.id, year_id: yearId, currency: 'CDF'})}`,
-      `/api/v1/finance/recovery/summary/class${q({year_id: yearId, currency: 'CDF', class_id: c.id})}`]),
+    ...classes.flatMap(c => [`/api/v1/finance/recovery/class-register${q({class_id: c.id, year_id: yearId, currency: schoolCurrency()})}`,
+      `/api/v1/finance/recovery/summary/class${q({year_id: yearId, currency: schoolCurrency(), class_id: c.id})}`]),
     ...sections.flatMap(s => [`/api/v1/finance/recovery/fees${q({year_id: yearId, section_id: s.id})}`,
-      `/api/v1/finance/recovery/summary/section${q({year_id: yearId, currency: 'CDF', section_id: s.id})}`]),
+      `/api/v1/finance/recovery/summary/section${q({year_id: yearId, currency: schoolCurrency(), section_id: s.id})}`]),
   ];
 }
 
 export function unpaidScreens(fees: Fee[], yearId: string, yearStart: string, now = new Date()): string[] {
   const asOf = localDay(now);
-  const url = (fee?: string, period?: number) => `/api/v1/finance/recovery/direction-report${q({year_id: yearId, currency: 'CDF', fee_type_id: fee, period_order: period, as_of: asOf})}`;
+  const url = (fee?: string, period?: number) => `/api/v1/finance/recovery/direction-report${q({year_id: yearId, currency: schoolCurrency(), fee_type_id: fee, period_order: period, as_of: asOf})}`;
   const periods = [...new Map(fees.flatMap(f => f.periods ?? []).map(p => [p.order, p])).values()];
   const due = (p: {label: string}) => isClosedSchoolMonth(p.label, yearStart, now);
   return [url(), ...periods.map(p => url(undefined, p.order)), ...fees.map(f => url(f.id)),

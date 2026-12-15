@@ -16,6 +16,15 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.23.2] — 2026-12-15
+
+### Corrigé
+- **Tout le système suit la devise de l’école.** Après les écrans de la finance, le reste partait encore en FC :
+  la carte « Suivi par frais » et la carte des encaissements de l’accueil, le briefing de l’accueil, les copies préparées
+  pour le travail sans réseau (Recouvrement, registres, synthèses, « Qui n’a pas payé ? », suivi des frais), la liste des
+  caisses passées, les fiches de frais d’un élève ou d’une famille, et les assistants qui créent les frais. Ils partent
+  désormais de la devise de l’école ; l’autre devise reste affichée quand elle existe.
+
 ## [1.23.1] — 2026-12-15
 
 ### Corrigé

@@ -10,6 +10,7 @@ import {suggestNextYear} from './platform/format';
 import './settings_wizards.css';
 import {TariffAssistant} from './settings_tariff_assistant';
 import {DateInput} from './platform/date_input';
+import {schoolCurrency} from './school_currency';
 
 /* Settings assistants (2026-10-24), ported from the desktop (configuration_wizard.py, settings_page.py):
    - the user never types an internal code: codes are generated from the label (autoCode) and kept unique;
@@ -279,7 +280,7 @@ export function SetupAssistant({token,overview,refs,can,onClose,onDone}:{token:s
     can('settings.fee_types.read')?listFeeTypes(token).catch(()=>[]):Promise.resolve([] as FeeType[]),can('settings.tariffs.read')?listTariffs(token).catch(()=>[]):Promise.resolve([] as Tariff[])]);
     setYears(y);setSections(s);setOptions(o);setClasses(c);setFees(f);setTariffs(t);return {y,s,o,c}}
   // Desktop configuration wizard « tarifs » step (settings parity pass 3): the usual fees in one click, then the tariff assistant.
-  async function addFee(code:string,label:string,periodicity:FeeType['periodicity'],regulatory:boolean){try{setBusy(true);setError('');await createFeeType(token,{code,label,periodicity,default_currency:'CDF',regulatory});await reload()}catch(e){setError(friendlyError(e))}finally{setBusy(false)}}
+  async function addFee(code:string,label:string,periodicity:FeeType['periodicity'],regulatory:boolean){try{setBusy(true);setError('');await createFeeType(token,{code,label,periodicity,default_currency:schoolCurrency(),regulatory});await reload()}catch(e){setError(friendlyError(e))}finally{setBusy(false)}}
   useEffect(()=>{void reload()},[]);
   const next=useMemo(()=>suggestNextYear(years.map(y=>y.code)),[years]);
   const active=years.find(y=>y.status==='ACTIVE')??years.find(y=>y.status==='PREPARED');
