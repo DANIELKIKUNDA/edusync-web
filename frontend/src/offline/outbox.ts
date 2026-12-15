@@ -101,6 +101,7 @@ const OFFLINE_WRITES: Array<[RegExp, string, string]> = [
   [/^\/api\/v1\/pedagogy\/deliberations\/[0-9a-f-]{36}\/cancel$/, 'PEDAGOGY', 'Délibération annulée'],
   [/^\/api\/v1\/pedagogy\/e13\/apply$/, 'PEDAGOGY', 'Points E13'],
   [/^\/api\/v1\/pedagogy\/e13\/[0-9a-f-]{36}\/cancel$/, 'PEDAGOGY', 'Points E13 annulés'],
+  [/^\/api\/v1\/pedagogy\/e13\/centre$/, 'PEDAGOGY', 'Code du centre (Examen d’État)'],
   [/^\/api\/v1\/pedagogy\/conduct\/facts$/, 'CONDUCT', 'Fait de conduite'],
   [/^\/api\/v1\/pedagogy\/conduct\/facts\/batch$/, 'CONDUCT', 'Faits de conduite (groupe)'],
   [/^\/api\/v1\/communications\/templates$/, 'MESSAGE', 'Modèle de message'],

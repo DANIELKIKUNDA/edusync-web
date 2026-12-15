@@ -110,6 +110,9 @@ def availability(class_id: UUID, actor: ActorContext = Depends(require_school_ac
 
 # the deliberations validated for the class (owner 2026-11-28): the bulletin says passe / double / repêchage en …
 SQL_DELIBERATED = """SELECT round, proposals FROM pedagogy_deliberations WHERE school_id=:s AND class_id=:c AND status='APPLIED'"""
+# the « EXAMEN D'ETAT » frame of the 4e (owner 2026-12-14): the E13 applied and the code of the centre
+SQL_E13 = """SELECT maximum, items FROM pedagogy_e13 WHERE school_id=:s AND class_id=:c AND status='APPLIED'"""
+SQL_CENTRE = """SELECT code FROM pedagogy_exam_centres WHERE school_id=:s AND class_id=:c AND academic_year_id=:y"""
 
 
 @router.get("/bulletins/class.pdf")
@@ -128,6 +131,9 @@ def class_bulletins(class_id: UUID, student_id: UUID | None = Query(default=None
         official = _official(conn, cls["ref_class_code"])
         rounds = {r["round"]: {p["student_id"]: p for p in r["proposals"]}
                   for r in conn.execute(text(SQL_DELIBERATED), {"s": str(actor.school_id), "c": str(class_id)}).mappings()}
+        e13 = conn.execute(text(SQL_E13), {"s": str(actor.school_id), "c": str(class_id)}).mappings().first()
+        centre = conn.execute(text(SQL_CENTRE), {"s": str(actor.school_id), "c": str(class_id), "y": str(year["id"])}).scalar_one_or_none() or ""
+    e13_of = {i["student_id"]: (i["total"], e13["maximum"], i["percent"]) for i in e13["items"]} if e13 else {}
     results = {col: {r.student_id: r for r in rs.class_results(data["lines"], structure, col, data["pupils"], data["marks"])}
                for col in printable}
     classified = {col: sum(1 for r in res.values() if r.status == "CLASSE") for col, res in results.items()}
@@ -147,7 +153,8 @@ def class_bulletins(class_id: UUID, student_id: UUID | None = Query(default=None
             permanent_number=who.get("permanent_number") or "", marks=data["marks"].get(p["student_id"], {}),
             column_results={col: res[p["student_id"]] for col, res in results.items() if p["student_id"] in res},
             participants=participants, classified=classified, conduct=_column_conduct(structure, printable, conduct.get(p["student_id"], {})),
-            printable_columns=printable, decision=decision, repechage_courses=rep_courses, repechage=rep_percent))
+            printable_columns=printable, decision=decision, repechage_courses=rep_courses, repechage=rep_percent,
+            exetat=e13_of.get(p["student_id"]), centre_code=centre))
     try:
         pdf = bp.bulletins_pdf(cls["ref_class_code"] or "", data["lines"], school, pupils, year["label"], official)
     except bp.BulletinError as exc:

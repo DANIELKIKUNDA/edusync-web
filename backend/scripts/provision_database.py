@@ -274,6 +274,8 @@ def main() -> None:
             ("0143_school_visibility_policies", "0143_school_visibility_policies.sql"),
             # 2026-12-12: « Corriger l'élève d'un paiement » — réaffectation, date et caisse inchangées.
             ("0144_finance_payment_reassignment", "0144_finance_payment_reassignment.sql"),
+            # 2026-12-14: « Code du Centre » de l’Examen d’État, tapé une fois par le titulaire de la 4e.
+            ("0145_pedagogy_exam_centre", "0145_pedagogy_exam_centre.sql"),
         ]
         # CI only (rbac-contract job): stop after a given migration to snapshot the state BEFORE a later one.
         until = os.environ.get("EDUSYNC_MIGRATE_UNTIL", "").strip()

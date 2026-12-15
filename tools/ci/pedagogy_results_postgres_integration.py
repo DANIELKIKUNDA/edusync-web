@@ -270,6 +270,19 @@ def e13_flow(A: dict, prefet, titular, other, h1) -> None:
     txt = " ".join(p_.extract_text() for p_ in PdfReader(io.BytesIO(s.content)).pages) if s.status_code == 200 else ""
     check("fiche E13 : maximum général une fois, puis élèves dans l'ordre avec total et pourcentage entier",
           "FICHE E13" in txt and "MAXIMUM GÉNÉRAL" in txt and txt.index("KASONGO") < txt.index("KALENGA") < txt.index("MWAMBA") and "69" in txt, txt[:200])
+    # owner 2026-12-14: the « Code du Centre » typed once by the titular; the bulletin's « EXAMEN D'ETAT » frame shows the E13
+    check("un autre enseignant ne donne pas le code du centre",
+          as_(other).put("/api/v1/pedagogy/e13/centre", json={"class_id": str(c4), "code": "40213"}).status_code == 403)
+    r2 = as_(titular).put("/api/v1/pedagogy/e13/centre", json={"class_id": str(c4), "code": " 4021 3 "})
+    check("le titulaire tape le code du centre une fois pour la classe", r2.status_code == 200 and r2.json()["centre_code"] == "40213", r2.text[:200])
+    check("le code du centre est retenu", as_(prefet).get(f"/api/v1/pedagogy/e13?class_id={c4}").json().get("centre_code") == "40213")
+    check("un code avec des signes est refusé",
+          as_(titular).put("/api/v1/pedagogy/e13/centre", json={"class_id": str(c4), "code": "40-213"}).status_code == 422)
+    b = as_(prefet).get(f"/api/v1/pedagogy/bulletins/class.pdf?class_id={c4}&student_id={kids[0]}")
+    bt = PdfReader(io.BytesIO(b.content)).pages[0].extract_text() if b.status_code == 200 else ""
+    total = next(i["total"] for i in r.json()["items"] if i["student_id"] == kids[0])
+    check("le bulletin de 4e : points E13, maximum général et code du centre dans le cadre « Examen d'État »",
+          str(total) in bt and str(r.json()["maximum"]) in bt and all(ch in bt for ch in "40213"), (b.status_code, bt[-300:]))
     src = one("SELECT count(*) FROM pedagogy_grade_history h JOIN pedagogy_grades g ON g.id=h.grade_id WHERE g.class_id=:c AND h.source='E13'", c=c4)[0]
     check("chaque cote changée est tracée (origine E13)", src > 0, src)
     eid = r.json().get("id")

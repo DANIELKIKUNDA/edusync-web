@@ -5,6 +5,8 @@ POST /pedagogy/e13/apply                     the titular (or the direction) give
                                              every mark of the year is redone to give it, the pupil's profile kept
 POST /pedagogy/e13/{id}/cancel               the marks before the decision come back (nothing is deleted)
 GET  /pedagogy/e13/sheet.pdf?class_id        the fiche E13: general maximum once, then N°, names, total, percentage
+PUT  /pedagogy/e13/centre                    the « Code du Centre » of the Examen d'État, typed once for the class (owner
+                                             2026-12-14): printed on the bulletin of every pupil of the class
 Only for the classes whose official bulletin is a finalist page (4e). Every change is written in the history of the mark
 (origin E13) and the decision keeps who applied it and when."""
 from __future__ import annotations
@@ -43,6 +45,10 @@ SQL_HISTORY = """INSERT INTO pedagogy_grade_history(school_id,grade_id,old_statu
     VALUES(:s,:g,:os,:ov,:ns,:nv,:m,'E13')"""
 SQL_INSERT = """INSERT INTO pedagogy_e13(school_id,academic_year_id,class_id,maximum,items,previous,applied_by,applied_by_name)
     VALUES(:s,:y,:c,:mx,CAST(:items AS jsonb),CAST(:prev AS jsonb),:m,:who) RETURNING id,applied_at"""
+SQL_CENTRE = """SELECT code FROM pedagogy_exam_centres WHERE school_id=:s AND class_id=:c AND academic_year_id=:y"""
+SQL_CENTRE_SAVE = """INSERT INTO pedagogy_exam_centres(school_id,academic_year_id,class_id,code,entered_by) VALUES(:s,:y,:c,:code,:m)
+    ON CONFLICT (class_id,academic_year_id) DO UPDATE SET code=EXCLUDED.code, entered_by=EXCLUDED.entered_by, entered_at=now(),
+      version=pedagogy_exam_centres.version+1"""
 SQL_CANCEL = """UPDATE pedagogy_e13 SET status='CANCELLED',cancelled_by=:m,cancelled_at=now() WHERE id=:i AND school_id=:s AND status='APPLIED'"""
 
 
@@ -58,6 +64,11 @@ class Item(BaseModel):
 class ApplyIn(BaseModel):
     class_id: UUID
     items: list[Item] = Field(min_length=1, max_length=400)
+
+
+class CentreIn(BaseModel):
+    class_id: UUID
+    code: str = Field(min_length=1, max_length=12)
 
 
 def _context(conn, actor: ActorContext, class_id) -> tuple[dict, str, int]:
@@ -83,6 +94,7 @@ def e13_view(class_id: UUID, actor: ActorContext = Depends(require_school_actor)
         data, structure, maximum = _context(conn, actor, class_id)
         active = conn.execute(text(SQL_ACTIVE), {"s": str(actor.school_id), "c": str(class_id)}).mappings().first()
         can = _can(conn, actor, data, class_id)
+        centre = conn.execute(text(SQL_CENTRE), {"s": str(actor.school_id), "c": str(class_id), "y": str(data["year"]["id"])}).scalar_one_or_none()
     results = {r.student_id: r for r in rs.class_results(data["lines"], structure, "TG", data["pupils"], data["marks"])}
     pupils = []
     for p in data["pupils"]:
@@ -92,6 +104,7 @@ def e13_view(class_id: UUID, actor: ActorContext = Depends(require_school_actor)
         pupils.append({"student_id": p["student_id"], "name": p["name"], "status": r.status if r else None,
                        "percent": rs.show_percent(r.percent) if r and r.percent is not None else None})
     return {"class": {"id": str(class_id), "label": data["class"]["label"]}, "maximum": maximum, "can_apply": can, "pupils": pupils,
+            "centre_code": centre or "",
             "active": {"id": str(active["id"]), "applied_at": active["applied_at"].isoformat(), "by": active["applied_by_name"] or "",
                        "items": active["items"]} if active else None}
 
@@ -138,6 +151,22 @@ def e13_apply(body: ApplyIn, actor: ActorContext = Depends(require_school_actor)
         row = conn.execute(text(SQL_INSERT), {**params, "mx": maximum, "items": json.dumps(items, ensure_ascii=False), "prev": json.dumps(prev),
                                               "m": str(actor.membership_id), "who": who or None}).mappings().one()
     return {"id": str(row["id"]), "applied_at": row["applied_at"].isoformat(), "maximum": maximum, "items": items}
+
+
+@router.put("/e13/centre")
+def e13_centre(body: CentreIn, actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services),
+               _module: ActorContext = Depends(require_pedagogy)):
+    """Typed once by the titular of the 4e (or the direction): every pupil of the class has the same centre."""
+    code = "".join(body.code.split()).upper()
+    if not code.isascii() or not code.isalnum():
+        raise HTTPException(422, "Le code du centre contient seulement des chiffres (ou des lettres).")
+    with _tx(services, actor) as conn:
+        data, _, _ = _context(conn, actor, body.class_id)
+        if not _can(conn, actor, data, body.class_id):
+            raise HTTPException(403, "Le titulaire de la classe (ou la direction de la section) donne le code du centre.")
+        conn.execute(text(SQL_CENTRE_SAVE), {"s": str(actor.school_id), "y": str(data["year"]["id"]), "c": str(body.class_id), "code": code,
+                                             "m": str(actor.membership_id)})
+    return {"class_id": str(body.class_id), "centre_code": code}
 
 
 @router.post("/e13/{e13_id}/cancel")

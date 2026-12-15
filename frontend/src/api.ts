@@ -1014,7 +1014,7 @@ async function pedagogyPdf(token:string,livePath:string,copy:Record<string,strin
   const url=URL.createObjectURL(blob!);const a=document.createElement('a');a.href=url;a.download=fileName;a.click();
   window.setTimeout(()=>URL.revokeObjectURL(url),2000)}
 /* V2 — E13, the « points scolaires » of the 4e (owner 2026-11-27): the titular fixes each pupil's percentage of the year. */
-export type E13View={class:{id:string;label:string};maximum:number;can_apply:boolean;
+export type E13View={class:{id:string;label:string};maximum:number;can_apply:boolean;centre_code?:string;
   pupils:{student_id:string;name:string;status:string|null;percent:string|null}[];
   active:{id:string;applied_at:string;by:string;items:{student_id:string;name:string;percent:number;total:number}[]}|null};
 /** null when the class is not a 4e (the card is not shown). */
@@ -1025,6 +1025,9 @@ export async function applyE13(token:string,classId:string,items:{student_id:str
   return json<{id:string;items:{name:string;percent:number;total:number}[]}>(await fetch(`${API}/pedagogy/e13/apply`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify({class_id:classId,items})}),'Points E13 refusés')}
 export async function cancelE13(token:string,id:string){
   return json<{status:string}>(await fetch(`${API}/pedagogy/e13/${encodeURIComponent(id)}/cancel`,{method:'POST',headers:mutationHeaders(token)}),'Annulation impossible')}
+/** The « Code du Centre » of the Examen d'État, typed once for the class (owner 2026-12-14): printed on every bulletin. */
+export async function saveE13Centre(token:string,classId:string,code:string){
+  return json<{centre_code:string}>(await fetch(`${API}/pedagogy/e13/centre`,{method:'PUT',headers:mutationHeaders(token),body:JSON.stringify({class_id:classId,code})}),'Code du centre refusé')}
 export function downloadE13Sheet(token:string,classId:string,fileName:string){
   return downloadPdf(token,'/pedagogy/e13/sheet.pdf',{class_id:classId},fileName,'Fiche E13 indisponible',{kind:'e13',class_id:classId})}
 /* V2 — deliberations of the end of the year (owner 2026-11-27). */
