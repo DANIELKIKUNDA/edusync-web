@@ -19,8 +19,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import three_roles_postgres_integration as H  # noqa: E402
 from three_roles_postgres_integration import RUN, actor_for, as_, check, school, sql  # noqa: E402
 
-READ = {"finance.recovery.monthly.read"}
-EXPORT = {"finance.recovery.monthly.read", "finance.views.vf01.export"}
+# 2026-12-15: a role holding the entry of the Recouvrement received the tab's right with it (migration 0145)
+READ = {"finance.recovery.monthly.read", "finance.recovery.tab.unpaid"}
+EXPORT = {"finance.recovery.monthly.read", "finance.recovery.tab.unpaid", "finance.views.vf01.export"}
 
 
 def pupil(A: dict, sec: str, name: str, phone: str | None = None, enrolled_on: str = "2026-09-01"):

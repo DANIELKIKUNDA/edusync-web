@@ -47,7 +47,8 @@ def test_history_import_is_hidden_from_daily_supervision_roles(role):
 
 @pytest.mark.parametrize("role", ROLES)
 def test_role_holds_no_mutation_capability(role):
-    mutations = sorted(c for c in active(role) if c.rsplit(".", 1)[-1] not in READ_ACTIONS)
+    # 2026-12-15: the rights of the Recouvrement's tabs are named after the tab (finance.recovery.tab.<tab>), all of them reads
+    mutations = sorted(c for c in active(role) if c.rsplit(".", 1)[-1] not in READ_ACTIONS and not c.startswith("finance.recovery.tab."))
     assert mutations == [], f"{role} détient des droits de modification : {mutations}"
 
 
