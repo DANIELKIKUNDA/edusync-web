@@ -411,6 +411,15 @@ class PostgresSchoolingRepository:
         if not r:raise OptimisticConcurrencyError("Fiche élève modifiée par un autre utilisateur")
         return _row(r)
 
+    def _effective_date_after_class_entry(self,school_id,student_id,effective_date,event_type):
+        """2026-12-16 (production) : un abandon daté avant l'entrée de l'élève dans sa classe tombait sur la contrainte de la
+        base et affichait du SQL. On refuse avant d'écrire, avec les deux dates, en mots simples."""
+        start=self.connection.execute(text("SELECT max(effective_from) FROM class_assignments WHERE school_id=:sid AND student_id=:student AND effective_until IS NULL"),
+                                      {"sid":school_id,"student":student_id}).scalar()
+        if start and effective_date<start:
+            what={'ABANDON':'L’abandon','TRANSFER':'Le transfert','REINTEGRATE':'La réintégration','CLASS_CHANGE':'Le changement de classe'}.get(event_type,'Ce changement')
+            raise ValueError(f"{what} ne peut pas être daté du {effective_date:%d/%m/%Y} : l’élève est inscrit dans sa classe depuis le {start:%d/%m/%Y}. Choisissez une date à partir du {start:%d/%m/%Y}.")
+
     def change_status(self, school_id:UUID, student_id:UUID, *, expected_version:int, event_type:str, effective_date:date, reason:str, actor_user_id:UUID, destination:str|None=None)->dict[str,Any]:
         before=self.connection.execute(text("SELECT * FROM students WHERE school_id=:sid AND id=:id FOR UPDATE"),{"sid":school_id,"id":student_id}).first()
         if not before:raise LookupError("Élève introuvable")
@@ -426,6 +435,8 @@ class PostgresSchoolingRepository:
         if event_type=='REINTEGRATE' and previous not in {'ABANDON','TRANSFERRED','SUSPENDED'}:
             raise ValueError("Une réintégration suppose un statut antérieur abandon, transfert ou suspension")
         if event_type=='TRANSFER' and not (destination or '').strip():raise ValueError("Destination du transfert obligatoire")
+        if event_type in {'ABANDON','TRANSFER','REINTEGRATE'}:
+            self._effective_date_after_class_entry(school_id,student_id,effective_date,event_type)
         event_id=self.connection.execute(text("INSERT INTO student_status_events(school_id,student_id,event_type,effective_date,reason,destination,actor_user_id) VALUES (:sid,:student,:event,:d,:reason,:destination,:actor) RETURNING id"),{"sid":school_id,"student":student_id,"event":event_type,"d":effective_date,"reason":reason,"destination":destination,"actor":actor_user_id}).scalar_one()
         self._apply_lifecycle_to_future_charges(school_id,student_id,event_id=event_id,event_type=event_type,effective_date=effective_date,reason=reason)
         if event_type in {'ABANDON','TRANSFER'}:
@@ -534,6 +545,7 @@ class PostgresSchoolingRepository:
         if charged:raise ValueError("Changement de classe bloqué : des frais dus existent déjà pour cette inscription. La politique de transfert financier doit être décidée explicitement avant ce cas.")
         reason=reason.strip()
         if not reason:raise ValueError("Motif obligatoire")
+        self._effective_date_after_class_entry(school_id,e['student_id'],effective_date,'CLASS_CHANGE')
         self.connection.execute(text("UPDATE class_assignments SET effective_until=:d,reason=:reason WHERE school_id=:sid AND enrollment_id=:eid AND effective_until IS NULL"),{"d":effective_date,"reason":"CLASS_CHANGE: "+reason,"sid":school_id,"eid":e['id']})
         self.connection.execute(text("INSERT INTO class_assignments(school_id,student_id,enrollment_id,class_id,effective_from,reason) VALUES (:sid,:student,:eid,:class,:d,:reason)"),{"sid":school_id,"student":student_id,"eid":e['id'],"class":target_class_id,"d":effective_date,"reason":"CLASS_CHANGE: "+reason})
         self.connection.execute(text("INSERT INTO student_status_events(school_id,student_id,event_type,effective_date,reason,destination,actor_user_id) VALUES (:sid,:student,'CLASS_CHANGE',:d,:reason,:destination,:actor)"),{"sid":school_id,"student":student_id,"d":effective_date,"reason":reason,"destination":str(target.get('label') or target.get('code')),"actor":actor_user_id})

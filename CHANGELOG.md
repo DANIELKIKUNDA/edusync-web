@@ -16,6 +16,16 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.23.3] — 2026-12-16
+
+### Corrigé
+- **Abandon, transfert ou changement de classe daté trop tôt : une phrase au lieu d’un message technique.** Une date
+  d’effet antérieure à l’entrée de l’élève dans sa classe affichait une erreur de base de données (SQL). EduSync refuse
+  maintenant avant d’écrire, avec les deux dates : « L’abandon ne peut pas être daté du 14/09/2026 : l’élève est inscrit
+  dans sa classe depuis le … ».
+- **Plus jamais de SQL à l’écran.** Tout refus de la base de données encore non prévu est traduit en une phrase simple
+  (date ou valeur incohérente, élément déjà existant, élément lié introuvable), quel que soit le module.
+
 ## [1.23.2] — 2026-12-15
 
 ### Corrigé
