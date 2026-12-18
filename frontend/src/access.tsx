@@ -7,6 +7,7 @@ import {SchoolJournal} from './school_journal';
 import './access.css';
 import {useLive} from './platform/live';
 import {DateInput} from './platform/date_input';
+import {shownMessage} from './platform/errors';
 
 /* Accès & rôles — each school sets its own access policy (owner decisions 2026-10-02 and 2026-10-23).
    A standard role is ADJUSTED for the school (GRANT / REVOKE) instead of being copied: it keeps its identity.
@@ -461,7 +462,7 @@ function AddMemberDialog({token,roles,canAssign,sections,canScope,onClose,onDone
   const bound=sectionBound(role);const [picked,setPicked]=useState<string[]>([]);const sectionsOk=!bound||picked.length>0;
   async function save(e:React.FormEvent){e.preventDefault();setTouched(true);setError('');if(!emailOk||!nameOk||!reasonOk||!sectionsOk)return;
     try{setBusy(true);const r=await send<CreatedMember>(token,'POST','members',{email:email.trim().toLowerCase(),full_name:name.trim(),role_id:roleId||null,reason:reason.trim(),delivery,...(civility?{civility}:{}),...(bound?{scopes:picked.map(v=>({type:'SECTION',value:v}))}:{})});await onDone(r)}
-    catch(err){setError(err instanceof Error?err.message:friendlyError(err))}finally{setBusy(false)}}
+    catch(err){setError(shownMessage(err))}finally{setBusy(false)}}
   return createPortal(<div className="am-backdrop" onClick={()=>{if(!busy)onClose()}}>
     <form className="am-dialog" role="dialog" aria-modal="true" aria-labelledby="am-title" onClick={e=>e.stopPropagation()} onSubmit={save} noValidate>
       <header className="am-head"><span className="am-headIcon" aria-hidden="true"><Icon name="userPlus" size={22}/></span>

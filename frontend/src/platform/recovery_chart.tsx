@@ -9,6 +9,7 @@ import {recoveryMonthly, type RecoveryMonthlyRow} from '../api';
 import {formatMoney} from './format';
 import './recovery_chart.css';
 import {schoolCurrency} from '../school_currency';
+import {shownMessage} from './errors';
 
 type Row = {ord?: number; month_label: string; expected: string | number; regularized_total: string | number; remaining: string | number; recovery_rate: string | number; debtors?: number | null; in_order?: RecoveryMonthlyRow['in_order']; not_in_order?: RecoveryMonthlyRow['not_in_order']};
 type Data = {items: Row[]; total: Row | null};
@@ -31,7 +32,7 @@ export function RecoveryChart({token, yearId, compact, onOpen, onPeriod}: {token
     ro.current = new ResizeObserver(e => setWidth(Math.max(200, Math.round(e[0].contentRect.width)))); ro.current.observe(el); };
   useEffect(() => () => ro.current?.disconnect(), []);
   useEffect(() => { let alive = true; setData(null); setError('');
-    recoveryMonthly(token, yearId, currency).then((r: any) => { if (alive) setData({items: r?.items ?? [], total: r?.total ?? null}); }).catch(e => { if (alive) setError(e instanceof Error ? e.message : 'Données indisponibles'); });
+    recoveryMonthly(token, yearId, currency).then((r: any) => { if (alive) setData({items: r?.items ?? [], total: r?.total ?? null}); }).catch(e => { if (alive) setError(shownMessage(e, 'Données indisponibles')); });
     return () => { alive = false; }; }, [token, yearId, currency]);
   const items = data?.items ?? [];
   const maxAmount = useMemo(() => Math.max(1, ...items.map(r => num(r.expected))), [items]);

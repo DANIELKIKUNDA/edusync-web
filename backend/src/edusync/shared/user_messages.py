@@ -63,9 +63,51 @@ def looks_english(text: str) -> bool:
     return bool(_ENGLISH_HINT.search(text)) and not _FRENCH_HINT.search(text)
 
 
+_DB_DATE_CHECKS = ("class_assignments_check",)
+
+
+TECHNICAL = ("Une erreur technique est survenue de notre côté, pas dans votre saisie ; rien n’a été enregistré. "
+             "Réessayez dans un instant ; si cela continue, contactez le support.")
+# Shapes that only a program writes: Python exceptions and their repr, SQL, file paths, internal identifiers (2026-12-17).
+_TECHNICAL = re.compile(
+    r"(psycopg|sqlalchemy|sqlalche\.me|\[SQL:|\[parameters:|Traceback|File \"|NoneType|object has no attribute|"
+    r"not subscriptable|is not iterable|invalid literal for|badly formed hexadecimal|Invalid isoformat|<class '|"
+    r"\b(KeyError|TypeError|AttributeError|IndexError|ZeroDivisionError|RuntimeError|AssertionError)\b|list index out of range|"
+    r"unsupported operand|unexpected keyword argument|required positional argument|division by zero|"
+    r"syntax error at|relation \"|column \"|UUID\('|datetime\.date(time)?\(|Decimal\('|ConversionSyntax|InvalidOperation)", re.I)
+_BARE_KEY = re.compile(r"^'[\w.\-]+'$")   # str(KeyError('class_id')) → « 'class_id' »
+
+
+def looks_technical(text: str) -> bool:
+    t = (text or "").strip()
+    return bool(_TECHNICAL.search(t) or _BARE_KEY.match(t))
+
+
+def database_refusal(text: str) -> str | None:
+    """2026-12-16 (production, owner): a database refusal reached the screen as raw SQL (« psycopg.errors.CheckViolation …
+    UPDATE class_assignments … »). The school user must read a sentence, never SQL, table names or identifiers."""
+    low = (text or "").lower()
+    if "psycopg" not in low and "violates" not in low and "[sql:" not in low:
+        return None
+    if "check constraint" in low:
+        if any(c in low for c in _DB_DATE_CHECKS):
+            return "Date refusée : elle est avant le début de la période concernée (par exemple avant l’inscription de l’élève dans sa classe). Choisissez une date plus récente."
+        return "Enregistrement refusé : une valeur ou une date n’est pas cohérente. Vérifiez la saisie puis réessayez."
+    if "unique constraint" in low or "duplicate key" in low:
+        return "Cet élément existe déjà : un autre porte le même code ou le même nom."
+    if "foreign key" in low:
+        return "Enregistrement refusé : un élément lié est introuvable ou encore utilisé."
+    return "Enregistrement refusé par le contrôle des données. Rechargez la page puis réessayez ; si le refus continue, contactez le support."
+
+
 def to_french(text: str) -> str:
     """The French sentence for a refusal: catalogue first, then patterns; an unknown English message becomes GENERIC."""
     msg = (text or "").strip()
+    db = database_refusal(msg)
+    if db:
+        return db
+    if looks_technical(msg):
+        return TECHNICAL
     if msg in FRENCH:
         return FRENCH[msg]
     for pattern, template in PATTERNS:

@@ -5,6 +5,7 @@ import React, {useEffect, useState} from 'react';
 import {NavGlyph} from './platform/nav_icons';
 import {acceptInvitation, forgotPassword, resetPassword} from './messaging_api';
 import {nativeFetch} from './platform/connectivity';
+import {shownMessage} from './platform/errors';
 
 export type AccountLink = {kind: 'reset' | 'invitation'; token: string};
 
@@ -77,7 +78,7 @@ export function ForgotPasswordCard({onBack}: {onBack: () => void}) {
       <form onSubmit={async e => { e.preventDefault(); setErr('');
         if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) { setErr('Saisissez une adresse e-mail valide.'); return; }
         setBusy(true);
-        try { setDone((await forgotPassword(email.trim())).detail); } catch (x) { setErr(x instanceof Error ? x.message : 'Envoi impossible pour le moment.'); } finally { setBusy(false); } }} noValidate>
+        try { setDone((await forgotPassword(email.trim())).detail); } catch (x) { setErr(shownMessage(x, 'Envoi impossible pour le moment.')); } finally { setBusy(false); } }} noValidate>
         <div className={`lg-field ${err ? 'lg-invalid' : ''}`}><label htmlFor="fp-email">Adresse e-mail</label>
           <input id="fp-email" type="email" inputMode="email" autoComplete="username" value={email} onChange={e => setEmail(e.target.value)} placeholder="nom@ecole.cd" autoFocus/>
           {err && <small role="alert">{err}</small>}</div>
@@ -102,7 +103,7 @@ export function AccountLinkCard({link, onDone}: {link: AccountLink; onDone: (mes
     invitationEvent('inspect', 'started');
     invitationRequest<InvitationInfo>('inspect', link.token, ctl.signal)
       .then(info => { if (!ctl.signal.aborted) { setInv(info); invitationEvent('inspect', 'valid'); } })
-      .catch(e => { if (!ctl.signal.aborted) { setErr(e instanceof Error ? e.message : 'Vérification impossible.'); invitationEvent('inspect', 'failed'); } })
+      .catch(e => { if (!ctl.signal.aborted) { setErr(shownMessage(e, 'Vérification impossible.')); invitationEvent('inspect', 'failed'); } })
       .finally(() => { if (!ctl.signal.aborted) setChecking(false); });
     return () => ctl.abort();
   }, [link.kind, link.token, attempt]);
@@ -124,7 +125,7 @@ export function AccountLinkCard({link, onDone}: {link: AccountLink; onDone: (mes
           ? 'Compte activé. Connectez-vous avec ce mot de passe : EduSync vous demandera ensuite d’installer le code à 6 chiffres qui protège la plateforme.'
           : 'Compte activé. Connectez-vous avec votre adresse e-mail et ce mot de passe.', r.email);
       }
-    } catch (x) { if (link.kind === 'invitation') invitationEvent('accept', 'failed'); setErr(x instanceof Error ? x.message : 'Lien invalide ou expiré : demandez-en un nouveau.'); } finally { setBusy(false); }
+    } catch (x) { if (link.kind === 'invitation') invitationEvent('accept', 'failed'); setErr(shownMessage(x, 'Lien invalide ou expiré : demandez-en un nouveau.')); } finally { setBusy(false); }
   }
   const title = link.kind === 'reset' ? 'Nouveau mot de passe' : 'Activer votre compte';
   return <div className="lg-card" role="group" aria-labelledby="al-title">

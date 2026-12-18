@@ -4,6 +4,7 @@ import {toast} from 'sonner';
 import {stewardshipAssets,stewardshipCountDetail,stewardshipCounts,stewardshipDashboard,stewardshipLocations,stewardshipMovements,stewardshipSaleStock,stewardshipStock} from './api';
 import './stewardship.css';
 import {useLive} from './platform/live';
+import {shownMessage} from './platform/errors';
 
 /* Intendance — consumables, durable assets, premises, physical inventories.
    Stock only ever moves through traced movements (receipt / issue / justified correction / count variance). */
@@ -25,7 +26,7 @@ async function fetchFile(token:string,path:string,fallbackName:string,open:boole
     if(open)window.open(url,'_blank','noopener');
     else{const name=/filename="?([^";]+)"?/.exec(r.headers.get('Content-Disposition')??'')?.[1]??fallbackName;const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove()}
     setTimeout(()=>URL.revokeObjectURL(url),60000);toast.success(open?'Document prêt à imprimer':'Fichier Excel téléchargé')}
-  catch(e){toast.error(e instanceof Error?e.message:friendlyError(e))}}
+  catch(e){toast.error(shownMessage(e))}}
 
 const KIND_FR:Record<string,string>={CONSUMABLE:'Consommable',SALE_PRODUCT:'Article vendu'};
 const MOVE_FR:Record<string,{l:string;tone:string}>={RECEIPT:{l:'Entrée',tone:'in'},ISSUE:{l:'Sortie',tone:'out'},ADJUSTMENT:{l:'Correction',tone:'adj'},COUNT_ADJUSTMENT:{l:'Écart d’inventaire',tone:'adj'},SALE:{l:'Vente',tone:'out'}};
@@ -52,7 +53,7 @@ export default function StewardshipPage({token,permissions}:Props){
   useEffect(()=>{if(!canDashboard&&tab==='overview')setTab(canStock?'stock':canAssets?'assets':canMoves?'movements':canCounts?'counts':'overview')},[canDashboard,canStock,canAssets,canMoves,canCounts,tab]);
   const tabs:[Tab,string,boolean][]=[['overview','Vue d’ensemble',canDashboard],['stock','Consommables',canStock],['assets','Patrimoine & locaux',canAssets],['sales','Articles vendus',canStock],['movements','Entrées & sorties',canMoves],['counts','Inventaires physiques',canCounts]];
   const items=(data.stock?.items??[]) as any[];
-  async function newCount(){try{const r=await send(token,'POST','counts',{notes:'Inventaire physique'});toast.success('Inventaire ouvert : saisissez les quantités comptées');await load();setCountId(r.id)}catch(e){toast.error(e instanceof Error?e.message:friendlyError(e))}}
+  async function newCount(){try{const r=await send(token,'POST','counts',{notes:'Inventaire physique'});toast.success('Inventaire ouvert : saisissez les quantités comptées');await load();setCountId(r.id)}catch(e){toast.error(shownMessage(e))}}
   return <div className="stewardship personnelPage pageEnter">
     <div className="personnelHero stewardHero"><div><span className="eyebrow">Logistique & patrimoine</span><h2>Intendance</h2><p>Consommables, patrimoine, locaux et inventaires. Chaque entrée, sortie ou correction est tracée et motivée.</p></div>
       <div className="heroActions">{has(permissions,'inventory.assets.create')&&<button className="softBtn" onClick={()=>setNewAsset(true)}>＋ Nouveau bien</button>}{canItem&&<button className="softBtn" onClick={()=>setNewItem(true)}>＋ Nouvel article</button>}{has(permissions,'inventory.counts.create')&&<button className="primaryBtn" onClick={()=>void newCount()}>Nouvel inventaire</button>}</div></div>
@@ -145,7 +146,7 @@ function MoveDialog({token,item,kind,onClose,onDone}:{token:string;item:any;kind
   const ok=q>0&&after>=0&&reason.trim().length>=3;
   async function save(){if(!ok)return;try{setBusy(true);
     await send(token,'POST','stock/movements',{item_id:item.id,movement_type:kind,quantity:String(q),reason:reason.trim(),destination:kind==='ISSUE'&&dest.trim()?dest.trim():null,adjustment_direction:kind==='ADJUSTMENT'?dir:null});
-    toast.success(`${title} enregistrée · ${item.label} : ${n(after)} ${item.unit}`);await onDone()}catch(e){toast.error(e instanceof Error?e.message:friendlyError(e))}finally{setBusy(false)}}
+    toast.success(`${title} enregistrée · ${item.label} : ${n(after)} ${item.unit}`);await onDone()}catch(e){toast.error(shownMessage(e))}finally{setBusy(false)}}
   return <div className="wizardBackdrop" onClick={onClose}><div className="accountSecurityDialog stewardDialog" role="dialog" aria-modal="true" aria-label={title} onClick={e=>e.stopPropagation()}>
     <div className="modalHead"><div><h3>{title}</h3><p>{item.label} · stock actuel <b>{n(cur)} {item.unit}</b></p></div><button type="button" aria-label="Fermer" onClick={onClose}>×</button></div>
     {kind==='ADJUSTMENT'&&<div className="fieldGroup"><span>Sens de la correction</span><div className="stewardSegmented" role="radiogroup"><button type="button" role="radio" aria-checked={dir==='INCREASE'} className={dir==='INCREASE'?'on':''} onClick={()=>setDir('INCREASE')}>Augmenter</button><button type="button" role="radio" aria-checked={dir==='DECREASE'} className={dir==='DECREASE'?'on':''} onClick={()=>setDir('DECREASE')}>Diminuer</button></div></div>}
@@ -160,7 +161,7 @@ function MoveDialog({token,item,kind,onClose,onDone}:{token:string;item:any;kind
 function ItemDialog({token,onClose,onDone}:{token:string;onClose:()=>void;onDone:()=>Promise<void>}){
   const [code,setCode]=useState(''),[label,setLabel]=useState(''),[unit,setUnit]=useState(''),[threshold,setThreshold]=useState('0'),[busy,setBusy]=useState(false);
   const ok=code.trim()&&label.trim().length>=2&&unit.trim();
-  async function save(){if(!ok)return;try{setBusy(true);await send(token,'POST','items',{code:code.trim(),label:label.trim(),unit:unit.trim(),low_threshold:String(Number(threshold.replace(',','.'))||0)});toast.success('Article créé — enregistrez maintenant une entrée de stock');await onDone()}catch(e){toast.error(e instanceof Error?e.message:friendlyError(e))}finally{setBusy(false)}}
+  async function save(){if(!ok)return;try{setBusy(true);await send(token,'POST','items',{code:code.trim(),label:label.trim(),unit:unit.trim(),low_threshold:String(Number(threshold.replace(',','.'))||0)});toast.success('Article créé — enregistrez maintenant une entrée de stock');await onDone()}catch(e){toast.error(shownMessage(e))}finally{setBusy(false)}}
   return <div className="wizardBackdrop" onClick={onClose}><div className="accountSecurityDialog stewardDialog" role="dialog" aria-modal="true" aria-label="Nouvel article" onClick={e=>e.stopPropagation()}>
     <div className="modalHead"><div><h3>Nouvel article de stock</h3><p>Le stock démarre à zéro ; il augmente ensuite par une entrée tracée.</p></div><button type="button" aria-label="Fermer" onClick={onClose}>×</button></div>
     <div className="stewardGrid"><label>Code *<input value={code} onChange={e=>setCode(e.target.value)} placeholder="Ex. CRAIE-B" aria-label="Code article" autoFocus/></label><label>Unité *<input value={unit} onChange={e=>setUnit(e.target.value)} placeholder="boîte, rame, litre…" aria-label="Unité"/></label></div>
@@ -179,8 +180,8 @@ function CountSheet({token,id,items,canRecord,canValidate,onClose}:{token:string
   const rows=useMemo(()=>((items.length?items:(count?.items??[]).map((l:any)=>({id:l.item_id,label:l.item_label,unit:l.unit,quantity:l.theoretical_quantity}))) as any[]).map((it:any)=>{const e=entries[it.id];const counted=e&&e.q!==''?Number(e.q.replace(',','.')):null;const variance=counted===null?null:counted-Number(it.quantity);return {it,e,counted,variance}}),[items,entries,count]);
   const missingReason=rows.some(r=>r.variance!==null&&r.variance!==0&&!(r.e?.r??'').trim());
   async function persistLines(){if(rows.some(r=>r.e?.q?.trim()&&(!Number.isFinite(r.counted)||Number(r.counted)<0)))throw new Error('Quantité comptée invalide');if(missingReason)throw new Error('Justifiez chaque écart');for(const r of rows){if(r.counted===null)continue;await send(token,'POST',`counts/${id}/lines`,{item_id:r.it.id,counted_quantity:String(r.counted),reason:(r.e?.r??'').trim()||null})}}
-  async function saveAll(){try{setBusy(true);await persistLines();toast.success('Comptage enregistré');await load()}catch(e){toast.error(e instanceof Error?e.message:friendlyError(e))}finally{setBusy(false)}}
-  async function validate(){try{setBusy(true);if(canRecord&&rows.some(r=>r.counted!==null))await persistLines();await send(token,'POST',`counts/${id}/validate`,{});toast.success('Inventaire validé — écarts appliqués au stock');setConfirm(false);onClose()}catch(e){toast.error(e instanceof Error?e.message:friendlyError(e))}finally{setBusy(false)}}
+  async function saveAll(){try{setBusy(true);await persistLines();toast.success('Comptage enregistré');await load()}catch(e){toast.error(shownMessage(e))}finally{setBusy(false)}}
+  async function validate(){try{setBusy(true);if(canRecord&&rows.some(r=>r.counted!==null))await persistLines();await send(token,'POST',`counts/${id}/validate`,{});toast.success('Inventaire validé — écarts appliqués au stock');setConfirm(false);onClose()}catch(e){toast.error(shownMessage(e))}finally{setBusy(false)}}
   const set=(itemId:string,k:'q'|'r',v:string)=>setEntries(x=>({...x,[itemId]:{q:x[itemId]?.q??'',r:x[itemId]?.r??'',[k]:v}}));
   return <div className="wizardBackdrop" onClick={onClose}><div className="accountSecurityDialog countSheet" role="dialog" aria-modal="true" aria-label="Inventaire physique" onClick={e=>e.stopPropagation()}>
     <div className="modalHead"><div><h3>Inventaire {head?.code??''}</h3><p>{draft?'Saisissez la quantité réellement comptée. Tout écart doit être justifié.':'Inventaire validé — lecture seule.'}</p></div><button type="button" aria-label="Fermer" onClick={onClose}>×</button></div>

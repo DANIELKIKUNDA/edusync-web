@@ -2,6 +2,7 @@ import {useId, useState} from 'react';
 import {NavGlyph} from './nav_icons';
 import type {ReceiptFormat} from '../api';
 import {pairReceiptPrinter, checkReceiptPrinter, receiptPrintKey, removeReceiptPrintKey, saveReceiptPrintKey, receiptWorkstationFormat, saveReceiptWorkstationFormat} from './receipt_print';
+import {shownMessage} from './errors';
 
 export function ReceiptPrintSettings() {
   const [configured, setConfigured] = useState(() => !!receiptPrintKey());
@@ -43,7 +44,7 @@ export function ReceiptPrintSettings() {
       setKeyVisible(false);
       setMessage(`Agent accessible · imprimante configurée : ${printer}.`);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Impossible d’associer ce poste.');
+      setMessage(shownMessage(error, 'Impossible d’associer ce poste.'));
     } finally {
       setBusy(false);
     }

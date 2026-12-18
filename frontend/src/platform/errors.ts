@@ -10,6 +10,13 @@ const FIELD:Record<string,string>={name:'Nom',label:'Libellé',code:'Code',email
 const VALIDATION:Record<string,string>={missing:'est obligatoire',string_too_short:'est trop court',string_too_long:'est trop long',string_pattern_mismatch:'n’a pas le bon format',
   value_error:'n’est pas valide',greater_than:'doit être plus grand',greater_than_equal:'doit être positif ou nul',less_than_equal:'est trop grand',int_parsing:'doit être un nombre entier',
   decimal_parsing:'doit être un nombre',date_from_datetime_parsing:'doit être une date',date_parsing:'doit être une date',enum:'n’est pas une valeur proposée',uuid_parsing:'n’est pas valide'};
+// Last rampart (2026-12-17, production : une erreur SQL brute est arrivée à l'écran) : ce qu'un programme écrit
+// (SQL, exception Python, identifiant interne, JSON cassé) n'est jamais montré tel quel, quel que soit l'écran.
+const PROGRAM=/(psycopg|sqlalchemy|sqlalche\.me|\[SQL:|\[parameters:|Traceback|NoneType|object has no attribute|not subscriptable|invalid literal for|badly formed hexadecimal|Invalid isoformat|<class '|\b(KeyError|TypeError|AttributeError|IndexError|ZeroDivisionError|RuntimeError|SyntaxError)\b|list index out of range|unsupported operand|violates (check|unique|foreign key|not-null)|duplicate key|syntax error at|relation "|column "|UUID\('|datetime\.date|Unexpected token|is not valid JSON|JSON\.parse|Failed to fetch|NetworkError|Load failed|^'[\w.-]+'$)/i;
+export const TECHNICAL_SENTENCE='Une erreur technique est survenue de notre côté, pas dans votre saisie ; rien n’a été enregistré. Réessayez dans un instant ; si cela continue, contactez le support.';
+export function isTechnicalMessage(m:string){return PROGRAM.test((m??'').trim())}
+/** Le message d'une erreur pour l'écran : la phrase écrite pour les gens, sinon une phrase simple (jamais de texte technique). */
+export function shownMessage(error:unknown,fallback?:string){if(error instanceof Error&&!(error instanceof TypeError)&&error.message.trim()&&!isTechnicalMessage(error.message))return error.message;if(fallback&&!(error instanceof TypeError))return fallback;return friendlyError(error)}
 export function explainHttpError(status:number,body:unknown):string{
   const b=(body??{}) as {detail?:unknown;correlation_id?:string};const d=b.detail;
   let text='';
@@ -23,6 +30,7 @@ export function explainHttpError(status:number,body:unknown):string{
   if((status===409||status===412)&&/modifi[ée]e? par une autre session|version/i.test(text))text='Cette fiche vient d’être modifiée ailleurs (autre onglet ou autre personne). Rechargez la page pour voir la dernière version, puis refaites votre modification.';
   if(status>=500||/erreur inattendue/i.test(text)){const ref=b.correlation_id?String(b.correlation_id).slice(0,8):(/Référence : ([0-9a-f]+)/.exec(text)?.[1]??'');
     text=`Le serveur n’a pas pu enregistrer : une erreur technique est survenue de notre côté, pas dans votre saisie. Rien n’a été modifié. Réessayez dans un instant${ref?` ; si cela persiste, communiquez la référence ${ref} au support`:''}.`;}
+  if(text&&isTechnicalMessage(text))text=TECHNICAL_SENTENCE;
   if(!text)text=friendlyHttpMessage(status);
   explained.add(text);if(explained.size>200)explained.delete(explained.values().next().value as string);
   return text;
