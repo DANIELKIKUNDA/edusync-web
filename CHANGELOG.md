@@ -23,8 +23,12 @@ seulement comme « compilation » pour le support.
   d’effet antérieure à l’entrée de l’élève dans sa classe affichait une erreur de base de données (SQL). EduSync refuse
   maintenant avant d’écrire, avec les deux dates : « L’abandon ne peut pas être daté du 14/09/2026 : l’élève est inscrit
   dans sa classe depuis le … ».
-- **Plus jamais de SQL à l’écran.** Tout refus de la base de données encore non prévu est traduit en une phrase simple
-  (date ou valeur incohérente, élément déjà existant, élément lié introuvable), quel que soit le module.
+- **Plus jamais de texte technique à l’écran (revue de tout le système).** Le serveur traduit tout refus de la base de
+  données (date ou valeur incohérente, élément déjà existant, élément lié introuvable) et tout texte écrit par le programme
+  (erreurs Python, identifiants internes comme « 'class_id' », dates ou nombres illisibles) en une phrase simple, quel que
+  soit le module. L’écran garde le même filet en dernier rempart, et 17 endroits (accès, invitations, décisions,
+  messagerie, imprimante de reçus, graphique du recouvrement, espaces, inventaire) qui montraient le texte brut d’une
+  erreur passent désormais par ce filet. Un test bloque le retour de ces affichages bruts.
 
 ## [1.23.2] — 2026-12-15
 

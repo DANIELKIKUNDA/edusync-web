@@ -15,6 +15,7 @@ import {NavGlyph} from './platform/nav_icons';
 import {DateInput} from './platform/date_input';
 import {NATURES, OTHER_NATURES, REASONS, alreadyPaid, groupCharges, natureOf, relief, selectable, targets, touched, valueError, type Choice} from './decision_wizard_logic';
 import './decision_wizard.css';
+import {shownMessage} from './platform/errors';
 
 type Step = 'nature' | 'what' | 'value' | 'why' | 'recap';
 const STATUS: Record<string, string> = {SOLDEE: 'payé', PARTIELLE: 'en partie payé', A_REGLER: 'à payer', EXONEREE: 'déjà gratuit', NEUTRALISEE: 'annulé'};
@@ -80,7 +81,7 @@ export function DecisionWizard({token, who, whoDetail, enrollmentId, charges, on
         {description: 'En attente de validation : elle sera vérifiée et appliquée par le serveur dès le retour du réseau.'});
       else toast.success(done > 1 ? `${done} décisions enregistrées` : 'Décision enregistrée');
       await onDone();
-    } catch (e) { setError(e instanceof Error ? e.message : friendlyError(e)); } finally { setBusy(false); }
+    } catch (e) { setError(shownMessage(e)); } finally { setBusy(false); }
   }
 
   const verb = kind === 'EXEMPTION' || full ? 'ne paiera pas' : kind === 'THIRD_PARTY_COVERAGE' ? 'sera aidé pour' : 'paiera moins pour';

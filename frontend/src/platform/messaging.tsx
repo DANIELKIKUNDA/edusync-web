@@ -22,6 +22,7 @@ import {
 import './schools.css';
 import './messaging.css';
 import {DateInput} from './date_input';
+import {shownMessage} from './errors';
 
 const STATE: Record<ProviderState, {label: string; cls: string; icon: string}> = {
   OPERATIONAL: {label: 'Opérationnel', cls: 'ms-ok', icon: 'checkCircle'}, CONFIGURED: {label: 'Configuré', cls: 'ms-info', icon: 'info'},
@@ -212,7 +213,7 @@ function ThisDevice({token, online}: {token: string; online: boolean}) {
   async function on() { setBusy(true); try { const r = await enablePush(token, 'platform', true); setActive(true);
     void pushDevices(token,true).then(result=>setDevices(result.items)).catch(()=>{});
     toast.success(r.simulated ? 'Notifications activées (mode développement simulé)' : 'Notifications activées sur cet appareil'); }
-    catch (e) { toast.error(e instanceof Error ? e.message : friendlyError(e)); } finally { setBusy(false); } }
+    catch (e) { toast.error(shownMessage(e)); } finally { setBusy(false); } }
   async function off() { setBusy(true); try { await disablePush(token, 'platform', true); setActive(false); toast.success('Notifications désactivées sur cet appareil'); }
     catch(e){toast.error(friendlyError(e));}
     finally { setBusy(false); } }

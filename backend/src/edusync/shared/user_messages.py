@@ -66,6 +66,23 @@ def looks_english(text: str) -> bool:
 _DB_DATE_CHECKS = ("class_assignments_check",)
 
 
+TECHNICAL = ("Une erreur technique est survenue de notre côté, pas dans votre saisie ; rien n’a été enregistré. "
+             "Réessayez dans un instant ; si cela continue, contactez le support.")
+# Shapes that only a program writes: Python exceptions and their repr, SQL, file paths, internal identifiers (2026-12-17).
+_TECHNICAL = re.compile(
+    r"(psycopg|sqlalchemy|sqlalche\.me|\[SQL:|\[parameters:|Traceback|File \"|NoneType|object has no attribute|"
+    r"not subscriptable|is not iterable|invalid literal for|badly formed hexadecimal|Invalid isoformat|<class '|"
+    r"\b(KeyError|TypeError|AttributeError|IndexError|ZeroDivisionError|RuntimeError|AssertionError)\b|list index out of range|"
+    r"unsupported operand|unexpected keyword argument|required positional argument|division by zero|"
+    r"syntax error at|relation \"|column \"|UUID\('|datetime\.date(time)?\(|Decimal\('|ConversionSyntax|InvalidOperation)", re.I)
+_BARE_KEY = re.compile(r"^'[\w.\-]+'$")   # str(KeyError('class_id')) → « 'class_id' »
+
+
+def looks_technical(text: str) -> bool:
+    t = (text or "").strip()
+    return bool(_TECHNICAL.search(t) or _BARE_KEY.match(t))
+
+
 def database_refusal(text: str) -> str | None:
     """2026-12-16 (production, owner): a database refusal reached the screen as raw SQL (« psycopg.errors.CheckViolation …
     UPDATE class_assignments … »). The school user must read a sentence, never SQL, table names or identifiers."""
@@ -89,6 +106,8 @@ def to_french(text: str) -> str:
     db = database_refusal(msg)
     if db:
         return db
+    if looks_technical(msg):
+        return TECHNICAL
     if msg in FRENCH:
         return FRENCH[msg]
     for pattern, template in PATTERNS:

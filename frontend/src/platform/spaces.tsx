@@ -15,6 +15,7 @@ import {confirmAction} from './dialogs';
 import {mfaVerify,MfaError,isMfaStep,type MfaStep} from '../api';
 import './spaces.css';
 import {getPlatformAuthState, getSessionCheckState, platformLastRead, subscribeSessionCheck} from './offline_session';
+import {shownMessage} from './errors';
 
 export type Space={scope:'PLATFORM'|'SCHOOL';school_code:string|null;label:string;roles:string[];current:boolean};
 export type SpacesState={contexts:Space[];current:{scope:'PLATFORM'|'SCHOOL';school_code:string|null};current_valid:boolean};
@@ -69,7 +70,7 @@ export function SpaceSwitcher({onClose,onSwitched,reason}:{onClose:()=>void;onSw
   const [mfa,setMfa]=useState<MfaStep|null>(null);
   const online=useOnline();
   const last=useRef(lastSpace());
-  const load=()=>{setError('');setState(undefined);fetchSpaces().then(setState).catch(e=>{setError(e.message);setState(null)})};
+  const load=()=>{setError('');setState(undefined);fetchSpaces().then(setState).catch(e=>{setError(shownMessage(e));setState(null)})};
   useEffect(load,[]);
   const items=useMemo(()=>{const all=state?.contexts||[];const n=q.trim().toLowerCase();
     const f=n?all.filter(s=>`${s.label} ${s.school_code||''} ${s.roles.join(' ')} ${s.scope==='PLATFORM'?'plateforme edusync':''}`.toLowerCase().includes(n)):all;
@@ -80,7 +81,7 @@ export function SpaceSwitcher({onClose,onSwitched,reason}:{onClose:()=>void;onSw
     if(hasUnsavedForms()&&!await confirmAction({title:'Modifications non enregistrées',message:'Un formulaire contient des modifications non enregistrées. Elles seront perdues si vous changez d’espace.',confirmLabel:'Changer d’espace',danger:true}))return;
     setError('');setBusy(spaceKey(s));
     try{const r=await switchSpace(s);if(isMfaStep(r)){setMfa(r);return}rememberSpace(spaceKey(s));onSwitched(r)}
-    catch(e){const err=e as SwitchError;setError(err.message);if(err.status===403)load();if(err.status===401)onSwitched(null)}
+    catch(e){const err=e as SwitchError;setError(shownMessage(err));if(err.status===403)load();if(err.status===401)onSwitched(null)}
     finally{setBusy('')}
   }
   if(mfa)return <SwitchMfa step={mfa} onCancel={()=>setMfa(null)} onDone={r=>{rememberSpace(spaceKey({scope:mfa.scope,school_code:r?.school?.code}));onSwitched(r)}}/>;
@@ -129,7 +130,7 @@ export function SpaceRecovery({spaces,onSwitched,onLogout}:{spaces:SpacesState;o
   const online=useOnline();
   const others=spaces.contexts.filter(s=>!s.current).sort((a,b)=>Number(b.scope==='PLATFORM')-Number(a.scope==='PLATFORM')||a.label.localeCompare(b.label,'fr'));
   async function pick(s:Space){setError('');setBusy(spaceKey(s));try{const r=await switchSpace(s);if(isMfaStep(r)){setError('Cet espace demande une nouvelle connexion.');return}rememberSpace(spaceKey(s));onSwitched(r)}
-    catch(e){setError((e as Error).message)}finally{setBusy('')}}
+    catch(e){setError(shownMessage(e))}finally{setBusy('')}}
   return <div className="sp-recovery" role="main"><div className="sp-card">
     <span className="sp-recovery-ico"><NavGlyph g="lock" size={22}/></span>
     <h1>Accès à cet espace retiré</h1>
