@@ -55,7 +55,7 @@ async function openFirstRow(scope) {
   if (DENY.test(name)) return;
   try { await row.click({timeout: 3000}); await inspect(`${scope} › ouverture « ${name} »`); await pressSafeButtons(`${scope} › ${name}`); await closeOverlays(); } catch {}
 }
-const TAB_SEL = '[role=tab], .financeTabs button, .schoolingTabs button, .subTabs button, .checkoutSubtabs button, .fxTabs button, .fxMode button, .settingsNav button, .kp-tabs button, .sf-tabs button, .ui-tabs button, [class*=Tabs] > button';
+const TAB_SEL = '[role=tab], .financeTabs button, .schoolingTabs button, .subTabs button, .checkoutSubtabs button, .fxTabs button, .fxMode button, .settingsNav button, .kp-tabs button, .sf-tabs button, .rw-tabs button, .ui-tabs button, [class*=Tabs] > button';
 
 await p.goto('http://localhost:5180/'); await p.getByLabel('Adresse e-mail').fill(acc.email); await p.getByLabel('Mot de passe', {exact: true}).fill(acc.password);
 await p.getByRole('button', {name: 'Se connecter'}).click(); await p.locator('.es-shell').waitFor({timeout: 30000});
