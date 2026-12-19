@@ -17,11 +17,19 @@ export function directoryPageUrl(offset: number, year: DirectoryYear = {}, forEx
 const fold = (v: unknown) => String(v ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const digits = (v: unknown) => String(v ?? '').replace(/\D/g, '');
 
+/** Same lists as the server's STUDENT_KINDS (the cards of « Élèves & inscriptions »). */
+const STUDENT_KIND: Record<string, (s: any) => boolean> = {
+  NEW: s => s.enrollment_kind === 'NEW' || s.enrollment_kind === 'TRANSFER_IN', REENROLLMENT: s => s.enrollment_kind === 'REENROLLMENT', STAFF_CHILD: s => s.staff_child === true,
+  MOVED: s => s.status === 'ABANDON' || s.status === 'TRANSFERRED', TO_COMPLETE: s => s.status === 'ACTIVE' && Number(s.profile_completeness) < 80,
+};
+
 /** The server's filters applied to the pupils kept on the device. */
 export function filterDirectory(all: any[], params: URLSearchParams): DirectoryPage {
   const q = fold(params.get('q')).trim(), qd = digits(params.get('q'));
   const eq = (key: string, value: unknown) => { const want = params.get(key); return !want || String(value ?? '') === want; };
+  const kind = params.get('kind');
   const items = all.filter(s => {
+    if (kind && !STUDENT_KIND[kind]?.(s)) return false;
     if (!eq('class_id', s.class_id) || !eq('section_id', s.section_id) || !eq('option_id', s.class_option_id) || !eq('gender', s.gender) || !eq('status', s.status)) return false;
     if (!q) return true;
     const text = fold([s.matricule, s.last_name, s.middle_name, s.first_name, s.family_name, s.family_code, s.primary_responsible, ...(s.guardians ?? []).map((g: any) => g.full_name)].join(' '));
@@ -85,7 +93,8 @@ export const familyPageUrl = (offset: number, forExport = false) => `/api/v1/sch
 
 export function filterFamilies(directory: DirectoryPage[], params: URLSearchParams): DirectoryPage | null {
   if (!directory.length || directory.at(-1)?.has_more !== false) return null;
-  if (params.get('academic_year_id') || params.get('enrolled_only') === 'true') return null;
+  if (params.get('academic_year_id')) return null;
+  const yearOnly = params.get('enrolled_only') === 'true';
   const query = fold(params.get('q')).trim();
   const status = params.get('contact_status');
   const largeOnly = params.get('large_family_only') === 'true';
@@ -93,7 +102,10 @@ export function filterFamilies(directory: DirectoryPage[], params: URLSearchPara
   const offset = Number(params.get('offset') ?? 0);
   if (!Number.isInteger(limit) || !Number.isInteger(offset) || limit < 1 || offset < 0) return null;
   const all = directory.flatMap(page => page.items);
+  // a copy made before 1.24.0 does not say which families have a child enrolled this year: no answer rather than a wrong list
+  if (yearOnly && all.some(family => family.current_children === undefined)) return null;
   const matches = all.filter(family => {
+    if (yearOnly && !(Number(family.current_children) > 0)) return false;
     if ((status && family.contact_status !== status) || (largeOnly && Number(family.child_count) < 5)) return false;
     if (!query) return true;
     const contacts = (family.guardians ?? []).flatMap((person: {full_name?: string; phone?: string}) => [person.full_name, person.phone]);

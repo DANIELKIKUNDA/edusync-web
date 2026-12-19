@@ -36,6 +36,7 @@ button.kp-row{cursor:pointer;transition:background .12s}button.kp-row:hover{back
 .kp-who{grid-template-columns:auto minmax(0,1fr);align-items:center;gap:10px}
 .kp-who>i,.kp-hit>i,.kp-pupil>i{display:grid;place-items:center;width:38px;height:38px;border-radius:12px;background:#eef4ff;color:#1557d6;font-style:normal;font-weight:800;font-size:13px}
 .kp-who>i.f{background:#fdf2fa;color:#c11574}
+.kp-who>span>:is(b,small){display:block}
 .kp-progress{grid-template-columns:1fr auto;align-items:center;gap:8px}.kp-progress i{display:block;height:6px;border-radius:999px;background:#eaecf0;overflow:hidden}.kp-progress i b{display:block;height:100%;background:#1557d6;border-radius:999px}
 .kp-status{justify-self:start;font-style:normal;font-size:12px;font-weight:750;padding:3px 10px;border-radius:999px;background:#f2f4f7;color:#475467}
 .kp-status.active{background:#ecfdf3;color:#05603a}.kp-status.abandon{background:#fef3f2;color:#b42318}.kp-status.transferred{background:#eff8ff;color:#175cd3}.kp-status.suspended{background:#fffaeb;color:#b54708}

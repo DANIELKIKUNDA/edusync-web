@@ -241,16 +241,16 @@ def summary(actor:ActorContext=Depends(require_school_actor),services:AppService
     with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:return _jsonable(PostgresSchoolingRepository(conn).summary(actor.school_id,scopes=scopes))
 
 @router.get('/students')
-def students(q:str|None=None,class_id:UUID|None=None,section_id:UUID|None=None,academic_year_id:UUID|None=None,gender:Literal['M','F']|None=None,status:str|None=None,all_years:bool=False,option_id:UUID|None=None,limit:int=Query(100,ge=1,le=500),offset:int=Query(0,ge=0),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
+def students(q:str|None=None,class_id:UUID|None=None,section_id:UUID|None=None,academic_year_id:UUID|None=None,gender:Literal['M','F']|None=None,status:str|None=None,all_years:bool=False,option_id:UUID|None=None,kind:Literal['NEW','REENROLLMENT','STAFF_CHILD','MOVED','TO_COMPLETE']|None=None,limit:int=Query(100,ge=1,le=500),offset:int=Query(0,ge=0),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
     _need(actor,'students.read');scopes=_scopes(actor,'students.read')
     with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
-        rows=PostgresSchoolingRepository(conn).list_students(actor.school_id,scopes=scopes,q=q,class_id=class_id,section_id=section_id,academic_year_id=academic_year_id,gender=gender,status=status,all_years=all_years,option_id=option_id,limit=min(limit+1,500),offset=offset); has_more=len(rows)>limit; return {'items':_jsonable(rows[:limit]),'limit':limit,'offset':offset,'has_more':has_more}
+        rows=PostgresSchoolingRepository(conn).list_students(actor.school_id,scopes=scopes,q=q,class_id=class_id,section_id=section_id,academic_year_id=academic_year_id,gender=gender,status=status,all_years=all_years,option_id=option_id,kind=kind,limit=min(limit+1,500),offset=offset); has_more=len(rows)>limit; return {'items':_jsonable(rows[:limit]),'limit':limit,'offset':offset,'has_more':has_more}
 
 @router.get('/students/offline-export-rows')
 def offline_student_export_rows(academic_year_id: UUID | None = None, all_years: bool = False,
                                 q: str | None = None, section_id: UUID | None = None, class_id: UUID | None = None,
                                 option_id: UUID | None = None, gender: Literal['M','F'] | None = None,
-                                status: str | None = None, limit: int = Query(200, ge=1, le=1000), offset: int = Query(0, ge=0),
+                                status: str | None = None, kind: Literal['NEW','REENROLLMENT','STAFF_CHILD','MOVED','TO_COMPLETE'] | None = None, limit: int = Query(200, ge=1, le=1000), offset: int = Query(0, ge=0),
                                 actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services)):
     _need(actor, 'students.directory.export')
     scopes = _scopes(actor, 'students.directory.export')
@@ -258,12 +258,12 @@ def offline_student_export_rows(academic_year_id: UUID | None = None, all_years:
         repo = PostgresSchoolingRepository(conn)
         rows = repo.list_students(actor.school_id, scopes=scopes, academic_year_id=academic_year_id,
                                   all_years=all_years, q=q, section_id=section_id, class_id=class_id,
-                                  option_id=option_id, gender=gender, status=status, limit=limit+1, offset=offset)
+                                  option_id=option_id, gender=gender, status=status, kind=kind, limit=limit+1, offset=offset)
         identity = _school_identity(conn, actor.school_id); school_name = identity.get('name')
     fields = ('id', 'matricule', 'last_name', 'middle_name', 'first_name', 'gender', 'status',
               'family_name', 'family_phone', 'primary_responsible', 'primary_responsible_phone',
               'birth_date', 'birth_place', 'academic_year_label', 'section_label', 'class_label',
-              'class_id', 'section_id', 'class_option_id')
+              'class_id', 'section_id', 'class_option_id', 'enrollment_kind', 'staff_child', 'profile_completeness')
     return {'items': _jsonable([{field: row.get(field) for field in fields} for row in rows[:limit]]),
             'limit': limit, 'offset': offset, 'has_more': len(rows)>limit, 'school_name': school_name, 'school': _printed_identity(identity)}
 
@@ -733,7 +733,11 @@ def _lifecycle(capability,event,student_id,body,if_match,idempotency_key,actor,s
 
 @router.patch('/families/{family_id}')
 def patch_family(family_id:UUID,body:FamilyPatch,if_match:str|None=Header(None,alias='If-Match'),idempotency_key:str|None=Header(None,alias='Idempotency-Key'),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
-    _need(actor,'families.update');scopes=_scopes(actor,'families.update');expected=_expected(if_match);key=_key(idempotency_key)
+    # phone, e-mail and address may also be completed by whoever adds a responsible (owner, 2026-12-19: the SECRÉTARIAT);
+    # the name, the notes and merging families keep families.update
+    contact_only=set(body.model_dump(exclude_none=True))<={'phone','email','address'}
+    right='families.responsibles.add' if contact_only and 'families.update' not in actor.permissions else 'families.update'
+    _need(actor,right);scopes=_scopes(actor,right);expected=_expected(if_match);key=_key(idempotency_key)
     try:
         def action(conn,request_actor):
             repo=PostgresSchoolingRepository(conn);old=repo.get_family(actor.school_id,family_id,scopes=scopes);patch=body.model_dump(exclude_none=True)
@@ -752,7 +756,7 @@ def add_guardian(family_id:UUID,body:GuardianInput,response:Response,idempotency
             repo=PostgresSchoolingRepository(conn)
             if not repo.get_family(actor.school_id,family_id,scopes=scopes):raise LookupError('Foyer introuvable dans votre périmètre')
             _require_whole_family_scope(repo,actor.school_id,family_id,scopes)
-            g=Guardian(school_id=actor.school_id,full_name=body.full_name,phone=body.phone,email=body.email,address=body.address,occupation=body.occupation,notes=body.notes);repo.create_guardian(g);link=repo.link_guardian(actor.school_id,family_id=family_id,guardian_id=g.id,role=body.role.value,is_primary=body.is_primary);payload=_jsonable(link);_audit_outbox(conn,request_actor,action='FAMILY_GUARDIAN_ADDED',entity_type='Family',entity_id=family_id,new={'guardian_id':str(g.id),**payload});return 201,{'guardian_id':str(g.id),**payload}
+            g=Guardian(school_id=actor.school_id,full_name=body.full_name,phone=body.phone,email=body.email,address=body.address,occupation=body.occupation,notes=body.notes);repo.create_guardian(g);link=repo.link_guardian(actor.school_id,family_id=family_id,guardian_id=g.id,role=body.role.value,is_primary=body.is_primary);repo.complete_contact(actor.school_id,family_id);payload=_jsonable(link);_audit_outbox(conn,request_actor,action='FAMILY_GUARDIAN_ADDED',entity_type='Family',entity_id=family_id,new={'guardian_id':str(g.id),**payload});return 201,{'guardian_id':str(g.id),**payload}
         result=_mutate(services=services,actor=actor,key=key,operation='SCHOOLING_ADD_GUARDIAN',payload={**body.model_dump(mode='json'),'family_id':str(family_id)},action=action);response.status_code=result.status_code;return result.body
     except Exception as exc:_error(exc)
 
@@ -816,33 +820,37 @@ def _export_filters(repo:PostgresSchoolingRepository,*,q:str|None,academic_year_
     if q: out.append(f'Recherche : {q}')
     return out
 
+STUDENT_KIND_FR={'NEW':'Nouvelles inscriptions','REENROLLMENT':'Réinscriptions','STAFF_CHILD':'Enfants d’agents','MOVED':'Abandons et transferts','TO_COMPLETE':'Dossiers à compléter'}
+
 @router.get('/exports/students.pdf')
-def export_students_pdf(q:str|None=None,academic_year_id:UUID|None=None,section_id:UUID|None=None,class_id:UUID|None=None,status:str|None=None,gender:Literal['M','F']|None=None,all_years:bool=False,option_id:UUID|None=None,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
+def export_students_pdf(q:str|None=None,academic_year_id:UUID|None=None,section_id:UUID|None=None,class_id:UUID|None=None,status:str|None=None,gender:Literal['M','F']|None=None,all_years:bool=False,option_id:UUID|None=None,kind:Literal['NEW','REENROLLMENT','STAFF_CHILD','MOVED','TO_COMPLETE']|None=None,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
     _need(actor,'students.directory.export');scopes=_scopes(actor,'students.directory.export')
     with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
-        repo=PostgresSchoolingRepository(conn);rows=repo.list_students(actor.school_id,scopes=scopes,q=q,class_id=class_id,section_id=section_id,academic_year_id=academic_year_id,gender=gender,status=status,all_years=all_years,option_id=option_id,limit=1000,offset=0)
+        repo=PostgresSchoolingRepository(conn);rows=repo.list_students(actor.school_id,scopes=scopes,q=q,class_id=class_id,section_id=section_id,academic_year_id=academic_year_id,gender=gender,status=status,all_years=all_years,option_id=option_id,kind=kind,limit=1000,offset=0)
         filters=[]
         if all_years: filters.append('Périmètre : tout l’historique')
         else:
             year=repo.active_year(actor.school_id) if academic_year_id is None else conn.execute(text('SELECT label FROM academic_years WHERE school_id=:sid AND id=:id'),{'sid':actor.school_id,'id':academic_year_id}).mappings().first()
             filters.append(f"Année : {(year or {}).get('label','Année sélectionnée')}")
         filters += [f"Section : {'sélectionnée' if section_id else 'Toutes'}",f"Classe : {'sélectionnée' if class_id else 'Toutes'}",f"Option : {'sélectionnée' if option_id else 'Toutes'}",f"Statut : {status or 'Tous'}",f"Sexe : {gender or 'M/F'}"]
+        if kind:filters.append(f'Liste : {STUDENT_KIND_FR[kind]}')
         if q:filters.append(f'Recherche : {q}')
         data=student_directory_pdf(school=_school_identity(conn,actor.school_id),rows=rows,filters=filters)
         archive_generated(conn,actor,data=data,fmt='PDF',required_capability='students.directory.export',document_code='students.directory',title='Annuaire des élèves',file_name='annuaire_eleves.pdf',academic_year_id=academic_year_id if 'students.directory'!='students.profile' else None)
     return StreamingResponse(BytesIO(data),media_type='application/pdf',headers={'Content-Disposition':'inline; filename="annuaire_eleves.pdf"'})
 
 @router.get('/exports/students.xlsx')
-def export_students_xlsx(q:str|None=None,academic_year_id:UUID|None=None,section_id:UUID|None=None,class_id:UUID|None=None,status:str|None=None,gender:Literal['M','F']|None=None,all_years:bool=False,option_id:UUID|None=None,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
+def export_students_xlsx(q:str|None=None,academic_year_id:UUID|None=None,section_id:UUID|None=None,class_id:UUID|None=None,status:str|None=None,gender:Literal['M','F']|None=None,all_years:bool=False,option_id:UUID|None=None,kind:Literal['NEW','REENROLLMENT','STAFF_CHILD','MOVED','TO_COMPLETE']|None=None,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
     _need(actor,'students.directory.export');scopes=_scopes(actor,'students.directory.export')
     with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
-        repo=PostgresSchoolingRepository(conn);rows=repo.list_students(actor.school_id,scopes=scopes,q=q,class_id=class_id,section_id=section_id,academic_year_id=academic_year_id,gender=gender,status=status,all_years=all_years,option_id=option_id,limit=1000,offset=0)
+        repo=PostgresSchoolingRepository(conn);rows=repo.list_students(actor.school_id,scopes=scopes,q=q,class_id=class_id,section_id=section_id,academic_year_id=academic_year_id,gender=gender,status=status,all_years=all_years,option_id=option_id,kind=kind,limit=1000,offset=0)
         filters=[]
         if all_years:filters.append('Périmètre : tout l’historique')
         else:
             year=repo.active_year(actor.school_id) if academic_year_id is None else conn.execute(text('SELECT label FROM academic_years WHERE school_id=:sid AND id=:id'),{'sid':actor.school_id,'id':academic_year_id}).mappings().first()
             filters.append(f"Année : {(year or {}).get('label','Année sélectionnée')}")
         filters += [f"Section : {'sélectionnée' if section_id else 'Toutes'}",f"Classe : {'sélectionnée' if class_id else 'Toutes'}",f"Option : {'sélectionnée' if option_id else 'Toutes'}",f"Statut : {status or 'Tous'}",f"Sexe : {gender or 'M/F'}"]
+        if kind:filters.append(f'Liste : {STUDENT_KIND_FR[kind]}')
         if q:filters.append(f'Recherche : {q}')
         data=student_directory_xlsx(school=_school_identity(conn,actor.school_id),rows=rows,filters=filters)
         archive_generated(conn,actor,data=data,fmt='XLSX',required_capability='students.directory.export',document_code='students.directory',title='Annuaire des élèves',file_name='annuaire_eleves.xlsx',academic_year_id=academic_year_id if 'students.directory'!='students.profile' else None)
@@ -919,24 +927,26 @@ def export_enrollments_xlsx(academic_year_id:UUID|None=None,section_id:UUID|None
     return StreamingResponse(BytesIO(data),media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',headers={'Content-Disposition':'attachment; filename="registre_inscriptions.xlsx"'})
 
 @router.get('/exports/families.pdf')
-def export_families_pdf(q:str|None=None,academic_year_id:UUID|None=None,enrolled_only:bool=True,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
+def export_families_pdf(q:str|None=None,academic_year_id:UUID|None=None,enrolled_only:bool=True,contact_status:Literal['COMPLETE','TO_COMPLETE']|None=None,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
     _need(actor,'families.directory.export');scopes=_scopes(actor,'families.directory.export')
     with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
-        repo=PostgresSchoolingRepository(conn);rows=repo.list_families(actor.school_id,scopes=scopes,q=q,academic_year_id=academic_year_id,enrolled_only=enrolled_only,limit=1000,offset=0)
+        repo=PostgresSchoolingRepository(conn);rows=repo.list_families(actor.school_id,scopes=scopes,q=q,contact_status=contact_status,academic_year_id=academic_year_id,enrolled_only=enrolled_only,limit=1000,offset=0)
         year=repo.active_year(actor.school_id) if academic_year_id is None else conn.execute(text('SELECT label FROM academic_years WHERE school_id=:sid AND id=:id'),{'sid':actor.school_id,'id':academic_year_id}).mappings().first()
         filters=[f"Année : {(year or {}).get('label','Année sélectionnée')}",'Inscrits dans l’année consultée' if enrolled_only else 'Répertoire global']
+        if contact_status:filters.append('Contacts à compléter' if contact_status=='TO_COMPLETE' else 'Contacts complets')
         if q:filters.append(f'Recherche : {q}')
         data=family_directory_pdf(school=_school_identity(conn,actor.school_id),rows=rows,filters=filters)
         archive_generated(conn,actor,data=data,fmt='PDF',required_capability='families.directory.export',document_code='families.directory',title='Répertoire des familles',file_name='repertoire_familles.pdf',academic_year_id=academic_year_id if 'families.directory'!='students.profile' else None)
     return StreamingResponse(BytesIO(data),media_type='application/pdf',headers={'Content-Disposition':'inline; filename="repertoire_familles.pdf"'})
 
 @router.get('/exports/families.xlsx')
-def export_families_xlsx(q:str|None=None,academic_year_id:UUID|None=None,enrolled_only:bool=True,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
+def export_families_xlsx(q:str|None=None,academic_year_id:UUID|None=None,enrolled_only:bool=True,contact_status:Literal['COMPLETE','TO_COMPLETE']|None=None,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
     _need(actor,'families.directory.export');scopes=_scopes(actor,'families.directory.export')
     with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
-        repo=PostgresSchoolingRepository(conn);rows=repo.list_families(actor.school_id,scopes=scopes,q=q,academic_year_id=academic_year_id,enrolled_only=enrolled_only,limit=1000,offset=0)
+        repo=PostgresSchoolingRepository(conn);rows=repo.list_families(actor.school_id,scopes=scopes,q=q,contact_status=contact_status,academic_year_id=academic_year_id,enrolled_only=enrolled_only,limit=1000,offset=0)
         year=repo.active_year(actor.school_id) if academic_year_id is None else conn.execute(text('SELECT label FROM academic_years WHERE school_id=:sid AND id=:id'),{'sid':actor.school_id,'id':academic_year_id}).mappings().first()
         filters=[f"Année : {(year or {}).get('label','Année sélectionnée')}",'Inscrits dans l’année consultée' if enrolled_only else 'Répertoire global']
+        if contact_status:filters.append('Contacts à compléter' if contact_status=='TO_COMPLETE' else 'Contacts complets')
         if q:filters.append(f'Recherche : {q}')
         data=family_directory_xlsx(school=_school_identity(conn,actor.school_id),rows=rows,filters=filters)
         archive_generated(conn,actor,data=data,fmt='XLSX',required_capability='families.directory.export',document_code='families.directory',title='Répertoire des familles',file_name='repertoire_familles.xlsx',academic_year_id=academic_year_id if 'families.directory'!='students.profile' else None)

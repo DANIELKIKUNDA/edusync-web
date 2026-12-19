@@ -17,6 +17,7 @@ from edusync.shared.application.context import ActorContext
 from edusync.shared.application.idempotency import IdempotentExecutor
 from edusync.shared.domain.concurrency import IdempotencyConflict, IdempotencyInProgress
 from edusync.adapters.postgres_idempotency import PostgresIdempotencyRepository
+from edusync.modules.documents.application.letterhead import FitTable
 router=APIRouter(tags=['Intendance'])
 def need(a,c):
  try:a.require(c)
@@ -303,7 +304,7 @@ def _printable_table(title,headers,records,school=None):
  cells=[[Paragraph(escape(str(v)),styles['BodyText']) for v in headers]]
  cells.extend([[Paragraph(escape(str(v) if v is not None else ''),styles['BodyText']) for v in record] for record in records])
  width=landscape(A4)[0]-48
- table=Table(cells,colWidths=[width/len(headers)]*len(headers),repeatRows=1)
+ table=FitTable(cells,colWidths=[width/len(headers)]*len(headers),repeatRows=1)
  table.setStyle(TableStyle([('BACKGROUND',(0,0),(-1,0),colors.lightgrey),('GRID',(0,0),(-1,-1),0.3,colors.grey),('VALIGN',(0,0),(-1,-1),'TOP')]))
  document.build([*letterhead(school,width,title),table],canvasmaker=footer_canvas(school,title))
  return stream.getvalue()

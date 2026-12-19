@@ -276,6 +276,8 @@ def main() -> None:
             ("0144_finance_payment_reassignment", "0144_finance_payment_reassignment.sql"),
             # 2026-12-15: un droit par onglet du Recouvrement (registre, synthèses, impayés, suivi).
             ("0145_recovery_tab_capabilities", "0145_recovery_tab_capabilities.sql"),
+            # owner, 2026-12-19: the Secrétariat completes the contact of a family
+            ("0146_secretariat_family_contact", "0146_secretariat_family_contact.sql"),
         ]
         # CI only (rbac-contract job): stop after a given migration to snapshot the state BEFORE a later one.
         until = os.environ.get("EDUSYNC_MIGRATE_UNTIL", "").strip()

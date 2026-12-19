@@ -16,6 +16,36 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.24.0] — 2026-12-19
+
+### Ajouté
+- **Personnel → « Retenues du mois ».** Les enfants dont les frais sont retenus sur le salaire de leur parent sont réunis sur
+  un seul écran, regroupés par agent et déjà cochés. Après la paie, le gestionnaire décoche les exceptions (ou change un
+  montant), puis confirme une seule fois. Tout est enregistré ensemble, ou rien. Un bouton « Annuler » défait la
+  confirmation qui vient d’être faite. Toujours hors caisse, sans reçu.
+- Un mois qui n’a pas commencé ne peut pas être retenu ; juin, dû à l’inscription, n’est jamais proposé d’office.
+
+### Corrigé
+- **Documents PDF : plus de textes superposés.** Dans le suivi financier, un long matricule s’imprimait sur le nom de
+  l’élève, et « Imprimé le … » sur le titre en bas de page. Les tableaux (recouvrement, caisse, rapports, personnel, élèves,
+  familles, effectifs, intendance) mesurent maintenant leurs textes : la colonne s’élargit ou le texte passe à la ligne.
+  Un montant avec des centimes n’est plus arrondi dans le recouvrement.
+- **Élèves & inscriptions : chaque carte ouvre exactement ce qu’elle compte.** « Enfants d’agents » ouvrait tous les élèves,
+  « Contacts à compléter » toutes les familles, « Nouvelles inscriptions » et « Réinscriptions » l’historique ; certains
+  chiffres mélangeaient les années. Le chiffre et la liste ont maintenant une seule définition, aussi sans internet, et les
+  pourcentages portent sur toute l’école (ils étaient calculés sur les 50 premiers noms).
+- **Fiche d’un élève et fiche d’une famille** : au centre de l’écran, en onglets, avec des mots simples. La fiche dit ce qui
+  manque et propose « Compléter » ; les montants se lisent d’un coup d’œil ; on passe de l’enfant à sa famille et retour ;
+  un enfant inscrit deux années n’y figure plus deux fois.
+- **Contact d’une famille** : aucun écran ne permettait de le compléter. Un petit formulaire le fait dans la fiche ; la
+  famille quitte seule la liste « Contacts à compléter ».
+  Le Secrétariat en a maintenant le droit, comme le Caissier (sans pouvoir renommer ni regrouper les familles).
+- **Fiche d’un agent** : elle s’ouvre au centre de l’écran, au-dessus de tout, avec des textes lisibles ; plein écran sur
+  téléphone. Elle se cachait sous la barre du haut. L’onglet « Enfants » est refait : à payer, déjà réglé,
+  reste, et les mois déjà retenus.
+- **Retenue depuis la fiche d’un agent** : sans mois coché, tous les frais de l’année étaient réglés. Il faut maintenant
+  cocher au moins un mois.
+
 ## [1.23.3] — 2026-12-16
 
 ### Corrigé

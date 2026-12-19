@@ -21,12 +21,15 @@ export class StudentsPage {
   async openCard(name: string) {
     await this.page.getByLabel('Rechercher un élève').fill(name);
     await this.page.locator('button.kp-row').filter({hasText: name}).first().click();
-    await expect(this.page.locator('.studentDrawer')).toBeVisible();
+    await expect(this.page.getByRole('dialog', {name: /^Fiche de /})).toBeVisible();
   }
   async changeClass(to: string, reason: string) {
     const p = this.page;
-    await p.locator('.studentDrawer').getByRole('button', {name: 'Changer de classe'}).click();
-    const dlg = p.getByRole('dialog').filter({hasText: 'Changer de classe'});
+    // 2026-12-19: the pupil's record is a centred window; what changes his situation is in one menu, each action explained
+    const record = p.getByRole('dialog', {name: /^Fiche de /});
+    await record.locator('summary', {hasText: 'Changer la situation'}).click();
+    await record.getByRole('button', {name: /^Changer de classe/}).click();
+    const dlg = p.getByRole('dialog').filter({has: p.locator('#cc-reason')});
     await dlg.locator('.cs-trigger, button[aria-haspopup]').first().click();
     await p.getByLabel('Rechercher une classe').fill(to);
     await p.getByRole('listbox', {name: 'Classes'}).getByRole('option').filter({has: p.locator('.cs-optLabel', {hasText: new RegExp(`^${to}$`)})}).first().click();

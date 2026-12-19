@@ -7,6 +7,7 @@ import {toast} from 'sonner';
 import {friendlyError} from './platform/errors';
 import {promptText} from './platform/dialogs';
 import {formatMoney} from './platform/format';
+import './payroll_month.css';
 
 const API = import.meta.env.VITE_API_BASE_URL ?? '/api/v1';  // same base as api.ts
 const auth = (token: string) => ({'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json'});
@@ -28,7 +29,7 @@ export function StaffChildrenFinance({token, staffId, can}: {token: string; staf
   async function load() { try { setItems((await get<{items: Child[]}>(token, `/personnel/${staffId}/children/finance`, 'Enfants indisponibles')).items); setError(''); } catch (e) { setError(friendlyError(e)); } }
   useEffect(() => { void load(); }, [token, staffId]);
   async function setMode(c: Child, mode: 'PAYROLL' | 'FAMILY') {
-    try { await send(token, 'PUT', `/personnel/children/${c.link_id}/finance-mode`, {responsibility_mode: mode}, 'Mode refusé'); toast.success(mode === 'PAYROLL' ? 'Retenue à la source activée' : 'Paiement par la famille'); await load(); }
+    try { await send(token, 'PUT', `/personnel/children/${c.link_id}/finance-mode`, {responsibility_mode: mode}, 'Mode refusé'); toast.success(mode === 'PAYROLL' ? 'Frais retenus sur le salaire' : 'Frais payés à la caisse'); await load(); }
     catch (e) { setError(friendlyError(e)); }
   }
   async function cancel(id: string) {
@@ -41,15 +42,16 @@ export function StaffChildrenFinance({token, staffId, can}: {token: string; staf
   if (!items.length) return <div className="personEmpty"><b>Aucun enfant lié</b><small>Le lien doit rester explicite ; il n’est jamais déduit d’un nom de responsable.</small></div>;
   return <div className="staffChildren">
     {error && <div className="error" role="alert">{error}</div>}
-    {items.map(c => <article key={c.link_id} className="staffChild">
-      <div className="staffChildHead"><div><b>{[c.last_name, c.middle_name, c.first_name].filter(Boolean).join(' ')}</b><small>{c.matricule} · {c.finance_mode === 'PAYROLL_DEDUCTION' ? 'Retenue à la source' : 'Paiement à l’école'} · {c.in_order ? 'En ordre' : 'Reste dû'}</small></div>
-        {can('personnel.staff_children.finance_mode') && <button className="ghost" onClick={() => void setMode(c, c.finance_mode === 'PAYROLL_DEDUCTION' ? 'FAMILY' : 'PAYROLL')}>{c.finance_mode === 'PAYROLL_DEDUCTION' ? 'Passer au paiement famille' : 'Activer la retenue à la source'}</button>}</div>
-      {Object.entries(c.totals).map(([cur, t]) => <small key={cur}>{cur} : attendu {money(t.expected, cur)} · réglé {money(t.settled, cur)} (dont retenu {money(t.payroll_deducted, cur)}) · reste {money(t.balance, cur)}</small>)}
-      {c.settlements.length > 0 && <ul className="dayDetails">{c.settlements.map(s => <li key={s.id}><span>{s.charge_label}{s.period_label ? ` · paie ${s.period_label}` : ''}{s.reference ? ` · ${s.reference}` : ''}{s.cancelled ? ' · annulée' : ''}</span><b>{money(s.amount, s.currency)}</b>
-        {!s.cancelled && can('personnel.payroll_deduction.cancel') && <button className="ghost" onClick={() => void cancel(s.id)}>Annuler</button>}</li>)}</ul>}
-      {c.finance_mode === 'PAYROLL_DEDUCTION' && c.enrollment_id && !c.in_order && can('personnel.payroll_deduction.confirm') && <button className="primaryBtn compact" onClick={() => setOpen(c)}>Confirmer une retenue</button>}
-      {open?.link_id === c.link_id && <DeductionForm token={token} staffId={staffId} child={c} onClose={() => setOpen(null)} onDone={async () => { setOpen(null); await load(); }}/>}
-    </article>)}
+    {items.map(c => { const payroll = c.finance_mode === 'PAYROLL_DEDUCTION'; return <article key={c.link_id} className="sc-card">
+      <div className="sc-head"><div><b>{[c.last_name, c.middle_name, c.first_name].filter(Boolean).join(' ')}</b><small>{c.matricule} · {payroll ? 'Frais retenus sur le salaire' : 'Frais payés à la caisse'}</small></div>
+        <span className={`sc-state ${c.in_order ? 'ok' : ''}`}>{c.in_order ? 'En ordre' : 'Reste à payer'}</span></div>
+      {Object.entries(c.totals).map(([cur, t]) => <dl className="sc-facts" key={cur}>{([['À payer', t.expected], ['Déjà réglé', t.settled], ['Dont sur salaire', t.payroll_deducted], ['Reste', t.balance]] as const).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{money(v, cur)}</dd></div>)}</dl>)}
+      {c.settlements.length > 0 && <ul className="sc-list" aria-label="Retenues déjà confirmées">{c.settlements.map(s => <li key={s.id} className={s.cancelled ? 'off' : ''}><span><b>{s.charge_label}</b><small>{[s.cancelled ? 'Retenue annulée' : 'Retenu sur le salaire', s.period_label && s.period_label !== s.charge_label ? `paie de ${s.period_label}` : '', s.reference].filter(Boolean).join(' · ')}</small></span>
+        <span className="sc-end"><b>{money(s.amount, s.currency)}</b>{!s.cancelled && can('personnel.payroll_deduction.cancel') && <button type="button" className="pm-link" aria-label={`Annuler la retenue de ${s.charge_label}`} onClick={() => void cancel(s.id)}>Annuler</button>}</span></li>)}</ul>}
+      {open?.link_id === c.link_id ? <DeductionForm token={token} staffId={staffId} child={c} onClose={() => setOpen(null)} onDone={async () => { setOpen(null); await load(); }}/>
+        : <div className="sc-actions">{payroll && c.enrollment_id && !c.in_order && can('personnel.payroll_deduction.confirm') && <button type="button" className="pm-btn pm-main" onClick={() => setOpen(c)}>Confirmer une retenue</button>}
+          {can('personnel.staff_children.finance_mode') && <button type="button" className="pm-btn" onClick={() => void setMode(c, payroll ? 'FAMILY' : 'PAYROLL')}>{payroll ? 'Faire payer à la caisse' : 'Retenir sur le salaire'}</button>}</div>}
+    </article>; })}
   </div>;
 }
 
@@ -60,21 +62,22 @@ function DeductionForm({token, staffId, child, onClose, onDone}: {token: string;
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     const allocations = Object.entries(chosen).filter(([, v]) => Number(v.replace(',', '.')) > 0).map(([charge_id, v]) => ({charge_id, amount: v.replace(',', '.')}));
-    try { setBusy(true); setError(''); await send(token, 'POST', `/personnel/${staffId}/children/${child.student_id}/payroll-deductions`, {allocations: allocations.length ? allocations : null, reference: reference.trim() || null, period_label: period.trim() || null}, 'Retenue refusée');
+    if (!allocations.length) { setError('Cochez au moins un mois à retenir.'); return; }
+    try { setBusy(true); setError(''); await send(token, 'POST', `/personnel/${staffId}/children/${child.student_id}/payroll-deductions`, {allocations, reference: reference.trim() || null, period_label: period.trim() || null}, 'Retenue refusée');
       toast.success('Retenue confirmée (règlement hors caisse, sans reçu)'); await onDone(); }
     catch (err) { setError(friendlyError(err)); } finally { setBusy(false); }
   }
-  return <form className="benefitCard" onSubmit={submit} noValidate>
+  return <form className="sc-form" onSubmit={submit} noValidate aria-label="Confirmer une retenue">
     {error && <div className="error" role="alert">{error}</div>}
-    <fieldset disabled={busy}><legend>Retenue sur salaire confirmée</legend>
-      <p className="policyHint">Sans ligne cochée, tous les frais encore dus sont réglés. Aucune entrée de caisse ni reçu n’est créé.</p>
-      <ul className="dayDetails">{rows.map(r => <li key={r.charge_id}><label className="checkField"><input type="checkbox" checked={r.charge_id in chosen} onChange={e => setChosen(c => { const n = {...c}; if (e.target.checked) n[r.charge_id] = String(Number(r.balance)); else delete n[r.charge_id]; return n; })}/> {r.label}</label>
-        <span>{r.charge_id in chosen ? <input aria-label={`Montant retenu pour ${r.label}`} inputMode="decimal" value={chosen[r.charge_id]} onChange={e => setChosen(c => ({...c, [r.charge_id]: e.target.value}))}/> : money(r.balance, r.currency)}</span></li>)}</ul>
-      <div className="benefitGrid">
+    <fieldset disabled={busy}><legend>Quels mois ont été retenus ?</legend>
+      <p>Cochez seulement ce qui a été retenu sur le salaire. Aucune entrée de caisse ni reçu n’est créé.</p>
+      <ul className="sc-list sc-pick">{rows.map(r => <li key={r.charge_id}><label><input type="checkbox" checked={r.charge_id in chosen} onChange={e => setChosen(c => { const n = {...c}; if (e.target.checked) n[r.charge_id] = String(Number(r.balance)); else delete n[r.charge_id]; return n; })}/><b>{r.label}</b></label>
+        {r.charge_id in chosen ? <input className="sc-amount" aria-label={`Montant retenu pour ${r.label}`} inputMode="decimal" value={chosen[r.charge_id]} onChange={e => setChosen(c => ({...c, [r.charge_id]: e.target.value}))}/> : <span>{money(r.balance, r.currency)}</span>}</li>)}</ul>
+      <div className="sc-fields">
         <label>Mois de paie (facultatif)<input value={period} maxLength={80} onChange={e => setPeriod(e.target.value)}/></label>
         <label>Référence de la paie (facultatif)<input value={reference} maxLength={120} onChange={e => setReference(e.target.value)}/></label>
       </div>
-      <div className="formActions"><button type="button" className="ghost" onClick={onClose}>Annuler</button><button className="primaryBtn">{busy ? 'Validation…' : 'Confirmer la retenue'}</button></div>
+      <div className="sc-actions"><button className="pm-btn pm-main" disabled={!Object.keys(chosen).length}>{busy ? 'Enregistrement…' : 'Confirmer la retenue'}</button><button type="button" className="pm-btn" onClick={onClose}>Annuler</button></div>
     </fieldset>
   </form>;
 }

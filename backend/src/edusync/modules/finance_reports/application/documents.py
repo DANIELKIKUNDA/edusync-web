@@ -12,6 +12,7 @@ from xml.sax.saxutils import escape
 from edusync.modules.documents.application.object_store import logo_stream
 from edusync.shared.infrastructure.xlsx_safety import neutralize_formulas
 from edusync.modules.finance_reports.domain.periodic import fr_date, period_display, periodic_title
+from edusync.modules.documents.application.letterhead import FitTable, fit_text
 
 
 def _money(v: Any) -> str:
@@ -55,7 +56,7 @@ def periodic_report_pdf(*, school: dict[str, Any], report: dict[str, Any], perio
                      Paragraph(escape(str(row.get("observation") or "Paiement")), body_style),
                      Paragraph(_money(row["amount"]) if row["currency"] == "CDF" else "", right), Paragraph(_money(row["amount"]) if row["currency"] == "USD" else "", right)])
     data.append(["", Paragraph("TOTAL", strong), "", "", Paragraph(_money(report["totals"].get("CDF", 0)), right), Paragraph(_money(report["totals"].get("USD", 0)), right)])
-    table = Table(data, colWidths=full_widths([9, 58, 31, 39, 22, 20], usable), repeatRows=1)
+    table = FitTable(data, colWidths=full_widths([9, 58, 31, 39, 22, 20], usable), repeatRows=1)
     table.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#EAF2FF")), ("TEXTCOLOR", (0, 0), (-1, 0), colors.HexColor("#153E75")),
                                ("GRID", (0, 0), (-1, -1), 0.45, colors.HexColor("#D0D5DD")), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
                                ("ROWBACKGROUNDS", (0, 1), (-1, -2), [colors.white, colors.HexColor("#F9FAFB")]), ("BACKGROUND", (0, -1), (-1, -1), colors.HexColor("#F2F4F7")),
@@ -68,7 +69,7 @@ def periodic_report_pdf(*, school: dict[str, Any], report: dict[str, Any], perio
         for cur in ("CDF", "USD"):
             t = ledger.get("totals", {}).get(cur, {})
             summary.append(["FC" if cur == "CDF" else cur, _money(t.get("entries")), _money(t.get("outflows")), _money(t.get("net"))])
-        cash_table = Table(summary, colWidths=full_widths([35, 45, 45, 45], usable), repeatRows=1)
+        cash_table = FitTable(summary, colWidths=full_widths([35, 45, 45, 45], usable), repeatRows=1)
         cash_table.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#EAF2FF")),
                                         ("GRID", (0, 0), (-1, -1), .45, colors.HexColor("#D0D5DD")),
                                         ("ALIGN", (1, 1), (-1, -1), "RIGHT"), ("VALIGN", (0, 0), (-1, -1), "MIDDLE")]))
@@ -79,7 +80,7 @@ def periodic_report_pdf(*, school: dict[str, Any], report: dict[str, Any], perio
             detail.append([str(r.get("business_day") or ""), "Entrée" if r.get("direction") == "ENTREE" else "Sortie",
                            Paragraph(escape(desc or "—"), body_style), r.get("reference") or "—",
                            Paragraph(f"{_money(r.get('amount'))} {'FC' if r.get('currency') == 'CDF' else r.get('currency')}", right)])
-        movements = Table(detail, colWidths=full_widths([24, 17, 76, 28, 25], usable), repeatRows=1)
+        movements = FitTable(detail, colWidths=full_widths([24, 17, 76, 28, 25], usable), repeatRows=1)
         movements.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#EAF2FF")),
                                        ("GRID", (0, 0), (-1, -1), .35, colors.HexColor("#D0D5DD")),
                                        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#F9FAFB")]),
@@ -164,7 +165,7 @@ def student_account_pdf(*, school: dict[str, Any], account: dict[str, Any]) -> b
     for row in account["charges"]:
         if y < 32 * mm:
             c.showPage(); y = height - 18 * mm; c.setFont("Helvetica", 7.5)
-        c.drawString(left, y, str(row["label"])[:42]); c.drawString(95 * mm, y, cur_label.get(row["currency"], row["currency"]))
+        c.drawString(left, y, fit_text(row["label"], "Helvetica", 7.5, 78 * mm)); c.drawString(95 * mm, y, cur_label.get(row["currency"], row["currency"]))
         c.drawRightString(140 * mm, y, _money(row["net_amount"])); c.drawRightString(168 * mm, y, _money(row["paid"])); c.drawRightString(right, y, _money(row["balance"])); y -= 4.5 * mm
     y -= 5 * mm; c.setFont("Helvetica-Bold", 9); c.drawString(left, y, "Derniers paiements"); y -= 5 * mm; c.setFont("Helvetica", 7.5)
     for row in account["payments"][:30]:

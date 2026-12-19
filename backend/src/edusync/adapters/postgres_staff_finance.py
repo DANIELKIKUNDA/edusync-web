@@ -134,3 +134,88 @@ class PostgresStaffFinanceRepository:
         self.c.execute(text("UPDATE finance_charges SET paid_amount=paid_amount-:a, updated_at=now() WHERE id=:c AND school_id=:s"),
                        {"a": row["amount"], "c": row["charge_id"], "s": school_id})
         return {"id": str(settlement_id), "status": "CANCELLED", "charge_id": str(row["charge_id"]), "amount": str(row["amount"])}
+
+    # ---- « Retenues du mois » (owner, 2026-12-19): one screen, every child, one confirmation --------------------------
+    def month_sheet(self, school_id: UUID, month: int | None = None) -> dict[str, Any]:
+        """Every child whose agent is in « retenue à la source », with the fees of ONE month. The proposed month follows the
+        last one already deducted; a month that has not started is never proposed nor accepted."""
+        from datetime import date
+        today = date.today()
+        kids = self.c.execute(text("""SELECT DISTINCT ON (e.id) m.id staff_id, m.employee_no, m.last_name staff_last, m.middle_name staff_middle, m.first_name staff_first,
+                s.id student_id, s.matricule, s.last_name, s.middle_name, s.first_name, c.label class_label, e.id enrollment_id
+              FROM staff_student_links l JOIN staff_student_finance_preferences p ON p.staff_student_link_id=l.id AND p.responsibility_mode='PAYROLL'
+                   AND (p.effective_from IS NULL OR p.effective_from<=:d) AND (p.effective_until IS NULL OR p.effective_until>=:d)
+              JOIN staff_members m ON m.id=l.staff_id AND m.status<>'LEFT'
+              JOIN students s ON s.id=l.student_id
+              JOIN enrollments e ON e.student_id=s.id AND e.school_id=l.school_id AND e.status='VALIDATED'
+              JOIN academic_years y ON y.id=e.academic_year_id AND y.status='ACTIVE'
+              JOIN school_classes c ON c.id=e.class_id
+             WHERE l.school_id=:s AND l.active ORDER BY e.id, l.id"""), {"s": school_id, "d": today}).mappings().all()
+        family = self.c.execute(text("""SELECT count(DISTINCT l.student_id) FROM staff_student_links l
+              JOIN enrollments e ON e.student_id=l.student_id AND e.school_id=l.school_id AND e.status='VALIDATED'
+              JOIN academic_years y ON y.id=e.academic_year_id AND y.status='ACTIVE'
+             WHERE l.school_id=:s AND l.active"""), {"s": school_id}).scalar_one() - len({k["student_id"] for k in kids})
+        by_enrollment = {str(k["enrollment_id"]): k for k in kids}
+        rows = self.c.execute(text("""SELECT fc.*, (SELECT coalesce(sum(ns.amount),0) FROM finance_noncash_settlements ns WHERE ns.charge_id=fc.id
+                  AND NOT EXISTS (SELECT 1 FROM finance_noncash_cancellations nc WHERE nc.settlement_id=ns.id)) deducted
+              FROM finance_charges fc WHERE fc.school_id=:s AND fc.enrollment_id=ANY(CAST(:e AS uuid[])) AND fc.status='ACTIVE'
+               AND fc.periodicity='MONTHLY' AND fc.period_order IS NOT NULL ORDER BY fc.period_order, fc.label"""),
+            {"s": school_id, "e": list(by_enrollment)}).mappings().all() if kids else []
+        due = list(zip(rows, self.checkout._cash_payable(school_id, rows))) if rows else []
+        months: dict[int, dict[str, Any]] = {}
+        for r, c in due:
+            m = months.setdefault(int(r["period_order"]), {"order": int(r["period_order"]), "label": r["period_label"] or r["label"], "open": 0, "deducted": 0, "started": False, "due": None})
+            m["open"] += 1 if c.remaining > 0 else 0
+            m["deducted"] += 1 if r["deducted"] > 0 else 0
+            m["started"] = m["started"] or r["due_date"] is None or r["due_date"] <= today
+            if r["due_date"] and (m["due"] is None or r["due_date"] < m["due"]):
+                m["due"] = r["due_date"]
+        # June asked at the enrollment falls due before the months that precede it: shown, never proposed (owner, 2026-11-16).
+        for m in months.values():
+            m["advance"] = bool(m["due"] and any(x["order"] < m["order"] and x["due"] and x["due"] > m["due"] for x in months.values()))
+        ready = [m for _, m in sorted(months.items()) if m["started"] and m["open"] and not m["advance"]]
+        last = max((m["order"] for m in months.values() if m["deducted"] and not m["advance"]), default=0)
+        if month is None:
+            month = next((m["order"] for m in ready if m["order"] > last), None) or (ready[-1]["order"] if ready else last or None)
+        name = lambda *parts: " ".join(x for x in parts if x)  # noqa: E731
+        items = []
+        for r, c in due:
+            if int(r["period_order"]) != month:
+                continue
+            k = by_enrollment[str(r["enrollment_id"])]
+            items.append({"staff_id": str(k["staff_id"]), "staff_name": name(k["staff_last"], k["staff_middle"], k["staff_first"]), "employee_no": k["employee_no"],
+                          "student_id": str(k["student_id"]), "student_name": name(k["last_name"], k["middle_name"], k["first_name"]), "matricule": k["matricule"],
+                          "class_label": k["class_label"], "charge_id": str(c.id), "label": r["label"], "currency": c.currency,
+                          "balance": str(money(max(Decimal("0"), c.remaining))), "deducted": str(money(r["deducted"])),
+                          "earlier": [x["period_label"] or x["label"] for x, y in due if x["enrollment_id"] == r["enrollment_id"]
+                                      and x["period_order"] < month and y.remaining > 0]})
+        items.sort(key=lambda x: (x["staff_name"], x["staff_id"], x["student_name"], x["label"]))
+        return {"month": month, "months": [months[k] for k in sorted(months)], "items": items, "children": len(kids), "family_payers": int(family)}
+
+    def confirm_month(self, school_id: UUID, *, user_id: UUID, month: int, items: list[dict]) -> dict[str, Any]:
+        """All or nothing (one transaction): every line must belong to the chosen month and still be due."""
+        sheet = self.month_sheet(school_id, month)
+        chosen = next((m for m in sheet["months"] if m["order"] == month), None)
+        if not chosen or not chosen["started"]:
+            raise ValueError("Ce mois n’a pas encore commencé : aucune retenue possible")
+        known = {i["charge_id"]: i for i in sheet["items"]}
+        groups: dict[tuple[str, str], list[dict]] = {}
+        seen: set[str] = set()
+        for i in items:
+            cid = str(i["charge_id"]); row = known.get(cid)
+            if cid in seen:
+                raise ValueError("Le même frais est présent deux fois dans la liste")
+            seen.add(cid)
+            if not row:
+                raise ValueError("La liste a changé : actualisez la page puis vérifiez les enfants")
+            if money(i["amount"]) > Decimal(row["balance"]):
+                raise ValueError(f"{row['student_name']} : le montant retenu dépasse le reste dû. Actualisez la page puis vérifiez")
+            groups.setdefault((row["staff_id"], row["student_id"]), []).append({"charge_id": cid, "amount": i["amount"]})
+        ids: list[str] = []; totals: dict[str, Decimal] = {}; done = []
+        for (staff, student), lines in groups.items():
+            out = self.confirm(school_id, user_id=user_id, staff_id=UUID(staff), student_id=UUID(student), allocations=lines, period_label=chosen["label"])
+            ids += out["settlement_ids"]; done.append({"staff_id": staff, "student_id": student, "settlement_ids": out["settlement_ids"], "currency_totals": out["currency_totals"]})
+            for cur, v in out["currency_totals"].items():
+                totals[cur] = totals.get(cur, Decimal("0")) + Decimal(v)
+        return {"month": month, "month_label": chosen["label"], "children": len({k[1] for k in groups}), "settlement_ids": ids,
+                "currency_totals": {k: str(v) for k, v in totals.items()}, "groups": done}

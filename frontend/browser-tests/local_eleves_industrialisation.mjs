@@ -72,7 +72,7 @@ await step('50 accueil : la recherche ouvre une vraie recherche', async () => { 
   await p.locator('.sh-search').click(); const dlg = p.getByRole('dialog', {name: 'Rechercher un élève'}); await dlg.waitFor();
   await dlg.getByRole('combobox').fill(PUPIL); await dlg.getByRole('option').first().waitFor({timeout: 10000});
   await p.keyboard.press('Enter'); await p.getByText(PUPIL).first().waitFor({timeout: 15000});
-  if (!(await p.locator('.studentDrawer, [class*=Drawer]').count())) throw new Error('la fiche de l’élève ne s’ouvre pas');
+  if (!(await p.locator('.rw-card').count())) throw new Error('la fiche de l’élève ne s’ouvre pas');
   await p.keyboard.press('Escape'); await p.waitForTimeout(300); const close = p.getByRole('button', {name: 'Fermer'}).first(); if (await close.isVisible().catch(() => false)) await close.click(); await p.waitForTimeout(400); });
 
 await step('60 effectifs : indicateurs cliquables et répartition', async () => { await module('Effectifs & dépôts');
