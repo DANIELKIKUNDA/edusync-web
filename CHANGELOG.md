@@ -39,6 +39,7 @@ seulement comme « compilation » pour le support.
   un enfant inscrit deux années n’y figure plus deux fois.
 - **Contact d’une famille** : aucun écran ne permettait de le compléter. Un petit formulaire le fait dans la fiche ; la
   famille quitte seule la liste « Contacts à compléter ».
+  Le Secrétariat en a maintenant le droit, comme le Caissier (sans pouvoir renommer ni regrouper les familles).
 - **Fiche d’un agent** : elle s’ouvre au centre de l’écran, au-dessus de tout, avec des textes lisibles ; plein écran sur
   téléphone. Elle se cachait sous la barre du haut. L’onglet « Enfants » est refait : à payer, déjà réglé,
   reste, et les mois déjà retenus.

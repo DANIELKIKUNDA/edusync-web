@@ -733,7 +733,11 @@ def _lifecycle(capability,event,student_id,body,if_match,idempotency_key,actor,s
 
 @router.patch('/families/{family_id}')
 def patch_family(family_id:UUID,body:FamilyPatch,if_match:str|None=Header(None,alias='If-Match'),idempotency_key:str|None=Header(None,alias='Idempotency-Key'),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
-    _need(actor,'families.update');scopes=_scopes(actor,'families.update');expected=_expected(if_match);key=_key(idempotency_key)
+    # phone, e-mail and address may also be completed by whoever adds a responsible (owner, 2026-12-19: the SECRÉTARIAT);
+    # the name, the notes and merging families keep families.update
+    contact_only=set(body.model_dump(exclude_none=True))<={'phone','email','address'}
+    right='families.responsibles.add' if contact_only and 'families.update' not in actor.permissions else 'families.update'
+    _need(actor,right);scopes=_scopes(actor,right);expected=_expected(if_match);key=_key(idempotency_key)
     try:
         def action(conn,request_actor):
             repo=PostgresSchoolingRepository(conn);old=repo.get_family(actor.school_id,family_id,scopes=scopes);patch=body.model_dump(exclude_none=True)

@@ -62,7 +62,7 @@ it('fiche élève puis fiche famille : au centre, en mots simples, et on passe d
 });
 
 it('un contact à compléter se complète dans la fiche de la famille', async () => {
-  render(<SchoolingPage token="t" schoolName="École" permissions={['students.read', 'families.read', 'families.update', 'families.responsibles.add']}/>);
+  render(<SchoolingPage token="t" schoolName="École" permissions={['students.read', 'families.read', 'families.responsibles.add']}/>);
   await userEvent.click(await screen.findByRole('button', {name: /Famille KASONGO/}));
   const card = await screen.findByRole('dialog', {name: 'Fiche de Famille KASONGO'});
   expect(card.textContent).toContain('Il manque : le nom d’un responsable et un téléphone.');

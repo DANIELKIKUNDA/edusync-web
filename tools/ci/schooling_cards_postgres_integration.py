@@ -78,13 +78,16 @@ def run(A: dict) -> None:
     check("fiche famille : un enfant inscrit deux années n'y figure qu'une fois, avec sa classe actuelle", len(f["children"]) == 2
           and next(c for c in f["children"] if c["id"] == str(again))["class_label"] == "PRI-1A", f["children"])
     # the card « Contacts à compléter » must be workable: phone, then a responsible → the family leaves the list by itself
-    c = as_(actor_for("CAISSIER", sid)); todo = c.get(f"{S}/families?enrolled_only=true&contact_status=TO_COMPLETE&limit=500").json()["items"]; one = next(x for x in todo if x["code"].startswith("FC3-"))
+    c = as_(actor_for("SECRETARIAT", sid)); todo = c.get(f"{S}/families?enrolled_only=true&contact_status=TO_COMPLETE&limit=500").json()["items"]; one = next(x for x in todo if x["code"].startswith("FC3-"))
     before = c.get(f"{S}/summary").json()["families_to_complete"]; H_ = lambda **k: {"Idempotency-Key": uuid.uuid4().hex, **k}  # noqa: E731
     r = c.patch(f"{S}/families/{one['id']}", headers=H_(**{"If-Match": str(one["version"])}), json={"phone": "0990000001"})
     check("téléphone enregistré ; sans responsable le contact reste à compléter", r.status_code == 200 and r.json()["contact_status"] == "TO_COMPLETE", r.text[:200])
     r = c.post(f"{S}/families/{one['id']}/guardians", headers=H_(), json={"full_name": "PAPA CARTE", "role": "PERE", "phone": "0990000001", "is_primary": True})
     check("responsable ajouté : la famille quitte la liste et la carte diminue de 1", r.status_code == 201 and c.get(f"{S}/summary").json()["families_to_complete"] == before - 1
           and c.get(f"{S}/families/{one['id']}").json()["contact_status"] == "COMPLETE", r.text[:200])
+    now = c.get(f"{S}/families/{one['id']}").json()["version"]
+    check("le Secrétariat ne renomme pas une famille (403)", c.patch(f"{S}/families/{one['id']}", headers=H_(**{"If-Match": str(now)}), json={"display_name": "Autre"}).status_code == 403)
+    check("le Secrétariat ne regroupe pas les familles (403)", c.post(f"{S}/families/merge", headers=H_(), json={"target_family_id": one["id"], "source_family_ids": [str(fam)], "reason": "essai de regroupement"}).status_code == 403)
     check("sans le droit, le contact n'est pas modifiable (403)", as_(whole).patch(f"{S}/families/{one['id']}", headers=H_(**{"If-Match": "1"}), json={"phone": "1"}).status_code == 403)
     check("liste inconnue refusée (422)", as_(whole).get(f"{S}/students?kind=AUTRE").status_code == 422)
     for fmt in ("pdf", "xlsx"):

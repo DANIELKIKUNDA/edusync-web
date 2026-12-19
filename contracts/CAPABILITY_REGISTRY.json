@@ -8252,6 +8252,7 @@
     "families.directory.export_xlsx",
     "families.directory.print_pdf",
     "families.read",
+    "families.responsibles.add",
     "families.responsibles.read",
     "headcounts.by_class.read",
     "headcounts.by_section.read",
