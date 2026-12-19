@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import React from 'react';
+import {readFileSync} from 'node:fs';
 import {afterEach, beforeEach, expect, it, vi} from 'vitest';
 import {cleanup, render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -83,4 +84,13 @@ it('sans internet, les mêmes listes ; jamais une liste fausse', () => {
   const page = (items: any[]) => [{items, offset: 0, has_more: false}]; const year = new URLSearchParams({enrolled_only: 'true'});
   expect(filterFamilies(page([{code: 'A', current_children: 1}, {code: 'B', current_children: 0}]), year)?.items.map(x => x.code)).toEqual(['A']);
   expect(filterFamilies(page([{code: 'A'}]), year)).toBeNull();
+});
+
+// 2026-12-19: the list of classes opened behind « Changer de classe » — found by the robot, invisible to jsdom.
+it('la fiche reste sous tout ce qui s’ouvre depuis elle', () => {
+  const level = (file: string, rule: string) => { const css = readFileSync(`src/${file}`, 'utf8'); const at = css.indexOf(rule); expect(at, rule).toBeGreaterThan(-1); return Number(/z-index:\s*(\d+)/.exec(css.slice(at, css.indexOf('}', at)))?.[1]); };
+  const record = level('platform/record_window.css', '.drawerBackdrop.rw-backdrop{');
+  const above = [level('platform/record_window.css', '~.nestedModal{'), level('class_select.css', '.cs-panel{position:fixed'), level('styles.css', '.pdfv-backdrop'), level('documents.css', '.docViewerBackdrop'),
+    level('decision_wizard.css', '.dw-backdrop'), level('platform/shell.css', '.es-modal-backdrop{position')];
+  for (const z of above) expect(z).toBeGreaterThan(record);
 });

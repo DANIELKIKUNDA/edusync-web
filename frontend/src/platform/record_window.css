@@ -1,8 +1,9 @@
 /* Record window (agent, pupil, family): in the middle of the screen, above the whole application (2026-12-19). */
-.drawerBackdrop.rw-backdrop{position:fixed;inset:0;z-index:1000;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);place-content:normal;place-items:center;padding:24px;background:rgba(14,26,43,.5)}
+/* Level 100, the lowest of the windows: lists of classes, PDF viewer, confirmations and forms opened from it stay in front. */
+.drawerBackdrop.rw-backdrop{position:fixed;inset:0;z-index:100;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);place-content:normal;place-items:center;padding:24px;background:rgba(14,26,43,.5)}
 .rw-card{display:flex;flex-direction:column;width:min(820px,100%);height:min(720px,calc(100dvh - 48px));overflow:hidden;border-radius:18px;background:var(--es-surface,#fff);color:var(--es-ink,#14213d);box-shadow:0 28px 80px rgba(9,24,48,.32);animation:rw-in .18s ease-out}
 /* « Modifier » opens above the record, not behind it. */
-.drawerBackdrop.rw-backdrop~.nestedModal{position:fixed;inset:0;z-index:1010;display:grid;grid-template-columns:minmax(0,1fr);place-items:center;padding:24px!important;border:0;border-radius:0;box-shadow:none;background:rgba(14,26,43,.5)}
+.drawerBackdrop.rw-backdrop~.nestedModal{position:fixed;inset:0;z-index:110;display:grid;grid-template-columns:minmax(0,1fr);place-items:center;padding:24px!important;border:0;border-radius:0;box-shadow:none;background:rgba(14,26,43,.5)}
 .drawerBackdrop.rw-backdrop~.nestedModal>form{width:min(820px,100%);max-height:100%;padding:20px;box-sizing:border-box;overflow:auto;border-radius:17px;background:var(--es-surface,#fff)}
 @keyframes rw-in{from{opacity:0;transform:translateY(10px)}}
 .rw-head{flex:none;display:flex;align-items:center;gap:14px;padding:18px 20px 14px}
@@ -19,8 +20,6 @@
 .rw-body .profileFacts{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px}
 .rw-body .profileFacts>div{padding:12px 14px;border:1px solid var(--es-line,#e4e8f0);border-radius:11px;background:transparent}
 .rw-body :is(small,p){font-size:13px!important}.rw-body b{font-size:14.5px!important;overflow-wrap:anywhere}
-/* Any dialog opened from the record appears above it. */
-.drawerBackdrop.rw-backdrop~.es-modal-backdrop{z-index:1010}
 .rw-body .drawerSubtitle{margin:20px 0 8px;font-size:15px}.rw-body .drawerSubtitle:first-child{margin-top:0}
 .rw-empty{margin:0;padding:14px;border-radius:11px;background:var(--es-bg,#f4f6fa);color:var(--es-ink-2,#3d4a63)}
 .rw-list{list-style:none;margin:0;padding:0;border:1px solid var(--es-line,#e4e8f0);border-radius:12px;overflow:hidden}
