@@ -14,6 +14,7 @@ from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
+from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.platypus import Image, Paragraph, Spacer, Table, TableStyle
 from sqlalchemy import text
 
@@ -132,9 +133,10 @@ def draw_footer(c, school_name: str, title: str, printed: str, page: int, pages:
     c.setStrokeColor(colors.HexColor("#D0D5DD"))
     c.line(8 * mm, 7.5 * mm, w - 8 * mm, 7.5 * mm)
     left = f"{school_name} — {title}" if title else school_name
-    c.drawString(8 * mm, 4 * mm, left[:110])
-    c.drawCentredString(w / 2, 4 * mm, f"Imprimé le {printed}")
-    c.drawRightString(w - 8 * mm, 4 * mm, f"Page {page} / {pages}")
+    # date and page together on the right: a long title never meets them (2026-12-19)
+    right = f"Imprimé le {printed}   ·   Page {page} / {pages}"
+    c.drawRightString(w - 8 * mm, 4 * mm, right)
+    c.drawString(8 * mm, 4 * mm, fit_text(left, "Helvetica", 7, w - 22 * mm - c.stringWidth(right, "Helvetica", 7)))
     c.restoreState()
 
 
@@ -142,3 +144,91 @@ def full_widths(weights: Sequence[float], usable: float) -> list[float]:
     """Column widths that fill the usable width exactly, in proportion to ``weights``."""
     total = float(sum(weights)) or 1.0
     return [usable * float(w) / total for w in weights]
+
+
+def fit_text(value: Any, font: str, size: float, width: float) -> str:
+    """The text as it is when it fits in ``width``, else cut with « … » — measured, never a number of characters."""
+    value = str(value if value is not None else "")
+    if stringWidth(value, font, size) <= width:
+        return value
+    while value and stringWidth(value + "…", font, size) > width:
+        value = value[:-1]
+    return value.rstrip() + "…"
+
+
+def _wrap(value: str, font: str, size: float, width: float) -> str:
+    """Lines no wider than ``width``: cut between words, and inside a word only when the word alone is too long."""
+    out: list[str] = []
+    for line in value.split("\n"):
+        current = ""
+        for word in line.split(" "):
+            trial = f"{current} {word}" if current else word
+            if stringWidth(trial, font, size) <= width:
+                current = trial
+                continue
+            if current:
+                out.append(current)
+            while len(word) > 1 and stringWidth(word, font, size) > width:
+                n = len(word)
+                while n > 1 and stringWidth(word[:n], font, size) > width:
+                    n -= 1
+                out.append(word[:n]); word = word[n:]
+            current = word
+        out.append(current)
+    return "\n".join(out)
+
+
+class FitTable(Table):
+    """A table whose text never runs over the next column (owner, 2026-12-19: « il y a surcharge » — the long matricules of a
+    school were printed over the names). Plain text is measured with the real font: its column grows, taking the room from
+    the columns that have some to spare; what still does not fit goes to the next line. The total width never changes."""
+
+    _fitted = False
+
+    def _calc(self, availWidth, availHeight):
+        if not self._fitted:
+            self._fitted = True
+            self._fit()
+        return super()._calc(availWidth, availHeight)
+
+    def _fit(self) -> None:
+        widths = list(self._colWidths or [])
+        if not widths or any(not isinstance(w, (int, float)) for w in widths):
+            return
+        rows, cols = len(self._cellvalues), len(widths)
+        spanned = set()
+        for _op, (c0, r0), (c1, r1) in self._spanCmds:
+            c0, c1, r0, r1 = c0 % cols, c1 % cols, r0 % rows, r1 % rows
+            if c0 != c1:
+                spanned |= {(r, c) for r in range(r0, r1 + 1) for c in range(c0, c1 + 1)}
+        low, full, plain = [0.0] * cols, [0.0] * cols, []
+        for r, line in enumerate(self._cellvalues):
+            for c, value in enumerate(line):
+                if (r, c) in spanned:
+                    continue
+                style = self._cellStyles[r][c]; pad = style.leftPadding + style.rightPadding + 0.5
+                if isinstance(value, Paragraph):
+                    low[c] = max(low[c], value.minWidth() + pad)
+                elif isinstance(value, (str, int, float)) and str(value):
+                    font, size = style.fontname, style.fontsize
+                    plain.append((r, c, pad))
+                    full[c] = max(full[c], max(stringWidth(x, font, size) for x in str(value).split("\n")) + pad)
+                    low[c] = max(low[c], max(stringWidth(x, font, size) for x in str(value).split()) + pad if str(value).split() else 0)
+        start = list(widths)
+
+        def grow(target: list[float], floor: list[float]) -> None:
+            want = [max(0.0, target[c] - widths[c]) for c in range(cols)]
+            spare = [max(0.0, widths[c] - max(floor[c], target[c])) for c in range(cols)]
+            given = min(sum(want), sum(spare))
+            if given <= 0.01:
+                return
+            for c in range(cols):
+                widths[c] += given * want[c] / sum(want) - given * spare[c] / sum(spare)
+
+        grow(low, low)                                                       # first, no word is ever cut
+        grow([max(low[c], full[c]) for c in range(cols)], [0.7 * w for w in start])   # then, one line when there is room
+        self._argW = self._colWidths = widths
+        for r, c, pad in plain:
+            value = str(self._cellvalues[r][c]); style = self._cellStyles[r][c]; room = widths[c] - pad + 0.5
+            if any(stringWidth(x, style.fontname, style.fontsize) > room + 0.1 for x in value.split("\n")):
+                self._cellvalues[r][c] = _wrap(value, style.fontname, style.fontsize, room)

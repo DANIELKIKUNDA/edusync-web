@@ -11,6 +11,7 @@ from typing import Any
 from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas
+from edusync.modules.documents.application.letterhead import FitTable, fit_text
 
 CURRENCY = {"CDF": "FC", "USD": "USD"}
 SOURCES = {"FONDS_ANTICIPE": "Fonds anticipé reçu", "PAIEMENT_ELEVE": "Paiement élève", "DEPENSE_JOURNALIERE": "Dépense", "REMBOURSEMENT": "Remboursement", "ANNULATION": "Annulation",
@@ -71,7 +72,7 @@ def cash_journal_pdf(*, school_name: str, report: dict[str, Any], title: str | N
                 CURRENCY.get(op.get("currency"), op.get("currency")), op.get("mode") or "—", op.get("reference") or "—", op.get("reason") or "—",
                 op.get("user_name") or "—"]
         for (_, x, w), val in zip(cols, vals):
-            c.drawString(x, y, str(val)[:max(6, int(w / mm * 1.6))])
+            c.drawString(x, y, fit_text(val, "Helvetica", 6.7, w))
         y -= 4.2 * mm
     c.setFont("Helvetica-Oblique", 6.5); c.drawString(left, 10 * mm, "Les devises ne sont jamais additionnées entre elles : FC et USD restent séparés.")
     c.showPage(); c.save()
@@ -122,7 +123,7 @@ def daily_report_pdf(*, school_name: str, report: dict[str, Any], prepared_by: s
         return Paragraph(escape(str(v if v not in (None, "") else "—")), style)
 
     def table(rows: list[list[Any]], widths: list[float], *, total_row: bool = False) -> Table:
-        t = Table(rows, colWidths=widths, repeatRows=1)
+        t = FitTable(rows, colWidths=widths, repeatRows=1)
         style = [("BACKGROUND", (0, 0), (-1, 0), blue), ("VALIGN", (0, 0), (-1, -1), "TOP"),
                  ("GRID", (0, 0), (-1, -1), .35, line), ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, soft]),
                  ("TOPPADDING", (0, 0), (-1, -1), 3.5), ("BOTTOMPADDING", (0, 0), (-1, -1), 3.5),

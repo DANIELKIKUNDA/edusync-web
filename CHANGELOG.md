@@ -26,6 +26,10 @@ seulement comme « compilation » pour le support.
 - Un mois qui n’a pas commencé ne peut pas être retenu ; juin, dû à l’inscription, n’est jamais proposé d’office.
 
 ### Corrigé
+- **Documents PDF : plus de textes superposés.** Dans le suivi financier, un long matricule s’imprimait sur le nom de
+  l’élève, et « Imprimé le … » sur le titre en bas de page. Les tableaux (recouvrement, caisse, rapports, personnel, élèves,
+  familles, effectifs, intendance) mesurent maintenant leurs textes : la colonne s’élargit ou le texte passe à la ligne.
+  Un montant avec des centimes n’est plus arrondi dans le recouvrement.
 - **Élèves & inscriptions : chaque carte ouvre exactement ce qu’elle compte.** « Enfants d’agents » ouvrait tous les élèves,
   « Contacts à compléter » toutes les familles, « Nouvelles inscriptions » et « Réinscriptions » l’historique ; certains
   chiffres mélangeaient les années. Le chiffre et la liste ont maintenant une seule définition, aussi sans internet, et les

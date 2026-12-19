@@ -12,6 +12,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.pdfgen import canvas as rl_canvas
 from reportlab.platypus import CondPageBreak, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from edusync.modules.documents.application.letterhead import FitTable
 
 BLEU = colors.HexColor("#123A8C"); BLEU2 = colors.HexColor("#175CD3"); FOND = colors.HexColor("#F2F5FB")
 GRIS = colors.HexColor("#475467"); TRAIT = colors.HexColor("#D0D5DD"); VERT = colors.HexColor("#067647")
@@ -54,7 +55,7 @@ def _liste(xs: list[str]) -> str:
 
 
 def _table(data: list, widths: list, align: list = (), total: bool = False, zebra: bool = True) -> Table:
-    t = Table(data, colWidths=widths, repeatRows=1)
+    t = FitTable(data, colWidths=widths, repeatRows=1)
     style = [("BACKGROUND", (0, 0), (-1, 0), BLEU), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
              ("FONT", (0, 1), (-1, -1), "Helvetica", 8.5), ("LINEBELOW", (0, 1), (-1, -1), 0.4, TRAIT),
              ("TOPPADDING", (0, 0), (-1, -1), 3), ("BOTTOMPADDING", (0, 0), (-1, -1), 3),

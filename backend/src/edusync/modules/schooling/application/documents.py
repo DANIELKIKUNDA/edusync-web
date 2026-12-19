@@ -6,6 +6,7 @@ from datetime import datetime
 from io import BytesIO
 from pathlib import Path
 from typing import Any
+from edusync.modules.documents.application.letterhead import FitTable
 
 
 def _school_meta(school_name: str | None = None, school: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -92,11 +93,13 @@ def export_schooling_pdf_bytes(*, school: dict[str, Any], title: str, filters: l
     brand = brand_block(school, landscape(A4)[0]-18*mm)
     context = " | ".join([*filters, f"Édité le {school_now():%d/%m/%Y %H:%M}", f"Total : {len(rows)}"])
     story=[brand,Spacer(1,3*mm),Paragraph(title,heading),Paragraph(context,center),Spacer(1,5*mm)]
-    import html
-    def esc(v: object) -> str: return html.escape(str(v if v not in (None,"") else "—"))
+    import html, re
+    def esc(v: object) -> str:
+        day=re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})",str(v or ""))      # 2019-03-04 → 04/03/2019
+        return f"{day[3]}/{day[2]}/{day[1]}" if day else html.escape(str(v if v not in (None,"") else "—"))
     data=[[Paragraph(esc(v),head) for v in headers]]+[[Paragraph(esc(v),cell) for v in row] for row in rows]
     available=landscape(A4)[0]-18*mm; weights=_pdf_column_weights(headers); total=sum(weights) or 1
-    table=Table(data,colWidths=[available*w/total for w in weights],repeatRows=1,hAlign="CENTER")
+    table=FitTable(data,colWidths=[available*w/total for w in weights],repeatRows=1,hAlign="CENTER")
     table.setStyle(TableStyle([
         ("BACKGROUND",(0,0),(-1,0),colors.HexColor("#175CD3")),("TEXTCOLOR",(0,0),(-1,0),colors.white),
         ("FONTNAME",(0,0),(-1,0),"Helvetica-Bold"),("GRID",(0,0),(-1,-1),0.25,colors.HexColor("#D0D5DD")),

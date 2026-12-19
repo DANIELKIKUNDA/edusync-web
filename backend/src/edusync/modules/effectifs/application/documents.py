@@ -15,6 +15,7 @@ from reportlab.lib.units import mm
 from reportlab.platypus import Image, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from edusync.modules.effectifs.domain.models import HeadcountRow, total_headcount
+from edusync.modules.documents.application.letterhead import FitTable
 
 BLUE="#175CD3"
 DARK="#123A8C"
@@ -76,7 +77,7 @@ def headcounts_pdf(*,school:dict[str,Any],rows:list[HeadcountRow],title:str,scop
     data=[[Paragraph(str(x),h) if x else "" for x in top],[Paragraph(str(x),h) if x else "" for x in sub]]+[[Paragraph(str(x),c) for x in row] for row in body]
     from edusync.modules.documents.application.letterhead import full_widths
     widths=full_widths([24,40]+[13.1]*12,avail)
-    table=Table(data,colWidths=widths,repeatRows=2,hAlign="CENTER")
+    table=FitTable(data,colWidths=widths,repeatRows=2,hAlign="CENTER")
     cmds=[
       ("BACKGROUND",(0,0),(-1,1),colors.HexColor(BLUE)),("TEXTCOLOR",(0,0),(-1,1),colors.white),
       ("SPAN",(0,0),(0,1)),("SPAN",(1,0),(1,1)),
