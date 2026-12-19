@@ -16,6 +16,22 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.24.0] — 2026-12-19
+
+### Ajouté
+- **Personnel → « Retenues du mois ».** Les enfants dont les frais sont retenus sur le salaire de leur parent sont réunis sur
+  un seul écran, regroupés par agent et déjà cochés. Après la paie, le gestionnaire décoche les exceptions (ou change un
+  montant), puis confirme une seule fois. Tout est enregistré ensemble, ou rien. Un bouton « Annuler » défait la
+  confirmation qui vient d’être faite. Toujours hors caisse, sans reçu.
+- Un mois qui n’a pas commencé ne peut pas être retenu ; juin, dû à l’inscription, n’est jamais proposé d’office.
+
+### Corrigé
+- **Fiche d’un agent** : elle s’ouvre au centre de l’écran, au-dessus de tout, avec des textes lisibles ; plein écran sur
+  téléphone. Elle se cachait sous la barre du haut. L’onglet « Enfants » est refait : à payer, déjà réglé,
+  reste, et les mois déjà retenus.
+- **Retenue depuis la fiche d’un agent** : sans mois coché, tous les frais de l’année étaient réglés. Il faut maintenant
+  cocher au moins un mois.
+
 ## [1.23.3] — 2026-12-16
 
 ### Corrigé

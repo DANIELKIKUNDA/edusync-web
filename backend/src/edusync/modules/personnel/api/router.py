@@ -602,6 +602,8 @@ class PayrollDeductionBody(BaseModel):
 def confirm_payroll_deduction(staff_id:UUID,student_id:UUID,body:PayrollDeductionBody,idempotency_key:str|None=Header(default=None,alias='Idempotency-Key'),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
     """G-PER-2 — Desktop confirm_staff_payroll_deduction: non-cash settlement, no payment, no receipt, no cash operation."""
     _need(actor,'personnel.payroll_deduction.confirm');key=_key(idempotency_key)
+    # 2026-12-19: without a chosen line every fee of the year was settled, coming months included.
+    if not body.allocations:raise HTTPException(status_code=422,detail='Cochez au moins un mois à retenir')
     try:
         def action(conn,request_actor):
             out=PostgresStaffFinanceRepository(conn).confirm(actor.school_id,user_id=actor.user_id,staff_id=staff_id,student_id=student_id,
@@ -609,6 +611,49 @@ def confirm_payroll_deduction(staff_id:UUID,student_id:UUID,body:PayrollDeductio
             _audit_outbox(conn,request_actor,action='CONFIRM_STAFF_PAYROLL_DEDUCTION',entity_type='Staff',entity_id=staff_id,old=None,new={'student_id':str(student_id),**_jsonable(out),'reference':body.reference})
             return 200,out
         result=_mutate(services=services,actor=actor,key=key,operation='PERSONNEL_PAYROLL_DEDUCTION',payload={**body.model_dump(mode='json'),'staff_id':str(staff_id),'student_id':str(student_id)},action=action);return result.body
+    except Exception as exc:_error(exc)
+
+class MonthLine(BaseModel):
+    charge_id:UUID;amount:Decimal=Field(gt=0,max_digits=18,decimal_places=2)
+class MonthDeductionBody(BaseModel):
+    month:int=Field(ge=1,le=12);items:list[MonthLine]=Field(min_length=1,max_length=1000)
+class MonthCancelBody(BaseModel):
+    settlement_ids:list[UUID]=Field(min_length=1,max_length=1000);reason:str=Field(min_length=3,max_length=500)
+
+@router.get("/payroll-deductions/sheet")
+def payroll_month_sheet(month:int|None=Query(default=None,ge=1,le=12),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
+    """« Retenues du mois » (owner, 2026-12-19): every staff child to deduct for one month, on one screen."""
+    _need(actor,'personnel.staff_children.read')
+    try:
+        with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
+            return _jsonable(PostgresStaffFinanceRepository(conn).month_sheet(actor.school_id,month))
+    except Exception as exc:_error(exc)
+
+@router.post("/payroll-deductions/month")
+def confirm_payroll_month(body:MonthDeductionBody,idempotency_key:str|None=Header(default=None,alias='Idempotency-Key'),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
+    """One confirmation for the whole month, all or nothing. Still non-cash: no payment, no receipt, no cash operation."""
+    _need(actor,'personnel.payroll_deduction.confirm');key=_key(idempotency_key)
+    try:
+        def action(conn,request_actor):
+            out=PostgresStaffFinanceRepository(conn).confirm_month(actor.school_id,user_id=actor.user_id,month=body.month,items=[{'charge_id':str(i.charge_id),'amount':i.amount} for i in body.items])
+            for g in out.pop('groups'):
+                _audit_outbox(conn,request_actor,action='CONFIRM_STAFF_PAYROLL_DEDUCTION',entity_type='Staff',entity_id=UUID(g['staff_id']),old=None,new={**_jsonable(g),'period_label':out['month_label']})
+            return 200,_jsonable(out)
+        return _mutate(services=services,actor=actor,key=key,operation='PERSONNEL_PAYROLL_MONTH',payload=body.model_dump(mode='json'),action=action).body
+    except Exception as exc:_error(exc)
+
+@router.post("/payroll-deductions/cancel-month")
+def cancel_payroll_month(body:MonthCancelBody,idempotency_key:str|None=Header(default=None,alias='Idempotency-Key'),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
+    """Undo the confirmation just made: every fee becomes owed again, with the reason kept."""
+    _need(actor,'personnel.payroll_deduction.cancel');key=_key(idempotency_key)
+    try:
+        def action(conn,request_actor):
+            repo=PostgresStaffFinanceRepository(conn);ids=list(dict.fromkeys(body.settlement_ids))
+            for sid in ids:
+                out=repo.cancel(actor.school_id,sid,user_id=actor.user_id,reason=body.reason)
+                _audit_outbox(conn,request_actor,action='CANCEL_STAFF_NONCASH_SETTLEMENT',entity_type='StaffNoncashSettlement',entity_id=sid,old={'status':'CONFIRMED'},new=out,reason=body.reason)
+            return 200,{'cancelled':len(ids)}
+        return _mutate(services=services,actor=actor,key=key,operation='PERSONNEL_PAYROLL_MONTH_CANCEL',payload=body.model_dump(mode='json'),action=action).body
     except Exception as exc:_error(exc)
 
 class NoncashCancelBody(BaseModel):reason:str=Field(min_length=3,max_length=500)

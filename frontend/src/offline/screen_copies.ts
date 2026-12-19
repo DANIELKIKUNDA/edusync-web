@@ -111,6 +111,7 @@ export function dailyScreens(perms: string[], yearId: string, now = new Date()):
     registerScreen(deposits, 'ALL', yearId), '/api/v1'+contributionRegisterPath('ALL', yearId),
     ...registerCopies(perms, deposits, 'ALL', yearId));
   if (has(perms, 'personnel.summary.read')) u.push('/api/v1/personnel/summary');
+  if (has(perms, 'personnel.staff_children.read') && has(perms, 'personnel.payroll_deduction.confirm')) u.push('/api/v1/personnel/payroll-deductions/sheet');
   if (has(perms, 'personnel.functions.read')) u.push('/api/v1/personnel/catalog/functions');
   if (has(perms, 'personnel.history.read')) u.push('/api/v1/personnel/history/events?limit=100&offset=0');
   if (has(perms, 'personnel.assignments.read', 'personnel.assignments.add', 'personnel.create')) u.push('/api/v1/personnel/scope-options');

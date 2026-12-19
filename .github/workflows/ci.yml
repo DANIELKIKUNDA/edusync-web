@@ -275,6 +275,11 @@ jobs:
         env:
           CI: "true"
         run: python ../tools/ci/group_decision_postgres_integration.py
+      - name: Intégration — retenues du mois sur salaire (enfants du personnel)
+        working-directory: backend
+        env:
+          CI: "true"
+        run: python ../tools/ci/payroll_month_postgres_integration.py
       - name: Intégration — modifier l’adresse e-mail d’un membre
         working-directory: backend
         env:
