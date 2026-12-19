@@ -99,6 +99,7 @@ export function dailyScreens(perms: string[], yearId: string, now = new Date()):
   // 2026-12-05 (audit Élèves sur téléphone sans réseau) : l'onglet « Familles & responsables » lit aussi le diagnostic des
   // contacts, et l'onglet « Import » l'historique des lots — tous deux restaient vides hors connexion.
   if (has(perms, 'families.read')) u.push('/api/v1/schooling/families/overview', '/api/v1/schooling/families/diagnostics',
+    '/api/v1/schooling/families?enrolled_only=true&limit=50&offset=0', '/api/v1/schooling/families?enrolled_only=true&contact_status=TO_COMPLETE&limit=50&offset=0',
     // the three cards of « Familles & responsables » (owner 2026-12-06): each opens its own list
     ...['LARGE_ELIGIBLE', 'BENEFICIARIES', 'STAFF_CHILDREN'].map(k => `/api/v1/schooling/families/kpi/${k}`));
   for (const [kind, cap] of [['students', 'migration.students.analyze'], ['staff', 'migration.staff.analyze'],
@@ -117,7 +118,8 @@ export function dailyScreens(perms: string[], yearId: string, now = new Date()):
   if (has(perms, 'personnel.assignments.read', 'personnel.assignments.add', 'personnel.create')) u.push('/api/v1/personnel/scope-options');
   u.push(...headcountScreens(perms, yearId));
   if (has(perms, 'students.account.read')) u.push(studentAccountScopePath(yearId));
-  if (has(perms, 'students.read')) u.push('/api/v1/schooling/summary', '/api/v1/settings/options/selector?capability=students.read', '/api/v1/schooling/students?limit=50&offset=0', '/api/v1/settings/classes/selector?capability=students.read',
+  if (has(perms, 'students.read')) u.push('/api/v1/schooling/summary', '/api/v1/settings/options/selector?capability=students.read', '/api/v1/schooling/students?limit=50&offset=0',
+    ...['NEW', 'REENROLLMENT', 'STAFF_CHILD', 'MOVED', 'TO_COMPLETE'].map(k => `/api/v1/schooling/students?kind=${k}&limit=50&offset=0`), '/api/v1/settings/classes/selector?capability=students.read',
     '/api/v1/settings/reference-catalog');
   if (has(perms, 'enrollments.create')) u.push('/api/v1/schooling/enrollment-dossiers');
   // Journal de l'établissement, default view (30 days)

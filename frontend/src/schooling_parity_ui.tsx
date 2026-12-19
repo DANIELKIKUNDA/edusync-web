@@ -68,7 +68,7 @@ export function FamilyInsights({token, onMetricChange}: {token: string; onMetric
   }
   function showDirectory() { setMetric(''); setRows(null); window.setTimeout(() => { const dir = document.querySelector<HTMLElement>('[data-family-directory]'); dir?.scrollIntoView({behavior: 'smooth', block: 'start'}); dir?.querySelector<HTMLInputElement>('input')?.focus({preventScroll: true}); }, 60); }
   const cards: {key: FamilyMetric | 'ALL'; icon: 'users' | 'star' | 'school' | 'home'; value: number; label: string; hint: string}[] = ov ? [
-    {key: 'ALL', icon: 'home', value: ov.families ?? 0, label: 'Familles inscrites', hint: 'Voir l’annuaire des familles'},
+    {key: 'ALL', icon: 'home', value: ov.families ?? 0, label: 'Familles inscrites', hint: 'Avec un enfant inscrit cette année'},
     {key: 'LARGE_ELIGIBLE', icon: 'users', value: ov.large_eligible ?? 0, label: 'Familles nombreuses', hint: `${ov.large_family_min_children ?? 5} enfants inscrits ou plus`},
     {key: 'BENEFICIARIES', icon: 'star', value: ov.beneficiaries ?? 0, label: 'Bénéficiaires d’avantages', hint: 'Gratuités et remises accordées'},
     {key: 'STAFF_CHILDREN', icon: 'school', value: ov.staff_children ?? 0, label: 'Enfants du personnel', hint: 'Enfants rattachés à un agent'},
@@ -92,7 +92,7 @@ export function FamilyInsights({token, onMetricChange}: {token: string; onMetric
         <NavGlyph g={on ? 'chevronDown' : 'chevronRight'} size={16}/>
       </button>; })}</div>}
     {metric && <div className="fi-detail" role="region" aria-label={title}>
-      <header><b>{title}</b><small>{rows === null ? 'Chargement…' : plural(rows.length, 'ligne', 'lignes')}</small>
+      <header><b>{title}</b><small>{rows === null ? 'Chargement…' : metric === 'LARGE_ELIGIBLE' ? plural(rows.length, 'famille', 'familles') : plural(new Set(rows.map(r => r.student_id)).size, 'élève', 'élèves')}</small>
         <button type="button" className="fi-close" aria-label="Fermer la liste" onClick={() => { setMetric(''); setRows(null); }}><NavGlyph g="close" size={16}/></button></header>
       {rows && rows.length === 0 && <p className="fi-empty">{metric === 'LARGE_ELIGIBLE' ? 'Aucune famille n’atteint encore le nombre d’enfants requis.' : metric === 'BENEFICIARIES' ? 'Aucun élève ne bénéficie encore d’une gratuité ou d’une remise.' : 'Aucun enfant n’est encore rattaché à un agent de l’école.'}</p>}
       {rows && rows.length > 0 && <ul className="fi-rows">{rows.map((r, i) => metric === 'LARGE_ELIGIBLE'

@@ -198,8 +198,10 @@ export type EnrollmentChildInput={student_id?:string|null;last_name?:string|null
 export type EnrollmentBatchInput={family_id?:string|null;household_query?:string|null;household_confidence?:'CERTAIN'|'POSSIBLE'|'NONE';primary_guardian?:GuardianInput|null;additional_guardians?:GuardianInput[];children:EnrollmentChildInput[];admission_notes?:string|null;payment?:AdmissionPayment|null};
 export type SchoolFamily={id:string;school_id:string;code:string;display_name:string;display_name_origin:string;phone?:string|null;email?:string|null;address?:string|null;contact_status:'COMPLETE'|'TO_COMPLETE';child_count:number;guardians?:FamilyGuardian[];version:number};
 export async function getSchoolingSummary(token:string):Promise<SchoolingSummary>{const r=await fetch(`${API}/schooling/summary`,{headers:auth(token)});if(!r.ok)throw new Error(await errorDetail(r,'Synthèse élèves indisponible'));return r.json();}
-export type StudentFilters={q?:string;status?:string;class_id?:string;section_id?:string;option_id?:string;gender?:'M'|'F'|'';academic_year_id?:string;all_years?:boolean};
-function studentQuery(f:StudentFilters){const qs=new URLSearchParams();for(const k of ['q','status','class_id','section_id','option_id','gender','academic_year_id'] as const){const v=f[k];if(v)qs.set(k,String(v))}if(f.all_years)qs.set('all_years','true');return qs}
+/** The pupils counted by one card of « Élèves & inscriptions »: the card opens exactly this list (2026-12-19). */
+export type StudentKind='NEW'|'REENROLLMENT'|'STAFF_CHILD'|'MOVED'|'TO_COMPLETE';
+export type StudentFilters={kind?:StudentKind|'';q?:string;status?:string;class_id?:string;section_id?:string;option_id?:string;gender?:'M'|'F'|'';academic_year_id?:string;all_years?:boolean};
+function studentQuery(f:StudentFilters){const qs=new URLSearchParams();for(const k of ['q','status','class_id','section_id','option_id','gender','academic_year_id','kind'] as const){const v=f[k];if(v)qs.set(k,String(v))}if(f.all_years)qs.set('all_years','true');return qs}
 export async function listStudents(token:string,params:StudentFilters&{limit?:number;offset?:number}={}):Promise<{items:SchoolingStudent[];limit:number;offset:number;has_more?:boolean}>{const qs=studentQuery(params);qs.set('limit',String(params.limit??200));qs.set('offset',String(params.offset??0));const r=await fetch(`${API}/schooling/students?${qs}`,{headers:auth(token)});if(!r.ok)throw new Error(await errorDetail(r,'Annuaire élèves indisponible'));return r.json();}
 export async function getStudent(token:string,id:string):Promise<SchoolingStudent>{const r=await fetch(`${API}/schooling/students/${id}`,{headers:auth(token)});if(!r.ok)throw new Error(await errorDetail(r,'Fiche élève indisponible'));return r.json();}
 export async function resolveHouseholds(token:string,query:string):Promise<HouseholdCandidate[]>{const qs=new URLSearchParams({q:query});const r=await fetch(`${API}/schooling/families/resolve/candidates?${qs}`,{headers:auth(token)});if(!r.ok)throw new Error(await errorDetail(r,'Recherche foyer impossible'));return r.json();}
@@ -249,7 +251,10 @@ export async function getStandingClasses(token:string){return json<{items:{class
 export async function getStanding(token:string,classId:string,column?:string){const q=new URLSearchParams({class_id:classId});if(column)q.set('column',column);
   return json<Standing>(await fetch(`${API}/finance/standing?${q}`,{headers:auth(token)}),'Situation indisponible')}
 export async function studentLifecycle(token:string,id:string,version:number,eventType:'ABANDON'|'TRANSFER'|'REINTEGRATE'|'SUSPEND',input:{effective_date:string;reason:string;destination?:string|null}){const path=eventType==='ABANDON'?'abandon':eventType==='TRANSFER'?'transfer':eventType==='SUSPEND'?'suspend':'reintegrate';const r=await fetch(`${API}/schooling/students/${id}/${path}`,{method:'POST',headers:mutationHeaders(token,{'If-Match':String(version)}),body:JSON.stringify(input)});if(!r.ok)throw new Error(await errorDetail(r,'Opération scolaire impossible'));return r.json();}
-export async function listFamilies(token:string,q='',params:{limit?:number;offset?:number}={}):Promise<{items:SchoolFamily[];limit?:number;offset?:number;has_more?:boolean}>{const qs=new URLSearchParams();if(q)qs.set('q',q);qs.set('limit',String(params.limit??50));qs.set('offset',String(params.offset??0));const r=await fetch(`${API}/schooling/families?${qs}`,{headers:auth(token)});if(!r.ok)throw new Error(await errorDetail(r,'Répertoire familles indisponible'));return r.json();}
+/** ALL: every family ever known; YEAR: with a child enrolled this year; TO_COMPLETE: of this year, contact to complete. */
+export type FamilyScope='ALL'|'YEAR'|'TO_COMPLETE';
+export async function listFamilies(token:string,q='',params:{limit?:number;offset?:number;scope?:FamilyScope}={}):Promise<{items:SchoolFamily[];limit?:number;offset?:number;has_more?:boolean}>{const qs=new URLSearchParams();if(q)qs.set('q',q);if(params.scope&&params.scope!=='ALL')qs.set('enrolled_only','true');if(params.scope==='TO_COMPLETE')qs.set('contact_status','TO_COMPLETE');qs.set('limit',String(params.limit??50));qs.set('offset',String(params.offset??0));const r=await fetch(`${API}/schooling/families?${qs}`,{headers:auth(token)});if(!r.ok)throw new Error(await errorDetail(r,'Répertoire familles indisponible'));return r.json();}
+export async function updateFamily(token:string,id:string,version:number,input:{phone?:string;email?:string;address?:string}){const r=await fetch(`${API}/schooling/families/${id}`,{method:'PATCH',headers:mutationHeaders(token,{'If-Match':String(version)}),body:JSON.stringify(input)});if(!r.ok)throw new Error(await errorDetail(r,'Le contact n’a pas pu être enregistré'));return r.json();}
 export async function addFamilyGuardian(token:string,familyId:string,input:GuardianInput){const r=await fetch(`${API}/schooling/families/${familyId}/guardians`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify(input)});if(!r.ok)throw new Error(await errorDetail(r,'Responsable impossible à ajouter'));return r.json();}
 async function studentDirectoryExport(token:string,format:'pdf'|'xlsx',filters:StudentFilters):Promise<Blob>{
   const params=studentQuery(filters);
@@ -292,24 +297,26 @@ export async function enrollmentRegister(token:string,kind:'pdf'|'xlsx',filters:
   const {enrollmentRegisterDocument}=await import('./offline/student_exports');
   return enrollmentRegisterDocument(kind,school||school_name||'EduSync',items.map(row=>row.cells));
 }
-async function familyDirectoryExport(token:string,kind:'pdf'|'xlsx',query:string):Promise<Blob>{
+async function familyDirectoryExport(token:string,kind:'pdf'|'xlsx',query:string,scope:FamilyScope='YEAR'):Promise<Blob>{
   const q=query||undefined;
   let response:Response|undefined;
   try {
-    response=await fetch(`${API}/schooling/exports/families.${kind}${qp({q})}`,{headers:auth(token)});
+    response=await fetch(`${API}/schooling/exports/families.${kind}${qp({q,enrolled_only:scope==='ALL'?'false':undefined,contact_status:scope==='TO_COMPLETE'?scope:undefined})}`,{headers:auth(token)});
   } catch(error) {
     if(error instanceof UserFacingError&&!['OFFLINE_NOT_CACHED','SESSION_RESTORING'].includes(error.code))throw error;
   }
   if(response?.ok)return namedBlob(response);
   if(response&&response.status<500)throw new Error(await errorDetail(response,'Export familles impossible'));
+  // the copy kept on the device is the directory of the year: never printed under another title
+  if(scope!=='YEAR')throw new Error('Ce document demande internet. Sans réseau, imprimez le répertoire « De l’année ».');
   const copy=await fetch(`${API}/schooling/families/offline-export-rows${qp({q,limit:1000,offset:0})}`,{headers:auth(token)});
   if(!copy.ok)throw new Error(await errorDetail(copy,'Copie locale du répertoire des familles indisponible'));
   const {items,school_name,school}=await copy.json() as {items:{cells:string[]}[];school_name?:string;school?:PrintedSchool};
   const {familyDirectoryDocument}=await import('./offline/student_exports');
   return familyDirectoryDocument(kind,school||school_name||'EduSync',items.map(row=>row.cells));
 }
-export function familyDirectoryPdf(token:string,q=''):Promise<Blob>{return familyDirectoryExport(token,'pdf',q);}
-export function familyDirectoryXlsx(token:string,q=''):Promise<Blob>{return familyDirectoryExport(token,'xlsx',q);}
+export function familyDirectoryPdf(token:string,q='',scope:FamilyScope='YEAR'):Promise<Blob>{return familyDirectoryExport(token,'pdf',q,scope);}
+export function familyDirectoryXlsx(token:string,q='',scope:FamilyScope='YEAR'):Promise<Blob>{return familyDirectoryExport(token,'xlsx',q,scope);}
 export async function studentProfilePdf(token:string,id:string):Promise<Blob>{return documentWithLocalCopy(token,`/schooling/students/${id}/profile.pdf`,`/schooling/students/${id}/offline-copy`,'application/pdf');}
 
 // Point 4D — Effectifs & dépôts (préservation Desktop)

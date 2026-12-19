@@ -9,7 +9,7 @@ import React, {useEffect, useMemo, useState} from 'react';
 import {MobileFilters, type FilterChip} from './platform/mobile_filters';
 import {toast} from 'sonner';
 import {
-  SchoolClass, SchoolOption, SchoolingStudent, StudentFilters, enrollFamily, listOptionSelector, listStudents, listYearSelector, studentDirectoryPdf, studentDirectoryXlsx, enrollmentRegister,
+  SchoolClass, SchoolOption, SchoolingStudent, StudentFilters, type StudentKind, enrollFamily, listOptionSelector, listStudents, listYearSelector, studentDirectoryPdf, studentDirectoryXlsx, enrollmentRegister,
   type AcademicYear, type AdmissionPayment, type AdmissionPreview, type EnrollmentBatchInput, createEnrollmentDossier, previewFamilyEnrollment,
 } from './api';
 import {friendlyError, UserFacingError} from './platform/errors';
@@ -21,6 +21,8 @@ import {AdmissionSettlement, settlementAction} from './admission_settlement';
 import {isOfflineError} from './offline/admission_offline';
 
 export const STATUS_FR: Record<string, string> = {ACTIVE: 'Actif', ABANDON: 'Abandon', TRANSFERRED: 'Transféré', SUSPENDED: 'Suspendu', GRADUATED: 'Diplômé'};
+/** Lists opened by the cards at the top of the module. */
+export const KIND_FR: Record<StudentKind, string> = {NEW: 'Nouvelles inscriptions', REENROLLMENT: 'Réinscriptions', STAFF_CHILD: 'Enfants d’agents', MOVED: 'Abandons et transferts', TO_COMPLETE: 'Dossiers à compléter'};
 const fullName = (s: Pick<SchoolingStudent, 'last_name' | 'middle_name' | 'first_name'>) => [s.last_name, s.middle_name, s.first_name].filter(Boolean).join(' ');
 const initials = (s: Pick<SchoolingStudent, 'last_name' | 'first_name'>) => `${s.last_name?.[0] ?? ''}${s.first_name?.[0] ?? ''}`;
 const sections = (classes: SchoolClass[]) => [...new Map(classes.map(c => [c.section_id, {id: c.section_id, label: c.section_label ?? 'Section', code: c.section_code ?? ''}])).values()];
@@ -40,6 +42,7 @@ export function StudentDirectoryPro({token, schoolName, classes, filters, setFil
   const active = (['section_id', 'class_id', 'option_id', 'gender', 'status', 'academic_year_id'] as const).filter(k => filters[k]).length + (filters.all_years ? 1 : 0);
   const yearLabel = filters.all_years ? 'Tout l’historique' : years.find(y => y.id === filters.academic_year_id)?.label;
   const studentChips: FilterChip[] = [
+    ...(filters.kind ? [{label: KIND_FR[filters.kind], onClear: () => set({kind: ''})}] : []),
     ...(filters.section_id && secs.length > 1 ? [{label: secs.find(x => x.id === filters.section_id)?.label ?? 'Section', onClear: () => set({section_id: '', class_id: '', option_id: ''})}] : []),
     ...(filters.option_id ? [{label: options.find(o => o.id === filters.option_id)?.label ?? 'Option', onClear: () => set({option_id: '', class_id: ''})}] : []),
     ...(filters.class_id ? [{label: classes.find(c => c.id === filters.class_id)?.label ?? 'Classe', onClear: () => set({class_id: ''})}] : []),
@@ -59,6 +62,7 @@ export function StudentDirectoryPro({token, schoolName, classes, filters, setFil
     <MobileFilters title="Filtrer les élèves" inlineClassName="kp-filters" chips={studentChips} onClearAll={() => setFilters({q: filters.q})}
       resultLabel={loading ? 'Voir les élèves' : `Voir ${students.length}${hasMore ? '+' : ''} élève${students.length > 1 ? 's' : ''}`}>
 
+      <label><span>Liste</span><select value={filters.kind ?? ''} onChange={e => set({kind: e.target.value as StudentFilters['kind']})}><option value="">Tous les élèves</option>{Object.entries(KIND_FR).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
       <label><span>Section</span><select value={filters.section_id ?? ''} onChange={e => set({section_id: e.target.value, class_id: '', option_id: e.target.value && secs.find(s => s.id === e.target.value)?.code !== 'SECONDAIRE' ? '' : filters.option_id})}>
         {secs.length>1&&<option value="">Toutes les sections autorisées</option>}{secs.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}</select></label>
       {optionChoices.length > 0 && <label><span>Option</span><select value={filters.option_id ?? ''} onChange={e => set({option_id: e.target.value, class_id: ''})}><option value="">Toutes</option>{optionChoices.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}</select></label>}

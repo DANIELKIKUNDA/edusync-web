@@ -75,7 +75,7 @@
 .ff-total b{font-size:16px;color:#101828}
 .ff-total b.ok{color:#067647}
 .ff-total b.due{color:#b42318}
-.ff-paybar{grid-column:1/-1;height:8px;border-radius:999px;background:#eaecf0;overflow:hidden}
+.ff-total>.ff-paybar{display:block;padding:0;border:0;background:#eaecf0;border-radius:999px;grid-column:1/-1;height:8px;border-radius:999px;background:#eaecf0;overflow:hidden}
 .ff-paybar i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#12b76a,#079455)}
 .ff-total small{grid-column:1/-1;font-size:12px;color:#475467}
 .ff-alert{display:flex;gap:8px;align-items:flex-start;margin:8px 0 0;padding:10px 12px;border-radius:10px;background:#fef3f2;color:#b42318;font-size:12.5px;font-weight:600}
@@ -115,3 +115,7 @@
 .familyMergeManual{display:grid;gap:10px;margin-top:14px;padding-top:12px;border-top:1px solid #e4e7ec}
 .familyMergeManual li{display:flex;gap:8px;justify-content:space-between;align-items:center}
 @media (max-width:480px){.familyMergeGroup li{grid-template-columns:1fr}.familyMergeMain,.familyMergeKeep{min-height:auto}}
+/* Families shown in the directory (2026-12-19) */
+.familyScopes{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.familyScopes button{flex:none;min-height:44px;padding:0 14px;border:1px solid var(--es-line,#d0d5dd);border-radius:99px;background:var(--es-surface,#fff);color:inherit;font:inherit;font-size:14px;font-weight:650;cursor:pointer}
+.familyScopes button[aria-pressed=true]{border-color:var(--es-brand,#0f4fbf);background:var(--es-brand-soft,#ecf2ff);color:var(--es-brand,#0f4fbf)}

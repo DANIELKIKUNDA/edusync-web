@@ -26,6 +26,15 @@ seulement comme « compilation » pour le support.
 - Un mois qui n’a pas commencé ne peut pas être retenu ; juin, dû à l’inscription, n’est jamais proposé d’office.
 
 ### Corrigé
+- **Élèves & inscriptions : chaque carte ouvre exactement ce qu’elle compte.** « Enfants d’agents » ouvrait tous les élèves,
+  « Contacts à compléter » toutes les familles, « Nouvelles inscriptions » et « Réinscriptions » l’historique ; certains
+  chiffres mélangeaient les années. Le chiffre et la liste ont maintenant une seule définition, aussi sans internet, et les
+  pourcentages portent sur toute l’école (ils étaient calculés sur les 50 premiers noms).
+- **Fiche d’un élève et fiche d’une famille** : au centre de l’écran, en onglets, avec des mots simples. La fiche dit ce qui
+  manque et propose « Compléter » ; les montants se lisent d’un coup d’œil ; on passe de l’enfant à sa famille et retour ;
+  un enfant inscrit deux années n’y figure plus deux fois.
+- **Contact d’une famille** : aucun écran ne permettait de le compléter. Un petit formulaire le fait dans la fiche ; la
+  famille quitte seule la liste « Contacts à compléter ».
 - **Fiche d’un agent** : elle s’ouvre au centre de l’écran, au-dessus de tout, avec des textes lisibles ; plein écran sur
   téléphone. Elle se cachait sous la barre du haut. L’onglet « Enfants » est refait : à payer, déjà réglé,
   reste, et les mois déjà retenus.

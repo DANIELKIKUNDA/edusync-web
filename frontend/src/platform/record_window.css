@@ -1,0 +1,57 @@
+/* Record window (agent, pupil, family): in the middle of the screen, above the whole application (2026-12-19). */
+.drawerBackdrop.rw-backdrop{position:fixed;inset:0;z-index:1000;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);place-content:normal;place-items:center;padding:24px;background:rgba(14,26,43,.5)}
+.rw-card{display:flex;flex-direction:column;width:min(820px,100%);height:min(720px,calc(100dvh - 48px));overflow:hidden;border-radius:18px;background:var(--es-surface,#fff);color:var(--es-ink,#14213d);box-shadow:0 28px 80px rgba(9,24,48,.32);animation:rw-in .18s ease-out}
+/* « Modifier » opens above the record, not behind it. */
+.drawerBackdrop.rw-backdrop~.nestedModal{position:fixed;inset:0;z-index:1010;display:grid;grid-template-columns:minmax(0,1fr);place-items:center;padding:24px!important;border:0;border-radius:0;box-shadow:none;background:rgba(14,26,43,.5)}
+.drawerBackdrop.rw-backdrop~.nestedModal>form{width:min(820px,100%);max-height:100%;padding:20px;box-sizing:border-box;overflow:auto;border-radius:17px;background:var(--es-surface,#fff)}
+@keyframes rw-in{from{opacity:0;transform:translateY(10px)}}
+.rw-head{flex:none;display:flex;align-items:center;gap:14px;padding:18px 20px 14px}
+.rw-avatar{flex:none;display:grid;place-items:center;width:52px;height:52px;border-radius:50%;background:var(--es-brand-soft,#ecf2ff);color:var(--es-brand,#0f4fbf);font-weight:800;font-size:18px}
+.rw-id{flex:1;min-width:0}.rw-id h2{margin:0;font-size:20px;line-height:1.25;overflow-wrap:anywhere}.rw-id p{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin:4px 0 0;font-size:14px;color:var(--es-ink-2,#3d4a63)}
+.rw-x{flex:none;display:grid;place-items:center;width:44px;height:44px;border:1px solid var(--es-line,#e4e8f0);border-radius:11px;background:transparent;color:inherit;cursor:pointer}
+.rw-actions{flex:none;display:flex;flex-wrap:wrap;gap:8px;padding:0 20px 14px}
+.rw-actions button{display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:0 14px;border:1px solid var(--es-line,#d5dce8);border-radius:10px;background:var(--es-surface,#fff);color:inherit;font-size:14px;font-weight:650;cursor:pointer}
+.rw-actions button:hover{background:var(--es-bg,#f4f6fa)}.rw-actions .dangerText{color:var(--es-bad,#b42318)}
+.rw-tabs{flex:none;display:flex;gap:4px;padding:0 20px;border-bottom:1px solid var(--es-line,#e4e8f0);overflow-x:auto}
+.rw-tabs button{flex:none;min-height:46px;padding:0 12px;border:0;border-bottom:3px solid transparent;background:none;color:var(--es-ink-2,#3d4a63);font-size:14.5px;font-weight:650;cursor:pointer}
+.rw-tabs button[aria-selected=true]{border-color:var(--es-brand,#0f4fbf);color:var(--es-brand,#0f4fbf)}
+.rw-body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:18px 20px 24px;font-size:14px}
+.rw-body .profileFacts{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px}
+.rw-body .profileFacts>div{padding:12px 14px;border:1px solid var(--es-line,#e4e8f0);border-radius:11px;background:transparent}
+.rw-body :is(small,p){font-size:13px!important}.rw-body b{font-size:14.5px!important;overflow-wrap:anywhere}
+/* Any dialog opened from the record appears above it. */
+.drawerBackdrop.rw-backdrop~.es-modal-backdrop{z-index:1010}
+.rw-body .drawerSubtitle{margin:20px 0 8px;font-size:15px}.rw-body .drawerSubtitle:first-child{margin-top:0}
+.rw-empty{margin:0;padding:14px;border-radius:11px;background:var(--es-bg,#f4f6fa);color:var(--es-ink-2,#3d4a63)}
+.rw-list{list-style:none;margin:0;padding:0;border:1px solid var(--es-line,#e4e8f0);border-radius:12px;overflow:hidden}
+.rw-list li+li{border-top:1px solid var(--es-line,#e4e8f0)}
+.rw-list li>*{display:flex;align-items:center;gap:12px;width:100%;min-height:58px;padding:9px 14px;border:0;background:none;color:inherit;font:inherit;text-align:left;box-sizing:border-box}
+.rw-list button{cursor:pointer}.rw-list button:hover{background:var(--es-bg,#f4f6fa)}
+.rw-list i{flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:var(--es-brand-soft,#ecf2ff);color:var(--es-brand,#0f4fbf);font-style:normal;font-size:13px;font-weight:800}
+.rw-list span{flex:1;display:grid;min-width:0}.rw-list em{flex:none;padding:4px 10px;border-radius:99px;background:var(--es-brand-soft,#ecf2ff);color:var(--es-brand,#0f4fbf);font-style:normal;font-size:13px;font-weight:700}
+.rw-body :is(table){width:100%;font-size:14px}.rw-body .studentFinanceBox{overflow-x:auto}
+.rw-card :is(button,input,select,summary):focus-visible{outline:3px solid var(--es-focus,#7aa7ff);outline-offset:-2px}
+/* Form written inside the record. */
+.rw-body b.rw-missing{font-weight:500;font-style:italic;color:var(--es-ink-3,#667085)}
+.rw-form>div:first-of-type{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.rw-form label{display:grid;gap:5px;font-size:14px;font-weight:650}.rw-form label.wide{grid-column:1/-1}
+.rw-form :is(input,select){width:100%;min-height:46px;padding:0 12px;box-sizing:border-box;border:1px solid var(--es-line,#c9d2e0);border-radius:10px;background:var(--es-surface,#fff);color:inherit;font:inherit;font-size:16px;font-weight:500}
+.rw-formEnd{display:flex;justify-content:flex-end;gap:10px;margin-top:16px}.rw-formEnd button{min-height:46px}.rw-body .rw-error{margin:12px 0 0;padding:11px 13px;border-radius:10px;background:#fef1f0;color:#8f1d13;font-size:14px!important;font-weight:600}
+.drawerBackdrop.rw-backdrop~.nestedModal :is(label,p,input,select){font-size:14.5px!important}
+/* Comfort of reading and of use (owner, 2026-12-19). */
+.rw-id p em{padding:4px 10px!important;font-size:13px!important;font-weight:700;line-height:1.2}
+.rw-more{position:relative}.rw-more summary{display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:0 14px;box-sizing:border-box;border:1px solid var(--es-line,#d5dce8);border-radius:10px;font-size:14px;font-weight:650;cursor:pointer;list-style:none}
+.rw-more summary::-webkit-details-marker{display:none}.rw-more summary:hover,.rw-more[open] summary{background:var(--es-bg,#f4f6fa)}
+.rw-more>div{position:absolute;z-index:3;top:calc(100% + 6px);left:0;display:grid;width:min(290px,calc(100vw - 28px));padding:6px;box-sizing:border-box;border:1px solid var(--es-line,#d5dce8);border-radius:13px;background:var(--es-surface,#fff);box-shadow:0 16px 40px rgba(9,24,48,.22)}
+.rw-more>div button{display:grid;gap:1px;min-height:52px;padding:8px 12px;border:0;border-radius:9px;background:none;text-align:left}.rw-more small{font-size:13px;font-weight:500;color:var(--es-ink-2,#3d4a63)}
+.rw-note{display:flex;align-items:center;gap:16px;margin-bottom:16px;padding:14px;border:1px solid var(--es-line,#e4e8f0);border-radius:12px;background:var(--es-bg,#f6f8fc)}.rw-note>div{flex:1;min-width:0}.rw-note p{margin:3px 0 9px;color:var(--es-ink-2,#3d4a63)}
+.rw-note i{display:block;height:7px;border-radius:99px;background:var(--es-line,#dfe5ef);overflow:hidden}.rw-note i>b{display:block;height:100%;border-radius:99px;background:var(--es-brand,#0f4fbf)}
+.rw-note button{flex:none;min-height:44px;padding:0 16px;border:0;border-radius:10px;background:var(--es-brand,#0f4fbf);color:#fff;font:inherit;font-weight:700;cursor:pointer}
+.rw-list strong{flex:none;font-size:14.5px}.rw-list strong.due{color:var(--es-bad,#b42318)}.rw-list strong.ok{color:var(--es-good,#0c7a3d)}.rw-fees{margin-top:12px}
+.rw-call{flex:none;display:inline-grid;place-items:center;min-height:44px;padding:0 14px;border:1px solid var(--es-line,#d5dce8);border-radius:10px;color:var(--es-brand,#0f4fbf);font-weight:700;text-decoration:none}
+.rw-body>.rw-list+button,.rw-body>.rw-list+:not(h4){margin-top:14px}
+@media(max-width:720px){
+  .drawerBackdrop.rw-backdrop{padding:0}.rw-card{width:100%;height:100dvh;border-radius:0}.rw-head{padding:14px 14px 12px}.rw-id h2{font-size:18px}
+  .rw-actions{padding:0 14px 12px}.rw-body .profileFacts{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.rw-body .profileFacts>div{padding:9px 11px}.rw-form>div:first-of-type{grid-template-columns:minmax(0,1fr)}.rw-formEnd button{flex:1}.rw-note{flex-wrap:wrap}.rw-note button{width:100%}.rw-tabs{padding:0 14px}.rw-body{padding:14px 14px calc(24px + env(safe-area-inset-bottom))}
+  .drawerBackdrop.rw-backdrop~.nestedModal{padding:0!important;place-items:stretch!important}.drawerBackdrop.rw-backdrop~.nestedModal>form{border-radius:0}
+}
+@media(prefers-reduced-motion:reduce){.rw-card{animation:none}}

@@ -1,4 +1,4 @@
-/* « Retenues du mois » and the agent record (2026-12-19). Own names: the older drawer rules never apply here. */
+/* « Retenues du mois » and the children of an agent (2026-12-19). */
 .pm{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;max-width:920px;width:100%;margin:0 auto;color:var(--es-ink,#14213d)}
 .pm small{font-size:13px;color:var(--es-ink-2,#3d4a63)}
 .pm-card{background:var(--es-surface,#fff);border:1px solid var(--es-line,#e4e8f0);border-radius:14px;padding:16px}
@@ -32,29 +32,8 @@
 .pm-settled summary{min-height:28px;font-weight:700;font-size:14px;cursor:pointer}.pm-settled ul{list-style:none;margin:8px 0 0;padding:0}
 .pm-settled li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:9px 0;border-top:1px solid var(--es-line,#e4e8f0)}.pm-settled li>span{display:grid}
 .pm-foot{margin:0;font-size:13px;color:var(--es-ink-2,#3d4a63)}
-.pm :is(button,input,summary):focus-visible,.sf-card :is(button,input):focus-visible{outline:3px solid var(--es-focus,#7aa7ff);outline-offset:2px}
+.pm :is(button,input,summary):focus-visible{outline:3px solid var(--es-focus,#7aa7ff);outline-offset:2px}
 
-/* The agent record: a window in the middle of the screen, above the whole application. */
-.drawerBackdrop.sf-backdrop{position:fixed;inset:0;z-index:1000;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);place-content:normal;place-items:center;padding:24px;background:rgba(14,26,43,.5)}
-.sf-card{display:flex;flex-direction:column;width:min(820px,100%);height:min(720px,calc(100dvh - 48px));overflow:hidden;border-radius:18px;background:var(--es-surface,#fff);color:var(--es-ink,#14213d);box-shadow:0 28px 80px rgba(9,24,48,.32);animation:sf-in .18s ease-out}
-/* « Modifier » opens above the record, not behind it. */
-.drawerBackdrop.sf-backdrop~.modalBackdrop.nestedModal{position:fixed;inset:0;z-index:1010;display:grid;grid-template-columns:minmax(0,1fr);place-items:center;padding:24px!important;border:0;border-radius:0;box-shadow:none;background:rgba(14,26,43,.5)}
-.drawerBackdrop.sf-backdrop~.modalBackdrop.nestedModal>form{width:min(820px,100%);max-height:100%}
-@keyframes sf-in{from{opacity:0;transform:translateY(10px)}}
-.sf-head{flex:none;display:flex;align-items:center;gap:14px;padding:18px 20px 14px}
-.sf-avatar{flex:none;display:grid;place-items:center;width:52px;height:52px;border-radius:50%;background:var(--es-brand-soft,#ecf2ff);color:var(--es-brand,#0f4fbf);font-weight:800;font-size:18px}
-.sf-id{flex:1;min-width:0}.sf-id h2{margin:0;font-size:20px;line-height:1.25;overflow-wrap:anywhere}.sf-id p{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin:4px 0 0;font-size:14px;color:var(--es-ink-2,#3d4a63)}
-.sf-x{flex:none;display:grid;place-items:center;width:44px;height:44px;border:1px solid var(--es-line,#e4e8f0);border-radius:11px;background:transparent;color:inherit;cursor:pointer}
-.sf-actions{flex:none;display:flex;flex-wrap:wrap;gap:8px;padding:0 20px 14px}
-.sf-actions button{display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:0 14px;border:1px solid var(--es-line,#d5dce8);border-radius:10px;background:var(--es-surface,#fff);color:inherit;font-size:14px;font-weight:650;cursor:pointer}
-.sf-actions button:hover{background:var(--es-bg,#f4f6fa)}.sf-actions .dangerText{color:var(--es-bad,#b42318)}
-.sf-tabs{flex:none;display:flex;gap:4px;padding:0 20px;border-bottom:1px solid var(--es-line,#e4e8f0);overflow-x:auto}
-.sf-tabs button{flex:none;min-height:46px;padding:0 12px;border:0;border-bottom:3px solid transparent;background:none;color:var(--es-ink-2,#3d4a63);font-size:14.5px;font-weight:650;cursor:pointer}
-.sf-tabs button[aria-selected=true]{border-color:var(--es-brand,#0f4fbf);color:var(--es-brand,#0f4fbf)}
-.sf-body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:18px 20px 24px;font-size:14px}
-.sf-body .profileFacts{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px}
-.sf-body .profileFacts>div{padding:12px 14px;border:1px solid var(--es-line,#e4e8f0);border-radius:11px;background:transparent}
-.sf-body :is(small,p){font-size:13px!important}.sf-body b{font-size:14.5px!important;overflow-wrap:anywhere}
 /* Children of the agent. */
 .staffChildren{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
 .sc-card{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:16px;border:1px solid var(--es-line,#e4e8f0);border-radius:14px}
@@ -70,11 +49,7 @@
 .sc-amount{width:140px;text-align:right}.sc-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}.sc-fields label{display:grid;gap:5px;font-size:14px;font-weight:600}
 .sc-form input:not([type=checkbox]){min-height:44px;padding:8px 10px;border:1px solid var(--es-line,#c9d2e0);border-radius:9px;background:var(--es-surface,#fff);color:inherit;font-size:16px;box-sizing:border-box}
 @media(max-width:720px){
-  .drawerBackdrop.sf-backdrop{padding:0}.sf-card{width:100%;height:100dvh;border-radius:0}.sf-head{padding:14px 14px 12px}.sf-id h2{font-size:18px}
-  .sf-actions{padding:0 14px 12px;flex-wrap:nowrap;overflow-x:auto}.sf-actions button{flex:none}.sf-tabs{padding:0 14px}.sf-body{padding:14px 14px calc(24px + env(safe-area-inset-bottom))}
-  .drawerBackdrop.sf-backdrop~.modalBackdrop.nestedModal{padding:0!important;place-items:stretch!important}.drawerBackdrop.sf-backdrop~.modalBackdrop.nestedModal>form{border-radius:0}
   .sc-card{padding:14px}.sc-actions .pm-btn{flex:1 1 100%}
   .pm-row{flex-wrap:wrap;gap:0 12px;padding:8px 12px 2px}.pm-row label{flex:1 1 100%}.pm-row .pm-amount,.pm-row .pm-edit{margin-left:34px}.pm-agent-head{padding:6px 12px}
   .pm-bar{bottom:calc(76px + env(safe-area-inset-bottom));flex-direction:column;align-items:stretch;gap:8px}.pm-done{flex-direction:column;align-items:stretch}
 }
-@media(prefers-reduced-motion:reduce){.sf-card{animation:none}}

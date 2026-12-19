@@ -34,6 +34,17 @@ def _student_scope_where(scopes: tuple[tuple[str, str | None], ...], *, alias: s
     return f"EXISTS (SELECT 1 FROM enrollments e JOIN school_classes sc ON sc.id=e.class_id JOIN school_sections ss ON ss.id=sc.section_id WHERE e.school_id={alias}.school_id AND e.student_id={alias}.id AND e.status<>'CANCELLED' AND ({' OR '.join(clauses)}))", params
 
 
+# Owner, 2026-12-19: a card of « Élèves & inscriptions » opens exactly the pupils it counts. The card (summary) and its list
+# (list_students) share this single definition, on the enrollment « e » of the consulted year and the pupil « s ».
+STUDENT_KINDS = {
+    "NEW": "e.enrollment_kind IN ('NEW','TRANSFER_IN')",
+    "REENROLLMENT": "e.enrollment_kind='REENROLLMENT'",
+    "STAFF_CHILD": "EXISTS(SELECT 1 FROM staff_student_links slk WHERE slk.school_id=s.school_id AND slk.student_id=s.id AND slk.active)",
+    "MOVED": "s.status IN ('ABANDON','TRANSFERRED')",
+    "TO_COMPLETE": "s.status='ACTIVE' AND s.profile_completeness<80",
+}
+
+
 def _bind_scope(stmt, params: dict[str, Any]):
     if "scope_sections" in params:
         stmt = stmt.bindparams(bindparam("scope_sections", expanding=True))
@@ -91,7 +102,16 @@ class PostgresSchoolingRepository:
         for i,(k,v) in enumerate(patch.items()): sets.append(f"{k}=:p{i}");args[f"p{i}"]=v
         r=self.connection.execute(text(f"UPDATE families SET {','.join(sets)} WHERE school_id=:sid AND id=:id AND version=:expected RETURNING *"),args).first()
         if not r: raise OptimisticConcurrencyError("Foyer modifié par un autre utilisateur")
-        return _row(r)
+        out=_row(r)
+        if 'contact_status' not in patch and self.complete_contact(school_id,family_id): out['contact_status']='COMPLETE'
+        return out
+
+    def complete_contact(self, school_id:UUID, family_id:UUID) -> bool:
+        """Same rule as at enrollment: a named responsible and a phone or an e-mail. Nobody has to tick « complet » (2026-12-19)."""
+        return self.connection.execute(text("""UPDATE families f SET contact_status='COMPLETE' WHERE f.school_id=:sid AND f.id=:id AND f.contact_status='TO_COMPLETE'
+          AND EXISTS(SELECT 1 FROM family_guardians fg JOIN guardians g ON g.school_id=fg.school_id AND g.id=fg.guardian_id
+                     WHERE fg.school_id=f.school_id AND fg.family_id=f.id AND fg.active AND COALESCE(NULLIF(btrim(f.phone),''),NULLIF(btrim(f.email),''),NULLIF(btrim(g.phone),''),NULLIF(btrim(g.email),'')) IS NOT NULL)
+          RETURNING f.id"""),{"sid":school_id,"id":family_id}).first() is not None
 
     def create_guardian(self, guardian: Guardian) -> dict[str, Any]:
         r=self.connection.execute(text("""INSERT INTO guardians(id,school_id,full_name,phone,normalized_phone,email,address,occupation,notes,version)
@@ -225,6 +245,7 @@ class PostgresSchoolingRepository:
             JOIN school_sections ss_child ON ss_child.id=sc_child.section_id
             WHERE e1.school_id=s.school_id AND e1.student_id=s.id
               AND e1.status<>'CANCELLED' AND {enrollment_where}
+            ORDER BY e1.enrolled_on DESC LIMIT 1
           ) e ON true
           LEFT JOIN school_classes sc ON sc.id=e.class_id LEFT JOIN school_sections ss ON ss.id=sc.section_id
           WHERE s.school_id=:sid AND s.family_id=:fid AND {student_where}
@@ -295,7 +316,7 @@ class PostgresSchoolingRepository:
         stmt=_bind_scope(text(f"SELECT s.id FROM students s WHERE s.school_id=:sid AND {where}"),params)
         return {r[0] for r in self.connection.execute(stmt,{"sid":school_id,**params}).all()}
 
-    def list_students(self, school_id:UUID, *, scopes:tuple[tuple[str,str|None],...], q:str|None=None, class_id:UUID|None=None, status:str|None=None, academic_year_id:UUID|None=None, section_id:UUID|None=None, gender:str|None=None, all_years:bool=False, limit:int=200, offset:int=0, option_id:UUID|None=None)->list[dict[str,Any]]:
+    def list_students(self, school_id:UUID, *, scopes:tuple[tuple[str,str|None],...], q:str|None=None, class_id:UUID|None=None, status:str|None=None, academic_year_id:UUID|None=None, section_id:UUID|None=None, gender:str|None=None, all_years:bool=False, limit:int=200, offset:int=0, option_id:UUID|None=None, kind:str|None=None)->list[dict[str,Any]]:
         where,params=_student_scope_where(scopes);conditions=["s.school_id=:sid",where];args={"sid":school_id,**params}
         # The selected enrollment itself must be authorized. Otherwise a
         # pupil visible through one section can reveal a newer enrollment
@@ -329,6 +350,7 @@ class PostgresSchoolingRepository:
         # Directory filtered by Humanités option (students module pass 2026-10-25, Desktop parity of the class filters).
         if option_id:conditions.append("sc.option_id=:option_id");args['option_id']=option_id
         if status:conditions.append("s.status=:status");args['status']=status
+        if kind:conditions.append("("+STUDENT_KINDS[kind]+")")
         if gender in {'M','F'}:conditions.append("s.gender=:gender");args['gender']=gender
         stmt=text(f"""SELECT s.*,f.code family_code,f.display_name family_name,f.phone family_phone,f.contact_status,
           e.id enrollment_id,e.academic_year_id,e.class_id,e.status enrollment_status,e.enrollment_kind,e.enrolled_on,
@@ -481,19 +503,26 @@ class PostgresSchoolingRepository:
         return effective_date
 
     def summary(self, school_id:UUID, *, scopes:tuple[tuple[str,str|None],...])->dict[str,int]:
+        """The cards: pupils enrolled in the active year, inside the caller's sections — the same pupils as list_students."""
         where,params=_student_scope_where(scopes)
-        stmt=_bind_scope(text(f"""WITH visible AS (SELECT s.* FROM students s WHERE s.school_id=:sid AND {where})
+        clauses=[c for k,c in (("scope_sections","upper(ss.code) IN :scope_sections"),("scope_classes","upper(sc.code) IN :scope_classes")) if k in params]
+        enrollment_scope="TRUE" if any(t=="SCHOOL" for t,_ in scopes) else "("+" OR ".join(clauses)+")" if clauses else "FALSE"
+        flags=",".join(f"({sql}) AS is_{kind.lower()}" for kind,sql in STUDENT_KINDS.items())
+        stmt=_bind_scope(text(f"""WITH current AS (SELECT DISTINCT ON (s.id) s.id,s.family_id,s.status,{flags}
+              FROM students s JOIN enrollments e ON e.student_id=s.id AND e.school_id=s.school_id AND e.status<>'CANCELLED'
+              JOIN academic_years ay ON ay.id=e.academic_year_id AND ay.status='ACTIVE'
+              JOIN school_classes sc ON sc.id=e.class_id JOIN school_sections ss ON ss.id=sc.section_id
+             WHERE s.school_id=:sid AND {where} AND {enrollment_scope} ORDER BY s.id,e.enrolled_on DESC)
           SELECT count(*) total_students,count(*) FILTER(WHERE status='ACTIVE') active_students,
-            count(*) FILTER(WHERE status='ACTIVE' AND profile_completeness<80) profiles_to_complete,
+            count(*) FILTER(WHERE is_to_complete) profiles_to_complete,
             count(*) FILTER(WHERE status='ABANDON') abandoned,count(*) FILTER(WHERE status='TRANSFERRED') transferred,
-            (SELECT count(DISTINCT e.student_id) FROM enrollments e JOIN visible v ON v.id=e.student_id WHERE e.enrollment_kind IN ('NEW','TRANSFER_IN') AND e.status<>'CANCELLED') new_enrollments,
-            (SELECT count(DISTINCT e.student_id) FROM enrollments e JOIN visible v ON v.id=e.student_id WHERE e.enrollment_kind='REENROLLMENT' AND e.status<>'CANCELLED') reenrollments,
-            (SELECT count(DISTINCT v.family_id) FROM visible v) families,
-            (SELECT count(DISTINCT f.id) FROM families f JOIN visible v ON v.family_id=f.id WHERE f.contact_status='TO_COMPLETE') families_to_complete,
-            (SELECT count(DISTINCT fg.guardian_id) FROM family_guardians fg JOIN visible v ON v.family_id=fg.family_id WHERE fg.active) guardians,
-            (SELECT count(*) FROM (SELECT family_id FROM visible GROUP BY family_id HAVING count(*)>=5) x) large_family_candidates,
-            (SELECT count(DISTINCT sl.student_id) FROM staff_student_links sl JOIN visible v ON v.id=sl.student_id WHERE sl.active) staff_children
-          FROM visible"""),params)
+            count(*) FILTER(WHERE is_new) new_enrollments,count(*) FILTER(WHERE is_reenrollment) reenrollments,
+            count(DISTINCT family_id) families,
+            (SELECT count(*) FROM families f WHERE f.contact_status='TO_COMPLETE' AND f.id IN (SELECT family_id FROM current)) families_to_complete,
+            (SELECT count(DISTINCT fg.guardian_id) FROM family_guardians fg WHERE fg.active AND fg.family_id IN (SELECT family_id FROM current)) guardians,
+            (SELECT count(*) FROM (SELECT family_id FROM current GROUP BY family_id HAVING count(*)>=5) x) large_family_candidates,
+            count(*) FILTER(WHERE is_staff_child) staff_children
+          FROM current"""),params)
         r=self.connection.execute(stmt,{"sid":school_id,**params}).first()._mapping
         return {k:int(r[k] or 0) for k in r.keys()}
 
@@ -592,6 +621,7 @@ class PostgresSchoolingRepository:
         stmt=text(f"""SELECT f.*,
           (SELECT count(*) FROM students s WHERE s.school_id=f.school_id AND s.family_id=f.id AND {child_scope}) child_count,
           {enrolled_count_sql} enrolled_children,
+          (SELECT count(DISTINCT s.id) FROM students s JOIN enrollments e ON e.student_id=s.id AND e.school_id=s.school_id{enrollment_joins} JOIN academic_years ayc ON ayc.id=e.academic_year_id AND ayc.status='ACTIVE' WHERE s.school_id=f.school_id AND s.family_id=f.id AND {enrollment_scope} AND e.status<>'CANCELLED') current_children,
           (SELECT g.full_name FROM family_guardians fg JOIN guardians g ON g.id=fg.guardian_id WHERE fg.school_id=f.school_id AND fg.family_id=f.id AND fg.active ORDER BY fg.is_primary DESC,fg.created_at LIMIT 1) primary_responsible,
           (SELECT g.phone FROM family_guardians fg JOIN guardians g ON g.id=fg.guardian_id WHERE fg.school_id=f.school_id AND fg.family_id=f.id AND fg.active ORDER BY fg.is_primary DESC,fg.created_at LIMIT 1) primary_responsible_phone,
           (SELECT jsonb_agg(jsonb_build_object('id',g.id,'full_name',g.full_name,'phone',g.phone,'role',fg.role,'is_primary',fg.is_primary) ORDER BY fg.is_primary DESC) FROM family_guardians fg JOIN guardians g ON g.id=fg.guardian_id WHERE fg.school_id=f.school_id AND fg.family_id=f.id AND fg.active) guardians

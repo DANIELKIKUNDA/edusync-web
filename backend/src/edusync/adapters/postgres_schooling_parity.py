@@ -185,7 +185,9 @@ class PostgresSchoolingParityRepository:
             return int(self.c.execute(_bind_scope(text(sql), scope_params),
                                       {**args, **extra}).scalar_one() or 0)
         return {
-            "families": count(f"SELECT count(DISTINCT s.family_id) {base}"),
+            # the same families as the directory of the year, which this card opens (2026-12-19)
+            "families": count(f"""SELECT count(DISTINCT s.family_id) FROM enrollments e JOIN students s ON s.id=e.student_id {join_section}
+                WHERE e.school_id=:sid AND e.academic_year_id=:year AND e.status<>'CANCELLED' AND {where}"""),
             "large_eligible": count(f"""SELECT count(*) FROM
                 (SELECT s.family_id {base} GROUP BY s.family_id
                  HAVING count(DISTINCT s.id)>=:minimum) eligible""", minimum=minimum),
@@ -193,7 +195,7 @@ class PostgresSchoolingParityRepository:
                 FROM student_benefits sb JOIN students s ON s.id=sb.student_id
                 JOIN enrollments e ON e.student_id=s.id AND e.academic_year_id=sb.academic_year_id {join_section}
                 WHERE sb.school_id=:sid AND sb.academic_year_id=:year
-                AND sb.active AND {where}"""),
+                AND e.status='VALIDATED' AND sb.active AND {where}"""),
             "staff_children": count(f"""SELECT count(DISTINCT l.student_id)
                 FROM staff_student_links l JOIN students s ON s.id=l.student_id
                 JOIN enrollments e ON e.student_id=s.id {join_section}
