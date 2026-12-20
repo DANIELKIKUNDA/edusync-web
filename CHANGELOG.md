@@ -24,6 +24,10 @@ seulement comme « compilation » pour le support.
   situation » disparaît. Sur téléphone, les boutons se rangent deux par ligne.
 - La confirmation nomme l’action et l’élève (« Transférer l’élève », « Suspendre l’élève »…) au lieu de « Confirmer l’opération ».
 
+### Corrigé
+- **Saisie « une cote à la fois » :** une touche tapée à l’instant où le pavé apparaît n’est plus perdue (« 15 » pouvait
+  devenir « 5 » sur un appareil lent).
+
 ## [1.24.0] — 2026-12-19
 
 ### Ajouté
