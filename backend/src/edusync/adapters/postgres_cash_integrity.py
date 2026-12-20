@@ -388,16 +388,6 @@ class PostgresCashIntegrityRepository:
         return self.day_report(school_id, day)
 
     # ---------- session figures (individual sessions keep their own expected cash) ----------
-    def session_reversals(self, session_id) -> dict[str, str]:
-        rows = self.c.execute(text("SELECT currency, COALESCE(sum(amount),0) AS amount FROM finance_payment_reversals WHERE cash_session_id=:s GROUP BY currency"),
-                              {"s": str(session_id)}).mappings().all()
-        return {str(r["currency"]): str(r["amount"]) for r in rows}
-
-    def session_advance_funds(self, session_id) -> dict[str, str]:
-        rows = self.c.execute(text("SELECT currency, COALESCE(sum(amount),0) AS amount FROM finance_advance_funds WHERE cash_session_id=:s GROUP BY currency"),
-                              {"s": str(session_id)}).mappings().all()
-        return {str(r["currency"]): str(r["amount"]) for r in rows}
-
     def supervisor_reversals(self, school_id: UUID, day) -> dict[str, str]:
         rows = self.c.execute(text("""SELECT currency, COALESCE(sum(amount),0) AS amount FROM finance_payment_reversals
             WHERE school_id=:s AND business_date=COALESCE(CAST(:d AS date),CURRENT_DATE) AND cash_session_id IS NULL GROUP BY currency
