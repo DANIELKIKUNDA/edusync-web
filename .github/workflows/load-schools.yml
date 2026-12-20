@@ -1,7 +1,7 @@
 # Essai de charge « 120 écoles » (propriétaire, 20/12/2026 : « il faut essayer cette charge de plus de 100 écoles »).
 # Une base jetable sur un serveur GitHub temporaire : 120 écoles fictives de 500 élèves, puis 100, 200 et 400 personnes qui
 # travaillent en même temps. Jamais staging, jamais la production, aucune vraie donnée, aucun secret.
-# Deux réglages mesurés : 2 processus du serveur (la production actuelle) et 4.
+# Réglages comparés : celui de la production (2 processus, réserve de connexions par défaut) et d'autres réserves.
 # Rouge = paiement perdu ou doublé, données d'une autre école vues, ou essai inutilisable. La vitesse et les erreurs du
 # serveur sont dans le rapport, avec leur verdict.
 name: Essai de charge
@@ -35,13 +35,16 @@ concurrency:
 
 jobs:
   load:
-    name: Charge — 120 écoles, ${{ matrix.workers }} processus
+    name: Charge — 120 écoles, ${{ matrix.name }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        workers: ["2", "4"]
+        include:
+          - {name: production, workers: "2", pool: ""}
+          - {name: reserve-15, workers: "2", pool: "15,0"}
+          - {name: reserve-8, workers: "2", pool: "8,0"}
     env:
       CI: "true"
       PYTHONUTF8: "1"
@@ -54,6 +57,7 @@ jobs:
       EDUSYNC_CORS_ORIGINS: http://127.0.0.1:5380
       EDUSYNC_ACCESS_TOKEN_MINUTES: "60"
       WEB_CONCURRENCY: ${{ matrix.workers }}
+      LOAD_POOL: ${{ matrix.pool }}
       SCHOOLS: ${{ inputs.schools || '120' }}
       PUPILS: ${{ inputs.pupils || '500' }}
       STEPS: ${{ inputs.steps || '100,200,400' }}
@@ -98,7 +102,7 @@ jobs:
           PYTHONPATH: src
         run: |
           export EDUSYNC_JWT_SECRET="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
-          nohup python -m uvicorn edusync.bootstrap.app:create_app --factory --host 127.0.0.1 --port 58300 > "$RUNNER_TEMP/api.log" 2>&1 &
+          PYTHONPATH=src:../tools/ci nohup python -m uvicorn load_schools_app:create_app --factory --host 127.0.0.1 --port 58300 > "$RUNNER_TEMP/api.log" 2>&1 &
           for i in $(seq 1 60); do curl -fsS http://127.0.0.1:58300/health && exit 0; sleep 2; done
           tail -50 "$RUNNER_TEMP/api.log"; exit 1
       - name: Des centaines de personnes travaillent en même temps
@@ -117,6 +121,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: charge-${{ matrix.workers }}-processus
+          name: charge-${{ matrix.name }}
           path: ${{ runner.temp }}/charge/
           retention-days: 30

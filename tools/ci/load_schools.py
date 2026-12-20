@@ -47,6 +47,8 @@ paid: dict[tuple[int, str], dict] = {}        # (school, key) -> accepted paymen
 unknown: set[tuple[int, str]] = set()         # no clear answer (network, 5xx): the database may hold it or not
 problems: list[str] = []
 double = {"same_key": 0, "rival": 0}
+moments: list[tuple[float, float]] = []      # (when the answer came, ms) for the curve
+curve: list[dict] = []
 
 
 class Person:
@@ -61,7 +63,9 @@ class Person:
             code, body = r.status_code, r.text
         except httpx.HTTPError as e:
             code, body = 0, type(e).__name__
-        samples[st][screen].append(((time.perf_counter() - t) * 1000, code))
+        ms = (time.perf_counter() - t) * 1000
+        samples[st][screen].append((ms, code))
+        moments.append((time.monotonic(), ms))
         for m in set(MARK.findall(body)):
             if int(m) != self.school:
                 leaks.append(f"{screen} : l'école {self.school:03d} a reçu une donnée de l'école {m}")
@@ -221,6 +225,35 @@ def cpu() -> Counter:
     return out
 
 
+def machine() -> tuple[int, int]:
+    """(busy, total) processor ticks of the whole machine, finished processes included."""
+    if not Path("/proc/stat").exists():
+        return 0, 0
+    v = [int(x) for x in Path("/proc/stat").read_text().split("\n", 1)[0].split()[1:9]]
+    return sum(v) - v[3] - v[4], sum(v)
+
+
+async def watch(every: float = 5.0) -> None:
+    """One line every 5 seconds: speed, processors, and what the database connections are doing."""
+    engine = create_engine(URL, isolation_level="AUTOCOMMIT")
+    q = text("""SELECT count(*) FILTER (WHERE a.usename<>'edusync_owner') connexions, count(*) FILTER (WHERE a.usename<>'edusync_owner' AND a.state='active') actives,
+                  count(*) FILTER (WHERE a.usename<>'edusync_owner' AND a.state LIKE 'idle in%') en_attente_du_serveur,
+                  count(*) FILTER (WHERE a.wait_event_type='Lock') verrous, (SELECT sessions FROM pg_stat_database WHERE datname=current_database()) ouvertes
+                FROM pg_stat_activity a WHERE a.datname=current_database()""")
+    with engine.connect() as cx:
+        opened, (busy, total), begin = None, machine(), time.monotonic()
+        while True:
+            t = time.monotonic()
+            await asyncio.sleep(every)
+            row = dict((await asyncio.to_thread(lambda: cx.execute(q))).mappings().one())
+            b, n = machine()
+            ms = [m for when, m in moments if when >= t]
+            new = row.pop("ouvertes")
+            curve.append({"t": int(t - begin), "palier": stage["name"], "reponses": len(ms), "p50": pct(ms, .5), "p95": pct(ms, .95),
+                          "machine": round(100 * (b - busy) / max(1, n - total)), **row, "nouvelles": new - opened if opened is not None else 0})
+            opened, busy, total = new, b, n
+
+
 def crowd(acc: dict, size: int) -> list[tuple[str, int]]:
     """Who takes part: one account per role and per school; a role already complete leaves its place to another one."""
     count, people = Counter({r: 0 for r in acc["roles"]}), []
@@ -238,6 +271,7 @@ async def run(acc: dict, steps: list[int], seconds: int) -> tuple[list[dict], in
     people, info, ready, tasks, started, tried = crowd(acc, max(steps)), [], [], [], 0, 0
     stop = {"at": time.monotonic() + seconds * len(steps)}
     limits = httpx.Limits(max_connections=len(people) * 2, max_keepalive_connections=len(people) * 2)
+    watcher = asyncio.create_task(watch())
     async with httpx.AsyncClient(timeout=60, limits=limits) as client:
         for k, users in enumerate(steps):
             stage["name"] = str(users)
@@ -254,6 +288,9 @@ async def run(acc: dict, steps: list[int], seconds: int) -> tuple[list[dict], in
             spent, after = time.monotonic() - t, cpu()
             info.append({"users": users, "seconds": spent, "cpu": {x: round((after[x] - before[x]) / spent, 2) for x in after}})
             print(f"palier {users} terminé, {sum(map(len, samples[str(users)].values()))} demandes", flush=True)
+        if watcher.done():
+            problems.append(f"courbe interrompue : {watcher.exception()}")
+        watcher.cancel()
         with create_engine(URL).connect() as cx:
             for p in [x for x in ready if x.role != "secretaire"][:40]:
                 other = p.school % acc["schools"] + 1
@@ -312,9 +349,9 @@ def heavy_queries() -> list[dict]:
 
 def report(acc: dict, info: list[dict], tried: int, money: dict, queries: list[dict], out: Path) -> None:
     md = [f"# Essai de charge : {acc['schools']} écoles, {acc['schools'] * acc['pupils']} élèves",
-          f"Processus du serveur : {os.environ.get('WEB_CONCURRENCY', '1')} · machine : {os.cpu_count()} processeurs (le robot et la base y tournent aussi)", ""]
+          f"Processus du serveur : {os.environ.get('WEB_CONCURRENCY', '1')} · réserve de connexions : {os.environ.get('LOAD_POOL') or 'celle de la production (5 gardées, 10 en plus)'} · machine : {os.cpu_count()} processeurs (le robot et la base y tournent aussi)", ""]
     data = {"stages": [], "money": money, "leaks": leaks[:50], "problems": problems[:50], "refused": refused.most_common(30), "double": double,
-            "intrusions": tried, "queries": queries}
+            "intrusions": tried, "queries": queries, "curve": curve}
     for i in info:
         rows = []
         for name, v in samples[str(i["users"])].items():
@@ -337,6 +374,11 @@ def report(acc: dict, info: list[dict], tried: int, money: dict, queries: list[d
            "## Séparation des écoles", f"- essais d'intrusion : {tried} · données d'une autre école vues : {len(leaks)}", *[f"  - {x}" for x in leaks[:10]], "",
            "## Problèmes", *([f"- {x}" for x in problems[:20]] or ["- aucun"]), "", "## Refus reçus",
            *([f"- {v} × `{k}`" for k, v in refused.most_common(15)] or ["- aucun"]), ""]
+    if curve:
+        md += ["## La courbe, toutes les 5 secondes", "| Seconde | Palier | Réponses | Moitié | 95 % | Machine | Connexions | Actives | Attendent le serveur | Verrous | Nouvelles |",
+               "|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|",
+               *[f"| {x['t']} | {x['palier']} | {x['reponses']} | {x['p50']} | {x['p95']} | {x['machine']} % | {x['connexions']} | {x['actives']} | "
+                 f"{x['en_attente_du_serveur']} | {x['verrous']} | {x['nouvelles']} |" for x in curve], ""]
     if queries:
         md += ["## Les lectures les plus lourdes de la base", "| Total | Fois | Moyenne | Demande |", "|--:|--:|--:|---|",
                *[f"| {r['total']} s | {r['calls']} | {r['mean']} ms | `{r['q'][:160].replace('|', '/').replace('`', '')}` |" for r in queries[:15]], ""]
