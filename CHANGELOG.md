@@ -16,6 +16,12 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.25.2] — 2026-12-20
+
+### Modifié
+- **Caisse, « encaisser et garder le surplus en fonds anticipé »** : le code est rangé (règles, action, base de données
+  séparées). Rien ne change pour le caissier : mêmes montants, mêmes refus, mêmes reçus, même journal.
+
 ## [1.25.1] — 2026-12-20
 
 ### Corrigé
