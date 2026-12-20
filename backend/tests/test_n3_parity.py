@@ -119,7 +119,7 @@ def test_n3e_sequence_scope_and_consecutive_periods():
 
 
 def test_n3e_guidance_copies_desktop():
-    repo = read("backend/src/edusync/adapters/postgres_finance_checkout.py")
+    repo = read("backend/src/edusync/modules/finance_checkout/domain/guidance.py")
     assert "Aucune échéance actuellement exigible. Le prochain frais est futur." in repo
     assert "Le montant dépasse les frais sélectionnés ou actuellement exigibles" in repo
     router = read("backend/src/edusync/modules/finance_checkout/api/router.py")
