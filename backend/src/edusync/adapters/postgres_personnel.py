@@ -336,6 +336,14 @@ class PostgresPersonnelRepository:
         if row is None: raise OptimisticConcurrencyError("Affectation déjà clôturée, modifiée ou date invalide")
         return _row(row)
 
+    def change_status(self, school_id:UUID, staff_id:UUID, *, expected_version:int, from_status:str, status:str, effective_date:date, reason:str, actor_user_id:UUID) -> dict[str,Any]:
+        row=self.connection.execute(text("UPDATE staff_members SET status=:status WHERE school_id=:sid AND id=:id AND version=:expected RETURNING *"),
+            {"status":status,"sid":school_id,"id":staff_id,"expected":expected_version}).first()
+        if row is None: raise OptimisticConcurrencyError("Agent modifié par un autre utilisateur")
+        self.connection.execute(text("""INSERT INTO staff_status_history(school_id,staff_id,from_status,to_status,effective_date,reason,actor_user_id)
+            VALUES (:sid,:staff,:old,:new,:d,:reason,:actor)"""),{"sid":school_id,"staff":staff_id,"old":from_status,"new":status,"d":effective_date,"reason":reason,"actor":actor_user_id})
+        return _row(row)
+
     def exit_staff(self, school_id:UUID, staff_id:UUID, *, expected_version:int, effective_date:date, reason:str, actor_user_id:UUID) -> dict[str,Any]:
         reason=reason.strip()
         if not reason: raise ValueError("Motif de sortie obligatoire")

@@ -16,6 +16,12 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.25.14] — 2026-12-20
+
+### Modifié
+- **Personnel, rangement** : les règles qui décident qui peut affecter ou modifier un agent (section, classe, toute l’école)
+  sont écrites à part et testées seules ; les requêtes vivent dans les adaptateurs. Mêmes réponses, mêmes documents, mêmes droits.
+
 ## [1.25.13] — 2026-12-20
 
 ### Corrigé

@@ -39,7 +39,6 @@
   "modules/pedagogy/application/documents.py": 1,
   "modules/pedagogy/application/followup.py": 5,
   "modules/pedagogy/application/referential_loader.py": 9,
-  "modules/personnel/api/router.py": 13,
   "modules/platform/api/router.py": 54,
   "modules/platform/application/dashboard.py": 8,
   "modules/platform/application/identities_directory.py": 7,
