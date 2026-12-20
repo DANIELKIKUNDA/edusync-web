@@ -1,9 +1,26 @@
 from __future__ import annotations
+from contextlib import contextmanager
 from uuid import UUID
 from psycopg.rows import dict_row
 
+# The pupils of the year inside the actor's scope, settled ONCE (load test of 20/12/2026): joined charge by charge, the
+# class and the section were looked up again for each of the 10 000 charges of a school.
+_SCOPE_SQL="""scope AS MATERIALIZED (
+          SELECT e.id FROM enrollments e
+          JOIN school_classes sc ON sc.id=e.class_id AND sc.school_id=e.school_id
+          JOIN school_sections ss ON ss.id=sc.section_id AND ss.school_id=e.school_id
+          WHERE e.school_id=%s AND e.academic_year_id=%s AND {scope_sql})"""
+
 class PostgresFinanceRecoveryRepository:
     def __init__(self,conn): self.sa=conn; self.conn=conn.connection.driver_connection
+    @contextmanager
+    def whole_school_read(self):
+        """A read that goes through ALL the charges or payments of a school. Row security hides from PostgreSQL how many rows
+        a school has: it expects one and loops thousands of times. Told not to loop, it reads each table once. The setting
+        ends with the block (and with the transaction): the other reads of the request keep their own plan."""
+        self.conn.execute("SELECT set_config('enable_nestloop','off',true)")
+        yield
+        self.conn.execute("SELECT set_config('enable_nestloop','on',true)")
     def year(self,school_id:UUID,year_id:UUID|None):
         with self.conn.cursor(row_factory=dict_row) as c:
             if year_id:c.execute("SELECT id,label,start_date,end_date,status,enrollment_start FROM academic_years WHERE school_id=%s AND id=%s",(school_id,year_id))
@@ -31,19 +48,19 @@ class PostgresFinanceRecoveryRepository:
             if sections: parts.append('upper(ss.code)=ANY(%s)'); scope_args.append(sections)
             if classes: parts.append('upper(sc.code)=ANY(%s)'); scope_args.append(classes)
             scope_sql='('+' OR '.join(parts)+')' if parts else 'FALSE'
-        sql=f"""WITH base AS (
+        sql=f"""WITH {_SCOPE_SQL.format(scope_sql=scope_sql)}, settlements AS MATERIALIZED (
+          SELECT ns.charge_id,sum(ns.amount) amount FROM finance_noncash_settlements ns WHERE ns.school_id=%s
+             AND NOT EXISTS (SELECT 1 FROM finance_noncash_cancellations nc WHERE nc.settlement_id=ns.id) GROUP BY ns.charge_id
+        ), base AS (
           SELECT CASE WHEN fc.periodicity='MONTHLY' THEN COALESCE(fc.period_order,((EXTRACT(MONTH FROM fc.due_date)::int+3)%%12)+1,0) ELSE 100 END ord,
                  CASE WHEN fc.periodicity='MONTHLY' THEN COALESCE(fc.period_label,to_char(fc.due_date,'TMMonth'),'Autres') ELSE fc.label END month_label,
                  fc.enrollment_id,fc.effective_net_amount net_amount,fc.paid_amount,
                  fc.outside_cash_amount outside_cash,
                  -- N3-G (Desktop monthly_recovery_overview): non-cash settlements (payroll deductions) shown apart from cash
-                 COALESCE((SELECT sum(ns.amount) FROM finance_noncash_settlements ns WHERE ns.charge_id=fc.id
-                   AND NOT EXISTS (SELECT 1 FROM finance_noncash_cancellations nc WHERE nc.settlement_id=ns.id)),0) noncash
-          FROM finance_charge_effective fc JOIN enrollments e ON e.id=fc.enrollment_id
-          JOIN school_classes sc ON sc.id=e.class_id AND sc.school_id=e.school_id
-          JOIN school_sections ss ON ss.id=sc.section_id AND ss.school_id=e.school_id
-          WHERE fc.school_id=%s AND e.academic_year_id=%s AND fc.status='ACTIVE' AND fc.currency=%s
-            AND fc.effective_net_amount>0 AND {scope_sql}
+                 COALESCE(st.amount,0) noncash
+          FROM finance_charge_effective fc JOIN scope ON scope.id=fc.enrollment_id
+          LEFT JOIN settlements st ON st.charge_id=fc.id
+          WHERE fc.school_id=%s AND fc.status='ACTIVE' AND fc.currency=%s AND fc.effective_net_amount>0
         ), per_student AS (
           SELECT ord,month_label,enrollment_id,bool_and(paid_amount+outside_cash>=net_amount) settled,
                  sum(net_amount) expected,sum(paid_amount-noncash) cash_collected,sum(noncash) noncash,sum(outside_cash) outside_cash
@@ -60,8 +77,8 @@ class PostgresFinanceRecoveryRepository:
                  CASE WHEN expected>0 THEN round((cash_collected+noncash+outside_cash)*100/expected,1) ELSE 0 END recovery_rate,
                  CASE WHEN expected>0 THEN round(cash_collected*100/expected,1) ELSE 0 END cash_recovery_rate
           FROM agg ORDER BY ord,month_label"""
-        with self.conn.cursor(row_factory=dict_row) as c:
-            c.execute(sql,(school_id,year_id,currency,*scope_args));return [dict(r) for r in c.fetchall()]
+        with self.whole_school_read(),self.conn.cursor(row_factory=dict_row) as c:
+            return [dict(r) for r in c.execute(sql,(school_id,year_id,*scope_args,school_id,school_id,currency)).fetchall()]
 
     def remaining_by_fee(self,school_id,year_id,currency='CDF',*,scopes=()):
         """« Reste à recouvrer » split by fee type (owner, 2026-11-29: « bien répartir par type de frais », minerval / frais
@@ -76,7 +93,8 @@ class PostgresFinanceRecoveryRepository:
             if sections: parts.append('upper(ss.code)=ANY(%s)'); scope_args.append(sections)
             if classes: parts.append('upper(sc.code)=ANY(%s)'); scope_args.append(classes)
             scope_sql='('+' OR '.join(parts)+')' if parts else 'FALSE'
-        sql=f"""SELECT ft.id fee_type_id,COALESCE(ft.label,fc.label) fee,sum(fc.effective_net_amount) expected,
+        sql=f"""WITH {_SCOPE_SQL.format(scope_sql=scope_sql)}
+          SELECT ft.id fee_type_id,COALESCE(ft.label,fc.label) fee,sum(fc.effective_net_amount) expected,
                  sum(fc.paid_amount+fc.outside_cash_amount) regularized,
                  sum(greatest(fc.effective_net_amount-fc.paid_amount-fc.outside_cash_amount,0)) remaining,
                  sum(greatest(fc.effective_net_amount-fc.paid_amount-fc.outside_cash_amount,0)) FILTER (WHERE
@@ -84,15 +102,12 @@ class PostgresFinanceRecoveryRepository:
                     AND date_trunc('month',fc.due_date)<date_trunc('month',CURRENT_DATE))
                    OR (fc.periodicity<>'MONTHLY' AND (fc.due_date IS NULL OR fc.due_date<=CURRENT_DATE))) overdue,
                  count(DISTINCT fc.enrollment_id) FILTER (WHERE fc.effective_net_amount>fc.paid_amount+fc.outside_cash_amount) debtors
-          FROM finance_charge_effective fc JOIN enrollments e ON e.id=fc.enrollment_id
-          JOIN school_classes sc ON sc.id=e.class_id AND sc.school_id=e.school_id
-          JOIN school_sections ss ON ss.id=sc.section_id AND ss.school_id=e.school_id
+          FROM finance_charge_effective fc JOIN scope ON scope.id=fc.enrollment_id
           LEFT JOIN fee_types ft ON ft.id=fc.fee_type_id
-          WHERE fc.school_id=%s AND e.academic_year_id=%s AND fc.status='ACTIVE' AND fc.currency=%s
-            AND fc.effective_net_amount>0 AND {scope_sql}
+          WHERE fc.school_id=%s AND fc.status='ACTIVE' AND fc.currency=%s AND fc.effective_net_amount>0
           GROUP BY ft.id,COALESCE(ft.label,fc.label) ORDER BY remaining DESC,fee"""
-        with self.conn.cursor(row_factory=dict_row) as c:
-            c.execute(sql,(school_id,year_id,currency,*scope_args))
+        with self.whole_school_read(),self.conn.cursor(row_factory=dict_row) as c:
+            c.execute(sql,(school_id,year_id,*scope_args,school_id,currency))
             return [{k:(str(v) if k not in ('fee','debtors') else v) for k,v in dict(r).items()} for r in c.fetchall() if (r['remaining'] or 0)>0]
 
     def classes(self,school_id,year_id):

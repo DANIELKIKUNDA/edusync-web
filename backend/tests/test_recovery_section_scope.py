@@ -100,8 +100,10 @@ def test_monthly_chart_uses_explicit_finance_scope(scopes, condition, section_ar
     class Cursor:
         def execute(self, sql, params):
             assert condition in sql
-            assert params[3:] == section_args
+            assert params[2:-3] == section_args  # the scope comes first: school, year, scope, then school, school, currency
             assert "GROUP BY ord,month_label,enrollment_id" in sql
+
+            return self
 
         def fetchall(self):
             return []
@@ -110,5 +112,5 @@ def test_monthly_chart_uses_explicit_finance_scope(scopes, condition, section_ar
     def cursor(**_):
         yield Cursor()
 
-    repo = PostgresFinanceRecoveryRepository(SimpleNamespace(connection=SimpleNamespace(driver_connection=SimpleNamespace(cursor=cursor))))
+    repo = PostgresFinanceRecoveryRepository(SimpleNamespace(connection=SimpleNamespace(driver_connection=SimpleNamespace(cursor=cursor, execute=lambda sql: None))))
     assert repo.monthly(uuid4(), YEAR["id"], "CDF", scopes=scopes) == []

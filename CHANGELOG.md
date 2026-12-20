@@ -16,6 +16,13 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.25.1] — 2026-12-20
+
+### Corrigé
+- **Le tableau de bord financier et le « Recouvrement du mois » s’ouvrent plus vite**, surtout quand beaucoup de personnes
+  travaillent en même temps ou quand l’école a des retenues sur salaire. Les chiffres sont les mêmes, au franc près.
+- Le serveur garde ses connexions à la base ouvertes au lieu d’en rouvrir à chaque affluence.
+
 ## [1.25.0] — 2026-12-20
 
 ### Ajouté
