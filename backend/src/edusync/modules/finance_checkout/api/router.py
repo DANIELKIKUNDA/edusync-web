@@ -183,9 +183,7 @@ def family_collect(body:FamilyBasketBody,idempotency_key:str|None=Header(None,al
 @router.get('/family-baskets/{basket_id}')
 def family_basket(basket_id:UUID,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
  need(actor,'finance.receipts.read')
- with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
-  try:return PostgresFinanceCheckoutRepository(conn).family_basket(actor.school_id,basket_id)
-  except Exception as e:raise HTTPException(404,'Panier introuvable') from e
+ with _receipt_documents(services,actor) as documents:return documents.basket(basket_id)
 @router.get('/old-debts/{student_id}')
 def old_debts(student_id:UUID,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
  need(actor,'finance.old_debt.read');need_pupil(services,actor,'finance.old_debt.read',student_id=student_id)
@@ -208,129 +206,60 @@ def sell_product(body:ProductSaleBody,idempotency_key:str|None=Header(None,alias
 
 
 # --- Receipts: printing is a separate, audited action after the payment commit (Point 5B) -------------
+from contextlib import contextmanager
 from fastapi.responses import Response
-from edusync.modules.finance_checkout.application.receipts import receipt_pdf
+from edusync.adapters.postgres_receipts import PlatformCashiers,PostgresPrintQueue,PostgresReceiptReader
+from edusync.modules.finance_checkout.application.receipt_queries import ReceiptDocuments,own_receipts_only
+from edusync.modules.finance_checkout.application.receipt_queue import ChangeReceiptStatus,ReceiptQueueHandler
+from edusync.modules.finance_checkout.domain.receipts import AlreadyPrinted,ReceiptNotFound
 _PDF_HEADERS={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}
-def _school_for_receipt(conn,school_id):
- from sqlalchemy import text as _t
- r=conn.execute(_t("SELECT s.id,s.name,s.phone,s.email,s.address,s.city,s.province,b.logo_object_key FROM schools s LEFT JOIN school_branding b ON b.school_id=s.id WHERE s.id=:sid"),{'sid':str(school_id)}).mappings().first()
- from edusync.modules.documents.application.identity import apply_document_preferences
- return apply_document_preferences(conn,{**dict(r),'id':str(r['id'])}) if r else {'name':'École'}
-def _audit_print(conn,actor,payment_id,copy_no):
- from sqlalchemy import text as _t
- conn.execute(_t("""INSERT INTO audit_events(school_id,actor_user_id,membership_id,action,entity_type,entity_id,source,new_json)
-  VALUES(:sid,:uid,:mid,:a,'FinanceReceipt',:pid,'WEB',jsonb_build_object('copy_no',CAST(:n AS int)))"""),
-  {'sid':str(actor.school_id),'uid':str(actor.user_id),'mid':str(actor.membership_id),'a':'FINANCE_RECEIPT_PRINTED' if copy_no==1 else 'FINANCE_RECEIPT_REPRINTED','pid':str(payment_id),'n':copy_no})
-def _with_cashier(services,facts):
- """Cashier display name through the platform role (tenant role cannot read other users' rows)."""
- if facts and facts.get('school_id') and (not facts.get('cashier') or not facts.get('cashier_membership_id')):
-  with services.platform_db.platform_transaction() as pc:
-   member=pc.execute(text("""SELECT u.full_name,m.civility FROM users u
-    LEFT JOIN school_memberships m ON m.user_id=u.id AND m.school_id=:sid
-    WHERE u.id=:id"""),{'id':str(facts['actor_user_id']),'sid':str(facts['school_id'])}).mappings().first()
-  if member:
-   facts['cashier']=member['full_name']
-   facts['cashier_civility']=member['civility']
- return facts
+@contextmanager
+def _receipt_transaction(services,actor):
+ try:
+  with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:yield conn
+ except ReceiptNotFound as e:raise HTTPException(404,str(e)) from e
+ except AlreadyPrinted as e:raise HTTPException(409,str(e)) from e
+ except PermissionError as e:raise HTTPException(403,str(e)) from e
+@contextmanager
+def _receipt_documents(services,actor):
+ with _receipt_transaction(services,actor) as conn:
+  yield ReceiptDocuments(PostgresReceiptReader(conn,actor.school_id),PlatformCashiers(getattr(services,'platform_db',None)),actor)
+@contextmanager
+def _receipt_queue(services,actor):
+ with _receipt_transaction(services,actor) as conn:
+  yield ReceiptQueueHandler(PostgresPrintQueue(conn,actor.school_id,actor.user_id),PostgresAuditTrail(conn,actor),actor)
+def _pdf(data,name):return Response(data,media_type='application/pdf',headers={**_PDF_HEADERS,'Content-Disposition':f'inline; filename="{name}.pdf"'})
 @router.post('/receipts/{payment_id}/print')
 def print_receipt(payment_id:UUID,format:str|None=Query(None,pattern='^(A4|A5|80MM|58MM)$'),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
  need(actor,'finance.receipts.print')
- with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
-  repo=PostgresFinanceCheckoutRepository(conn);facts=repo.receipt_facts(actor.school_id,payment_id)
-  if not facts:raise HTTPException(404,'Reçu introuvable')
-  count=repo.receipt_copies(actor.school_id,payment_id)
-  if count>=1:need(actor,'finance.receipts.reprint')
-  copy=count+1  # PDF access does not prove paper output
-  settings=repo.print_settings(actor.school_id)
-  data=receipt_pdf(school=_school_for_receipt(conn,actor.school_id),receipts=[{**_with_cashier(services,facts),'copy_no':copy}],fmt=format or settings['receipt_format'],copies=settings.get('receipt_copies') or 1)
- return Response(data,media_type='application/pdf',headers={**_PDF_HEADERS,'Content-Disposition':f'inline; filename="recu_{facts["receipt_number"]}.pdf"'})
+ with _receipt_documents(services,actor) as documents:number,data=documents.one(payment_id,format)
+ return _pdf(data,f'recu_{number}')
 @router.post('/family-baskets/{basket_id}/receipts/print')
 def print_basket_receipts(basket_id:UUID,format:str|None=Query(None,pattern='^(A4|A5|80MM|58MM)$'),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
  need(actor,'documents.receipts.bundle.print');need(actor,'finance.receipts.print')
- with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
-  repo=PostgresFinanceCheckoutRepository(conn)
-  try:basket=repo.family_basket(actor.school_id,basket_id)
-  except Exception as e:raise HTTPException(404,'Panier introuvable') from e
-  receipts=[]
-  for line in basket['lines']:
-   pid=UUID(line['payment_id'])
-   count=repo.receipt_copies(actor.school_id,pid)
-   if count>=1:need(actor,'finance.receipts.reprint')
-   copy=count+1  # only explicit cashier confirmation records printing
-   receipts.append({**_with_cashier(services,repo.receipt_facts(actor.school_id,pid)),'copy_no':copy})
-  settings=repo.print_settings(actor.school_id)
-  data=receipt_pdf(school=_school_for_receipt(conn,actor.school_id),receipts=receipts,fmt=format or settings['receipt_format'],copies=settings.get('receipt_copies') or 1)
- return Response(data,media_type='application/pdf',headers={**_PDF_HEADERS,'Content-Disposition':'inline; filename="recus_panier_familial.pdf"'})
+ with _receipt_documents(services,actor) as documents:data=documents.of_basket(basket_id,format)
+ return _pdf(data,'recus_panier_familial')
 class ReceiptQueueStatusBody(BaseModel):
  status:str=Field(pattern='^(PENDING|SUBMITTED|PRINTED|FAILED)$')
  reason:str|None=Field(default=None,max_length=240)
 
-_TODAY_START="(date_trunc('day', now() AT TIME ZONE 'Africa/Lubumbashi') AT TIME ZONE 'Africa/Lubumbashi')"
-
 @router.post('/receipt-queue/clear-older')
 def receipt_queue_clear_older(actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
- """Owner, 2026-12-01 (« la file d'attente ne diminue pas même lorsqu'on imprime ») : receipts printed through the browser
- never left « À imprimer », so the count only grew. The receipts of previous days still waiting move, in one tap, to
- « Envoyés » — never « Imprimés » (no copy is recorded; a missing ticket is still printed from « Envoyés »). Only the
- actor's own receipts, unless he sees every cash desk. Audited."""
  need(actor,'finance.receipts.print')
- own='' if 'finance.cash.other.read' in actor.permissions else ' AND p.actor_user_id=:uid'
- with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
-  n=conn.execute(text("UPDATE finance_receipt_print_jobs j SET status='SUBMITTED',updated_at=now() FROM finance_payments p "
-    "WHERE p.id=j.payment_id AND j.school_id=:sid AND j.status='PENDING' AND j.queued_at < "+_TODAY_START+own),
-    {'sid':str(actor.school_id),'uid':str(actor.user_id)}).rowcount
-  if n:
-   conn.execute(text("""INSERT INTO audit_events(school_id,actor_user_id,membership_id,action,entity_type,entity_id,source,new_json)
-    VALUES(:sid,:uid,:mid,'FINANCE_RECEIPT_QUEUE_CLEARED','FinanceReceiptQueue',:sid,'WEB',jsonb_build_object('moved_to_submitted',CAST(:n AS int)))"""),
-    {'sid':str(actor.school_id),'uid':str(actor.user_id),'mid':str(actor.membership_id),'n':n})
-  return {'moved':int(n)}
+ with _receipt_queue(services,actor) as queue:return {'moved':queue.put_away_previous_days()}
 
 @router.get('/receipt-queue')
 def receipt_queue(status:str=Query('PENDING',pattern='^(PENDING|SUBMITTED|PRINTED|FAILED|ALL)$'),limit:int=Query(50,ge=1,le=200),
                   offset:int=Query(0,ge=0),q:str=Query('',max_length=120),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
  need(actor,'finance.receipts.read')
- own='' if 'finance.cash.other.read' in actor.permissions else ' AND p.actor_user_id=:uid'
- params={'sid':str(actor.school_id),'uid':str(actor.user_id),'status':status,'limit':limit+1,'offset':offset}
- base="FROM finance_receipt_print_jobs j JOIN finance_payments p ON p.id=j.payment_id LEFT JOIN enrollments e ON e.id=p.enrollment_id LEFT JOIN students s ON s.id=e.student_id WHERE j.school_id=:sid"+own
- search=''
- for index, term in enumerate(q.split()):
-  name=f'q{index}'
-  params[name]=term.lower()
-  search+=f" AND strpos(lower(concat_ws(' ',p.receipt_number,s.last_name,s.middle_name,s.first_name)),:{name})>0"
- with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
-  counts=conn.execute(text('SELECT j.status,count(*) total '+base+' GROUP BY j.status'),params).all()
-  older=conn.execute(text("SELECT count(*) "+base+" AND j.status='PENDING' AND j.queued_at < "+_TODAY_START),params).scalar_one()
-  rows=conn.execute(text("SELECT j.payment_id,j.status,j.queued_at,j.printed_at,j.failed_at,j.failure_reason,j.attempts,p.receipt_number,p.amount,p.currency,p.actor_user_id,concat_ws(' ',s.last_name,s.middle_name,s.first_name) student "+base+search+" AND (:status='ALL' OR j.status=:status) ORDER BY j.queued_at DESC,j.payment_id LIMIT :limit OFFSET :offset"),params).mappings().all()
- return {'older_pending':int(older),'counts':{key:next((int(n) for state,n in counts if state==key),0) for key in ('PENDING','SUBMITTED','PRINTED','FAILED')},'items':[_jsonable_any(dict(row)) for row in rows[:limit]],'has_more':len(rows)>limit}
+ with _receipt_transaction(services,actor) as conn:
+  page=PostgresReceiptReader(conn,actor.school_id).queue(cashier_id=own_receipts_only(actor),status=status,words=q.split(),limit=limit,offset=offset)
+ return {**page,'items':[_jsonable_any(row) for row in page['items']]}
 
 @router.post('/receipt-queue/{payment_id}/status')
 def receipt_queue_status(payment_id:UUID,body:ReceiptQueueStatusBody,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
  need(actor,'finance.receipts.print')
- with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
-  return _change_receipt_queue_status(conn,actor,payment_id,body)
-
-def _change_receipt_queue_status(conn,actor,payment_id,body):
- row=conn.execute(text('SELECT j.status,p.actor_user_id FROM finance_receipt_print_jobs j JOIN finance_payments p ON p.id=j.payment_id WHERE j.school_id=:sid AND j.payment_id=:pid FOR UPDATE OF j'),{'sid':str(actor.school_id),'pid':str(payment_id)}).mappings().first()
- if not row or (str(row['actor_user_id'])!=str(actor.user_id) and 'finance.cash.other.read' not in actor.permissions):
-  raise HTTPException(404,'Reçu introuvable dans la file')
- if row['status']=='PRINTED':
-  if body.status in ('PRINTED','SUBMITTED'):
-   return {'payment_id':str(payment_id),'status':'PRINTED'}
-  raise HTTPException(409,'Reçu déjà confirmé imprimé')
- if body.status=='PRINTED':
-  repo=PostgresFinanceCheckoutRepository(conn)
-  if repo.receipt_copies(actor.school_id,payment_id)>=1:need(actor,'finance.receipts.reprint')
-  copy=repo.record_receipt_print(actor.school_id,payment_id,actor.user_id)
-  _audit_print(conn,actor,payment_id,copy)
-  conn.execute(text("UPDATE finance_receipt_print_jobs SET status='PRINTED',printed_at=now(),printed_by=:uid,failed_at=NULL,failure_reason=NULL,attempts=attempts+CASE WHEN status='SUBMITTED' THEN 0 ELSE 1 END,updated_at=now() WHERE school_id=:sid AND payment_id=:pid"),{'uid':str(actor.user_id),'sid':str(actor.school_id),'pid':str(payment_id)})
- elif body.status=='SUBMITTED':
-  if row['status']!='SUBMITTED':
-   conn.execute(text("UPDATE finance_receipt_print_jobs SET status='SUBMITTED',failed_at=NULL,failure_reason=NULL,attempts=attempts+1,updated_at=now() WHERE school_id=:sid AND payment_id=:pid"),{'sid':str(actor.school_id),'pid':str(payment_id)})
- elif body.status=='FAILED':
-  conn.execute(text("UPDATE finance_receipt_print_jobs SET status='FAILED',failed_at=now(),failure_reason=:reason,attempts=attempts+1,updated_at=now() WHERE school_id=:sid AND payment_id=:pid"),{'reason':(body.reason or 'Impression non confirmée').strip(),'sid':str(actor.school_id),'pid':str(payment_id)})
- else:
-  conn.execute(text("UPDATE finance_receipt_print_jobs SET status='PENDING',failed_at=NULL,failure_reason=NULL,updated_at=now() WHERE school_id=:sid AND payment_id=:pid"),{'sid':str(actor.school_id),'pid':str(payment_id)})
- return {'payment_id':str(payment_id),'status':body.status}
+ with _receipt_queue(services,actor) as queue:return queue.change(ChangeReceiptStatus(payment_id,body.status,body.reason))
 
 class ReceiptQueueBundleBody(BaseModel):
  payment_ids:list[UUID]=Field(min_length=1,max_length=50)
@@ -342,8 +271,8 @@ class ReceiptQueueBatchStatusBody(ReceiptQueueBundleBody, ReceiptQueueStatusBody
 def receipt_queue_batch_status(body:ReceiptQueueBatchStatusBody,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
  need(actor,'finance.receipts.print')
  if len(set(body.payment_ids))!=len(body.payment_ids):raise HTTPException(422,'Sélection de reçus invalide')
- with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
-  return {'items':[_change_receipt_queue_status(conn,actor,pid,body) for pid in sorted(body.payment_ids)]}
+ with _receipt_queue(services,actor) as queue:
+  return {'items':[queue.change(ChangeReceiptStatus(pid,body.status,body.reason)) for pid in sorted(body.payment_ids)]}
 
 @router.post('/receipt-queue/pdf')
 def receipt_queue_pdf(body:ReceiptQueueBundleBody,format:str|None=Query(None,pattern='^(A4|A5|80MM|58MM)$'),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
@@ -362,20 +291,8 @@ def receipt_offline_copy(payment_id: UUID, format: str | None = Query(None, patt
 def _receipt_queue_document(body, format, actor, services, *, offline_copy):
  need(actor,'finance.receipts.print')
  if len(set(body.payment_ids))!=len(body.payment_ids):raise HTTPException(422,'Sélection de reçus invalide')
- with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
-  repo=PostgresFinanceCheckoutRepository(conn);receipts=[]
-  for pid in body.payment_ids:
-   owner=conn.execute(text('SELECT actor_user_id FROM finance_payments WHERE school_id=:sid AND id=:pid'),{'sid':str(actor.school_id),'pid':str(pid)}).scalar_one_or_none()
-   if owner is None or (str(owner)!=str(actor.user_id) and 'finance.cash.other.read' not in actor.permissions):
-    raise HTTPException(404,'Reçu introuvable')
-   facts=repo.receipt_facts(actor.school_id,pid)
-   if not facts:raise HTTPException(404,'Reçu introuvable')
-   count=repo.receipt_copies(actor.school_id,pid)
-   if count>=1:need(actor,'finance.receipts.reprint')
-   receipts.append({**_with_cashier(services,facts),'copy_no':count+1,'offline_copy':offline_copy})
-  settings=repo.print_settings(actor.school_id)
-  data=receipt_pdf(school=_school_for_receipt(conn,actor.school_id),receipts=receipts,fmt=format or settings['receipt_format'],copies=settings.get('receipt_copies') or 1)
- return Response(data,media_type='application/pdf',headers={**_PDF_HEADERS,'Content-Disposition':'inline; filename="recus_selection.pdf"'})
+ with _receipt_documents(services,actor) as documents:data=documents.selection(body.payment_ids,format,offline_copy=offline_copy)
+ return _pdf(data,'recus_selection')
 
 @router.get('/print-settings')
 def get_print_settings(actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
@@ -461,7 +378,7 @@ def advance_fund_receipt(fund_id:UUID,actor:ActorContext=Depends(require_school_
  need(actor,'finance.advance_funds.receipt.print')
  try:
   with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
-   f=PostgresAdvanceFundsRepository(conn).fund(actor.school_id,fund_id);school=_school_for_receipt(conn,actor.school_id)
+   f=PostgresAdvanceFundsRepository(conn).fund(actor.school_id,fund_id);school=PostgresReceiptReader(conn,actor.school_id).letterhead()
  except LookupError as e:raise HTTPException(404,str(e)) from e
  if f.get('origin_type')!='PAYMENT_ADVANCE':raise HTTPException(409,'Un crédit issu d’une décision n’a pas de reçu de caisse')
  if f.get('received_by'):

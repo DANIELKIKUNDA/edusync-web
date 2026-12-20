@@ -7,6 +7,7 @@ import pytest
 
 from edusync.adapters.postgres_finance_checkout import PostgresFinanceCheckoutRepository
 from edusync.modules.finance_checkout.domain.models import DueCharge, validate_selection
+from edusync.modules.finance_checkout.domain.payment import Payment, PaymentPolicy, require_policy
 
 
 def _month(label, order):
@@ -40,20 +41,13 @@ def test_exception_comes_only_from_ready_enrollment_bundle_with_configured_tuiti
              {**due, "items": [{**due["items"][0], "balance": "0"}]}) == set()
 
 
-def test_future_payment_policy_exempts_only_required_enrollment_month(monkeypatch):
-    from edusync.adapters.postgres_settings import PostgresSettingsRepository
-    policy = {"accepted_modes": ["CASH"], "advance_payments_enabled": False,
-              "future_charge_payments_enabled": False, "partial_min_amount": "0",
-              "partial_payments_enabled": True}
-    monkeypatch.setattr(PostgresSettingsRepository, "get_payment_policy", lambda *_: policy)
-    repo = PostgresFinanceCheckoutRepository(None)
+def test_future_payment_policy_exempts_only_required_enrollment_month():
+    policy = PaymentPolicy(frozenset({"CASH"}), frozenset({"CASH"}), future_months=False, partial_payments=True, minimum_deposit=Decimal("0"))
     june, october = _month("Juin", 10), _month("Octobre", 2)
-    rows = [{"id": str(c.id), "due_date": date.today() + timedelta(days=30)} for c in (june, october)]
-    repo._apply_payment_policy(uuid4(), rows, [june, october], [june.id],
-                               june.remaining, "CASH", False, {june.id})
+    dates = {c.id: date.today() + timedelta(days=30) for c in (june, october)}
+    require_policy(Payment(uuid4(), (june.id,), june.remaining, "CDF"), [june, october], dates, policy, date.today(), {june.id})
     with pytest.raises(ValueError, match="mois futur"):
-        repo._apply_payment_policy(uuid4(), rows, [june, october], [october.id],
-                                   october.remaining, "CASH", False, {june.id})
+        require_policy(Payment(uuid4(), (october.id,), october.remaining, "CDF"), [june, october], dates, policy, date.today(), {june.id})
 
 
 def test_balance_unlocks_only_the_enrollment_month(monkeypatch):

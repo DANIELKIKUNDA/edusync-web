@@ -17,5 +17,5 @@ def test_only_the_direction_defers_and_the_cashier_is_told_how():
     r = (ROOT / "backend/src/edusync/modules/finance_controls/api/router.py").read_text(encoding="utf-8")
     assert "need(actor,'finance.decisions.create')" in r.split("def create_deferral")[1].split("@router")[0]
     assert "need(actor,'finance.decisions.cancel')" in r.split("def end_deferral")[1].split("@router")[0]
-    c = (ROOT / "backend/src/edusync/adapters/postgres_finance_checkout.py").read_text(encoding="utf-8")
+    c = (ROOT / "backend/src/edusync/modules/finance_checkout/domain/payment.py").read_text(encoding="utf-8")
     assert "la direction peut les reporter depuis la fiche de l'élève" in c

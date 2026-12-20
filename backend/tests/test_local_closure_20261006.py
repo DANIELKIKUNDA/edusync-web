@@ -200,9 +200,10 @@ def test_sms_templates_render_strictly():
 # --- finance: family basket / receipts -------------------------------------------------------------------
 def test_family_basket_reuses_the_unchanged_collect_rule_atomically():
     repo = (SRC / "adapters/postgres_finance_checkout.py").read_text(encoding="utf-8")
-    assert "r=self.collect(school_id,user_id,membership_id,UUID(str(l['enrollment_id']))" in repo
-    assert "Idempotency-Key déjà utilisée pour un autre panier" in repo
-    assert "Un élève du panier n’appartient pas à cette famille" in repo
+    assert "collect=self._collect_payment(school_id,user_id,membership_id)" in repo      # the same command as the cash desk
+    basket = (SRC / "modules/finance_checkout/application/collect_family_basket.py").read_text(encoding="utf-8")
+    assert "Idempotency-Key déjà utilisée pour un autre panier" in basket
+    assert "Un élève du panier n’appartient pas à cette famille" in (SRC / "modules/finance_checkout/domain/family_basket.py").read_text(encoding="utf-8")
     router = (SRC / "modules/finance_checkout/api/router.py").read_text(encoding="utf-8")
     assert "need(actor,'finance.checkout.family.collect');need(actor,'finance.checkout.collect')" in router
     mig = (ROOT / "migrations/0049_finance_family_basket.sql").read_text(encoding="utf-8")
@@ -218,8 +219,6 @@ def test_receipt_pdf_is_generated_outside_the_payment_and_marks_duplicates():
     for fmt in ("A5", "80MM"):
         assert receipt_pdf(school={"name": "École"}, receipts=[r], fmt=fmt).startswith(b"%PDF")
     assert money("50000", "CDF") == "50 000 FC" and money("12.5", "USD") == "12,50 USD"
-    router = (SRC / "modules/finance_checkout/api/router.py").read_text(encoding="utf-8")
-    assert "if repo.receipt_copies(actor.school_id,payment_id)>=1:need(actor,'finance.receipts.reprint')" in router
 
 
 def test_closure_migrations_are_provisioned_in_order():

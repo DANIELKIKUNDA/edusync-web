@@ -222,7 +222,7 @@ def test_admission_conditions_copy_the_desktop():
     fees = (ROOT / "backend/src/edusync/adapters/postgres_fee_schedules.py").read_text(encoding="utf-8")
     assert 'LEGACY_BUNDLE = (("INSCRIPTION", None), ("SCOLARITE", "06"))' in fees
     assert "a.required AND a.payment_timing='AT_ENROLLMENT'" in fees and 'is_tuition_code(code) and month' in fees  # SCOLARITE or Web MINERVAL (fee_codes.py)
-    checkout = (ROOT / "backend/src/edusync/adapters/postgres_finance_checkout.py").read_text(encoding="utf-8")
+    checkout = (ROOT / "backend/src/edusync/modules/finance_checkout/domain/payment.py").read_text(encoding="utf-8")
     assert "Les obligations exigées à l'inscription doivent être soldées avant les autres frais" in checkout
     router = (ROOT / "backend/src/edusync/modules/settings/api/router.py").read_text(encoding="utf-8")
     for cap in ("settings.enrollment_policy.manage", "settings.enrollment_policy.activate", "settings.enrollment_policy.review"):
@@ -230,12 +230,12 @@ def test_admission_conditions_copy_the_desktop():
 
 
 def test_cash_desk_rules_copy_the_desktop():
-    checkout = (ROOT / "backend/src/edusync/adapters/postgres_finance_checkout.py").read_text(encoding="utf-8")
+    checkout = (ROOT / "backend/src/edusync/modules/finance_checkout/domain/payment.py").read_text(encoding="utf-8")
     for message in ("Les paiements partiels ne sont pas autorisés par la politique de l'école", "L'acompte minimum autorisé est de",
                     "Le paiement d'un mois futur est désactivé par la politique de l'école",
                     "Ce mode de paiement n'est pas autorisé par la configuration de l'école"):
         assert message in checkout, message
-    assert "payment_mode,payment_reference" in checkout
+    assert "payment_mode,payment_reference" in (ROOT / "backend/src/edusync/adapters/postgres_payment_ledger.py").read_text(encoding="utf-8")
     repo = (ROOT / "backend/src/edusync/adapters/postgres_settings.py").read_text(encoding="utf-8")
     assert "Au moins un mode de paiement doit être autorisé" in repo
     router = (ROOT / "backend/src/edusync/modules/settings/api/router.py").read_text(encoding="utf-8")
@@ -273,9 +273,8 @@ def test_anticipation_plans_copy_the_desktop():
                     "Ce mois ne fait pas partie de la période de contribution du plan"):
         assert message in repo, message
     assert "INSERT INTO anticipation_payment_links" in repo and "finance_advance_allocations" not in repo  # no provision
-    checkout = (ROOT / "backend/src/edusync/adapters/postgres_finance_checkout.py").read_text(encoding="utf-8")
-    collect = checkout[checkout.index(" def collect("):]
-    assert collect.index("if use_anticipation:") < collect.index("FROM finance_cash_sessions")  # old path refused first
+    collect = (ROOT / "backend/src/edusync/modules/finance_checkout/application/collect_payment.py").read_text(encoding="utf-8")
+    assert collect.index("if command.use_anticipation:") < collect.index("self.ledger.open_session()")  # old path refused first
     router = (ROOT / "backend/src/edusync/modules/finance_checkout/api/router.py").read_text(encoding="utf-8")
     for cap in ("finance.anticipation_plans.read", "finance.anticipation_membership.set", "finance.anticipation.collect"):
         assert f"need(actor,'{cap}')" in router, cap
