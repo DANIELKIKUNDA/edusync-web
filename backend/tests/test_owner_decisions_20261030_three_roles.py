@@ -35,7 +35,7 @@ def test_enrollments_register_is_built_and_active():
     assert all(LIFE[a] == "ALIAS" for a in ("enrollments.export_pdf", "enrollments.export_xlsx", "enrollments.print"))
     router = (ROOT / "backend/src/edusync/modules/schooling/api/router.py").read_text(encoding="utf-8")
     assert "@router.get('/exports/enrollments.pdf')" in router and "@router.get('/exports/enrollments.xlsx')" in router
-    assert "_need(actor,'enrollments.export')" in router and "upper(ss.code)=ANY(:secs)" in router   # scope applied in SQL
+    assert "_need(actor,'enrollments.export')" in router and "upper(ss.code)=ANY(:secs)" in (ROOT / "backend/src/edusync/adapters/postgres_admissions.py").read_text(encoding="utf-8")   # scope applied in SQL
 
 
 def test_journey_history_stays_planned_for_the_grades_version():

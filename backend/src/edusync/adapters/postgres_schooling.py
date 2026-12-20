@@ -76,6 +76,13 @@ class PostgresSchoolingRepository:
         r = self.connection.execute(text("SELECT * FROM academic_years WHERE school_id=:sid AND status='ACTIVE'"), {"sid": school_id}).first()
         return _row(r) if r else None
 
+    def year(self, school_id: UUID, year_id: UUID) -> dict[str, Any] | None:
+        r = self.connection.execute(text("SELECT id,label FROM academic_years WHERE school_id=:sid AND id=:id"), {"sid": school_id, "id": year_id}).first()
+        return _row(r) if r else None
+
+    def children_of(self, school_id: UUID, family_id: UUID) -> set[UUID]:
+        return {r[0] for r in self.connection.execute(text("SELECT id FROM students WHERE school_id=:sid AND family_id=:fid"), {"sid": school_id, "fid": family_id}).all()}
+
     def enrollment_policy(self, school_id: UUID) -> dict[str, Any]:
         row=self.connection.execute(text("SELECT payload FROM school_policy_documents WHERE school_id=:sid AND kind='ENROLLMENT' AND status='ACTIVE'"),{"sid":school_id}).first()
         default={"required_student_fields":["last_name","middle_name","first_name","class_id"],"guardian_required_at_enrollment":False,"guardian_phone_required":False}

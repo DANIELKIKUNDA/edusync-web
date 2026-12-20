@@ -3,14 +3,14 @@ from pathlib import Path
 from unittest.mock import MagicMock
 from uuid import uuid4
 import pytest
-from edusync.modules.schooling.api.router import _require_whole_family_scope
+from edusync.modules.schooling.application.family_scope import require_whole_family_scope as _require_whole_family_scope
 
 
 def test_shared_family_mutation_is_denied():
     school, family, own, foreign = (uuid4() for _ in range(4))
     repo = MagicMock()
     repo._visible_ids.return_value = {own}
-    repo.connection.execute.return_value.all.return_value = [(own,), (foreign,)]
+    repo.children_of.return_value = {own, foreign}
     with pytest.raises(PermissionError, match="Foyer partagé"):
         _require_whole_family_scope(repo, school, family, (("SECTION", "PRIMAIRE"),))
 
@@ -19,14 +19,14 @@ def test_family_mutation_allowed_when_all_children_visible():
     school, family, own = (uuid4() for _ in range(3))
     repo = MagicMock()
     repo._visible_ids.return_value = {own}
-    repo.connection.execute.return_value.all.return_value = [(own,)]
+    repo.children_of.return_value = {own}
     _require_whole_family_scope(repo, school, family, (("SECTION", "PRIMAIRE"),))
 
 
 def test_schoolwide_mutation_skips_section_restriction():
     repo = MagicMock()
     _require_whole_family_scope(repo, uuid4(), uuid4(), (("SCHOOL", None),))
-    repo.connection.execute.assert_not_called()
+    repo.children_of.assert_not_called()
 
 
 def test_family_mutation_routes_use_shared_family_guard():

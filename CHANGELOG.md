@@ -16,6 +16,17 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.25.13] — 2026-12-20
+
+### Corrigé
+- **Avantages « Famille nombreuse » et « Enfant d’agent »** : deux avantages accordés au même instant à une même famille (ou aux
+  enfants d’un même agent) sont comptés l’un après l’autre ; la limite fixée par l’école ne peut plus être dépassée.
+- **Inscription sans internet** : la raison pour laquelle une classe n’est pas disponible est toujours écrite en français clair.
+
+### Modifié
+- **Élèves, rangement** : l’inscription, les dossiers en attente, les avantages et le registre ont chacun leurs règles, leurs
+  commandes et leurs lectures ; les requêtes vivent dans les adaptateurs. Mêmes réponses, mêmes documents, mêmes droits.
+
 ## [1.25.12] — 2026-12-20
 
 ### Corrigé
