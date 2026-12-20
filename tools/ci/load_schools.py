@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import io
 import json
 import os
 import random
@@ -41,7 +42,10 @@ RUN = f"charge-{uuid.uuid4().hex[:8]}-"      # the payments of THIS run: the sam
 # and LOAD_STOP=1 stops at the first level that misses the target.
 RAMP = float(os.environ.get("LOAD_RAMP", "0"))
 STOP = os.environ.get("LOAD_STOP") == "1"
-MARK = re.compile(r"ZQ(\d{3})")
+# A mark is a whole word. Five characters met by chance inside a sign-in token or a compressed PDF are not one (20/12/2026:
+# two false alarms named the schools 328 and 359 while only 120 existed). PDFs are read as text at the end of the run.
+MARK = re.compile(r"(?<![A-Za-z0-9+/=_-])ZQ(\d{3})(?![A-Za-z0-9+/=_-])")
+receipts: list[tuple[int, bytes]] = []
 NAMES = ["kabongo", "mutombo", "ilunga", "kasongo", "mwamba", "ngoy", "banza", "tshibanda", "kalala", "mukendi"]
 MIX = ["caissier", "gest", "promoteur", "caissier", "gest", "secretaire", "caissier", "gest", "promoteur", "secretaire"]
 
@@ -66,7 +70,10 @@ class Person:
         t, st = time.perf_counter(), stage["name"]
         try:
             r = await self.c.request(method, API + path, headers=headers, **kw)
-            code, body = r.status_code, r.text
+            code, pdf = r.status_code, r.content.startswith(b"%PDF")
+            body = "" if pdf else r.text
+            if pdf and len(receipts) < 400:
+                receipts.append((self.school, r.content))
         except httpx.HTTPError as e:
             code, body = 0, type(e).__name__
         ms = (time.perf_counter() - t) * 1000
@@ -330,6 +337,19 @@ async def run(acc: dict, steps: list[int], seconds: int) -> tuple[list[dict], in
     return info, tried
 
 
+def read_receipts() -> int:
+    """Each receipt kept is read like a person does: it names its own school and no other."""
+    from pypdf import PdfReader
+    for school, data in receipts:
+        words = " ".join(page.extract_text() or "" for page in PdfReader(io.BytesIO(data)).pages)
+        seen = {int(m) for m in MARK.findall(words)}
+        if seen - {school}:
+            leaks.append(f"Reçu imprimé : l'école {school:03d} a reçu le reçu de {sorted(seen - {school})}")
+        elif not seen:
+            problems.append(f"un reçu de l'école {school:03d} ne nomme pas son école : le contrôle ne prouve rien")
+    return len(receipts)
+
+
 def verify() -> dict:
     """The database says the truth: each accepted payment is there once, and every balance is exact."""
     with create_engine(URL).connect() as c:
@@ -377,7 +397,7 @@ def heavy_queries() -> list[dict]:
         return []
 
 
-def report(acc: dict, info: list[dict], tried: int, money: dict, queries: list[dict], out: Path) -> None:
+def report(acc: dict, info: list[dict], tried: int, read: int, money: dict, queries: list[dict], out: Path) -> None:
     md = [f"# Essai de charge : {acc['schools']} écoles, {acc['schools'] * acc['pupils']} élèves",
           f"Processus du serveur : {os.environ.get('WEB_CONCURRENCY', '1')} · réserve de connexions : {os.environ.get('LOAD_POOL') or 'celle de la production (5 gardées, 10 en plus)'} · machine : {os.cpu_count()} processeurs · serveur et base : {os.environ.get('LOAD_CPUS', '2')} · vitesse d'un processeur : {SPEED}", ""]
     data = {"stages": [], "money": money, "leaks": leaks[:50], "problems": problems[:50], "refused": refused.most_common(30), "double": double,
@@ -403,7 +423,7 @@ def report(acc: dict, info: list[dict], tried: int, money: dict, queries: list[d
         md += [f"| {r[0]} | {r[1]} | {r[2]} ms | {f'**{r[3]} ms**' if r[3] >= 1000 else f'{r[3]} ms'} | {r[4]} ms | {r[5] + r[6]} |" for r in rows] + [""]
     md += ["## L'argent", *[f"- {k} : {v}" for k, v in money.items()],
            f"- « Encaisser » touché deux fois : {double['same_key']} · deux demandes pour le même mois : {double['rival']}", "",
-           "## Séparation des écoles", f"- essais d'intrusion : {tried} · données d'une autre école vues : {len(leaks)}", *[f"  - {x}" for x in leaks[:10]], "",
+           "## Séparation des écoles", f"- essais d'intrusion : {tried} · reçus PDF relus : {read} · données d'une autre école vues : {len(leaks)}", *[f"  - {x}" for x in leaks[:10]], "",
            "## Problèmes", *([f"- {x}" for x in problems[:20]] or ["- aucun"]), "", "## Refus reçus",
            *([f"- {v} × `{k}`" for k, v in refused.most_common(15)] or ["- aucun"]), ""]
     if curve:
@@ -432,11 +452,14 @@ def main() -> int:
     info, tried = asyncio.run(run(acc, steps, seconds))
     queries = heavy_queries()                      # before the checks below, which are heavy readings of their own
     money = verify()
+    read = read_receipts()
+    if not read:
+        problems.append("aucun reçu lu")
     if not paid:
         problems.append("aucun paiement encaissé : l'essai ne prouve rien")
     if not tried:
         problems.append("aucun essai d'intrusion : la séparation des écoles n'est pas prouvée")
-    report(acc, info, tried, money, queries, Path(sys.argv[2]))
+    report(acc, info, tried, read, money, queries, Path(sys.argv[2]))
     return 1 if leaks or problems else 0
 
 
