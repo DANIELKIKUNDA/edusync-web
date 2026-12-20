@@ -16,11 +16,13 @@ class PostgresFinanceRecoveryRepository:
     @contextmanager
     def whole_school_read(self):
         """A read that goes through ALL the charges or payments of a school. Row security hides from PostgreSQL how many rows
-        a school has: it expects one and loops thousands of times. Told not to loop, it reads each table once. The setting
-        ends with the block (and with the transaction): the other reads of the request keep their own plan."""
-        self.conn.execute("SELECT set_config('enable_nestloop','off',true)")
+        a school has: it expects one and loops thousands of times. Told not to loop, it reads each table once.
+        ONLY for a query that can do without any loop: one that cannot (a cross join, see PILOTAGE_BY_FEE_SQL) gets a cost of
+        ten billion, PostgreSQL then compiles it (JIT) and it took 17 s instead of 50 ms (load test, 20/12/2026). No JIT here
+        either, for the same reason. The settings end with the block: the other reads keep their own plan."""
+        self.conn.execute('SET LOCAL enable_nestloop=off; SET LOCAL jit=off')
         yield
-        self.conn.execute("SELECT set_config('enable_nestloop','on',true)")
+        self.conn.execute('SET LOCAL enable_nestloop TO DEFAULT; SET LOCAL jit TO DEFAULT')
     def year(self,school_id:UUID,year_id:UUID|None):
         with self.conn.cursor(row_factory=dict_row) as c:
             if year_id:c.execute("SELECT id,label,start_date,end_date,status,enrollment_start FROM academic_years WHERE school_id=%s AND id=%s",(school_id,year_id))

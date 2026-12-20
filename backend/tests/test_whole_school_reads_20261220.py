@@ -35,7 +35,8 @@ def test_the_scope_is_settled_once_and_the_planner_setting_is_given_back(read):
     log, school, year = [], uuid4(), uuid4()
     assert getattr(_repo(log), read)(school, year, "USD", scopes=SCOPES) == []
     (before, _), (sql, params), (after, _) = log
-    assert "'enable_nestloop','off',true" in before and "'enable_nestloop','on',true" in after
+    assert before == "SET LOCAL enable_nestloop=off; SET LOCAL jit=off"
+    assert after == "SET LOCAL enable_nestloop TO DEFAULT; SET LOCAL jit TO DEFAULT"
     assert sql.startswith("WITH scope AS MATERIALIZED") and sql.count("JOIN school_classes") == 1
     assert params[:4] == (school, year, ["SECONDAIRE"], ["3SC"]) and params[-2:] == (school, "USD")
 
