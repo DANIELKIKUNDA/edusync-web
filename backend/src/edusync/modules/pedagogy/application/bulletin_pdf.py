@@ -25,6 +25,7 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
 
+from edusync.modules.pedagogy.application.exam_frame import draw_exam_frame, page_without_text
 from edusync.modules.pedagogy.domain import results as rs
 
 ROOT = Path(__file__).resolve().parents[1] / "reference" / "bulletins" / "MINEDUC-2024-2025"
@@ -175,7 +176,7 @@ def rep_percent_x(layout: dict) -> float | None:
 
 def _decision(c: canvas.Canvas, H: float, layout: dict, pupil: "PupilBulletin") -> None:
     """The end of the year on the page: the courses of the repêchage on the dotted line, the useless mentions struck
-    (« (1) Biffer la mention inutile »). Nothing on the 4e pages (Examen d'État: see _exetat) nor before the deliberation."""
+    (« (1) Biffer la mention inutile »). Nothing on the 4e pages (Examen d'État: see exam_frame) nor before the deliberation."""
     foot = layout.get("footer") or {}
     if layout.get("finalist") or not pupil.decision or not foot:
         return
@@ -211,35 +212,6 @@ def _decision(c: canvas.Canvas, H: float, layout: dict, pupil: "PupilBulletin") 
         strike("passe_line"); strike("passe_box")
     elif pupil.decision == "REPECHAGE":                     # waiting for the 2nd deliberation: neither passe nor double yet
         strike("passe_line"); strike("double_line")
-
-
-def _exetat(c: canvas.Canvas, H: float, layout: dict, pupil: "PupilBulletin", put) -> None:
-    """The « EXAMEN D'ETAT » frame of the 4e pages (owner 2026-12-14): « MEC » row = points obtained | general maximum,
-    « % » row = the percentage of the fiche E13; the code of the centre in its boxes (or under its words)."""
-    ex = layout.get("exetat")
-    if not (layout.get("finalist") and ex):
-        return
-    if pupil.exetat:
-        points, maximum, percent = pupil.exetat
-        if ex.get("max_printed"):                              # a maximum printed on the model: ours replaces it
-            x0, y0, x1, y1 = ex["max_printed"]
-            c.setFillColor(colors.white); c.rect(x0 - .5, H - y1 - .8, x1 - x0 + 1, y1 - y0 + 1.6, stroke=0, fill=1)
-        put(ex["points_x"], ex["mec_y"], str(points), 8.5)
-        # the white MAX cell is the one of the row under the heads (« % » comes first on some models, 4e électricité)
-        put(ex["max_x"], min(ex["mec_y"], ex.get("pct_y", ex["mec_y"])), str(maximum), 8.5)
-        if "pct_y" in ex:
-            put(ex["points_x"], ex["pct_y"], str(percent), 8.5, RED if percent < 50 else INK)
-    code = pupil.centre_code.replace(" ", "")
-    if code and ex.get("code"):
-        box = ex["code"]
-        if len(code) <= len(box["centers"]):
-            for x, ch in zip(box["centers"], code):
-                put(x, box["y"], ch, 9)
-        else:                                                  # longer than the boxes: written across them, never cut
-            left, right = box["centers"][0], box["centers"][-1]
-            put((left + right) / 2, box["y"], code, _fit(c, code, VALUE_FONT, 9, right - left + 10))
-    elif code and ex.get("code_line"):
-        put(ex["code_line"][0] + 1, ex["code_line"][1], code, 9, align="left")
 
 
 def _fit(c: canvas.Canvas, text: str, font: str, size: float, width: float) -> float:
@@ -351,7 +323,8 @@ def _overlay(layout: dict, ref_class: str, lines: list[rs.Line], school: SchoolH
             put(x, s["APPLICATION"] - .3, rs.application(r, col), 8.5)
             put(x, s["CONDUITE"] - .3, pupil.conduct.get(col, ""), 8.5)
     _decision(c, H, layout, pupil)
-    _exetat(c, H, layout, pupil, put)
+    if layout.get("exam_frame"):
+        draw_exam_frame(c, H, tuple(layout["exam_frame"]), pupil.exetat, pupil.centre_code)
     c.showPage(); c.save()
     return buf.getvalue()
 
@@ -749,6 +722,9 @@ def bulletins_pdf(ref_class: str, lines: list[rs.Line], school: SchoolHeader, pu
     if how == "REBUILD":
         table, layout = (rebuild_table if layout["family"] == "SEM_MAXIMA" else rebuild_skeleton)(layout, ref_class, lines)
     source = _reader(layout["file"]).pages[layout["page"] - 1]
+    if layout.get("exam_frame"):                            # 4e: the same frame everywhere, no word of repêchage on the page
+        zones = tuple(tuple(z) for z in [layout["exam_frame"], *layout.get("erase_text", [])])
+        source = page_without_text(str(ROOT / layout["file"]), layout["page"], zones)
     writer = PdfWriter()
     for pupil in pupils:
         # a NEW page per pupil (adding the same source page twice would return one shared page: values piled up)

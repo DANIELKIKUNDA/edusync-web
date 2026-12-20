@@ -5,6 +5,7 @@ import io
 import pytest
 from pypdf import PdfReader
 
+from edusync.modules.pedagogy.api.deliberations import repechage_allowed
 from edusync.modules.pedagogy.application import bulletin_pdf as bp
 from test_v2_lot4b_bulletins import _lines
 
@@ -78,17 +79,26 @@ def test_the_repechage_line_is_never_struck_only_the_useless_mention():
         assert (round(foot["rep_line"][0] - 1, 1), round(H - foot["rep_line"][2], 1)) not in pen.lines, decision
 
 
-def test_every_4e_page_but_one_has_its_examen_d_etat_frame_measured():
-    finalists = {k: p for k, p in bp.layouts()["pages"].items() if p.get("finalist")}
-    missing = sorted(k for k, p in finalists.items() if not p.get("exetat"))
-    assert missing == ["src_tcc:4"], missing                           # no « EXAMEN D'ETAT » frame on this model
-    for key, p in finalists.items():
-        ex = p.get("exetat")
-        if ex:
-            assert ex["points_x"] < ex["max_x"] and (ex.get("code") or ex.get("code_line")), key
+FINALISTS = sorted(p["classes"][0] for p in bp.layouts()["pages"].values() if p.get("finalist"))
 
 
-@pytest.mark.parametrize("cls", ["4CG", "4SC"])                        # 4SC: the State's photo of 2026-11-28 has the frame
+def test_no_4e_has_a_repechage_at_the_deliberation():
+    assert len(FINALISTS) == 30
+    assert not any(repechage_allowed(cls, "HUMANITE") for cls in FINALISTS)
+
+
+@pytest.mark.parametrize("cls", FINALISTS)
+def test_every_4e_page_has_the_same_examen_d_etat_frame_and_no_repechage(cls):
+    """Owner 2026-12-20: « pas de repêchage en 4e sur tous les bulletins … la partie exetat doit être identique »."""
+    text = " ".join(_text(cls, exetat=(1158, 1680, 69), centre_code="40213").split())
+    plain = text.upper().replace("Ê", "E").replace("É", "E")
+    assert "REPECHAGE" not in plain and "DOUBLE LA CLASSE" not in plain and "PASSE DANS LA CLASSE" not in plain
+    assert plain.count("EXAMEN D’ETAT") == 1 and "EXAMEN D'ETAT" not in plain     # the printed one is gone, ours is drawn once
+    for words in ("M.EC", "Pour le contrôle", "du Chef de Centre", "Code du Centre", "RESULTAT FINAL", "Diplôme (1)", "Pour témoignage", "1158", "1680", "69"):
+        assert words in text, words
+
+
+@pytest.mark.parametrize("cls", ["4CG", "4SC", "4TCC"])
 def test_the_examen_d_etat_frame_shows_the_e13_and_the_code_of_the_centre(cls):
     text = _text(cls, exetat=(1158, 1680, 69), centre_code="40213")
     assert "1158" in text and "1680" in text and "69" in text

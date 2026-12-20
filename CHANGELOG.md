@@ -22,12 +22,14 @@ seulement comme « compilation » pour le support.
 - **Bulletins de 4e des humanités : le cadre « Examen d’État » se remplit.** Quand les points E13 sont appliqués, il montre
   les points de l’élève, le maximum général et le pourcentage. Le titulaire (ou la direction) tape le **code du centre une
   seule fois** : il s’imprime sur le bulletin de chaque élève de la classe, même saisi sans réseau.
-- La 4e scientifique a aussi son cadre, d’après la photo du bulletin de l’État (« M.EC », cases noires, code du centre).
+- **Le cadre « Examen d’État » est le même sur les 30 bulletins de 4e**, d’après la photo de la 4e scientifique : mêmes cases, mêmes mots,
+  même ordre. Les erreurs d’impression de l’État ne paraissent plus (« Examen de repêchage » en coupe et couture).
 
 ### Modifié
 - La ligne « L’élève ne pourra passer … examen de repêchage en » n’est plus jamais barrée.
 
 ### Corrigé
+- Aucun bulletin de 4e ne parle plus de repêchage (coupe et couture, latin-mathématiques, scientifique).
 - Sur un petit téléphone, la page des bulletins de 4e ne dépasse plus à droite.
 
 ## [1.24.1] — 2026-12-20
