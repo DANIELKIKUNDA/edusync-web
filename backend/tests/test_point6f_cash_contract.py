@@ -6,7 +6,7 @@ def test_cash_migration_is_personal_and_explicit():
  assert "WHERE status='OPEN'" in s and 'opening_cdf' in s and 'counted_cdf' in s
  assert 'finance_cash_events' in s and "'OPEN','CLOSE','REOPEN','EXPENSE'" in s
 def test_checkout_still_fails_closed_without_open_cash():
- s=read('backend/src/edusync/adapters/postgres_finance_checkout.py')
+ s=read('backend/src/edusync/adapters/postgres_payment_ledger.py')
  assert "status='OPEN'" in s and ('Caisse fermée' in s or 'caisse' in s.lower())
 def test_cash_ui_requires_explicit_open_and_real_count_close():
  s=read('frontend/src/finance.tsx')+read('frontend/src/cash_desk.tsx')  # 2026-10-25: the cash desk moved to cash_desk.tsx

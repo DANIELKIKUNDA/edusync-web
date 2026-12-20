@@ -16,6 +16,15 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.25.5] — 2026-12-20
+
+### Corrigé
+- **Une vente d’article renvoyée avec un autre élève, un autre article ou une autre quantité est refusée.** Avant, la caisse
+  rendait le reçu de la première vente sans prévenir. L’écran n’envoie pas cette demande : il change de clé à chaque changement.
+
+### Modifié
+- **Quatrième tranche du rangement de la caisse : les ventes d’articles.** Mêmes prix, mêmes reçus, même stock.
+
 ## [1.25.4] — 2026-12-20
 
 ### Modifié

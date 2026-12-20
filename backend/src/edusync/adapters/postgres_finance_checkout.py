@@ -136,37 +136,6 @@ class PostgresFinanceCheckoutRepository:
    WHERE e.school_id=:sid AND e.student_id=:student AND y.status IN ('CLOSED','ARCHIVED')
    ORDER BY y.start_date DESC,fc.due_date NULLS LAST,fc.label"""),{'sid':str(school_id),'student':str(student_id)}).mappings().all()
   return [dict(r) for r in rows]
- def products(self,school_id:UUID,q:str=''):
-  term=f"%{q.strip()}%"
-  rows=self.conn.execute(text("""SELECT p.id,p.code,p.label,p.currency,p.unit_price,p.stock_tracking,p.enabled,
-   CASE WHEN p.stock_tracking THEN coalesce(s.quantity,0) ELSE NULL END stock_quantity,
-   CASE WHEN p.stock_tracking THEN coalesce(s.low_threshold,0) ELSE NULL END low_threshold
-   FROM school_products p LEFT JOIN inventory_stock s ON s.school_id=p.school_id AND s.product_id=p.id
-   WHERE p.school_id=:sid AND p.enabled=true AND (:raw='' OR p.code ILIKE :q OR p.label ILIKE :q)
-   ORDER BY p.label LIMIT 40"""),{'sid':str(school_id),'q':term,'raw':q.strip()}).mappings().all()
-  return [dict(r) for r in rows]
- def sell_product(self,school_id:UUID,user_id:UUID,membership_id:UUID,student_id:UUID|None,enrollment_id:UUID|None,product_id:UUID,quantity:Decimal,idempotency_key:str):
-  if quantity<=0:raise ValueError('Quantité invalide')
-  self._lock_idempotency_key(school_id,idempotency_key)
-  existing=self.conn.execute(text("""SELECT s.id,s.payment_id,p.receipt_number,p.amount,p.currency,s.quantity,pr.label AS product_label FROM finance_product_sales s
-      JOIN finance_payments p ON p.id=s.payment_id JOIN school_products pr ON pr.id=s.product_id WHERE s.school_id=:sid AND p.idempotency_key=:k"""),{'sid':str(school_id),'k':idempotency_key}).mappings().first()
-  if existing:return {**{k:(str(v) if v is not None and not isinstance(v,str) else v) for k,v in dict(existing).items()},'replayed':True}  # same sale replayed: same receipt (2026-11-08)
-  session=self.conn.execute(text("SELECT id FROM finance_cash_sessions WHERE school_id=:sid AND membership_id=:mid AND status='OPEN' ORDER BY opened_at DESC LIMIT 1 FOR UPDATE"),{'sid':str(school_id),'mid':str(membership_id)}).scalar_one_or_none()
-  if not session:raise ValueError('Aucune caisse ouverte pour cet utilisateur')
-  self._require_day_open(school_id,session)
-  p=self.conn.execute(text("SELECT * FROM school_products WHERE school_id=:sid AND id=:pid AND enabled=true FOR UPDATE"),{'sid':str(school_id),'pid':str(product_id)}).mappings().first()
-  if not p:raise ValueError('Article indisponible')
-  if p['stock_tracking']:
-   stock=self.conn.execute(text("SELECT quantity FROM inventory_stock WHERE school_id=:sid AND product_id=:pid FOR UPDATE"),{'sid':str(school_id),'pid':str(product_id)}).scalar_one_or_none()
-   available=Decimal(str(stock or 0))
-   if available<quantity:raise ValueError(f'Stock insuffisant : {available} disponible(s)')
-  total=Decimal(str(p['unit_price']))*quantity; pay_id=uuid4(); sale_id=uuid4(); receipt=self.next_receipt_number(school_id)  # Desktop: one receipt sequence for every cash entry
-  self.conn.execute(text("INSERT INTO finance_payments(id,school_id,enrollment_id,cash_session_id,actor_user_id,amount,currency,receipt_number,idempotency_key) VALUES(:id,:sid,:eid,:cs,:uid,:a,:cur,:r,:k)"),{'id':str(pay_id),'sid':str(school_id),'eid':str(enrollment_id) if enrollment_id else None,'cs':str(session),'uid':str(user_id),'a':total,'cur':p['currency'],'r':receipt,'k':idempotency_key})
-  self.conn.execute(text("INSERT INTO finance_product_sales(id,school_id,student_id,enrollment_id,cash_session_id,payment_id,product_id,quantity,unit_price,currency,total,actor_user_id) VALUES(:id,:sid,:student,:eid,:cs,:pay,:product,:q,:price,:cur,:total,:uid)"),{'id':str(sale_id),'sid':str(school_id),'student':str(student_id) if student_id else None,'eid':str(enrollment_id) if enrollment_id else None,'cs':str(session),'pay':str(pay_id),'product':str(product_id),'q':quantity,'price':p['unit_price'],'cur':p['currency'],'total':total,'uid':str(user_id)})
-  if p['stock_tracking']:
-   self.conn.execute(text("UPDATE inventory_stock SET quantity=quantity-:q,updated_at=now(),version=version+1 WHERE school_id=:sid AND product_id=:pid"),{'q':quantity,'sid':str(school_id),'pid':str(product_id)})
-   self.conn.execute(text("INSERT INTO inventory_stock_movements(id,school_id,product_id,movement_type,quantity_delta,reason,reference,actor_user_id) VALUES(:id,:sid,:pid,'SALE',:delta,'Vente au guichet',:ref,:uid)"),{'id':str(uuid4()),'sid':str(school_id),'pid':str(product_id),'delta':-quantity,'ref':receipt,'uid':str(user_id)})
-  return {'id':str(sale_id),'payment_id':str(pay_id),'receipt_number':receipt,'amount':str(total),'currency':p['currency'],'quantity':str(quantity),'product_label':p['label'],'replayed':False}
 
 
 class CheckoutGuidance:

@@ -9,7 +9,11 @@ from edusync.bootstrap.services import AppServices
 from edusync.shared.application.context import ActorContext
 from edusync.adapters.postgres_finance_checkout import PostgresFinanceCheckoutRepository
 from edusync.adapters.postgres_checkout_tender import CheckoutAdvanceFundDesk,CheckoutPaymentDesk,PostgresAuditTrail,PostgresTenderLedger
+from edusync.adapters.postgres_payment_ledger import PostgresPaymentLedger
+from edusync.adapters.postgres_sales import PostgresSaleLedger,articles_on_sale
 from edusync.modules.finance_checkout.application.collect_with_fund import CollectWithFund,CollectWithFundHandler
+from edusync.modules.finance_checkout.application.sell_product import SellProduct,SellProductHandler
+from edusync.modules.finance_checkout.domain.sale import Sale
 from edusync.modules.finance_checkout.domain.tender import Tender
 router=APIRouter(tags=['Centre financier · Encaissement'])
 def need(a,c):
@@ -191,7 +195,7 @@ def old_debts(student_id:UUID,actor:ActorContext=Depends(require_school_actor),s
 @router.get('/products')
 def products(q:str='',actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
  need(actor,'finance.products.read')
- with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:return {'items':PostgresFinanceCheckoutRepository(conn).products(actor.school_id,q)}
+ with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:return {'items':articles_on_sale(conn,actor.school_id,q)}
 class ProductSaleBody(BaseModel):
  student_id:UUID|None=None;enrollment_id:UUID|None=None;product_id:UUID;quantity:Decimal=Field(gt=0)
 @router.post('/products/sell')
@@ -199,7 +203,9 @@ def sell_product(body:ProductSaleBody,idempotency_key:str|None=Header(None,alias
  need(actor,'finance.products.sale')
  if not idempotency_key:raise HTTPException(400,'Idempotency-Key obligatoire')
  try:
-  with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:return PostgresFinanceCheckoutRepository(conn).sell_product(actor.school_id,actor.user_id,actor.membership_id,body.student_id,body.enrollment_id,body.product_id,body.quantity,idempotency_key)
+  with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
+   ledger=PostgresSaleLedger(PostgresPaymentLedger(PostgresFinanceCheckoutRepository(conn),actor.school_id,actor.user_id,actor.membership_id))
+   return SellProductHandler(ledger)(SellProduct(Sale(body.product_id,body.quantity,body.student_id,body.enrollment_id),idempotency_key))
  except ValueError as e:raise HTTPException(409,str(e)) from e
  # Database invariants (e.g. received > obligation) are business conflicts, never a 500.
  except IntegrityError as e:raise HTTPException(409,'Opération refusée : elle violerait une règle financière (montant déjà réglé)') from e
