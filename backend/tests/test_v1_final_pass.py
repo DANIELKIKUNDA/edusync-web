@@ -33,8 +33,8 @@ def test_expense_names_its_fee_and_daily_report_splits_by_fee():
     assert (ROOT / "backend/migrations/rollback/0122_cash_expense_fee_source.sql").exists()
     assert '"0122_cash_expense_fee_source"' in (ROOT / "backend/scripts/provision_database.py").read_text(encoding="utf-8")
     repo = (SRC / "adapters/postgres_cash_integrity.py").read_text(encoding="utf-8")
-    assert "def day_by_fee(" in repo and '"by_fee": self.day_by_fee(school_id, day)' in repo
-    assert "Type de frais introuvable pour cette école" in repo                       # a fee of another school is refused
+    assert "def day_by_fee(" in repo and '"by_fee": reader.by_fee(day)' in (SRC / "modules/finance_cash/application/school_day.py").read_text(encoding="utf-8")
+    assert "Type de frais introuvable pour cette école" in (SRC / "modules/finance_cash/application/record_expense.py").read_text(encoding="utf-8")                       # a fee of another school is refused
     api = (SRC / "modules/finance_cash/api/router.py").read_text(encoding="utf-8")
     assert "@router.get('/expense-sources')" in api and "fee_type_id=b.fee_type_id" in api
     pdf = (SRC / "modules/finance_cash/application/documents.py").read_text(encoding="utf-8")

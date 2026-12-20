@@ -16,6 +16,17 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.25.9] — 2026-12-20
+
+### Corrigé
+- **Deux clôtures de la journée de l’école envoyées au même instant** : la deuxième attend et répond avec le résumé de la
+  journée déjà clôturée, au lieu d’une erreur technique.
+
+### Modifié
+- **Huitième et dernière tranche du rangement de la caisse** : dépenses, annulations et remboursements, correction de l’élève
+  d’un paiement, clôture, réouverture et rapport de la journée. L’entrée de la caisse ne contient plus aucune requête.
+  Mêmes montants, mêmes refus, même historique ; aucun écran ne change.
+
 ## [1.25.8] — 2026-12-20
 
 ### Corrigé

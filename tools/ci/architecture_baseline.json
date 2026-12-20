@@ -15,7 +15,6 @@
   "modules/documents/application/identity.py": 1,
   "modules/documents/application/letterhead.py": 1,
   "modules/documents/application/object_store.py": 4,
-  "modules/finance_cash/api/router.py": 6,
   "modules/finance_controls/api/router.py": 32,
   "modules/finance_recovery/api/router.py": 5,
   "modules/finance_recovery/application/by_fee.py": 1,

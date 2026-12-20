@@ -8,8 +8,15 @@ def read(p: str) -> str:
     return (ROOT / p).read_text(encoding="utf-8")
 
 
+def cash_code():
+    """The rules and commands of the cash desk, and its SQL."""
+    cash = "backend/src/edusync/modules/finance_cash/"
+    return "".join(read(cash + f) for f in ("domain/expense.py", "domain/correction.py", "domain/school_day.py", "application/record_expense.py",
+                                            "application/correct_payment.py", "application/school_day.py")) + read("backend/src/edusync/adapters/postgres_cash_operations.py")
+
+
 def test_n3b_reversal_is_append_only_and_follows_desktop():
-    repo = read("backend/src/edusync/adapters/postgres_cash_integrity.py")
+    repo = cash_code()
     for message in ("Type de contre-opération invalide", "Le motif est obligatoire et doit être explicite",
                     "Ce paiement a déjà fait l'objet d'une contre-opération", "Catégorie et motif de dépense obligatoires",
                     "Montant ou devise invalide", "Un motif explicite est obligatoire pour rouvrir la caisse", "La caisse du jour n'est pas clôturée"):
@@ -26,8 +33,8 @@ def test_n3b_authority_split_own_vs_supervisor():
     assert "can_sup='finance.payments.reverse.supervisor' in actor.permissions" in router
     assert "need(actor,'finance.cash.day.close')" in router and "need(actor,'finance.cash.reopen')" in router
     assert "need(actor,'finance.cash.expense.create')" in router
-    repo = read("backend/src/edusync/adapters/postgres_cash_integrity.py")
-    assert "p[\"session_status\"] == \"OPEN\"" in repo and "SupervisorRequired" in repo
+    repo = cash_code()
+    assert "payment[\"session_status\"] == \"OPEN\"" in repo and "SupervisorRequired" in repo
     assert "Clôturez d'abord les caisses individuelles" in repo
 
 
