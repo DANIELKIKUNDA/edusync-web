@@ -16,6 +16,9 @@ def period_bounds(kind:str, today:date, start:date|None=None,end:date|None=None)
  if kind=='CUSTOM' and start and end and start<=end:return start,end
  raise ValueError('Période de rapport invalide')
 
+def check_scope_mode(mode:str):
+ if mode not in {'MY_CASH','ONE_CASHIER','ALL_CASHIERS'}:raise ValueError('Périmètre invalide')
+
 def validate_sections(items:list[str]):
  bad=set(items)-ALLOWED_SECTIONS
  if bad: raise ValueError('Rubrique de rapport inconnue: '+', '.join(sorted(bad)))

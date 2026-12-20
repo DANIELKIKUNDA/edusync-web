@@ -16,6 +16,17 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.25.12] — 2026-12-20
+
+### Corrigé
+- **Modèle de rapport avec un code déjà pris** : un message clair le dit, au lieu d’une erreur technique.
+- **Aperçu d’un rapport, « Qui n’a pas payé ? » et lettre de la semaine** : le jour est celui de Lubumbashi, aussi entre
+  minuit et 2 h du matin.
+
+### Modifié
+- **Rapports financiers, recouvrement et suivi par frais, rangement** : les règles, les commandes et les lectures ont chacune
+  leur place ; les requêtes vivent dans les adaptateurs. Mêmes chiffres, mêmes documents, mêmes droits.
+
 ## [1.25.11] — 2026-12-20
 
 ### Corrigé

@@ -99,8 +99,8 @@ def test_official_periodic_pdf_denies_section_only_before_report_replay():
     router = (Path(__file__).resolve().parents[1] /
               "src/edusync/modules/finance_reports/api/router.py").read_text()
     body = router.split("def periodic_pdf(", 1)[1].split("@router.get('/periodic.xlsx')", 1)[0]
-    assert "t == 'SCHOOL'" in body
-    assert body.index("Rapport officiel réservé au périmètre école") < body.index("prior = c.execute")
+    assert "whole_school(actor.scopes_for('finance.reports.periodic.generate'))" in body
+    assert body.index("Rapport officiel réservé au périmètre école") < body.index("IssueReportHandler(")
 
 
 def test_product_sales_filter_and_history_fail_closed():
@@ -115,7 +115,7 @@ def test_product_sales_filter_and_history_fail_closed():
     assert "scopes=actor.scopes_for('finance.products.sales_report.read')" in router
     history = router.split("def generated_reports(", 1)[1].split("@router.get('/analysis/fees')", 1)[0]
     assert "Historique des rapports sans provenance de section vérifiable" in history
-    assert history.index("t == 'SCHOOL'") < history.index("tenant_transaction")
+    assert history.index("whole_school(") < history.index("tenant_transaction")
 
 
 class _EmptyMappings:
@@ -178,10 +178,10 @@ def test_template_preview_applies_cashier_and_section_filters():
               "src/edusync/modules/finance_reports/api/router.py").read_text()
     preview = router.split("def preview(", 1)[1].split("# ---------------------------------------------------------------- N3-G", 1)[0]
     assert "_need_periodic_scope(actor, 'finance.reports.periodic.generate')" in preview
-    assert "_scope_clause(scopes)" in preview
-    assert "JOIN school_sections ss_scope" in preview
-    assert 'scope_where+where+" GROUP BY' in preview
-    assert "p.update(scope_params)" in preview
+    desk = (Path(__file__).resolve().parents[1] / "src/edusync/adapters/postgres_report_desk.py").read_text(encoding="utf-8")
+    body = desk.split("def collections(", 1)[1].split("\nclass ", 1)[0]
+    assert "_scope_clause(self.actor.scopes_for(" in body and "JOIN school_sections ss_scope" in body
+    assert 'scope_where + own + " GROUP BY' in body and "**scope_params}" in body
 
 
 def test_scoped_student_account_missing_enrollment_is_not_disclosed():

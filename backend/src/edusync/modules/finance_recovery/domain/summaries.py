@@ -45,3 +45,31 @@ def register_footer(students,columns):
     remaining=max(expected-regularized,Decimal('0')); rate=_rate(regularized,expected) or Decimal('0')
     return {'debtors':debtors,'expected':expected,'regularized':regularized,'remaining':remaining,'in_order':in_order,'not_in_order':max(debtors-in_order,0),'recovery_rate':rate,
             'by_column':by_column,'by_student':by_student}
+
+_SUMS=('debtors','in_order','not_in_order','expected','cash_collected','outside_cash','regularized_total','remaining')
+
+def by_section(rows):
+    """One line per section, added up from its classes."""
+    groups={}
+    for r in rows:
+        g=groups.setdefault(str(r['section_id']),{'label':r['section_label'],**{k:0 for k in _SUMS}})
+        for k in _SUMS:g[k]+=r[k] or 0
+    for g in groups.values():g['recovery_rate']=0 if not g['expected'] else round(g['regularized_total']*100/g['expected'],1)
+    return list(groups.values())
+
+def summary_title(kind,*,whole_school,period_order=None,fee_type_id=None):
+    if kind=='class':return 'SYNTHÈSE MENSUELLE PAR CLASSE'
+    if kind=='section':return 'SYNTHÈSE CIBLÉE DE LA SECTION' if period_order is not None or fee_type_id else 'SYNTHÈSE DE LA SECTION'
+    monthly='MENSUELLE ' if period_order is not None else ''
+    return f"SYNTHÈSE {monthly}GLOBALE DE L'ÉCOLE" if whole_school else f'SYNTHÈSE {monthly}DE VOTRE PÉRIMÈTRE'
+
+def summary_scope_line(kind,lab):
+    """« Frais : Minerval · Période : Octobre · Section : Secondaire » — never a synthesis that does not say what it counts."""
+    parts=[]
+    if kind=='class':
+        parts.append(f"Classe : {lab.get('class') or '—'}");parts.append('Frais : tous les frais, mois par mois')
+    else:
+        if kind=='section':parts.append(f"Section : {lab.get('section') or '—'}")
+        parts.append(f"Frais : {lab['fee']}" if lab.get('fee') else 'Frais : tous les frais')
+        parts.append(f"Période : {lab['period']}" if lab.get('period') else "Période : toute l'année")
+    return ' · '.join(parts)

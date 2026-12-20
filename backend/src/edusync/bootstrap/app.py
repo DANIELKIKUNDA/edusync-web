@@ -176,7 +176,7 @@ def create_app(*, settings: Settings | None = None, services: AppServices | None
     @app.on_event("startup")
     def start_scheduled_reports() -> None:
         """Weekly / monthly / term reports sent automatically to the responsibles (owner, 2026-11-19)."""
-        from edusync.modules.finance_recovery.application.digest_schedule import start_report_loop
+        from edusync.adapters.postgres_digest_delivery import start_report_loop
         try:
             start_report_loop(app.state.services)
         except Exception:  # noqa: BLE001 — reports must never prevent startup
