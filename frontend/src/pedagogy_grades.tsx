@@ -36,15 +36,19 @@ export function GradeEntry({token, classId, course, onBack, period: first, backL
   const inputs = useRef<(HTMLInputElement | null)[]>([]);
   const show = (s: GradeSheet) => { setSheet(s);
     setRows(Object.fromEntries(s.pupils.map(p => [p.student_id, {text: shown(p), saved: {status: p.status, value: p.value, version: p.version}, state: 'idle' as RowState}]))); };
+  // 2026-12-20 (robot): the former period stayed on the screen while the new one was loading, and a mark typed at that
+  // moment was saved in the FORMER period. The marks are now hidden until the period asked for is there; an answer that
+  // arrives after the sheet has changed (an older load, a mark just saved) never touches the sheet on the screen.
+  const turn = useRef(0); const [going, setGoing] = useState('');
   const load = useCallback((period?: string) => {
-    setError('');
-    getGradeSheet(token, classId, course, period).then(s => { setCopyOf(''); show(s); if (!period) rememberSheet(classId, course, s); })
-      .catch(e => { const c = !period ? cachedSheet(classId, course) : null; if (c) { setCopyOf(c.savedAt); show(c.sheet); } else setError(friendlyError(e)); });
+    const mine = ++turn.current; setError(''); setGoing(period ?? '');
+    getGradeSheet(token, classId, course, period).then(s => { if (mine !== turn.current) return; setGoing(''); setCopyOf(''); show(s); if (!period) rememberSheet(classId, course, s); })
+      .catch(e => { if (mine !== turn.current) return; setGoing(''); const c = !period ? cachedSheet(classId, course) : null; if (c) { setCopyOf(c.savedAt); show(c.sheet); } else setError(friendlyError(e)); });
   }, [token, classId, course]);
   // what is typed also refreshes the copy kept on the phone (reopened offline, the sheet shows it)
   useEffect(() => { if (!sheet || copyOf) return;
     rememberSheet(classId, course, {...sheet, pupils: sheet.pupils.map(p => { const r = rows[p.student_id]; return r ? {...p, ...r.saved} : p; })}); }, [rows]);
-  useEffect(() => { load(first); }, [load, first]);
+  useEffect(() => { load(first); return () => { turn.current++; }; }, [load, first]);
   const max = sheet?.period.max ?? 0;
   const present = useMemo(() => sheet ? sheet.pupils.filter(p => !p.departed) : [], [sheet]);
   const progress = useMemo(() => present.filter(p => { const r = rows[p.student_id]; return r && (r.saved.status || (r.state === 'queued' && r.text)); }).length, [rows, present]);
@@ -53,9 +57,11 @@ export function GradeEntry({token, classId, course, onBack, period: first, backL
     const r = rows[p.student_id]; if (!sheet || !r) return;
     const clean = text.trim().toLowerCase();
     if (clean === shown(r.saved) && r.state !== 'error') return;
+    const at = turn.current, where = `${p.name}, ${sheet.period.label}`;
     setRows(x => ({...x, [p.student_id]: {...x[p.student_id], text: clean, state: 'saving', message: undefined}}));
     try {
       const out = await putGradeCell(token, {class_id: classId, course_code: course, period: sheet.period.code, student_id: p.student_id, input: clean, expected_version: r.saved.version});
+      if (at !== turn.current) { if ('conflict' in out) toast.error(`${where} : cote modifiée ailleurs, la vôtre n’est pas enregistrée. Rouvrez cette période.`); return; }
       if ('conflict' in out) {
         setRows(x => ({...x, [p.student_id]: {...x[p.student_id], state: 'conflict', theirs: out.current, message: `Modifiée ailleurs : ${shown(out.current) || 'vide'}`}}));
       } else if (out.offline_queued) {
@@ -64,8 +70,13 @@ export function GradeEntry({token, classId, course, onBack, period: first, backL
         setRows(x => ({...x, [p.student_id]: {text: shown(out), saved: {status: out.status, value: out.value, version: out.version}, state: 'saved'}}));
       }
     } catch (e) {
+      if (at !== turn.current) { toast.error(`${where} : cote non enregistrée. ${friendlyError(e)}`); return; }
       setRows(x => ({...x, [p.student_id]: {...x[p.student_id], state: 'error', message: friendlyError(e)}}));
     }
+  }
+  /** Leaving the period or the sheet: a mark typed but not yet saved goes first, in ITS period (a phone does not always blur the cell). */
+  function saveTyped() {
+    for (const p of present) { const r = rows[p.student_id]; if (r && (r.state === 'idle' || r.state === 'saved') && r.text !== shown(r.saved)) void commit(p, r.text); }
   }
   function next(i: number) {
     if (q.trim()) { inputs.current[i]?.blur(); setQ(''); window.setTimeout(() => search.current?.focus(), 0); return; }   // pile of copies: back to the search
@@ -77,9 +88,10 @@ export function GradeEntry({token, classId, course, onBack, period: first, backL
     else setRows(x => ({...x, [p.student_id]: {text: shown(theirs), saved: theirs, state: 'saved', theirs: undefined}}));
   }
   async function commitWith(p: GradePupil, text: string, version: number) {
+    const at = turn.current;
     setRows(x => ({...x, [p.student_id]: {...x[p.student_id], saved: {...x[p.student_id].saved, version}}}));
     const out = await putGradeCell(token, {class_id: classId, course_code: course, period: sheet!.period.code, student_id: p.student_id, input: text, expected_version: version}).catch(e => { toast.error(friendlyError(e)); return null; });
-    if (out && !('conflict' in out) && !out.offline_queued) setRows(x => ({...x, [p.student_id]: {text: shown(out), saved: {status: out.status, value: out.value, version: out.version}, state: 'saved'}}));
+    if (at === turn.current && out && !('conflict' in out) && !out.offline_queued) setRows(x => ({...x, [p.student_id]: {text: shown(out), saved: {status: out.status, value: out.value, version: out.version}, state: 'saved'}}));
   }
 
   if (error) return <div className="pgr"><button type="button" className="pgr-back" onClick={onBack}><NavGlyph g="chevronLeft" size={18}/>{backLabel}</button>
@@ -99,12 +111,13 @@ export function GradeEntry({token, classId, course, onBack, period: first, backL
   const file = `fiche-des-points-${sheet.class.label}-${sheet.course.label}.pdf`.replace(/\s+/g, '-');
   return <div className="pgr">
     <header className="pgr-head">
-      <button type="button" className="pgr-back" onClick={onBack}><NavGlyph g="chevronLeft" size={18}/>{backLabel}</button>
+      <button type="button" className="pgr-back" onClick={() => { saveTyped(); onBack(); }}><NavGlyph g="chevronLeft" size={18}/>{backLabel}</button>
       <div className="pgr-title"><b>{sheet.course.label}</b><small>{sheet.class.label}</small></div>
-      <div className="pgr-periods" role="tablist" aria-label="Période">{sheet.periods.map(c => <button key={c.code} type="button" role="tab" aria-selected={c.code === sheet.period.code}
-        className={c.code === sheet.period.code ? 'on' : ''} onClick={() => load(c.code)}>{c.code}<small>{c.allowed ? 'ouverte' : c.state === 'CLOSED' ? 'clôturée' : c.state === 'UPCOMING' ? 'à venir' : '—'}</small></button>)}</div>
-      <div className="pgr-progress" aria-label="Avancement"><span><b>{progress}</b>/{present.length} élèves · sur <b>{max}</b></span><i><span style={{width: `${present.length ? progress / present.length * 100 : 0}%`}}/></i></div>
+      <div className="pgr-periods" role="tablist" aria-label="Période">{sheet.periods.map(c => <button key={c.code} type="button" role="tab" aria-selected={c.code === (going || sheet.period.code)}
+        className={c.code === (going || sheet.period.code) ? 'on' : ''} onClick={() => { saveTyped(); load(c.code); }}>{c.code}<small>{c.allowed ? 'ouverte' : c.state === 'CLOSED' ? 'clôturée' : c.state === 'UPCOMING' ? 'à venir' : '—'}</small></button>)}</div>
+      {!going && <div className="pgr-progress" aria-label="Avancement"><span><b>{progress}</b>/{present.length} élèves · sur <b>{max}</b></span><i><span style={{width: `${present.length ? progress / present.length * 100 : 0}%`}}/></i></div>}
     </header>
+    {going ? <Skeleton lines={8}/> : <>
     {copyOf && <div className="pc-note"><NavGlyph g="wifiOff" size={16}/><span>Hors connexion : fiche enregistrée sur ce téléphone le {new Date(copyOf).toLocaleString('fr-FR', {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'})}. Vos cotes partiront au retour du réseau.</span></div>}
     {why && <div className="pc-note"><NavGlyph g="info" size={16}/><span>{why}</span></div>}
     {sheet.can_enter && !sheet.catch_up && <button type="button" className="es-btn es-btn-primary pgr-onebyone" onClick={() => setOneByOne(true)}><NavGlyph g="doc" size={16}/>Une cote à la fois</button>}
@@ -156,6 +169,7 @@ export function GradeEntry({token, classId, course, onBack, period: first, backL
       <Button icon="print" onClick={() => void downloadGradeSheetPdf(token, classId, course, sheet.period.code, true, file).catch(e => toast.error(friendlyError(e)))}>Fiche des points remplie</Button>
     </div>
     {paste && <PasteDialog token={token} sheet={sheet} classId={classId} course={course} onClose={() => setPaste(false)} onDone={() => { setPaste(false); load(sheet.period.code); }}/>}
+    </>}
   </div>;
 }
 

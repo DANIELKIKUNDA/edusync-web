@@ -29,6 +29,8 @@ seulement comme « compilation » pour le support.
 - La ligne « L’élève ne pourra passer … examen de repêchage en » n’est plus jamais barrée.
 
 ### Corrigé
+- **Fiche de cotes : une cote tapée pendant qu’une autre période se charge ne part plus dans l’ancienne période.** Les cotes se cachent
+  jusqu’à l’arrivée de la période demandée ; une cote tapée juste avant est d’abord enregistrée dans sa période.
 - Aucun bulletin de 4e ne parle plus de repêchage (coupe et couture, latin-mathématiques, scientifique).
 - Sur un petit téléphone, la page des bulletins de 4e ne dépasse plus à droite.
 
