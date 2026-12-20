@@ -16,6 +16,22 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.25.8] — 2026-12-20
+
+### Corrigé
+- **Deux ouvertures de caisse envoyées au même instant** : la deuxième répond « Votre caisse est déjà ouverte » au lieu d’une
+  erreur technique. Une date mal écrite dans l’historique des caisses est aussi refusée avec un message clair.
+
+### Modifié
+- **Septième tranche du rangement : ouvrir, clôturer et consulter une caisse.** L’historique lit les montants de toutes les
+  caisses de la page en une fois, au lieu de quatre lectures par caisse. Mêmes montants, mêmes refus ; aucun écran ne change.
+
+## [1.25.7] — 2026-12-20
+
+### Modifié
+- **Sixième tranche du rangement de la caisse : l’action conseillée au caissier et les réglages d’impression.** L’entrée du
+  module « Encaissement » ne contient plus aucune requête à la base. Mêmes conseils, mêmes réglages ; aucun écran ne change.
+
 ## [1.25.6] — 2026-12-20
 
 ### Modifié

@@ -1,3 +1,4 @@
+from contextlib import contextmanager
 from decimal import Decimal
 from uuid import UUID
 from fastapi import APIRouter,Depends,HTTPException,Query
@@ -5,6 +6,10 @@ from pydantic import BaseModel,Field
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy import text
 from edusync.adapters.postgres_cash_integrity import PostgresCashIntegrityRepository,SupervisorRequired
+from edusync.adapters.postgres_cash_sessions import PlatformUserNames,PostgresSessionLedger,PostgresSessionReader,SupervisionClosingNotice
+from edusync.modules.finance_cash.application.session_commands import CloseSession,CloseSessionHandler,OpenSession,OpenSessionHandler
+from edusync.modules.finance_cash.application.session_queries import CashSessions,journal_totals,with_names
+from edusync.modules.finance_cash.domain.session import NotYourSession,SecondSessionToday,SessionNotFound,add_up
 from edusync.bootstrap.dependencies import require_school_actor,get_services
 from edusync.bootstrap.services import AppServices
 from edusync.shared.application.context import ActorContext
@@ -15,121 +20,55 @@ router=APIRouter(tags=['Centre financier · Caisse'])
 def need(a,c):
  try:a.require(c)
  except PermissionError as e:raise HTTPException(403,str(e))
-def one(conn,q,p):
- r=conn.execute(text(q),p).mappings().first();return dict(r) if r else None
-def totals(conn,sid):
- rows=conn.execute(text("""SELECT currency,COALESCE(sum(amount),0) amount FROM finance_payments WHERE cash_session_id=:s GROUP BY currency"""),{'s':str(sid)}).mappings().all()
- exp=conn.execute(text("""SELECT currency,COALESCE(sum(amount),0) amount FROM finance_cash_expenses WHERE cash_session_id=:s GROUP BY currency"""),{'s':str(sid)}).mappings().all()
- return {str(x['currency']):str(x['amount']) for x in rows},{str(x['currency']):str(x['amount']) for x in exp}
-def projection(conn,row):
- receipts,expenses=totals(conn,row['id']); out=dict(row); ci=PostgresCashIntegrityRepository(conn); rev=ci.session_reversals(row['id']); adv=ci.session_advance_funds(row['id'])
- for cur in ('CDF','USD'):
-  opening=Decimal(str(row.get('opening_'+cur.lower()) or 0)); inc=Decimal(receipts.get(cur,'0'))+Decimal(adv.get(cur,'0')); ex=Decimal(expenses.get(cur,'0')); rv=Decimal(rev.get(cur,'0')); expected=opening+inc-ex-rv
-  out[cur.lower()]={'opening':str(opening),'receipts':str(inc),'expenses':str(ex),'reversals':str(rv),'expected_cash':str(expected),'counted':str(row.get('counted_'+cur.lower())) if row.get('counted_'+cur.lower()) is not None else None,'variance':str(Decimal(str(row.get('counted_'+cur.lower())))-expected) if row.get('counted_'+cur.lower()) is not None else None}
- return out
+@contextmanager
+def _sessions(services,actor):
+ """The queries on the cash sessions, in one transaction."""
+ with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as c:
+  yield c,CashSessions(PostgresSessionReader(c,actor.school_id),PlatformUserNames(services.platform_db),actor.membership_id,'finance.cash.other.read' in actor.permissions)
+@contextmanager
+def _refusals():
+ try:yield
+ except SessionNotFound as e:raise HTTPException(404,str(e)) from e
+ except NotYourSession as e:raise HTTPException(403,str(e)) from e
+ except SecondSessionToday as e:raise HTTPException(409,{'code':'REOPEN_SAME_DAY','message':str(e)}) from e
+ except ValueError as e:raise HTTPException(409,str(e)) from e
 @router.get('/current')
 def current(actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
  need(actor,'finance.cash.read')
- with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as c:
-  r=one(c,"SELECT * FROM finance_cash_sessions WHERE school_id=:sid AND membership_id=:mid AND status='OPEN' ORDER BY opened_at DESC LIMIT 1",{'sid':str(actor.school_id),'mid':str(actor.membership_id)})
-  return {'session':projection(c,r) if r else None}
+ with _sessions(services,actor) as (_,sessions):return {'session':sessions.current()}
 class OpenBody(BaseModel):
  opening_cdf:Decimal=Field(default=0,ge=0);opening_usd:Decimal=Field(default=0,ge=0)
  confirm_reopen:bool=False      # 2026-11-27: « Vous avez déjà clôturé votre caisse aujourd'hui… Ouvrir une 2e caisse ? »
-SQL_LAST_CLOSE_TODAY="""SELECT closed_at,to_char(closed_at AT TIME ZONE 'Africa/Lubumbashi','HH24" h "MI') AS hm FROM finance_cash_sessions WHERE school_id=:sid AND membership_id=:mid
- AND status='CLOSED' AND business_date=CURRENT_DATE ORDER BY closed_at DESC LIMIT 1"""
 @router.post('/open')
 def open_cash(b:OpenBody,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
  need(actor,'finance.cash.open')
- with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as c:
-  old=one(c,"SELECT id,business_date FROM finance_cash_sessions WHERE school_id=:sid AND membership_id=:mid AND status='OPEN' FOR UPDATE",{'sid':str(actor.school_id),'mid':str(actor.membership_id)})
-  if old:raise HTTPException(409,'Votre caisse est déjà ouverte' if old['business_date']>=PostgresCashIntegrityRepository(c).today() else
-                             f"Votre caisse est déjà ouverte : celle du {old['business_date']:%d/%m/%Y}. Clôturez-la d'abord, puis ouvrez la caisse d'aujourd'hui.")
-  # 2026-11-27 (owner): a cashier closed at 13 h 26 and a second session opened at once, then stayed open all night
-  closed=one(c,SQL_LAST_CLOSE_TODAY,{'sid':str(actor.school_id),'mid':str(actor.membership_id)})
-  if closed:
-   from edusync.shared.infrastructure.replay import is_replay,made_at
-   if is_replay():
-    moment=made_at()
-    if moment is not None and moment<closed['closed_at']:     # an opening made offline BEFORE the closure: already past
-     raise HTTPException(409,f"Ouverture hors connexion ignorée : cette caisse a déjà été clôturée après, à {closed['hm']}.")
-   elif not b.confirm_reopen:
-    raise HTTPException(409,{'code':'REOPEN_SAME_DAY','message':f"Vous avez déjà clôturé votre caisse aujourd'hui à {closed['hm']}. Ouvrir une 2e caisse ?"})
-  try:ci=PostgresCashIntegrityRepository(c);ci.require_day_open(actor.school_id,ci.today())
-  except ValueError as e:raise HTTPException(409,str(e)) from e
-  r=one(c,"""INSERT INTO finance_cash_sessions(school_id,membership_id,business_date,opening_cdf,opening_usd) VALUES(:sid,:mid,CURRENT_DATE,:cdf,:usd) RETURNING *""",{'sid':str(actor.school_id),'mid':str(actor.membership_id),'cdf':b.opening_cdf,'usd':b.opening_usd})
-  c.execute(text("INSERT INTO finance_cash_events(school_id,cash_session_id,actor_user_id,event_type,payload) VALUES(:sid,:cs,:u,'OPEN',jsonb_build_object('opening_cdf',:cdf,'opening_usd',:usd))"),{'sid':str(actor.school_id),'cs':str(r['id']),'u':str(actor.user_id),'cdf':b.opening_cdf,'usd':b.opening_usd})
-  return projection(c,r)
+ from edusync.shared.infrastructure.replay import is_replay,made_at
+ command=OpenSession({'CDF':b.opening_cdf,'USD':b.opening_usd},b.confirm_reopen,is_replay(),made_at())
+ with _refusals(),services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as c:return OpenSessionHandler(PostgresSessionLedger(c,actor))(command)
 class CloseBody(BaseModel): counted_cdf:Decimal=Field(ge=0);counted_usd:Decimal=Field(ge=0);note:str|None=Field(default=None,max_length=500)
 @router.post('/close')
 def close_cash(b:CloseBody,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
  need(actor,'finance.cash.close')
- with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as c:
-  r=one(c,"SELECT * FROM finance_cash_sessions WHERE school_id=:sid AND membership_id=:mid AND status='OPEN' FOR UPDATE",{'sid':str(actor.school_id),'mid':str(actor.membership_id)})
-  if not r:raise HTTPException(409,'Aucune caisse ouverte à clôturer')
-  c.execute(text("UPDATE finance_cash_sessions SET status='CLOSED',closed_at=now(),counted_cdf=:cdf,counted_usd=:usd,close_note=:n WHERE id=:id"),{'cdf':b.counted_cdf,'usd':b.counted_usd,'n':b.note,'id':str(r['id'])})
-  c.execute(text("INSERT INTO finance_cash_events(school_id,cash_session_id,actor_user_id,event_type,payload) VALUES(:sid,:cs,:u,'CLOSE',jsonb_build_object('counted_cdf',:cdf,'counted_usd',:usd))"),{'sid':str(actor.school_id),'cs':str(r['id']),'u':str(actor.user_id),'cdf':b.counted_cdf,'usd':b.counted_usd})
-  r=one(c,'SELECT * FROM finance_cash_sessions WHERE id=:id',{'id':str(r['id'])});out=projection(c,r)
-  # Automatic alert to the finance supervision (owner request 2026-11-08); never blocks the closure.
-  from edusync.modules.alerts.application.school_alerts import cash_session_closed
-  name=c.execute(text("SELECT coalesce(nullif(trim(full_name),''),email) FROM users WHERE id=:u"),{'u':str(actor.user_id)}).scalar() or 'Un caissier'
-  cash_session_closed(c,services=services,school_id=actor.school_id,session=out,cashier_name=name,actor_user_id=actor.user_id)
-  return out
+ command=CloseSession({'CDF':b.counted_cdf,'USD':b.counted_usd},b.note)
+ with _refusals(),services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as c:
+  return CloseSessionHandler(PostgresSessionLedger(c,actor),PostgresSessionReader(c,actor.school_id),SupervisionClosingNotice(c,services,actor))(command)
 @router.get('/history')
 def history(day:str|None=Query(None),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
- need(actor,'finance.cash.read');other='finance.cash.other.read' in actor.permissions
- with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as c:
-  q="SELECT * FROM finance_cash_sessions WHERE school_id=:sid AND business_date=COALESCE(CAST(:day AS date),CURRENT_DATE)"+('' if other else ' AND membership_id=:mid')+' ORDER BY opened_at DESC'
-  rows=c.execute(text(q),{'sid':str(actor.school_id),'day':day,'mid':str(actor.membership_id)}).mappings().all();return {'items':[projection(c,dict(r)) for r in rows]}
-
+ need(actor,'finance.cash.read');wanted=_day(day)
+ with _sessions(services,actor) as (_,sessions):return {'items':sessions.history(wanted)}
 @router.get('/day-summary')
 def day_summary(day:str|None=Query(None),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
- need(actor,'finance.cash.other.read')
- with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as c:
-  rows=c.execute(text("SELECT * FROM finance_cash_sessions WHERE school_id=:sid AND business_date=COALESCE(CAST(:day AS date),CURRENT_DATE) ORDER BY opened_at"),{'sid':str(actor.school_id),'day':day}).mappings().all()
-  totals={cur:{'opening':Decimal('0'),'receipts':Decimal('0'),'expenses':Decimal('0'),'expected_cash':Decimal('0')} for cur in ('CDF','USD')}
-  projected=[]
-  for raw in rows:
-   item=projection(c,dict(raw));projected.append(item)
-   for cur,key in (('CDF','cdf'),('USD','usd')):
-    for field in ('opening','receipts','expenses','reversals','expected_cash'):totals[cur][field]=totals[cur].get(field,Decimal('0'))+Decimal(item[key][field])
-  sup=PostgresCashIntegrityRepository(c).supervisor_reversals(actor.school_id,day)
-  for cur in ('CDF','USD'):totals[cur]['supervisor_reversals']=Decimal(sup.get(cur,'0'));totals[cur]['expected_cash']-=totals[cur]['supervisor_reversals']
-  return {'business_date':day,'open_count':sum(1 for x in projected if x['status']=='OPEN'),'closed_count':sum(1 for x in projected if x['status']=='CLOSED'),'currencies':{cur:{k:str(v) for k,v in vals.items()} for cur,vals in totals.items()},'sessions':projected}
-
+ need(actor,'finance.cash.other.read');wanted=_day(day)
+ with _sessions(services,actor) as (_,sessions):return {'business_date':day,**sessions.day_summary(wanted)}
 @router.get('/{session_id}/journal')
 def journal(session_id:UUID,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
  need(actor,'finance.cash.read')
- with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as c:
-  r=one(c,'SELECT * FROM finance_cash_sessions WHERE id=:id AND school_id=:sid',{'id':str(session_id),'sid':str(actor.school_id)})
-  if not r:raise HTTPException(404,'Caisse introuvable')
-  if str(r['membership_id'])!=str(actor.membership_id) and 'finance.cash.other.read' not in actor.permissions:raise HTTPException(403,'Cette caisse appartient à un autre caissier')
-  operations=PostgresCashIntegrityRepository(c).session_operations(actor.school_id,session_id)
-  kinds={'PAIEMENT_ELEVE':'RECEIPT','VENTE_ARTICLE':'RECEIPT','DEPENSE_JOURNALIERE':'EXPENSE','FONDS_ANTICIPE':'ADVANCE_FUND'}
-  fields=('created_at','reference','amount','currency','payment_id','reversed','party','class_label','reason','allocation_detail')
-  items=[{**{key:op.get(key) for key in fields},'kind':kinds.get(op['source'],op['source'])} for op in operations]
-  return {'session':projection(c,r),'items':items}
-
-
-# « Entrées du jour » de la caisse, par type de frais (propriétaire, 29/11/2026 : « quand il amène la souris, ça montre la
-# répartition de ses frais ; ça ne doit pas rester seulement global »). EXACTLY the entries of the session card (receipts +
-# advance funds): each receipt through its allocations (minerval, frais de pratique, frais connexes…), the part not
-# allocated to a charge (product sales or advance), and the advance funds.
+ with _refusals(),_sessions(services,actor) as (_,sessions):return sessions.journal(session_id)
+# « Entrées du jour » de la caisse, par type de frais (propriétaire, 29/11/2026).
 @router.get('/{session_id}/by-fee')
 def session_by_fee(session_id:UUID,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
  need(actor,'finance.cash.read')
- with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as c:
-  r=one(c,'SELECT id,membership_id FROM finance_cash_sessions WHERE id=:id AND school_id=:sid',{'id':str(session_id),'sid':str(actor.school_id)})
-  if not r:raise HTTPException(404,'Caisse introuvable')
-  if str(r['membership_id'])!=str(actor.membership_id) and 'finance.cash.other.read' not in actor.permissions:raise HTTPException(403,'Cette caisse appartient à un autre caissier')
-  rows=c.execute(text("""WITH p AS (SELECT p.id,p.currency,p.amount,EXISTS(SELECT 1 FROM finance_product_sales ps WHERE ps.payment_id=p.id) sale,
-       COALESCE((SELECT sum(a.amount) FROM finance_payment_allocations a WHERE a.payment_id=p.id),0) allocated FROM finance_payments p WHERE p.cash_session_id=:id),
-     mv AS (SELECT p.currency,COALESCE(ft.label,fc.label) fee,a.amount FROM p JOIN finance_payment_allocations a ON a.payment_id=p.id
-              JOIN finance_charges fc ON fc.id=a.charge_id LEFT JOIN fee_types ft ON ft.id=fc.fee_type_id
-            UNION ALL SELECT p.currency,CASE WHEN p.sale THEN 'Ventes d’articles' ELSE 'Avance non encore affectée' END,p.amount-p.allocated FROM p WHERE p.amount<>p.allocated
-            UNION ALL SELECT f.currency,'Fonds anticipés',f.amount FROM finance_advance_funds f WHERE f.cash_session_id=:id)
-   SELECT currency,fee,sum(amount) amount FROM mv GROUP BY currency,fee HAVING sum(amount)<>0 ORDER BY currency,sum(amount) DESC,fee"""),{'id':str(session_id)}).mappings().all()
- return {'items':[{'currency':x['currency'],'fee':x['fee'],'amount':str(x['amount'])} for x in rows]}
+ with _refusals(),_sessions(services,actor) as (_,sessions):return {'items':sessions.by_fee(session_id)}
 
 # ---------------------------------------------------------------- N3-B (Desktop parity, owner decision 2026-10-15)
 import json as _json
@@ -143,15 +82,7 @@ def _audit(c,actor,action,entity_type,entity_id,old,new,reason=None):
  c.execute(text("""INSERT INTO audit_events(school_id,actor_user_id,membership_id,action,entity_type,entity_id,source,old_json,new_json)
   VALUES(:sid,:uid,:mid,:a,:et,:eid,'WEB',CAST(:o AS jsonb),CAST(:n AS jsonb))"""),{'sid':str(actor.school_id),'uid':str(actor.user_id),'mid':str(actor.membership_id),
   'a':action,'et':entity_type,'eid':str(entity_id),'o':_json.dumps(old,default=str) if old is not None else None,'n':_json.dumps({**(new or {}),**({'reason':reason} if reason else {})},default=str)})
-def _names(services,ops):
- # users is readable by the tenant role only for the caller's own row: other names are resolved by the platform role.
- missing={str(o['user_id']) for o in ops if not o.get('user_name') and o.get('user_id')}
- if missing:
-  with services.platform_db.platform_transaction() as pc:
-   names={str(r[0]):r[1] for r in pc.execute(text("SELECT id,full_name FROM users WHERE id=ANY(CAST(:ids AS uuid[]))"),{'ids':list(missing)}).all()}
-  for o in ops:
-   if not o.get('user_name') and o.get('user_id'):o['user_name']=names.get(str(o['user_id']))
- return ops
+def _names(services,ops):return with_names(ops,PlatformUserNames(services.platform_db))
 def _day(v):
  try:return _date.fromisoformat(v) if v else None
  except ValueError as e:raise HTTPException(422,'Date invalide') from e
@@ -341,39 +272,15 @@ def _period(start, end):
     return a, z
 
 
-def _cashiers(c, services, sessions):
-    """Cashier display name per session: the user who opened it (finance_cash_events OPEN)."""
-    ids = [str(x['id']) for x in sessions]
-    if not ids: return sessions
-    rows = c.execute(text("SELECT DISTINCT ON (cash_session_id) cash_session_id, actor_user_id FROM finance_cash_events WHERE cash_session_id=ANY(CAST(:ids AS uuid[])) AND event_type='OPEN' ORDER BY cash_session_id, created_at"), {'ids': ids}).all()
-    opener = {str(r[0]): r[1] for r in rows}
-    ops = [{'user_id': opener.get(str(x['id']))} for x in sessions]
-    _names(services, ops)
-    for x, o in zip(sessions, ops): x['cashier_name'] = o.get('user_name') or '—'
-    return sessions
-
-
-def _list_sessions(c, services, actor, start, end, status, membership_id, limit, offset):
-    other = 'finance.cash.other.read' in actor.permissions
-    a, z = _period(start, end)
-    # Fixed SQL, optional filters as parameters (no interpolated SQL in routes — security audit).
-    params = {'sid': str(actor.school_id), 'a': a, 'z': z, 'mid': str(actor.membership_id), 'all': other,
-              'st': status if status in ('OPEN', 'CLOSED') else None, 'm': str(membership_id) if (other and membership_id) else None}
-    where = """school_id=:sid AND business_date BETWEEN :a AND :z AND (CAST(:all AS boolean) OR membership_id=CAST(:mid AS uuid))
-               AND (CAST(:st AS text) IS NULL OR status=CAST(:st AS text)) AND (CAST(:m AS uuid) IS NULL OR membership_id=CAST(:m AS uuid))"""
-    total = c.execute(text("SELECT count(*) FROM finance_cash_sessions WHERE " + where), params).scalar_one()
-    rows = c.execute(text("SELECT * FROM finance_cash_sessions WHERE " + where + " ORDER BY business_date DESC, opened_at DESC LIMIT :l OFFSET :o"), {**params, 'l': limit, 'o': offset}).mappings().all()
-    return a, z, total, _cashiers(c, services, [projection(c, dict(r)) for r in rows])
-
-
 @router.get('/sessions')
 def sessions_history(start: str | None = Query(None), end: str | None = Query(None), status: str | None = Query(None, pattern='^(OPEN|CLOSED)$'),
                      membership_id: UUID | None = None, limit: int = Query(31, ge=1, le=200), offset: int = Query(0, ge=0),
                      actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services)):
     need(actor, 'finance.cash.read')
-    with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as c:
-        a, z, total, items = _list_sessions(c, services, actor, start, end, status, membership_id, limit, offset)
-    tot = {cur: {k: str(sum((Decimal(x[cur.lower()][k] or 0) for x in items), Decimal('0'))) for k in ('receipts', 'expenses', 'reversals', 'expected_cash')} for cur in ('CDF', 'USD')}
+    a, z = _period(start, end)
+    with _sessions(services, actor) as (_, sessions):
+        total, items = sessions.page(a, z, status=status, membership_id=membership_id, limit=limit, offset=offset)
+    tot = {cur: {k: str(v) for k, v in t.items()} for cur, t in add_up(items, ('receipts', 'expenses', 'reversals', 'expected_cash')).items()}
     return {'start': a.isoformat(), 'end': z.isoformat(), 'total': total, 'items': items, 'page_totals': tot, 'all_cashiers': 'finance.cash.other.read' in actor.permissions}
 
 
@@ -381,37 +288,23 @@ def sessions_history(start: str | None = Query(None), end: str | None = Query(No
 def sessions_history_xlsx(start: str | None = Query(None), end: str | None = Query(None), status: str | None = Query(None, pattern='^(OPEN|CLOSED)$'),
                           membership_id: UUID | None = None, actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services)):
     need(actor, 'finance.cash.read'); need(actor, 'finance.cash.journal.export')
-    with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as c:
-        a, z, _, items = _list_sessions(c, services, actor, start, end, status, membership_id, 200, 0); name = _school_name(c, actor.school_id)
+    a, z = _period(start, end)
+    with _sessions(services, actor) as (c, sessions):
+        _, items = sessions.page(a, z, status=status, membership_id=membership_id, limit=200, offset=0); name = _school_name(c, actor.school_id)
         data = _sessions_xlsx(school_name=name, start=a.isoformat(), end=z.isoformat(), sessions=items)
     archive_generated_tx(services, actor, data=data, fmt='XLSX', required_capability='finance.cash.journal.export', document_code='finance.cash.sessions',
                          title=f"Historique des caisses du {a} au {z}", file_name=f"caisses_{a}_{z}.xlsx")
     return _Stream(_BytesIO(data), media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', headers={'Content-Disposition': f'attachment; filename="caisses_{a}_{z}.xlsx"'})
 
 
-def _session_export(c, services, actor, session_id):
-    r = one(c, 'SELECT * FROM finance_cash_sessions WHERE id=:id AND school_id=:sid', {'id': str(session_id), 'sid': str(actor.school_id)})
-    if not r: raise HTTPException(404, 'Caisse introuvable')
-    if str(r['membership_id']) != str(actor.membership_id) and 'finance.cash.other.read' not in actor.permissions:
-        raise HTTPException(403, 'Cette caisse appartient à un autre caissier')
-    session = _cashiers(c, services, [projection(c, r)])[0]
-    ops = PostgresCashIntegrityRepository(c).session_operations(actor.school_id, session_id)
-    return session, _names(services, ops), _school_name(c, actor.school_id)
-
-
 @router.get('/{session_id}/journal.pdf')
 def session_journal_pdf(session_id: UUID, actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services)):
     need(actor, 'finance.cash.read'); need(actor, 'finance.cash.journal.export')
-    with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as c:
-        session, ops, name = _session_export(c, services, actor, session_id)
+    with _refusals(), _sessions(services, actor) as (c, sessions):
+        (session, ops), name = sessions.export(session_id), _school_name(c, actor.school_id)
         school = load_school_identity(c, actor.school_id)
-    totals = []
-    for cur in ('CDF', 'USD'):
-        x = session[cur.lower()]; out = Decimal(x['expenses']) + Decimal(x['reversals'])
-        if Decimal(x['receipts']) or out or Decimal(x['opening']):
-            totals.append({'currency': cur, 'entries': x['receipts'], 'outflows': str(out), 'net': x['expected_cash']})
     day = str(session['business_date'])
-    report = {'day': day, 'closed': session['status'] == 'CLOSED', 'totals': totals, 'operations': [{**o, 'user_name': o.get('user_name') or session['cashier_name']} for o in ops]}
+    report = {'day': day, 'closed': session['status'] == 'CLOSED', 'totals': journal_totals(session), 'operations': [{**o, 'user_name': o.get('user_name') or session['cashier_name']} for o in ops]}
     data = cash_journal_pdf(school_name=name, report=report, title=f"JOURNAL DE CAISSE — {session['cashier_name']} — {day}", school=school)
     archive_generated_tx(services, actor, data=data, fmt='PDF', required_capability='finance.cash.journal.export', document_code='finance.cash.session_journal',
                          title=f"Journal de caisse de {session['cashier_name']} du {day}", file_name=f"journal_caisse_{day}.pdf")
@@ -421,8 +314,8 @@ def session_journal_pdf(session_id: UUID, actor: ActorContext = Depends(require_
 @router.get('/{session_id}/journal.xlsx')
 def session_journal_xlsx_route(session_id: UUID, actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services)):
     need(actor, 'finance.cash.read'); need(actor, 'finance.cash.journal.export')
-    with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as c:
-        session, ops, name = _session_export(c, services, actor, session_id)
+    with _refusals(), _sessions(services, actor) as (c, sessions):
+        (session, ops), name = sessions.export(session_id), _school_name(c, actor.school_id)
     day = str(session['business_date'])
     data = _session_xlsx(school_name=name, session=session, cashier=session['cashier_name'], operations=ops)
     archive_generated_tx(services, actor, data=data, fmt='XLSX', required_capability='finance.cash.journal.export', document_code='finance.cash.session_journal',

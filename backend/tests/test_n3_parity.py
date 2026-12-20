@@ -34,7 +34,7 @@ def test_n3b_authority_split_own_vs_supervisor():
 def test_n3b_closed_day_blocks_every_cash_entry_path():
     assert "self.checkout._require_day_open(self.school_id, session)" in read("backend/src/edusync/adapters/postgres_payment_ledger.py")   # every collect, family basket and sale included
     assert "co._require_day_open(school_id, session)" in read("backend/src/edusync/adapters/postgres_anticipation.py")
-    assert "ci.require_day_open(actor.school_id,ci.today())" in read("backend/src/edusync/modules/finance_cash/api/router.py")
+    assert "self.ledger.require_school_day_open(today)" in read("backend/src/edusync/modules/finance_cash/application/session_commands.py")
 
 
 def test_n3b_documents_copy_desktop_layout():
@@ -119,7 +119,7 @@ def test_n3e_sequence_scope_and_consecutive_periods():
 
 
 def test_n3e_guidance_copies_desktop():
-    repo = read("backend/src/edusync/adapters/postgres_finance_checkout.py")
+    repo = read("backend/src/edusync/modules/finance_checkout/domain/guidance.py")
     assert "Aucune échéance actuellement exigible. Le prochain frais est futur." in repo
     assert "Le montant dépasse les frais sélectionnés ou actuellement exigibles" in repo
     router = read("backend/src/edusync/modules/finance_checkout/api/router.py")

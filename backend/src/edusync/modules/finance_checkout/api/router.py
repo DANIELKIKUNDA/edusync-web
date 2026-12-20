@@ -3,7 +3,6 @@ from uuid import UUID
 from fastapi import APIRouter,Depends,Header,HTTPException,Query
 from pydantic import BaseModel,Field
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy import text
 from edusync.bootstrap.dependencies import require_school_actor,get_services
 from edusync.bootstrap.services import AppServices
 from edusync.shared.application.context import ActorContext
@@ -11,9 +10,12 @@ from edusync.adapters.postgres_finance_checkout import PostgresFinanceCheckoutRe
 from edusync.adapters.postgres_checkout_tender import CheckoutAdvanceFundDesk,CheckoutPaymentDesk,PostgresAuditTrail,PostgresTenderLedger
 from edusync.adapters.postgres_payment_ledger import PostgresPaymentLedger
 from edusync.adapters.postgres_pupil_accounts import PostgresAccountReader,pupil_accounts
+from edusync.adapters.postgres_print_settings import PostgresPrintSettings
 from edusync.adapters.postgres_sales import PostgresSaleLedger,articles_on_sale
 from edusync.modules.finance_checkout.application.collect_with_fund import CollectWithFund,CollectWithFundHandler
+from edusync.modules.finance_checkout.application.save_print_settings import SavePrintSettingsHandler
 from edusync.modules.finance_checkout.application.sell_product import SellProduct,SellProductHandler
+from edusync.modules.finance_checkout.domain.print_settings import PrintSettingsChange
 from edusync.modules.finance_checkout.domain.sale import Sale
 from edusync.modules.finance_checkout.domain.tender import Tender
 router=APIRouter(tags=['Centre financier · Encaissement'])
@@ -301,7 +303,7 @@ def _receipt_queue_document(body, format, actor, services, *, offline_copy):
 @router.get('/print-settings')
 def get_print_settings(actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
  need(actor,'finance.receipts.read')
- with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:return PostgresFinanceCheckoutRepository(conn).print_settings(actor.school_id)
+ with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:return PostgresPrintSettings(conn,actor.school_id).read()
 class PrintSettingsBody(BaseModel):
  receipt_policy:str=Field(pattern='^(NONE|PROPOSE|AUTO_PREVIEW)$');receipt_format:str=Field(pattern='^(A4|A5|80MM|58MM)$')
  receipt_prefix:str=Field(default='REC',pattern='^[A-Za-z0-9]{1,12}$');receipt_copies:int=Field(default=1,ge=1,le=5)
@@ -311,22 +313,9 @@ class PrintSettingsBody(BaseModel):
 @router.put('/print-settings')
 def put_print_settings(body:PrintSettingsBody,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
  need(actor,'settings.documents.manage')
- from sqlalchemy import text as _t
+ change=PrintSettingsChange(**body.model_dump())
  with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
-  cur=PostgresFinanceCheckoutRepository(conn).print_settings(actor.school_id)
-  sn=cur.get('signatory_name') if body.signatory_name is None else (body.signatory_name.strip() or None)
-  stl=cur.get('signatory_title') if body.signatory_title is None else (body.signatory_title.strip() or None)
-  logo=cur.get('show_school_logo',True) if body.show_school_logo is None else body.show_school_logo
-  row=conn.execute(_t("""INSERT INTO school_print_settings(school_id,receipt_policy,receipt_format,receipt_prefix,receipt_copies,report_prefix,signatory_name,signatory_title,show_school_logo,updated_by)
-   VALUES(:sid,:p,:f,:px,:cp,:rp,:sn,:st,:lg,:u)
-   ON CONFLICT(school_id) DO UPDATE SET receipt_policy=EXCLUDED.receipt_policy,receipt_format=EXCLUDED.receipt_format,receipt_prefix=EXCLUDED.receipt_prefix,
-   receipt_copies=EXCLUDED.receipt_copies,report_prefix=EXCLUDED.report_prefix,signatory_name=EXCLUDED.signatory_name,signatory_title=EXCLUDED.signatory_title,
-   show_school_logo=EXCLUDED.show_school_logo,updated_by=EXCLUDED.updated_by,updated_at=now(),version=school_print_settings.version+1
-   RETURNING receipt_policy,receipt_format,receipt_prefix,receipt_copies,report_prefix,signatory_name,signatory_title,show_school_logo,version"""),{'sid':str(actor.school_id),'p':body.receipt_policy,'f':body.receipt_format,'rp':body.report_prefix.upper(),
-   'px':body.receipt_prefix.upper(),'cp':body.receipt_copies,'sn':sn,'st':stl,'lg':bool(logo),'u':str(actor.user_id)}).mappings().one()
-  conn.execute(_t("""INSERT INTO audit_events(school_id,actor_user_id,membership_id,action,entity_type,entity_id,source,new_json) VALUES(:sid,:uid,:mid,'PRINT_SETTINGS_UPDATED','SchoolPrintSettings',:sid,'WEB',
-   jsonb_build_object('receipt_policy',CAST(:p AS text),'receipt_format',CAST(:f AS text),'receipt_prefix',CAST(:px AS text),'receipt_copies',CAST(:cp AS integer)))"""),{'sid':str(actor.school_id),'uid':str(actor.user_id),'mid':str(actor.membership_id),'p':body.receipt_policy,'f':body.receipt_format,'px':body.receipt_prefix.upper(),'cp':body.receipt_copies})
-  return dict(row)
+  return SavePrintSettingsHandler(PostgresPrintSettings(conn,actor.school_id,actor.user_id),PostgresAuditTrail(conn,actor),actor.school_id)(change)
 
 # ---------------------------------------------------------------- N3-D — fonds anticipés (Desktop operations.py:290-470)
 # Plan anticipé ≠ fonds anticipé: these routes never read nor write the payment plans.
@@ -386,28 +375,28 @@ def advance_fund_receipt(fund_id:UUID,actor:ActorContext=Depends(require_school_
  except LookupError as e:raise HTTPException(404,str(e)) from e
  if f.get('origin_type')!='PAYMENT_ADVANCE':raise HTTPException(409,'Un crédit issu d’une décision n’a pas de reçu de caisse')
  if f.get('received_by'):
-  from sqlalchemy import text as _t
-  with services.platform_db.platform_transaction() as pc:f['cashier']=pc.execute(_t("SELECT full_name FROM users WHERE id=:id"),{'id':str(f['received_by'])}).scalar_one_or_none()
+  cashier=PlatformCashiers(services.platform_db).find(f['received_by'],actor.school_id)
+  f['cashier']=cashier['full_name'] if cashier else None
  return Response(advance_receipt_pdf(school=school,fund=f),media_type='application/pdf',headers={'Content-Disposition':f'inline; filename="fonds_anticipe_{f.get("receipt_number")}.pdf"'})
 
 # ---------------------------------------------------------------- N3-E — guidance (Desktop recommended_checkout, suggest_checkout_allocations, fee bundles)
-from edusync.adapters.postgres_finance_checkout import CheckoutGuidance
+from edusync.adapters.postgres_checkout_guidance import checkout_guidance
 @router.get('/recommended/{enrollment_id}')
 def recommended_checkout(enrollment_id:UUID,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
  """Admission bundle first, then the oldest charge due today; nothing future is anticipated silently."""
  need(actor,'finance.checkout.balance.read');need_pupil(services,actor,'finance.checkout.balance.read',enrollment_id=enrollment_id)
  with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
-  return _jsonable_any(CheckoutGuidance(conn).recommended(actor.school_id,enrollment_id))
+  return _jsonable_any(checkout_guidance(conn,actor.school_id).recommended(enrollment_id))
 @router.get('/suggest/{enrollment_id}')
 def suggest_allocations(enrollment_id:UUID,amount:Decimal=Query(...,gt=0),currency:str=Query(...,pattern='^(CDF|USD)$'),include_future:bool=False,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
  need(actor,'finance.checkout.balance.read');need_pupil(services,actor,'finance.checkout.balance.read',enrollment_id=enrollment_id)
  try:
   with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
-   return {'allocations':CheckoutGuidance(conn).suggest(actor.school_id,enrollment_id,amount,currency,include_future=include_future)}
+   return {'allocations':checkout_guidance(conn,actor.school_id).suggest(enrollment_id,amount,currency,include_future=include_future)}
  except ValueError as e:raise HTTPException(409,str(e)) from e
 @router.get('/fee-bundle/{enrollment_id}')
 def fee_bundle(enrollment_id:UUID,codes:str=Query('JOURNAL_CLASSE,ECUSSON',max_length=300),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
  """Desktop fee_bundle_due (default: journal de classe + écusson); paid through the normal collect with these charges."""
  need(actor,'finance.checkout.balance.read');need_pupil(services,actor,'finance.checkout.balance.read',enrollment_id=enrollment_id)
  with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
-  return _jsonable_any(CheckoutGuidance(conn).fee_bundle(actor.school_id,enrollment_id,codes.split(',')))
+  return _jsonable_any(checkout_guidance(conn,actor.school_id).fee_bundle(enrollment_id,codes.split(',')))
