@@ -16,6 +16,20 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.25.0] — 2026-12-20
+
+### Ajouté
+- **Bulletins de 4e des humanités : le cadre « Examen d’État » se remplit.** Quand les points E13 sont appliqués, il montre
+  les points de l’élève, le maximum général et le pourcentage. Le titulaire (ou la direction) tape le **code du centre une
+  seule fois** : il s’imprime sur le bulletin de chaque élève de la classe, même saisi sans réseau.
+- La 4e scientifique a aussi son cadre, d’après la photo du bulletin de l’État (« M.EC », cases noires, code du centre).
+
+### Modifié
+- La ligne « L’élève ne pourra passer … examen de repêchage en » n’est plus jamais barrée.
+
+### Corrigé
+- Sur un petit téléphone, la page des bulletins de 4e ne dépasse plus à droite.
+
 ## [1.24.1] — 2026-12-20
 
 ### Modifié

@@ -1,6 +1,6 @@
 import React, {useCallback, useEffect, useState} from 'react';
 import {toast} from 'sonner';
-import {applyE13, cancelE13, cancelProclamation, downloadBulletins, downloadProclamationArchive, downloadE13Sheet, downloadProclamation, downloadSynthesis, getBulletinAvailability, getClassResults, getE13,
+import {applyE13, cancelE13, saveE13Centre, cancelProclamation, downloadBulletins, downloadProclamationArchive, downloadE13Sheet, downloadProclamation, downloadSynthesis, getBulletinAvailability, getClassResults, getE13,
   getGradeProgress, getMissingMarks, getMyTeaching, getProclamationState, proclaimColumn,
   type BulletinAvailability, type ClassResults, type E13View, type MissingMarks, type ProclamationState} from './api';
 import {DeliberationScreen} from './pedagogy_deliberation';
@@ -159,8 +159,9 @@ function E13Panel({token, classId, label, onDone}: {token: string; classId: stri
   const [view, setView] = useState<E13View | null | undefined>(undefined);
   const [pct, setPct] = useState<Record<string, string>>({}); const [busy, setBusy] = useState(false); const [ask, setAsk] = useState<'apply' | 'cancel' | null>(null);
   const [paste, setPaste] = useState(false); const [pasted, setPasted] = useState('');
+  const [centre, setCentre] = useState('');
   const load = useCallback(() => {
-    getE13(token, classId).then(v => { setView(v); if (v) setPct(Object.fromEntries(v.pupils.map(p => [p.student_id, p.percent ? String(Math.round(Number(p.percent.replace(',', '.')))) : '']))); })
+    getE13(token, classId).then(v => { setView(v); setCentre(v?.centre_code ?? ''); if (v) setPct(Object.fromEntries(v.pupils.map(p => [p.student_id, p.percent ? String(Math.round(Number(p.percent.replace(',', '.')))) : '']))); })
       .catch(() => setView(null));
   }, [token, classId]);
   useEffect(load, [load]);
@@ -178,6 +179,13 @@ function E13Panel({token, classId, label, onDone}: {token: string; classId: stri
       toast.success(`Points E13 appliqués : les bulletins de ${out.items.length} élèves sont refaits.`); setAsk(null); load(); onDone(); }
     catch (e) { toast.error(friendlyError(e)); } finally { setBusy(false); }
   }
+  async function saveCentre() {
+    setBusy(true);
+    try { const out = await saveE13Centre(token, classId, centre);
+      if (wasKept(out)) { keptToast('Code du centre'); return; }
+      toast.success(`Code du centre ${out.centre_code} : il s’imprime sur le bulletin de chaque élève de la classe.`); load(); }
+    catch (e) { toast.error(friendlyError(e)); } finally { setBusy(false); }
+  }
   async function cancel() {
     setBusy(true);
     try { if (wasKept(await cancelE13(token, view!.active!.id))) { keptToast('Annulation des points E13'); setAsk(null); return; } toast.success('Points E13 annulés : les cotes d’avant sont revenues.'); setAsk(null); load(); onDone(); }
@@ -185,6 +193,19 @@ function E13Panel({token, classId, label, onDone}: {token: string; classId: stri
   }
   return <section className="pgb-e13" aria-label="Points E13">
     <h3><NavGlyph g="sparkles" size={18}/>Points E13 — {label}</h3>
+    {/* owner 2026-12-14: every pupil of the class sits the Examen d'État in the same centre: the code is typed once */}
+    <div className="pgb-centre">
+      {view.can_apply ? <>
+        <label htmlFor={`centre-${classId}`}>Code du centre de l’Examen d’État</label>
+        <div className="pgb-synth">
+          <input id={`centre-${classId}`} inputMode="numeric" maxLength={12} value={centre} placeholder="ex. 40213" autoComplete="off"
+            onChange={e => setCentre(e.target.value.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 12))}/>
+          <Button size="sm" variant={view.centre_code ? undefined : 'primary'} disabled={busy || !centre || centre === (view.centre_code ?? '')}
+            onClick={() => void saveCentre()}>{view.centre_code ? 'Changer' : 'Enregistrer'}</Button>
+        </div>
+        <small>Tapé une seule fois : il s’imprime sur le bulletin de chaque élève de la classe.</small>
+      </> : <p>Code du centre de l’Examen d’État : <b>{view.centre_code || 'pas encore donné par le titulaire'}</b></p>}
+    </div>
     {view.active ? <>
       <p>Appliqués le {new Date(view.active.applied_at).toLocaleDateString('fr-FR')}{view.active.by ? ` par ${view.active.by}` : ''} : les bulletins archives
         donnent exactement ces pourcentages. Maximum général : <b>{view.maximum}</b>.</p>

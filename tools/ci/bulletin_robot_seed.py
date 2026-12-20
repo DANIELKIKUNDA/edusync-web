@@ -60,9 +60,10 @@ CLASSES = [("PRIMAIRE", "1re A", "P1", None), ("SECONDAIRE", "1re CG A", "H1", "
 PUPILS = {"1re A": [("KABONGO", "Amani", "M", .8), ("MUTOMBO", "Bora", "F", .7), ("ILUNGA", "Chiku", "F", .55), ("TSHIBANDA", "Dieu", "M", .4)],
           "1re CG A": [("KASONGO", "Dunia", "M", .75), ("MWAMBA", "Eza", "F", .65), ("NGOY", "Fahari", "M", .5), ("BANZA", "Gloire", "F", .6)],
           # ATOU succeeds but owes fees (financial rule); BOLA 48 % and CIBU 47 % are raised; DIKA 30 % is not deliberated
-          # (the conseil writes « Échec »); ELIKIA 44 % goes to repêchage by decision of the conseil.
+          # (the conseil writes « Échec »); ELIKIA 44 % (3 courses) and FARAJA 42 % (2 courses) go to repêchage by decision of
+          # the conseil: ELIKIA succeeds them all, FARAJA gets 45 % in one (red on the bulletin: by law, he doubles).
           "2e CG": [("ATOU", "Hope", "F", .62), ("BOLA", "Imani", "M", .48), ("CIBU", "Jolie", "F", .47), ("DIKA", "Kito", "M", .30),
-                    ("ELIKIA", "Lumbu", "F", .44)],
+                    ("ELIKIA", "Lumbu", "F", .44), ("FARAJA", "Nuru", "M", .42)],
           "3e CG": [("FURAHA", "Malaika", "F", .7), ("GANZA", "Neema", "M", .55), ("HERI", "Olive", "F", .45)],
           "4e CG": [("IMANI", "Pendo", "M", .6), ("JABARI", "Rehema", "F", .5), ("KAMALI", "Safi", "M", .4)],
           "1re CG B": [("LUBALA", "Tumaini", "F", .7), ("MALU", "Upendo", "M", .55), ("NSIMBA", "Vumi", "F", .45), ("OMBENI", "Wema", "M", .6)],
@@ -91,8 +92,9 @@ def main(out_path: Path) -> None:
     code = "ROBOT-" + uuid.uuid4().hex[:4].upper()
     out: dict = {"school": NAME, "accounts": {}, "classes": {}, "typed": {}, "left_missing": {},
                  "prefet_classes": ["1re CG A"], "titulaire_proclaims": ["1re A"],
-                 "deliberation": {"class": "2e CG", "owes_fees": OWES_FEES, "raised": sorted(WEAK_FIRST), "echec": "DIKA", "repechage": "ELIKIA"},
-                 "model_change": {"class": "3e CG"}, "e13": {"class": "4e CG", "percents": E13},
+                 "deliberation": {"class": "2e CG", "owes_fees": OWES_FEES, "raised": sorted(WEAK_FIRST), "echec": "DIKA", "repechage": "ELIKIA",
+                                  "repechage_fail": "FARAJA"},
+                 "model_change": {"class": "3e CG"}, "e13": {"class": "4e CG", "percents": E13, "centre": "40213"},
                  "marks": {"class": "1re CG B"}, "cancel": {"proclaim": "1re CG B", "deliberation": "2e CG B", "e13": "4e CG B",
                  "e13_percents": {"TAMBWE": 66, "UMBA": 58, "VITA": 51}},
                  "reprise": {"class": "1re CG C"},

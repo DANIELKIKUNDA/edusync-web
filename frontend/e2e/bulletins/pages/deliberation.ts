@@ -14,12 +14,16 @@ export class DeliberationPage {
     await expect(card.getByRole('button', {name: 'Changer'})).toBeVisible();
   }
   private row(pupil: string) { return this.page.locator('li.pdl-pupil').filter({has: this.page.locator('.pdl-name', {hasText: pupil})}); }
-  async decide(pupil: string, decision: 'REUSSITE' | 'REPECHAGE' | 'RATTRAPAGE' | 'ECHEC', motive: string) {
+  /** courses: how many courses of the repêchage the conseil ticks (the first ones of the list). */
+  async decide(pupil: string, decision: 'REUSSITE' | 'REPECHAGE' | 'RATTRAPAGE' | 'ECHEC', motive: string, courses = 1) {
     const row = this.row(pupil);
     await row.locator('button.pdl-head').click();
     await row.getByLabel('Décision du conseil').selectOption(decision);
     await row.getByLabel('Motif (obligatoire)').fill(motive);
-    if (decision === 'REPECHAGE') await row.locator('fieldset.pdl-pick input[type=checkbox]').first().check();
+    if (decision === 'REPECHAGE') {
+      const boxes = row.locator('fieldset.pdl-pick input[type=checkbox]');
+      for (let i = 0; i < courses; i++) await boxes.nth(i).check();
+    }
   }
   async validate() {
     const p = this.page;

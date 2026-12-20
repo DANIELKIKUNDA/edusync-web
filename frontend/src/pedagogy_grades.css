@@ -111,7 +111,9 @@ div.pgr-conflict .ui-btn{min-height:44px}
 @media (min-width:720px){.pgr-sum{grid-template-columns:repeat(4,minmax(0,1fr))}.pcd-bar{bottom:12px}}
 
 /* lot 4 — bulletins */
-.pgb{display:grid;gap:12px}
+.pgb{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+/* 2026-12-20: a long button widened the whole page of the 4e on a small phone: its words go to the next line. */
+.pgb .ui-btn{max-width:100%;white-space:normal}
 .pgb-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px}.pgb-head h3{margin:0;font-size:17px;color:var(--es-ink)}
 .pgb-classes{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .pgb-classes button{all:unset;box-sizing:border-box;cursor:pointer;width:100%;min-height:52px;display:grid;grid-template-columns:minmax(0,1fr) auto auto;
@@ -164,6 +166,9 @@ div.pgr-conflict .ui-btn{min-height:44px}
 .pgb-e13 h3{display:flex;align-items:center;gap:8px;margin:0;font-size:15px;color:var(--es-ink)}
 .pgb-e13 p{margin:0;color:var(--es-ink);font-size:14px;line-height:1.45}
 .pgb-e13 textarea{min-width:min(260px,100%);border-radius:10px;border:1px solid var(--es-line);padding:8px;font:inherit;background:var(--es-surface);color:var(--es-ink)}
+.pgb-centre{display:grid;gap:6px;padding:10px 0;border-bottom:1px solid var(--es-line)}
+.pgb-centre label{font-weight:600;color:var(--es-ink);font-size:14px}.pgb-centre small{color:var(--es-muted);font-size:12.5px}
+.pgb-centre input{width:9.5em;min-height:44px;text-align:center;letter-spacing:.2em;border-radius:10px;border:1px solid var(--es-line);font:inherit;font-weight:700;background:var(--es-surface);color:var(--es-ink)}
 .pgb-e13-list{list-style:none;margin:0;padding:0;display:grid;gap:4px}
 .pgb-e13-list li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--es-line)}
 .pgb-e13-list li span{display:grid}.pgb-e13-list small{color:var(--es-muted);font-size:12.5px}

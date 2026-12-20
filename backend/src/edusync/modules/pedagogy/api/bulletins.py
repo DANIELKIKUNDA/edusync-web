@@ -13,10 +13,12 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
 from sqlalchemy import text
 
+from edusync.adapters.exam_frame_read_model import PostgresExamFrameReader
 from edusync.bootstrap.dependencies import get_services, require_school_actor
 from edusync.bootstrap.services import AppServices
 from edusync.modules.pedagogy.api.results import class_data
 from edusync.modules.pedagogy.application import bulletin_pdf as bp
+from edusync.modules.pedagogy.application.exam_centre import ExamFrameQuery, read_exam_frame
 from edusync.modules.pedagogy.domain import conduct as cd
 from edusync.modules.pedagogy.domain import deliberation as dl
 from edusync.modules.pedagogy.domain import results as rs
@@ -128,6 +130,7 @@ def class_bulletins(class_id: UUID, student_id: UUID | None = Query(default=None
         official = _official(conn, cls["ref_class_code"])
         rounds = {r["round"]: {p["student_id"]: p for p in r["proposals"]}
                   for r in conn.execute(text(SQL_DELIBERATED), {"s": str(actor.school_id), "c": str(class_id)}).mappings()}
+        exam = read_exam_frame(ExamFrameQuery(actor.school_id, year["id"], class_id), PostgresExamFrameReader(conn))
     results = {col: {r.student_id: r for r in rs.class_results(data["lines"], structure, col, data["pupils"], data["marks"])}
                for col in printable}
     classified = {col: sum(1 for r in res.values() if r.status == "CLASSE") for col, res in results.items()}
@@ -147,7 +150,8 @@ def class_bulletins(class_id: UUID, student_id: UUID | None = Query(default=None
             permanent_number=who.get("permanent_number") or "", marks=data["marks"].get(p["student_id"], {}),
             column_results={col: res[p["student_id"]] for col, res in results.items() if p["student_id"] in res},
             participants=participants, classified=classified, conduct=_column_conduct(structure, printable, conduct.get(p["student_id"], {})),
-            printable_columns=printable, decision=decision, repechage_courses=rep_courses, repechage=rep_percent))
+            printable_columns=printable, decision=decision, repechage_courses=rep_courses, repechage=rep_percent,
+            exetat=exam.marks.get(p["student_id"]), centre_code=exam.centre_code))
     try:
         pdf = bp.bulletins_pdf(cls["ref_class_code"] or "", data["lines"], school, pupils, year["label"], official)
     except bp.BulletinError as exc:

@@ -6,7 +6,8 @@ Contrôle ce qu'une personne constaterait, dans la base et dans chaque PDF reçu
   * E13 : appliqué et tracé, fiche E13 dans l'ordre, chaque bulletin donne le bon pourcentage ;
   * nouveau bulletin de l'État : appliqué, cotes converties, bulletin reconstruit ;
   * délibérations : 1re (échec et repêchage du conseil, règle financière, relèvements tracés), % de repêchage encodés,
-    2e validée (60 % → a réussi), « repêchage » sur la page de l'État ;
+    2e validée (tout ≥ 50 % → a réussi ; un % sous 50 → a échoué), les % dans la colonne repêchage de la page de l'État ;
+  * 4e : cadre « Examen d'État » rempli (points E13, maximum général, %) et code du centre tapé une fois par le titulaire ;
   * qualité de chaque bulletin : A4, une page par élève, identité du bulletin, année en cours, MAXIMA GÉNÉRAUX en rouge.
 Écrit un tableau dans le résumé de l'exécution GitHub et une image de la 1re page de chaque bulletin ; sort en erreur au
 moindre défaut.
@@ -171,7 +172,11 @@ with ENGINE.connect() as c:
     check("repêchage : les % tapés par l'enseignant sont dans la base", rep[1] > 0 and rep[0] == rep[1], tuple(rep))
     two = by_pupil(rounds.get(2) or [])
     check("2e délibération validée", 2 in rounds, sorted(rounds))
-    check(f"2e délibération : {d['repechage']} (60 %) a réussi", two.get(d["repechage"], {}).get("decision") == "A_REUSSI", two.get(d["repechage"], {}).get("decision"))
+    check(f"1re délibération : {d['repechage_fail']} au repêchage par le conseil", one.get(d["repechage_fail"], {}).get("decision") == "REPECHAGE",
+          one.get(d["repechage_fail"], {}).get("decision"))
+    check(f"2e délibération : {d['repechage_fail']} (45 % dans un cours) a échoué, par la loi", two.get(d["repechage_fail"], {}).get("decision") == "A_ECHOUE",
+          two.get(d["repechage_fail"], {}).get("decision"))
+    check(f"2e délibération : {d['repechage']} (tous ≥ 50 %) a réussi", two.get(d["repechage"], {}).get("decision") == "A_REUSSI", two.get(d["repechage"], {}).get("decision"))
     check(f"2e délibération : {d['owes_fees']} (règle financière) a réussi", two.get(d["owes_fees"], {}).get("decision") == "A_REUSSI", two.get(d["owes_fees"], {}).get("decision"))
     # 11/12/2026 — every other case played on the phone
     mk, cn = accounts.get("marks"), accounts.get("cancel")
@@ -234,6 +239,16 @@ with ENGINE.connect() as c:
 last = [b for b in bulletins if class_of(b[2]) == accounts["deliberation"]["class"]]
 page = next((x for x in (last[-1][2] if last else []) if accounts["deliberation"]["repechage"] in x), "")
 check("bulletin après délibérations : « repêchage » écrit sur la page de l'État de l'élève repêché", "repêchage" in page.lower() or "repechage" in page.lower(), norm(page)[:120])
+# owner 2026-12-14: the column « EXAMEN DE REPECHAGE % » is seen filled (several %, the one under 50 in red); the line
+# « L'élève ne pourra passer … » is never struck; the financial rule's % is never printed
+fail_page = next((x for x in (last[-1][2] if last else []) if accounts["deliberation"]["repechage_fail"] in x), "")
+check("colonne repêchage remplie : 3 % pour l'élève repêché qui réussit", all(v in page for v in ("62", "55", "71")), norm(page)[-160:])
+check("colonne repêchage remplie : 58 et 45 % pour l'élève qui échoue", all(v in fail_page for v in ("58", "45")), norm(fail_page)[-160:])
+e = accounts["e13"]
+four = [b for b in bulletins if class_of(b[2]) == e["class"]]
+fpage = next((x for x in (four[-1][2] if four else []) if next(iter(e["percents"])) in x), "")
+check(f"bulletin de 4e : cadre « Examen d'État » rempli (%) et code du centre {e.get('centre', '')}",
+      str(next(iter(e["percents"].values()))) in fpage and all(ch in fpage for ch in e.get("centre", "")), norm(fpage)[-200:])
 
 bad = [r for r in rows if not r[0]]
 summary = ["## Robot bulletins — tous les cas, comme une personne", "", "| | Contrôle | Détail |", "|---|---|---|"]

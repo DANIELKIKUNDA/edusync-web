@@ -278,6 +278,8 @@ def main() -> None:
             ("0145_recovery_tab_capabilities", "0145_recovery_tab_capabilities.sql"),
             # owner, 2026-12-19: the Secrétariat completes the contact of a family
             ("0146_secretariat_family_contact", "0146_secretariat_family_contact.sql"),
+            # 2026-12-14: « Code du Centre » de l’Examen d’État, tapé une fois par le titulaire de la 4e.
+            ("0147_pedagogy_exam_centre", "0147_pedagogy_exam_centre.sql"),
         ]
         # CI only (rbac-contract job): stop after a given migration to snapshot the state BEFORE a later one.
         until = os.environ.get("EDUSYNC_MIGRATE_UNTIL", "").strip()

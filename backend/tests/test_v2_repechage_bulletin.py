@@ -2,6 +2,7 @@
 « L'élève ne pourra passer … un examen de repêchage en ……… », « passe / double », « (1) Biffer la mention inutile »."""
 import io
 
+import pytest
 from pypdf import PdfReader
 
 from edusync.modules.pedagogy.application import bulletin_pdf as bp
@@ -51,3 +52,46 @@ def test_the_3e_scientifique_page_says_esthetique_not_the_sociologie_misprinted_
     page = bp.layout_for("3SC")
     assert bp.label_fixes(page) == {"ESTHETIQUE": "Esthétique"}
     assert "Esthétique" in _text("3SC")
+
+
+# owner 2026-12-14 — the line « L'élève ne pourra passer … examen de repêchage en » is never struck; the « EXAMEN D'ETAT »
+# frame of the 4e shows the E13 (points | general maximum, %) and the code of the centre typed once for the class
+class _Pen:
+    """Records the strokes of the end of the year."""
+    def __init__(self):
+        self.lines = []
+
+    def line(self, x0, y0, x1, y1):
+        self.lines.append((round(x0, 1), round(y0, 1)))
+
+    def __getattr__(self, name):
+        return lambda *a, **k: None
+
+
+def test_the_repechage_line_is_never_struck_only_the_useless_mention():
+    lay = bp.layout_for("1AG")
+    H, foot = lay["size"][1], lay["footer"]
+    for decision, struck in (("PASSE", "double_line"), ("DOUBLE", "passe_line")):
+        pen = _Pen()
+        bp._decision(pen, H, lay, bp.PupilBulletin(name="X", decision=decision))
+        assert (round(foot[struck][0] - 1, 1), round(H - foot[struck][2], 1)) in pen.lines, decision
+        assert (round(foot["rep_line"][0] - 1, 1), round(H - foot["rep_line"][2], 1)) not in pen.lines, decision
+
+
+def test_every_4e_page_but_one_has_its_examen_d_etat_frame_measured():
+    finalists = {k: p for k, p in bp.layouts()["pages"].items() if p.get("finalist")}
+    missing = sorted(k for k, p in finalists.items() if not p.get("exetat"))
+    assert missing == ["src_tcc:4"], missing                           # no « EXAMEN D'ETAT » frame on this model
+    for key, p in finalists.items():
+        ex = p.get("exetat")
+        if ex:
+            assert ex["points_x"] < ex["max_x"] and (ex.get("code") or ex.get("code_line")), key
+
+
+@pytest.mark.parametrize("cls", ["4CG", "4SC"])                        # 4SC: the State's photo of 2026-11-28 has the frame
+def test_the_examen_d_etat_frame_shows_the_e13_and_the_code_of_the_centre(cls):
+    text = _text(cls, exetat=(1158, 1680, 69), centre_code="40213")
+    assert "1158" in text and "1680" in text and "69" in text
+    assert all(ch in text for ch in "40213")
+    empty = _text(cls)
+    assert "1158" not in empty
