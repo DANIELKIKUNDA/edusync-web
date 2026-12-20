@@ -1,7 +1,8 @@
 # Essai de charge « 120 écoles » (propriétaire, 20/12/2026 : « il faut essayer cette charge de plus de 100 écoles »).
 # Une base jetable sur un serveur GitHub temporaire : 120 écoles fictives de 500 élèves, puis 100, 200 et 400 personnes qui
 # travaillent en même temps. Jamais staging, jamais la production, aucune vraie donnée, aucun secret.
-# Réglages comparés : celui de la production (2 processus, réserve de connexions par défaut) et d'autres réserves.
+# Les réglages sont comparés SUR LA MÊME MACHINE, à tour de rôle et deux fois : deux serveurs GitHub n'ont pas la même
+# vitesse. « 5,10 » = réserve de connexions actuelle (5 gardées, 10 en plus) ; « 15,0 » = 15 gardées, même maximum.
 # Rouge = paiement perdu ou doublé, données d'une autre école vues, ou essai inutilisable. La vitesse et les erreurs du
 # serveur sont dans le rapport, avec leur verdict.
 name: Essai de charge
@@ -21,7 +22,7 @@ on:
         default: "500"
       steps:
         description: Personnes en même temps, par palier
-        default: "100,200,400"
+        default: "200,400"
       seconds:
         description: Secondes par palier
         default: "150"
@@ -42,9 +43,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: production, workers: "2", pool: ""}
-          - {name: reserve-15, workers: "2", pool: "15,0"}
-          - {name: reserve-8, workers: "2", pool: "8,0"}
+          - {name: ordre 1, slug: ordre-1, pools: "5,10 15,0 5,10 15,0"}
+          - {name: ordre 2, slug: ordre-2, pools: "15,0 5,10 15,0 5,10"}
     env:
       CI: "true"
       PYTHONUTF8: "1"
@@ -56,11 +56,11 @@ jobs:
       EDUSYNC_REDIS_URL: redis://127.0.0.1:6379/0
       EDUSYNC_CORS_ORIGINS: http://127.0.0.1:5380
       EDUSYNC_ACCESS_TOKEN_MINUTES: "60"
-      WEB_CONCURRENCY: ${{ matrix.workers }}
-      LOAD_POOL: ${{ matrix.pool }}
+      WEB_CONCURRENCY: "2"
+      POOLS: ${{ matrix.pools }}
       SCHOOLS: ${{ inputs.schools || '120' }}
       PUPILS: ${{ inputs.pupils || '500' }}
-      STEPS: ${{ inputs.steps || '100,200,400' }}
+      STEPS: ${{ inputs.steps || '200,400' }}
       SECONDS_PER_STEP: ${{ inputs.seconds || '150' }}
     steps:
       - uses: actions/checkout@v4
@@ -96,31 +96,36 @@ jobs:
           python ../tools/ci/load_schools_seed.py "$RUNNER_TEMP/comptes.json" "$SCHOOLS" "$PUPILS"
           docker exec load-pg psql -U edusync_owner -d edusync -c "CREATE EXTENSION IF NOT EXISTS pg_stat_statements" \
             -c "SELECT pg_stat_statements_reset() IS NOT NULL AS remis_a_zero" -c "SELECT pg_size_pretty(pg_database_size('edusync')) AS taille"
-      - name: API locale
-        working-directory: backend
-        env:
-          PYTHONPATH: src
-        run: |
-          export EDUSYNC_JWT_SECRET="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
-          PYTHONPATH=src:../tools/ci nohup python -m uvicorn load_schools_app:create_app --factory --host 127.0.0.1 --port 58300 > "$RUNNER_TEMP/api.log" 2>&1 &
-          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:58300/health && exit 0; sleep 2; done
-          tail -50 "$RUNNER_TEMP/api.log"; exit 1
       - name: Des centaines de personnes travaillent en même temps
         working-directory: backend
         env:
-          PYTHONPATH: src
-        run: python ../tools/ci/load_schools.py "$RUNNER_TEMP/comptes.json" "$RUNNER_TEMP/charge" "$STEPS" "$SECONDS_PER_STEP"
+          PYTHONPATH: src:../tools/ci
+        run: |
+          export EDUSYNC_JWT_SECRET="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
+          turn=0; result=0
+          for LOAD_POOL in $POOLS; do
+            export LOAD_POOL; turn=$((turn + 1)); out="$RUNNER_TEMP/charge/$turn-reserve-${LOAD_POOL/,/-}"; mkdir -p "$out"
+            echo "::group::Tour $turn, réserve $LOAD_POOL"
+            docker exec load-redis redis-cli flushall > /dev/null
+            docker exec load-pg psql -q -U edusync_owner -d edusync -c "SELECT pg_stat_statements_reset() IS NOT NULL" > /dev/null
+            python -m uvicorn load_schools_app:create_app --factory --host 127.0.0.1 --port 58300 > "$RUNNER_TEMP/api.log" 2>&1 &
+            api=$!
+            for i in $(seq 1 60); do curl -fsS http://127.0.0.1:58300/health > /dev/null 2>&1 && break; sleep 1; done
+            python ../tools/ci/load_schools.py "$RUNNER_TEMP/comptes.json" "$out" "$STEPS" "$SECONDS_PER_STEP" || result=1
+            kill $api; wait $api || true
+            grep -vE '"GET |"POST |"event": "http_request"' "$RUNNER_TEMP/api.log" | tail -200 > "$out/api-erreurs.log" || true
+            echo "::endgroup::"
+          done
+          exit $result
       - name: Rapport
         if: always()
         run: |
           mkdir -p "$RUNNER_TEMP/charge"
-          [ -f "$RUNNER_TEMP/charge/rapport.md" ] && cat "$RUNNER_TEMP/charge/rapport.md" >> "$GITHUB_STEP_SUMMARY" || true
-          grep -vE '"GET |"POST |"event": "http_request"' "$RUNNER_TEMP/api.log" | tail -400 > "$RUNNER_TEMP/charge/api-erreurs.log" || true
+          cat "$RUNNER_TEMP"/charge/*/rapport.md >> "$GITHUB_STEP_SUMMARY" || true
           docker logs load-pg 2>&1 | grep -E "ERROR|FATAL" | sort | uniq -c | sort -rn | head -40 > "$RUNNER_TEMP/charge/base-erreurs.log" || true
-          free -m > "$RUNNER_TEMP/charge/memoire.txt"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: charge-${{ matrix.name }}
+          name: charge-${{ matrix.slug }}
           path: ${{ runner.temp }}/charge/
           retention-days: 30

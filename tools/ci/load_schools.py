@@ -35,6 +35,7 @@ assert os.environ.get("CI") == "true" and ("@127.0.0.1" in URL or "@localhost" i
 assert API.startswith("http://127.0.0.1:"), "API distante interdite"
 ORIGIN = os.environ.get("EDUSYNC_CORS_ORIGINS", "http://127.0.0.1:5380").split(",")[0]
 THINK = tuple(float(x) for x in os.environ.get("LOAD_THINK", "3,10").split(","))
+RUN = f"charge-{uuid.uuid4().hex[:8]}-"      # the payments of THIS run: the same base can serve several runs
 MARK = re.compile(r"ZQ(\d{3})")
 NAMES = ["kabongo", "mutombo", "ilunga", "kasongo", "mwamba", "ngoy", "banza", "tshibanda", "kalala", "mukendi"]
 MIX = ["caissier", "gest", "promoteur", "caissier", "gest", "secretaire", "caissier", "gest", "promoteur", "secretaire"]
@@ -95,7 +96,7 @@ class Person:
     async def open_day(self):
         await self.get("Ouverture de l'application", "/auth/me")
         if self.role == "caissier":
-            await self.call("Ouvrir la caisse", "POST", "/finance/cash/open", json={"opening_cdf": "0", "opening_usd": "0"})
+            await self.call("Ouvrir la caisse", "POST", "/finance/cash/open", json={"opening_cdf": "0", "opening_usd": "0"}, ok=(200, 201, 409))
 
     async def step(self):
         await getattr(self, self.role)()
@@ -122,12 +123,12 @@ class Person:
         month = [x for x in due if x["period_order"] == first]
         amount = sum(Decimal(str(x["remaining"])) for x in month)
         await think()
-        luck, keys = random.random(), [f"charge-{uuid.uuid4().hex}"]
+        luck, keys = random.random(), [f"{RUN}{uuid.uuid4().hex}"]
         if luck < .10:                                                        # « Encaisser » touched twice
             keys *= 2
             double["same_key"] += 1
         elif luck < .14:                                                      # two different requests for the same month
-            keys.append(f"charge-{uuid.uuid4().hex}")
+            keys.append(f"{RUN}{uuid.uuid4().hex}")
             double["rival"] += 1
         out = await asyncio.gather(*(self.collect(enr, month, amount, k, rival=len(set(keys)) > 1) for k in keys))
         won = [x for x in out if x]
@@ -306,10 +307,10 @@ def verify() -> dict:
         rows = c.execute(text("""SELECT right(s.code,3)::int school,p.idempotency_key k,p.id,p.amount,p.enrollment_id,e.school_id=p.school_id same,
               (SELECT coalesce(sum(a.amount),0) FROM finance_payment_allocations a WHERE a.payment_id=p.id) allocated
             FROM finance_payments p JOIN schools s ON s.id=p.school_id JOIN enrollments e ON e.id=p.enrollment_id
-            WHERE p.idempotency_key LIKE 'charge-%'""")).mappings().all()
+            WHERE p.idempotency_key LIKE :run"""), {"run": RUN + "%"}).mappings().all()
 
         def one(q: str) -> int:
-            return int(c.execute(text(q)).scalar_one())
+            return int(c.execute(text(q), {"run": RUN + "%"} if ":run" in q else {}).scalar_one())
         out = {"paiements acceptés": len(paid), "paiements en base": len(rows), "demandes sans réponse claire": len(unknown),
                "soldes faux": one("""SELECT count(*) FROM finance_charges fc LEFT JOIN (SELECT charge_id,sum(amount) a FROM finance_payment_allocations GROUP BY 1) x
                     ON x.charge_id=fc.id WHERE fc.paid_amount<>coalesce(x.a,0) OR fc.paid_amount>fc.net_amount"""),
@@ -318,7 +319,7 @@ def verify() -> dict:
                     WHERE a.school_id<>p.school_id OR a.school_id<>fc.school_id OR fc.enrollment_id<>p.enrollment_id"""),
                "écoles avec un trou dans les reçus": one("""SELECT count(*) FROM (SELECT school_id,
                     max(right(receipt_number,6)::int)-min(right(receipt_number,6)::int)+1-count(*) gap
-                    FROM finance_payments WHERE idempotency_key LIKE 'charge-%' GROUP BY 1) x WHERE gap<>0""")}
+                    FROM finance_payments WHERE idempotency_key LIKE :run GROUP BY 1) x WHERE gap<>0""")}
     base = {(r["school"], r["k"]): r for r in rows}
     out["paiements perdus ou différents"] = sum(
         k not in base or str(base[k]["id"]) != str(v["id"]) or base[k]["amount"] != v["amount"] or str(base[k]["enrollment_id"]) != str(v["enrollment"])
