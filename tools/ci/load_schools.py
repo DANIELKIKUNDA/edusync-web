@@ -15,6 +15,7 @@ dans le rapport avec leur verdict. Base et API locales uniquement.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import os
 import random
@@ -36,6 +37,10 @@ assert API.startswith("http://127.0.0.1:"), "API distante interdite"
 ORIGIN = os.environ.get("EDUSYNC_CORS_ORIGINS", "http://127.0.0.1:5380").split(",")[0]
 THINK = tuple(float(x) for x in os.environ.get("LOAD_THINK", "3,10").split(","))
 RUN = f"charge-{uuid.uuid4().hex[:8]}-"      # the payments of THIS run: the same base can serve several runs
+# Capacity search: LOAD_RAMP seconds for the newcomers to sign in (measured apart: people stay signed in on their phone),
+# and LOAD_STOP=1 stops at the first level that misses the target.
+RAMP = float(os.environ.get("LOAD_RAMP", "0"))
+STOP = os.environ.get("LOAD_STOP") == "1"
 MARK = re.compile(r"ZQ(\d{3})")
 NAMES = ["kabongo", "mutombo", "ilunga", "kasongo", "mwamba", "ngoy", "banza", "tshibanda", "kalala", "mukendi"]
 MIX = ["caissier", "gest", "promoteur", "caissier", "gest", "secretaire", "caissier", "gest", "promoteur", "secretaire"]
@@ -255,6 +260,23 @@ async def watch(every: float = 5.0) -> None:
             opened, busy, total = new, b, n
 
 
+def speed() -> int:
+    """Speed of ONE processor (higher = faster): the same small calculation everywhere, to compare this machine with a real server."""
+    best = 1e9
+    for _ in range(5):
+        t = time.perf_counter()
+        hashlib.pbkdf2_hmac("sha256", b"edusync", b"charge", 200_000)
+        sum(i * i for i in range(1_000_000))
+        best = min(best, time.perf_counter() - t)
+    return round(100 / best)
+
+
+def held(name: str) -> bool:
+    """The written target, for one level: every screen under one second for 95 % of the answers, no error."""
+    screens = samples[name].values()
+    return bool(screens) and all(pct([m for m, c in v if 0 < c < 500], .95) < 1000 and all(0 < c < 500 for _, c in v) for v in screens)
+
+
 def crowd(acc: dict, size: int) -> list[tuple[str, int]]:
     """Who takes part: one account per role and per school; a role already complete leaves its place to another one."""
     count, people = Counter({r: 0 for r in acc["roles"]}), []
@@ -270,25 +292,32 @@ def crowd(acc: dict, size: int) -> list[tuple[str, int]]:
 
 async def run(acc: dict, steps: list[int], seconds: int) -> tuple[list[dict], int]:
     people, info, ready, tasks, started, tried = crowd(acc, max(steps)), [], [], [], 0, 0
-    stop = {"at": time.monotonic() + seconds * len(steps)}
+    stop = {"at": time.monotonic() + (seconds + RAMP + 5) * len(steps) + 3600}
     limits = httpx.Limits(max_connections=len(people) * 2, max_keepalive_connections=len(people) * 2)
     watcher = asyncio.create_task(watch())
     async with httpx.AsyncClient(timeout=60, limits=limits) as client:
         for k, users in enumerate(steps):
-            stage["name"] = str(users)
+            stage["name"] = f"arrivée {users}" if RAMP else str(users)
             t, before = time.monotonic(), cpu()
             for role, school in people[started:users]:
                 person = Person(client, acc["password"], role, school)
-                tasks.append(asyncio.create_task(live(person, random.uniform(0, min(30, seconds / 3)), stop, ready)))
+                tasks.append(asyncio.create_task(live(person, random.uniform(0, RAMP or min(30, seconds / 3)), stop, ready)))
             started = users
+            if RAMP:
+                await asyncio.sleep(RAMP + 5)
+                stage["name"], t, before = str(users), time.monotonic(), cpu()
             await asyncio.sleep(seconds)
-            if k == len(steps) - 1:
+            last = k == len(steps) - 1 or (STOP and not held(str(users)))
+            if last:
+                stop["at"] = time.monotonic()
                 for r in await asyncio.gather(*tasks, return_exceptions=True):
                     if isinstance(r, Exception):
                         problems.append(f"robot : {type(r).__name__} {r}")
             spent, after = time.monotonic() - t, cpu()
             info.append({"users": users, "seconds": spent, "cpu": {x: round((after[x] - before[x]) / spent, 2) for x in after}})
             print(f"palier {users} terminé, {sum(map(len, samples[str(users)].values()))} demandes", flush=True)
+            if last:
+                break
         if watcher.done():
             problems.append(f"courbe interrompue : {watcher.exception()}")
         watcher.cancel()
@@ -350,9 +379,9 @@ def heavy_queries() -> list[dict]:
 
 def report(acc: dict, info: list[dict], tried: int, money: dict, queries: list[dict], out: Path) -> None:
     md = [f"# Essai de charge : {acc['schools']} écoles, {acc['schools'] * acc['pupils']} élèves",
-          f"Processus du serveur : {os.environ.get('WEB_CONCURRENCY', '1')} · réserve de connexions : {os.environ.get('LOAD_POOL') or 'celle de la production (5 gardées, 10 en plus)'} · machine : {os.cpu_count()} processeurs, dont 2 pour le serveur et la base, 2 pour le robot", ""]
+          f"Processus du serveur : {os.environ.get('WEB_CONCURRENCY', '1')} · réserve de connexions : {os.environ.get('LOAD_POOL') or 'celle de la production (5 gardées, 10 en plus)'} · machine : {os.cpu_count()} processeurs · serveur et base : {os.environ.get('LOAD_CPUS', '2')} · vitesse d'un processeur : {SPEED}", ""]
     data = {"stages": [], "money": money, "leaks": leaks[:50], "problems": problems[:50], "refused": refused.most_common(30), "double": double,
-            "intrusions": tried, "queries": queries, "curve": curve}
+            "intrusions": tried, "queries": queries, "curve": curve, "speed": SPEED, "cpus": os.environ.get("LOAD_CPUS"), "workers": os.environ.get("WEB_CONCURRENCY")}
     for i in info:
         rows = []
         for name, v in samples[str(i["users"])].items():
@@ -360,6 +389,7 @@ def report(acc: dict, info: list[dict], tried: int, money: dict, queries: list[d
             rows.append((name, len(v), pct(ms, .5), pct(ms, .95), pct(ms, .99), sum(c >= 500 for _, c in v), sum(c == 0 for _, c in v)))
         rows.sort(key=lambda r: -r[3])
         every = [m for v in samples[str(i["users"])].values() for m, c in v if 0 < c < 500]
+        came = samples[f"arrivée {i['users']}"].get("Connexion", [])
         n, e5, e0 = sum(r[1] for r in rows), sum(r[5] for r in rows), sum(r[6] for r in rows)
         good = bool(rows) and all(r[3] < 1000 for r in rows) and not e5 and not e0
         data["stages"].append({**i, "p50": pct(every, .5), "p95": pct(every, .95), "errors": e5, "network": e0, "ok": good,
@@ -367,6 +397,7 @@ def report(acc: dict, info: list[dict], tried: int, money: dict, queries: list[d
         md += [f"## {i['users']} personnes en même temps : {'OBJECTIF ATTEINT' if good else 'OBJECTIF NON ATTEINT'}",
                f"{n} demandes, {n / i['seconds']:.1f} par seconde · moitié en moins de {pct(every, .5)} ms, 95 % en moins de {pct(every, .95)} ms · "
                f"erreurs serveur {e5} · sans réponse {e0}",
+               *([f"Connexion pendant l'arrivée : 95 % en moins de {pct([m for m, c in came if 0 < c < 500], .95)} ms, erreurs {sum(not 0 < c < 500 for _, c in came)}"] if came else []),
                "Processeurs occupés : " + (", ".join(f"{k} {v}" for k, v in i["cpu"].items()) or "non mesuré"), "",
                "| Écran | Demandes | Moitié | 95 % | 99 % | Erreurs |", "|---|--:|--:|--:|--:|--:|"]
         md += [f"| {r[0]} | {r[1]} | {r[2]} ms | {f'**{r[3]} ms**' if r[3] >= 1000 else f'{r[3]} ms'} | {r[4]} ms | {r[5] + r[6]} |" for r in rows] + [""]
@@ -389,7 +420,12 @@ def report(acc: dict, info: list[dict], tried: int, money: dict, queries: list[d
     print("\n".join(md))
 
 
+SPEED = 0
+
+
 def main() -> int:
+    global SPEED
+    SPEED = speed()                                # before the crowd arrives
     acc = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
     steps = [int(x) for x in (sys.argv[3] if len(sys.argv) > 3 else "100,200,400").split(",")]
     seconds = int(sys.argv[4]) if len(sys.argv) > 4 else 120
