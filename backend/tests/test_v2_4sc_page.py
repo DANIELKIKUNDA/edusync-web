@@ -30,7 +30,7 @@ def test_the_4sc_page_is_printed_as_it_is_a_finalist_page_without_repechage():
     page = bp.layout_for("4SC")
     assert page["key"] == "derived:4SC" and page["finalist"] and page["family"] == "SEM_DOMAINS"
     assert bp.plan(page, "4SC", _lines("4SC"), None) == "AS_IS"
-    assert not page["footer"] and bp.rep_percent_x(page) is None
+    assert not page.get("footer") and bp.rep_percent_x(page) is None
     lines = _lines("4SC")
     pupil = bp.PupilBulletin(name="ELEVE TEST", decision="REPECHAGE", repechage_courses=["Physique"],
                              marks={l.course_code: {"P1": 1} for l in lines})

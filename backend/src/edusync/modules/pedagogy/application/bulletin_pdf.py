@@ -25,6 +25,7 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
 
+from edusync.modules.pedagogy.application.exam_frame import draw_exam_frame, page_without_text
 from edusync.modules.pedagogy.domain import results as rs
 
 ROOT = Path(__file__).resolve().parents[1] / "reference" / "bulletins" / "MINEDUC-2024-2025"
@@ -96,6 +97,10 @@ class PupilBulletin:
     repechage: dict[str, int] = field(default_factory=dict)  # course → % obtained at the repêchage (the professor signs by hand)
     repechage_courses: list[str] = field(default_factory=list)  # written after « examen de repêchage en »
     decision: str = ""                                        # "" nothing decided | REPECHAGE (waiting) | PASSE | DOUBLE
+    # the « EXAMEN D'ETAT » frame of the 4e (owner 2026-12-14): the E13 of the pupil — points obtained / general maximum of
+    # the year on the « MEC » row, the same % as the fiche E13 — and the code of the centre typed once for the class
+    exetat: tuple[int, int, int] | None = None                 # (points, maximum, percent) once the E13 is applied
+    centre_code: str = ""
 
     def ranked(self, column: str) -> int:
         """The number after the place: the pupils CLASSÉS in that column (non classés and abandons not counted)."""
@@ -171,7 +176,7 @@ def rep_percent_x(layout: dict) -> float | None:
 
 def _decision(c: canvas.Canvas, H: float, layout: dict, pupil: "PupilBulletin") -> None:
     """The end of the year on the page: the courses of the repêchage on the dotted line, the useless mentions struck
-    (« (1) Biffer la mention inutile »). Nothing on the 4e pages (Examen d'État) nor before the deliberation."""
+    (« (1) Biffer la mention inutile »). Nothing on the 4e pages (Examen d'État: see exam_frame) nor before the deliberation."""
     foot = layout.get("footer") or {}
     if layout.get("finalist") or not pupil.decision or not foot:
         return
@@ -200,8 +205,7 @@ def _decision(c: canvas.Canvas, H: float, layout: dict, pupil: "PupilBulletin") 
             c.rect(x0 + .5, H - base - .6, c.stringWidth(line_text, NAME_FONT, size) + 3, size + 1.2, stroke=0, fill=1)
             c.setFillColor(INK); c.setFont(NAME_FONT, size)
             c.drawString(x0 + 2, H - base + 1.2, line_text)
-    else:
-        strike("rep_line")
+    # owner 2026-12-14: the line « L'élève ne pourra passer … examen de repêchage en » is never struck, even when empty
     if pupil.decision == "PASSE":
         strike("double_line"); strike("double_box")
     elif pupil.decision == "DOUBLE":
@@ -319,6 +323,8 @@ def _overlay(layout: dict, ref_class: str, lines: list[rs.Line], school: SchoolH
             put(x, s["APPLICATION"] - .3, rs.application(r, col), 8.5)
             put(x, s["CONDUITE"] - .3, pupil.conduct.get(col, ""), 8.5)
     _decision(c, H, layout, pupil)
+    if layout.get("exam_frame"):
+        draw_exam_frame(c, H, tuple(layout["exam_frame"]), pupil.exetat, pupil.centre_code)
     c.showPage(); c.save()
     return buf.getvalue()
 
@@ -716,6 +722,9 @@ def bulletins_pdf(ref_class: str, lines: list[rs.Line], school: SchoolHeader, pu
     if how == "REBUILD":
         table, layout = (rebuild_table if layout["family"] == "SEM_MAXIMA" else rebuild_skeleton)(layout, ref_class, lines)
     source = _reader(layout["file"]).pages[layout["page"] - 1]
+    if layout.get("exam_frame"):                            # 4e: the same frame everywhere, no word of repêchage on the page
+        zones = tuple(tuple(z) for z in [layout["exam_frame"], *layout.get("erase_text", [])])
+        source = page_without_text(str(ROOT / layout["file"]), layout["page"], zones)
     writer = PdfWriter()
     for pupil in pupils:
         # a NEW page per pupil (adding the same source page twice would return one shared page: values piled up)

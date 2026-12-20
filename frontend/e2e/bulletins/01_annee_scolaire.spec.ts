@@ -33,7 +33,7 @@ test('1 — le titulaire : cote manquante, proclamation au primaire, points E13 
   }
   await test.step(`${school.e13.class} : fixe les points E13, refait les bulletins, imprime la fiche E13`, async () => {
     await bulletins.openClass(school.e13.class);
-    await bulletins.applyE13(school.e13.percents);
+    await bulletins.applyE13(school.e13.percents, school.e13.centre);
     await bulletins.printBulletins(`${school.e13.class} bulletins après E13`);
   });
 });
@@ -72,15 +72,19 @@ test('2 — le préfet : proclamer quand même, nouveau bulletin de l\'État, 1r
     await expect(delib.summary, 'aperçu chiffré, rien n\'est encore écrit').toContainText('relevé');
     await phoneQuality(page, 'Délibération');
     await delib.decide(d.echec, 'ECHEC', 'Décision du conseil de classe');
-    await delib.decide(d.repechage, 'REPECHAGE', 'Conseil de classe : un cours');
+    await delib.decide(d.repechage, 'REPECHAGE', 'Conseil de classe : trois cours', 3);
+    await delib.decide(d.repechage_fail, 'REPECHAGE', 'Conseil de classe : deux cours', 2);
     await delib.validate();
   });
 });
 
 test('3 — le titulaire : les pourcentages de repêchage', async ({phone}) => {
   const page = await phone('titulaire', 'titulaire-2');
-  await test.step('« Repêchages à encoder » : tape 60 % partout', async () => {
-    const {courses, typed} = await new MyClassesPage(page).giveRepechages(60);
+  // owner 2026-12-14: varied %, one under 50 (FARAJA doubles by law); the financial rule's pupil types too (never printed)
+  const fail = school.deliberation.repechage_fail;
+  await test.step('« Repêchages à encoder » : des % variés, un sous 50 %', async () => {
+    const {courses, typed} = await new MyClassesPage(page).giveRepechages((pupil, n) =>
+      pupil.includes(fail) ? [58, 45][n % 2] : [62, 55, 71][n % 3]);
     expect(courses, 'des cours à encoder').toBeGreaterThan(0);
     expect(typed).toBeGreaterThan(0);
     await phoneQuality(page, 'Repêchage');

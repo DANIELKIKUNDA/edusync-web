@@ -5,6 +5,8 @@ POST /pedagogy/e13/apply                     the titular (or the direction) give
                                              every mark of the year is redone to give it, the pupil's profile kept
 POST /pedagogy/e13/{id}/cancel               the marks before the decision come back (nothing is deleted)
 GET  /pedagogy/e13/sheet.pdf?class_id        the fiche E13: general maximum once, then N°, names, total, percentage
+PUT  /pedagogy/e13/centre                    the « Code du Centre » of the Examen d'État, typed once for the class (owner
+                                             2026-12-14): printed on the bulletin of every pupil of the class
 Only for the classes whose official bulletin is a finalist page (4e). Every change is written in the history of the mark
 (origin E13) and the decision keeps who applied it and when."""
 from __future__ import annotations
@@ -17,12 +19,15 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 
+from edusync.adapters.exam_frame_read_model import PostgresExamFrameReader
+from edusync.adapters.postgres_exam_centre import PostgresExamCentres
 from edusync.bootstrap.dependencies import get_services, require_school_actor
 from edusync.bootstrap.services import AppServices
 from edusync.modules.pedagogy.api.bulletins import ascii_name
 from edusync.modules.pedagogy.api.proclamations import SQL_SECTION, _direction_of, _letterhead
 from edusync.modules.pedagogy.api.results import class_data
 from edusync.modules.pedagogy.application import bulletin_pdf as bp
+from edusync.modules.pedagogy.application.exam_centre import ExamFrameQuery, SaveExamCentreCommand, read_centre_code, save_exam_centre
 from edusync.modules.pedagogy.domain import e13 as e13d
 from edusync.modules.pedagogy.domain import results as rs
 from edusync.modules.school_modules.api.guard import require_pedagogy
@@ -60,6 +65,11 @@ class ApplyIn(BaseModel):
     items: list[Item] = Field(min_length=1, max_length=400)
 
 
+class CentreIn(BaseModel):
+    class_id: UUID
+    code: str = Field(min_length=1, max_length=40)
+
+
 def _context(conn, actor: ActorContext, class_id) -> tuple[dict, str, int]:
     data = class_data(conn, actor, class_id)
     ref = data["class"]["ref_class_code"] or ""
@@ -83,6 +93,7 @@ def e13_view(class_id: UUID, actor: ActorContext = Depends(require_school_actor)
         data, structure, maximum = _context(conn, actor, class_id)
         active = conn.execute(text(SQL_ACTIVE), {"s": str(actor.school_id), "c": str(class_id)}).mappings().first()
         can = _can(conn, actor, data, class_id)
+        centre = read_centre_code(ExamFrameQuery(actor.school_id, data["year"]["id"], class_id), PostgresExamFrameReader(conn))
     results = {r.student_id: r for r in rs.class_results(data["lines"], structure, "TG", data["pupils"], data["marks"])}
     pupils = []
     for p in data["pupils"]:
@@ -92,6 +103,7 @@ def e13_view(class_id: UUID, actor: ActorContext = Depends(require_school_actor)
         pupils.append({"student_id": p["student_id"], "name": p["name"], "status": r.status if r else None,
                        "percent": rs.show_percent(r.percent) if r and r.percent is not None else None})
     return {"class": {"id": str(class_id), "label": data["class"]["label"]}, "maximum": maximum, "can_apply": can, "pupils": pupils,
+            "centre_code": centre,
             "active": {"id": str(active["id"]), "applied_at": active["applied_at"].isoformat(), "by": active["applied_by_name"] or "",
                        "items": active["items"]} if active else None}
 
@@ -138,6 +150,22 @@ def e13_apply(body: ApplyIn, actor: ActorContext = Depends(require_school_actor)
         row = conn.execute(text(SQL_INSERT), {**params, "mx": maximum, "items": json.dumps(items, ensure_ascii=False), "prev": json.dumps(prev),
                                               "m": str(actor.membership_id), "who": who or None}).mappings().one()
     return {"id": str(row["id"]), "applied_at": row["applied_at"].isoformat(), "maximum": maximum, "items": items}
+
+
+@router.put("/e13/centre")
+def e13_centre(body: CentreIn, actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services),
+               _module: ActorContext = Depends(require_pedagogy)):
+    """Typed once by the titular of the 4e (or the direction): every pupil of the class has the same centre."""
+    with _tx(services, actor) as conn:
+        data, _, _ = _context(conn, actor, body.class_id)
+        if not _can(conn, actor, data, body.class_id):
+            raise HTTPException(403, "Le titulaire de la classe (ou la direction de la section) donne le code du centre.")
+        try:
+            code = save_exam_centre(SaveExamCentreCommand(actor.school_id, data["year"]["id"], body.class_id, body.code, actor.membership_id),
+                                    PostgresExamCentres(conn))
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+    return {"class_id": str(body.class_id), "centre_code": code}
 
 
 @router.post("/e13/{e13_id}/cancel")

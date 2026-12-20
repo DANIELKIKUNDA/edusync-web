@@ -55,10 +55,16 @@ export class BulletinsPage {
     return asked;
   }
 
-  /** E13: the titular types the % of each pupil, the bulletins are redone, the fiche E13 is printed. */
-  async applyE13(percents: Record<string, number>) {
+  /** E13: the titular types the code of the centre once (owner 2026-12-14), the % of each pupil, the bulletins are redone,
+   *  the fiche E13 is printed. */
+  async applyE13(percents: Record<string, number>, centre?: string) {
     const p = this.page;
     const panel = p.getByRole('region', {name: 'Points E13'});
+    if (centre) {
+      await panel.getByLabel('Code du centre de l’Examen d’État').fill(centre);
+      await panel.getByRole('button', {name: 'Enregistrer'}).click();
+      await expect(panel.getByRole('button', {name: 'Changer'})).toBeVisible();
+    }
     for (const [pupil, pc] of Object.entries(percents)) await panel.getByLabel(new RegExp(`^Pourcentage E13 de ${pupil}`)).fill(String(pc));
     await panel.getByRole('button', {name: 'Refaire les bulletins avec ces pourcentages'}).click();
     await p.getByRole('alertdialog', {name: 'Refaire les bulletins'}).getByRole('button', {name: /Oui, refaire les bulletins/}).click();

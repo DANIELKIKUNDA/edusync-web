@@ -11,8 +11,8 @@ export type School = {
   typed: {class: string; pupil: string; course_label: string; value: number; max: number};
   left_missing: {class: string; pupil: string};
   prefet_classes: string[]; titulaire_proclaims: string[];
-  deliberation: {class: string; owes_fees: string; raised: string[]; echec: string; repechage: string};
-  model_change: {class: string}; e13: {class: string; percents: Record<string, number>};
+  deliberation: {class: string; owes_fees: string; raised: string[]; echec: string; repechage: string; repechage_fail: string};
+  model_change: {class: string}; e13: {class: string; percents: Record<string, number>; centre?: string};
   marks: {class: string; pupils: string[]; absent_course: string; paste_course: string; catch_up_course: string; catch_up_pupil: string; conflict_course: string};
   cancel: {proclaim: string; deliberation: string; e13: string; e13_percents: Record<string, number>};
   reprise: {class: string};
