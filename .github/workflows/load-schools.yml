@@ -50,7 +50,7 @@ jobs:
       EDUSYNC_ACCESS_TOKEN_MINUTES: "60"
       WEB_CONCURRENCY: ${{ matrix.workers }}
       AVANT: 490875dd477f785553697c440f503f314024641e  # 1.25.0
-      APRES: 323e98d375acca1ce2f14869e36742fbbe1ca2c8  # 1.25.1
+      APRES: e18ba766773c2e1af25758b1b881c511d56da844  # 1.25.1
       ORDRE: ${{ matrix.turn == 1 && 'avant apres' || 'apres avant' }}
       LOAD_CPUS: "${{ matrix.cpus }}"
       LOAD_RAMP: "45"
@@ -97,6 +97,10 @@ jobs:
           python ../tools/ci/load_schools_seed.py "$RUNNER_TEMP/comptes.json" "$SCHOOLS" "$PUPILS"
           docker exec load-pg psql -U edusync_owner -d edusync -c "CREATE EXTENSION IF NOT EXISTS pg_stat_statements" \
             -c "SELECT pg_stat_statements_reset() IS NOT NULL AS remis_a_zero" -c "SELECT pg_size_pretty(pg_database_size('edusync')) AS taille"
+      - name: Plan des lectures lourdes, avec le JIT de PostgreSQL
+        run: |
+          mkdir -p "$RUNNER_TEMP/charge"; docker exec load-pg psql -q -U edusync_owner -d edusync -c "VACUUM ANALYZE"
+          python tools/ci/load_schools_plans.py "$RUNNER_TEMP/apres" | tee "$RUNNER_TEMP/charge/plans.txt"
       - name: Des centaines de personnes travaillent en même temps
         working-directory: backend
         env:
