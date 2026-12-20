@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from threading import Lock
@@ -8,6 +9,15 @@ from uuid import UUID
 
 from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.engine import Connection
+
+
+def connections_kept(processes: str | None = None) -> int:
+    """Connections one server process keeps per role. They used to be 5 kept + 10 opened and closed at every rush; opening
+    one costs more than most reads, so a crowd slowed the server down when it had the least time (load test, 20/12/2026).
+    Same ceiling of 15, all kept once opened; shared out beyond 2 processes, because PostgreSQL accepts 100 in all."""
+    value = os.getenv("WEB_CONCURRENCY", "1") if processes is None else processes
+    count = int(value) if value.isdigit() and int(value) else 1
+    return max(3, min(15, 40 // count))
 
 
 @dataclass
@@ -36,6 +46,8 @@ class DatabaseRuntime:
                     self._engine = create_engine(
                         self.url,
                         pool_pre_ping=True,
+                        pool_size=connections_kept(),
+                        max_overflow=0,
                         pool_recycle=1800,
                         # A database outage must surface quickly as a 503, not hang the request.
                         pool_timeout=10,
