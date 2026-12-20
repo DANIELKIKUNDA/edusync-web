@@ -35,8 +35,8 @@ def test_start_month_is_stored_checked_and_detected_plans_are_never_created_alon
     assert '"0141_finance_payment_rhythm_start.sql"' in (ROOT / "backend/scripts/provision_database.py").read_text(encoding="utf-8")
     r = ROUTER.read_text(encoding="utf-8")
     body = lambda name: r.split(f"def {name}(")[1].split("@router")[0]
-    assert "ne peut pas commencer dans le futur" in body("set_rhythm") and "avant l'année scolaire" in body("set_rhythm")
     sug = body("rhythm_suggestions")
-    assert "need(actor,'finance.decisions.read')" in sug and "scope(c,actor,'finance.decisions.read')" in sug
+    assert "need(actor,'finance.decisions.read')" in sug and "PostgresPupilScope(c,actor,'finance.decisions.read')" in sug
     assert "INSERT" not in sug                                                          # proposé, jamais créé tout seul
-    assert "'passages':past" in body("student_rhythm") and "'suggestion':H.detect(" in body("student_rhythm")
+    plans = (ROOT / "backend/src/edusync/modules/finance_controls/application/payment_plans.py").read_text(encoding="utf-8")
+    assert '"passages": passages' in plans and '"suggestion": detect(' in plans

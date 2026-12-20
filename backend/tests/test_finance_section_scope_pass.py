@@ -93,14 +93,15 @@ def test_controls_registers_are_scoped():
 
 
 def test_controls_guard_refuses_a_pupil_outside(monkeypatch):
+    from edusync.adapters import postgres_payment_arrangements as S
     from edusync.modules.finance_controls.api import router as R
-    monkeypatch.setattr(R, 'visible_class_ids', lambda *a: {uuid4()})
+    monkeypatch.setattr(S, 'visible_class_ids', lambda *a: {uuid4()})
     conn = SimpleNamespace(connection=SimpleNamespace(driver_connection=None),
                            execute=lambda *a: SimpleNamespace(first=lambda: None))
     with pytest.raises(HTTPException) as e:
         R.guard_student(conn, _actor(), 'finance.decisions.read', student_id=uuid4())
     assert e.value.status_code == 403
-    monkeypatch.setattr(R, 'visible_class_ids', lambda *a: None)
+    monkeypatch.setattr(S, 'visible_class_ids', lambda *a: None)
     R.guard_student(conn, _actor(), 'finance.decisions.read', student_id=uuid4())   # whole school: no refusal
 
 

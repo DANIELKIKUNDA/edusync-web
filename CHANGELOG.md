@@ -16,6 +16,16 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.25.10] — 2026-12-20
+
+### Corrigé
+- **Report d’un frais et plan de paiement** : deux enregistrements envoyés au même instant, ou un motif fait seulement
+  d’espaces, donnent un refus clair au lieu d’une erreur technique.
+
+### Modifié
+- **Décisions financières, première tranche du rangement** : report d’un frais d’inscription, plan de paiement d’un élève et
+  annulation d’une ligne de reprise ont leurs règles, commandes et lectures. Mêmes règles, mêmes montants ; aucun écran ne change.
+
 ## [1.25.9] — 2026-12-20
 
 ### Corrigé

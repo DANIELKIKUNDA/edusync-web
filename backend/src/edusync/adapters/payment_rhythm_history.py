@@ -9,13 +9,12 @@ Pattern : relevé de plan de scolarité (versements passés « payés », puis v
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from datetime import date
 from decimal import Decimal
 from typing import Any, Iterable
 
 from sqlalchemy import text
 
-PERIODIC = ("MONTHLY", "PERIODIC", "INSTALLMENT")
+from edusync.modules.finance_controls.domain.arrangements import detect  # noqa: F401 — the rule lives in the domain
 
 _PASSAGES = """
 WITH pc AS (SELECT id,enrollment_id,currency FROM finance_charges
@@ -82,25 +81,3 @@ def monthly_dues(conn, school_id, enrollment_ids: Iterable) -> dict[tuple[str, s
         for r in conn.execute(text(_MONTHLY), {"s": str(school_id), "e": ids}).mappings():
             per[(str(r["enrollment_id"]), r["currency"])][Decimal(r["due"])] += 1
     return {k: c.most_common(1)[0][0] for k, c in per.items() if c}
-
-
-def detect(passage_list: list[dict[str, Any]], monthly: dict[str, Decimal]) -> dict[str, Any] | None:
-    """A family rhythm: at least two passages of the same amount that is not the normal monthly amount (nor a multiple of
-    it — paying two months at once is not a plan). The most frequent amount wins, then the most recent."""
-    seen: dict[tuple[str, Decimal], list[str]] = defaultdict(list)
-    for p in passage_list:
-        amount, cur = Decimal(p["amount"]), p["currency"]
-        fee = monthly.get(cur)
-        if amount <= 0 or (fee and fee > 0 and amount % fee == 0):
-            continue
-        seen[(cur, amount)].append(p["date"])
-    best = [(len(d), max(d), k, d) for k, d in seen.items() if len(d) >= 2]
-    if not best:
-        return None
-    _, _, (cur, amount), dates = max(best)
-    dates = sorted(dates)
-    return {"amount": str(amount), "currency": cur, "start_month": dates[0][:7], "dates": dates}
-
-
-def month_start(ym: str | None) -> date | None:
-    return date.fromisoformat(ym + "-01") if ym else None

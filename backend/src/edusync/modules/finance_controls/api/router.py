@@ -1,9 +1,17 @@
+from contextlib import contextmanager
 from decimal import Decimal
 from datetime import date
 from uuid import UUID
 from fastapi import APIRouter,Depends,HTTPException,Query
 from pydantic import BaseModel,Field
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
+from edusync.adapters.postgres_checkout_tender import PostgresAuditTrail
+from edusync.adapters.postgres_payment_arrangements import PostgresDeferrals,PostgresHistoryLines,PostgresPaymentPlans,PostgresPupilScope
+from edusync.modules.finance_controls.application.cancel_history_line import CancelHistoryLineHandler
+from edusync.modules.finance_controls.application.deferrals import DeferCharge,DeferChargeHandler,DeferralQueries,EndDeferralHandler
+from edusync.modules.finance_controls.application.payment_plans import EndPaymentPlanHandler,PaymentPlanQueries,SetPaymentPlan,SetPaymentPlanHandler
+from edusync.modules.finance_controls.domain.arrangements import NotFound,OutOfScope
 from edusync.bootstrap.dependencies import require_school_actor,get_services
 from edusync.bootstrap.services import AppServices
 from edusync.shared.application.context import ActorContext
@@ -16,17 +24,19 @@ def rows(c,sql,p):return [dict(x) for x in c.execute(text(sql),p).mappings().all
 # Owner, 2026-11-17: « l'interface ne doit jamais afficher une classe qui n'est pas de son périmètre » — a section-scoped
 # actor (préfet, directeur de section, des études, de discipline) sees only the pupils of his classes, unless the role is
 # given « toute l'école » in Accès & rôles.
-from edusync.adapters.class_scope import visible_class_ids
-def scope(c,actor,cap):
- v=visible_class_ids(c.connection.driver_connection,actor.school_id,actor.scopes_for(cap))
- return {'scope_all':v is None,'scope_cids':[str(x) for x in (v or ())]}
+def scope(c,actor,cap):return PostgresPupilScope(c,actor,cap).classes()
 def guard_student(c,actor,cap,student_id=None,charge_id=None):
- sc=scope(c,actor,cap)
- if sc['scope_all']:return
- sql=("SELECT 1 FROM enrollments e WHERE e.school_id=:s AND e.student_id=:x AND e.class_id=ANY(CAST(:scope_cids AS uuid[]))" if student_id else
-      "SELECT 1 FROM finance_charges fc JOIN enrollments e ON e.id=fc.enrollment_id WHERE fc.school_id=:s AND fc.id=:x AND e.class_id=ANY(CAST(:scope_cids AS uuid[]))")
- if c.execute(text(sql),{'s':str(actor.school_id),'x':str(student_id or charge_id),'scope_cids':sc['scope_cids']}).first() is None:
-  raise HTTPException(403,'Cet élève est hors de votre périmètre')
+ allowed=PostgresPupilScope(c,actor,cap)
+ with _refusals():
+  if student_id:allowed.require_pupil(student_id)
+  else:allowed.require_charge(charge_id)
+@contextmanager
+def _refusals():
+ try:yield
+ except NotFound as e:raise HTTPException(404,str(e)) from e
+ except OutOfScope as e:raise HTTPException(403,str(e)) from e
+ except ValueError as e:raise HTTPException(409,str(e)) from e
+def _tx(services,actor):return services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id)
 
 @router.get('/decisions')
 def decisions(status:str='ACTIVE',actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
@@ -224,209 +234,69 @@ def group_decision(b: GroupDecisionBody, actor: ActorContext = Depends(require_s
    raise HTTPException(409, f"{p['student']} — {p['fee_label']} : {e}") from e
   return out
 
-# Report d'une obligation d'inscription (propriétaire, 29/11/2026, reprise Riziki : une famille paiera juin
-# plus tard). Décidé par la direction, avec motif et date limite ; le frais reste dû ; les autres mois s'encaissent ; annulable.
+# Report d'un frais d'inscription (29/11/2026).
 class DeferralBody(BaseModel):
  charge_id:UUID;until_date:date;reason:str=Field(min_length=3,max_length=700)
 class DeferralEndBody(BaseModel):reason:str=Field(min_length=3,max_length=700)
-def _deferrals(c,school_id,enrollment_id):
- return rows(c,"""SELECT d.id,d.charge_id,fc.label,fc.currency,d.until_date,d.reason,d.created_at,d.ended_at,d.end_reason,
-   (d.ended_at IS NULL AND d.until_date>=CURRENT_DATE) active,(d.ended_at IS NULL AND d.until_date<CURRENT_DATE) expired,
-   greatest(0,fc.net_amount-fc.paid_amount) balance,u.full_name created_by_name
-   FROM finance_charge_deferrals d JOIN finance_charges fc ON fc.id=d.charge_id AND fc.school_id=d.school_id LEFT JOIN users u ON u.id=d.created_by
-   WHERE d.school_id=:s AND fc.enrollment_id=:e ORDER BY d.created_at DESC""",{'s':str(school_id),'e':str(enrollment_id)})
 @router.get('/enrollments/{enrollment_id}/deferrals')
 def list_deferrals(enrollment_id:UUID,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
  need(actor,'finance.decisions.read')
- from edusync.adapters.postgres_fee_schedules import PostgresFeeScheduleRepository
- with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as c:
-  st=c.execute(text("SELECT student_id FROM enrollments WHERE school_id=:s AND id=:e"),{'s':str(actor.school_id),'e':str(enrollment_id)}).scalar()
-  if st is None:raise HTTPException(404,'Inscription introuvable')
-  guard_student(c,actor,'finance.decisions.read',student_id=st)
-  due=PostgresFeeScheduleRepository(c).registration_bundle_due(actor.school_id,enrollment_id)
-  return _plain({'items':_deferrals(c,actor.school_id,enrollment_id),
-                 'deferrable':[i for i in due['items'] if Decimal(i['balance'])>0]})
+ with _refusals(),_tx(services,actor) as c:
+  return _plain(DeferralQueries(PostgresDeferrals(c,actor),PostgresPupilScope(c,actor,'finance.decisions.read')).of_enrollment(enrollment_id))
 @router.post('/enrollments/{enrollment_id}/deferrals')
 def create_deferral(enrollment_id:UUID,b:DeferralBody,idempotency_key:str|None=_IdemHeader(None,alias='Idempotency-Key'),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
  need(actor,'finance.decisions.create')
- from edusync.adapters.postgres_fee_schedules import PostgresFeeScheduleRepository
- with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as c:
-  def run():
-   e=c.execute(text("""SELECT e.student_id,y.end_date FROM enrollments e JOIN academic_years y ON y.id=e.academic_year_id AND y.status='ACTIVE'
-     WHERE e.school_id=:s AND e.id=:e AND e.status='VALIDATED'"""),{'s':str(actor.school_id),'e':str(enrollment_id)}).mappings().first()
-   if e is None:raise HTTPException(404,"Cet élève n'a pas d'inscription validée dans l'année en cours")
-   guard_student(c,actor,'finance.decisions.create',student_id=e['student_id'])
-   if b.until_date<date.today():raise HTTPException(409,'La date limite du report doit être aujourd’hui ou plus tard')
-   if e['end_date'] and b.until_date>e['end_date']:raise HTTPException(409,f"La date limite ne peut pas dépasser la fin de l'année scolaire ({e['end_date']:%d/%m/%Y})")
-   due=PostgresFeeScheduleRepository(c).registration_bundle_due(actor.school_id,enrollment_id)
-   item=next((i for i in [*due['items'],*due.get('deferred',[])] if i['charge_id']==str(b.charge_id)),None)
-   if item is None:raise HTTPException(409,"Seul un frais exigé à l'inscription (par exemple juin) peut être reporté")
-   if Decimal(item['balance'])<=0:raise HTTPException(409,'Ce frais est déjà payé : rien à reporter')
-   if c.execute(text("SELECT 1 FROM finance_charge_deferrals WHERE school_id=:s AND charge_id=:c AND ended_at IS NULL AND until_date>=CURRENT_DATE"),
-                {'s':str(actor.school_id),'c':str(b.charge_id)}).first():raise HTTPException(409,'Ce frais est déjà reporté : annulez d’abord le report en cours')
-   # a past report that simply expired is closed, so the new one can open (one open report per charge)
-   c.execute(text("""UPDATE finance_charge_deferrals SET ended_at=now(),ended_by=:u,end_reason='Date limite dépassée' WHERE school_id=:s AND charge_id=:c
-     AND ended_at IS NULL AND until_date<CURRENT_DATE"""),{'s':str(actor.school_id),'c':str(b.charge_id),'u':str(actor.user_id)})
-   reason=' '.join(b.reason.split())
-   r=c.execute(text("""INSERT INTO finance_charge_deferrals(school_id,charge_id,until_date,reason,created_by) VALUES(:s,:c,:d,:r,:u) RETURNING id"""),
-               {'s':str(actor.school_id),'c':str(b.charge_id),'d':b.until_date,'r':reason,'u':str(actor.user_id)}).scalar_one()
-   out={'id':str(r),'charge_id':str(b.charge_id),'label':item['label'],'balance':item['balance'],'until_date':str(b.until_date)}
-   _audit(c,actor,'DEFER_ENROLLMENT_CHARGE','FinanceCharge',b.charge_id,None,out,reason=reason)
-   return _plain(out)
-  return _once(c,actor,idempotency_key,'FINANCE_CREATE_DEFERRAL',{**b.model_dump(mode='json'),'enrollment_id':str(enrollment_id)},run)
+ with _refusals(),_tx(services,actor) as c:
+  handler=DeferChargeHandler(PostgresDeferrals(c,actor),PostgresPupilScope(c,actor,'finance.decisions.create'),PostgresAuditTrail(c,actor),date.today())
+  return _once(c,actor,idempotency_key,'FINANCE_CREATE_DEFERRAL',{**b.model_dump(mode='json'),'enrollment_id':str(enrollment_id)},
+    lambda:handler(DeferCharge(enrollment_id,b.charge_id,b.until_date,b.reason)))
 @router.post('/deferrals/{deferral_id}/end')
 def end_deferral(deferral_id:UUID,b:DeferralEndBody,idempotency_key:str|None=_IdemHeader(None,alias='Idempotency-Key'),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
  need(actor,'finance.decisions.cancel')
- with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as c:
-  def run():
-   d=c.execute(text("SELECT charge_id FROM finance_charge_deferrals WHERE school_id=:s AND id=:i AND ended_at IS NULL"),{'s':str(actor.school_id),'i':str(deferral_id)}).scalar()
-   if d is None:raise HTTPException(404,'Report introuvable ou déjà terminé')
-   guard_student(c,actor,'finance.decisions.cancel',charge_id=d)
-   reason=' '.join(b.reason.split())
-   c.execute(text("UPDATE finance_charge_deferrals SET ended_at=now(),ended_by=:u,end_reason=:r WHERE school_id=:s AND id=:i"),
-             {'s':str(actor.school_id),'i':str(deferral_id),'u':str(actor.user_id),'r':reason})
-   _audit(c,actor,'END_ENROLLMENT_CHARGE_DEFERRAL','FinanceCharge',d,{'deferral_id':str(deferral_id),'active':True},{'active':False},reason=reason)
-   return {'id':str(deferral_id),'ended':True}
-  return _once(c,actor,idempotency_key,'FINANCE_END_DEFERRAL',{**b.model_dump(mode='json'),'id':str(deferral_id)},run)
+ with _refusals(),_tx(services,actor) as c:
+  handler=EndDeferralHandler(PostgresDeferrals(c,actor),PostgresPupilScope(c,actor,'finance.decisions.cancel'),PostgresAuditTrail(c,actor))
+  return _once(c,actor,idempotency_key,'FINANCE_END_DEFERRAL',{**b.model_dump(mode='json'),'id':str(deferral_id)},lambda:handler(deferral_id,b.reason))
 @router.get('/students/{student_id}/deferrals')
 def student_deferrals(student_id:UUID,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
- """Fiche élève : l'inscription de l'année en cours, ses reports et le frais d'inscription encore reportable."""
  need(actor,'finance.decisions.read')
- with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as c:
-  e=c.execute(text("""SELECT e.id FROM enrollments e JOIN academic_years y ON y.id=e.academic_year_id AND y.status='ACTIVE'
-    WHERE e.school_id=:s AND e.student_id=:st AND e.status='VALIDATED'"""),{'s':str(actor.school_id),'st':str(student_id)}).scalar()
- if e is None:return {'enrollment_id':None,'items':[],'deferrable':[]}
- return {'enrollment_id':str(e),**list_deferrals(e,actor,services)}
+ with _refusals(),_tx(services,actor) as c:
+  return _plain(DeferralQueries(PostgresDeferrals(c,actor),PostgresPupilScope(c,actor,'finance.decisions.read')).of_student(student_id))
 
-# Plan de paiement d'un élève (propriétaire, 07/12/2026) : la famille apporte un montant fixe à chaque passage (ex. 69 000 FC)
-# jusqu'à un mois de fin facultatif. Décidé par la direction ; la caisse pré-remplit le montant et le répartit seule.
+# Plan de paiement d'un élève (07/12/2026).
 class RhythmBody(BaseModel):
  amount:Decimal=Field(gt=0,max_digits=14,decimal_places=2);currency:str=Field(pattern='^(CDF|USD)$')
  until_month:str|None=Field(default=None,pattern=r'^\d{4}-(0[1-9]|1[0-2])$');reason:str=Field(min_length=3,max_length=700)
- # 07/12/2026: the month the family started paying at this rhythm (reprise: often September)
  start_month:str|None=Field(default=None,pattern=r'^\d{4}-(0[1-9]|1[0-2])$')
-def open_rhythm(c,school_id,enrollment_id):
- r=c.execute(text("""SELECT r.id,r.amount,r.currency,to_char(r.until_month,'YYYY-MM') until_month,to_char(r.start_month,'YYYY-MM') start_month,r.reason,r.created_at,u.full_name created_by_name
-   FROM finance_payment_rhythms r LEFT JOIN users u ON u.id=r.created_by WHERE r.school_id=:s AND r.enrollment_id=:e AND r.ended_at IS NULL"""),
-   {'s':str(school_id),'e':str(enrollment_id)}).mappings().first()
- return _plain(dict(r)) if r else None
-def _active_enrollment(c,actor,student_id):
- return c.execute(text("""SELECT e.id,y.start_date,y.end_date FROM enrollments e JOIN academic_years y ON y.id=e.academic_year_id AND y.status='ACTIVE'
-   WHERE e.school_id=:s AND e.student_id=:st AND e.status='VALIDATED'"""),{'s':str(actor.school_id),'st':str(student_id)}).mappings().first()
 @router.get('/students/{student_id}/payment-rhythm')
 def student_rhythm(student_id:UUID,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
  need(actor,'finance.decisions.read')
- with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as c:
-  guard_student(c,actor,'finance.decisions.read',student_id=student_id)
-  e=_active_enrollment(c,actor,student_id)
-  if e is None:return {'enrollment_id':None,'item':None}
-  # what the plan must cover: the periodic fees still owed (months, tranches), per currency — the schedule preview
-  from edusync.adapters.postgres_finance_checkout import PostgresFinanceCheckoutRepository
-  owed:dict={}
-  for ch in PostgresFinanceCheckoutRepository(c).charges(actor.school_id,e['id']):
-   if ch['periodicity'] in ('MONTHLY','PERIODIC','INSTALLMENT'):owed[ch['currency']]=owed.get(ch['currency'],Decimal(0))+Decimal(ch['remaining'])
-  # what the family already paid (reprise, hors caisse, caisse) and the rhythm EduSync recognises in it
-  from edusync.adapters import payment_rhythm_history as H
-  past=H.passages(c,actor.school_id,[e['id']]).get(str(e['id']),[])
-  monthly={cur:v for (eid,cur),v in H.monthly_dues(c,actor.school_id,[e['id']]).items()}
-  return {'enrollment_id':str(e['id']),'item':open_rhythm(c,actor.school_id,e['id']),'owed':{k:str(v) for k,v in owed.items()},
-          'passages':past,'suggestion':H.detect(past,monthly),
-          'year_start':str(e['start_date']) if e['start_date'] else None,'year_end':str(e['end_date']) if e['end_date'] else None}
+ with _refusals(),_tx(services,actor) as c:
+  allowed=PostgresPupilScope(c,actor,'finance.decisions.read');return PaymentPlanQueries(PostgresPaymentPlans(c,actor,allowed)).of_student(student_id,allowed)
 @router.post('/students/{student_id}/payment-rhythm')
 def set_rhythm(student_id:UUID,b:RhythmBody,idempotency_key:str|None=_IdemHeader(None,alias='Idempotency-Key'),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
- """Fixe (ou remplace) le plan : l'ancien plan en cours est terminé, jamais effacé."""
  need(actor,'finance.decisions.create')
- with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as c:
-  def run():
-   guard_student(c,actor,'finance.decisions.create',student_id=student_id)
-   e=_active_enrollment(c,actor,student_id)
-   if e is None:raise HTTPException(404,"Cet élève n'a pas d'inscription validée dans l'année en cours")
-   until=date.fromisoformat(b.until_month+'-01') if b.until_month else None
-   if until and e['end_date'] and until>e['end_date']:raise HTTPException(409,"Le mois de fin ne peut pas dépasser la fin de l'année scolaire")
-   if until and until<date.today().replace(day=1):raise HTTPException(409,'Le mois de fin est déjà passé')
-   start=date.fromisoformat(b.start_month+'-01') if b.start_month else None
-   if start and start>date.today():raise HTTPException(409,'Le plan ne peut pas commencer dans le futur')
-   if start and e['start_date'] and start<e['start_date'].replace(day=1):raise HTTPException(409,"Le plan ne peut pas commencer avant l'année scolaire")
-   if start and until and until<start:raise HTTPException(409,'Le mois de fin est avant le mois de départ')
-   reason=' '.join(b.reason.split())
-   old=open_rhythm(c,actor.school_id,e['id'])
-   if old:c.execute(text("UPDATE finance_payment_rhythms SET ended_at=now(),ended_by=:u,end_reason='Remplacé par un nouveau plan' WHERE school_id=:s AND id=:i"),
-                    {'s':str(actor.school_id),'i':old['id'],'u':str(actor.user_id)})
-   rid=c.execute(text("""INSERT INTO finance_payment_rhythms(school_id,enrollment_id,amount,currency,until_month,start_month,reason,created_by)
-     VALUES(:s,:e,:a,:cur,:m,:st,:r,:u) RETURNING id"""),{'s':str(actor.school_id),'e':str(e['id']),'a':b.amount,'cur':b.currency,'m':until,'st':start,'r':reason,'u':str(actor.user_id)}).scalar_one()
-   out={'id':str(rid),'enrollment_id':str(e['id']),'amount':str(b.amount),'currency':b.currency,'until_month':b.until_month,'start_month':b.start_month}
-   _audit(c,actor,'SET_PAYMENT_RHYTHM','Enrollment',e['id'],old,out,reason=reason)
-   return _plain(out)
-  return _once(c,actor,idempotency_key,'FINANCE_SET_PAYMENT_RHYTHM',{**b.model_dump(mode='json'),'student_id':str(student_id)},run)
+ with _refusals(),_tx(services,actor) as c:
+  allowed=PostgresPupilScope(c,actor,'finance.decisions.create');handler=SetPaymentPlanHandler(PostgresPaymentPlans(c,actor,allowed),allowed,PostgresAuditTrail(c,actor),date.today())
+  return _once(c,actor,idempotency_key,'FINANCE_SET_PAYMENT_RHYTHM',{**b.model_dump(mode='json'),'student_id':str(student_id)},
+    lambda:handler(SetPaymentPlan(student_id,b.amount,b.currency,b.start_month,b.until_month,b.reason)))
 @router.post('/payment-rhythms/{rhythm_id}/end')
 def end_rhythm(rhythm_id:UUID,b:DeferralEndBody,idempotency_key:str|None=_IdemHeader(None,alias='Idempotency-Key'),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
  need(actor,'finance.decisions.cancel')
- with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as c:
-  def run():
-   r=c.execute(text("""SELECT r.enrollment_id,e.student_id FROM finance_payment_rhythms r JOIN enrollments e ON e.id=r.enrollment_id AND e.school_id=r.school_id
-     WHERE r.school_id=:s AND r.id=:i AND r.ended_at IS NULL"""),{'s':str(actor.school_id),'i':str(rhythm_id)}).mappings().first()
-   if r is None:raise HTTPException(404,'Plan introuvable ou déjà terminé')
-   guard_student(c,actor,'finance.decisions.cancel',student_id=r['student_id'])
-   reason=' '.join(b.reason.split())
-   c.execute(text("UPDATE finance_payment_rhythms SET ended_at=now(),ended_by=:u,end_reason=:r WHERE school_id=:s AND id=:i"),
-             {'s':str(actor.school_id),'i':str(rhythm_id),'u':str(actor.user_id),'r':reason})
-   _audit(c,actor,'END_PAYMENT_RHYTHM','Enrollment',r['enrollment_id'],{'rhythm_id':str(rhythm_id),'active':True},{'active':False},reason=reason)
-   return {'id':str(rhythm_id),'ended':True}
-  return _once(c,actor,idempotency_key,'FINANCE_END_PAYMENT_RHYTHM',{**b.model_dump(mode='json'),'id':str(rhythm_id)},run)
+ with _refusals(),_tx(services,actor) as c:
+  allowed=PostgresPupilScope(c,actor,'finance.decisions.cancel');handler=EndPaymentPlanHandler(PostgresPaymentPlans(c,actor,allowed),allowed,PostgresAuditTrail(c,actor))
+  return _once(c,actor,idempotency_key,'FINANCE_END_PAYMENT_RHYTHM',{**b.model_dump(mode='json'),'id':str(rhythm_id)},lambda:handler(rhythm_id,b.reason))
 @router.get('/payment-rhythm-suggestions')
 def rhythm_suggestions(actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
- """« Plans détectés » (propriétaire, 07/12/2026) : les familles de l'année en cours qui paient déjà à leur propre rythme
- (au moins deux versements du même montant, autre qu'un mois normal), sans plan enregistré. La direction les enregistre
- d'un clic ; rien n'est créé tout seul."""
  need(actor,'finance.decisions.read')
- from edusync.adapters import payment_rhythm_history as H
- with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as c:
-  sc=scope(c,actor,'finance.decisions.read')
-  people=c.execute(text("""SELECT e.id enrollment_id,s.id student_id,concat_ws(' ',s.last_name,s.middle_name,s.first_name) student,sc.label class_label
-    FROM enrollments e JOIN academic_years y ON y.id=e.academic_year_id AND y.status='ACTIVE'
-    JOIN students s ON s.id=e.student_id AND s.school_id=e.school_id JOIN school_classes sc ON sc.id=e.class_id
-    WHERE e.school_id=:s AND e.status='VALIDATED' AND (:all OR e.class_id=ANY(CAST(:cids AS uuid[])))
-      AND NOT EXISTS (SELECT 1 FROM finance_payment_rhythms r WHERE r.school_id=e.school_id AND r.enrollment_id=e.id AND r.ended_at IS NULL)
-    ORDER BY sc.label,s.last_name,s.first_name"""),{'s':str(actor.school_id),'all':bool(sc['scope_all']),'cids':sc['scope_cids']}).mappings().all()
-  ids=[p['enrollment_id'] for p in people]
-  past=H.passages(c,actor.school_id,ids);dues=H.monthly_dues(c,actor.school_id,ids)
-  items=[]
-  for p in people:
-   eid=str(p['enrollment_id'])
-   found=H.detect(past.get(eid,[]),{cur:v for (k,cur),v in dues.items() if k==eid})
-   if found:items.append({'enrollment_id':eid,'student_id':str(p['student_id']),'student':p['student'],'class_label':p['class_label'],**found})
-  return {'items':items}
+ with _tx(services,actor) as c:
+  return {'items':PaymentPlanQueries(PostgresPaymentPlans(c,actor,PostgresPupilScope(c,actor,'finance.decisions.read'))).suggestions()}
 
-# Annuler UNE ligne de reprise (propriétaire, 01/12/2026, Riziki : l'octobre d'un enfant avait été repris sur
-# son frère). Même autorité que la contre-opération d'un encaissement d'une caisse clôturée (responsable). Rien n'est effacé :
-# une contre-écriture négative annule le règlement hors caisse, la ligne reste visible « annulée », tout est tracé.
+# Annuler une ligne de reprise (01/12/2026). Même autorité que la contre-opération d'un encaissement d'une caisse clôturée.
 class HistoryCancelBody(BaseModel):reason:str=Field(min_length=3,max_length=500)
 @router.post('/history-lines/{ledger_id}/cancel')
 def cancel_history_line(ledger_id:UUID,b:HistoryCancelBody,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
  need(actor,'finance.payments.reverse.supervisor')
- reason=' '.join(b.reason.split())
- from sqlalchemy.exc import IntegrityError
- try:return _cancel_history_line(ledger_id,reason,actor,services)
+ try:
+  with _refusals(),_tx(services,actor) as c:
+   return CancelHistoryLineHandler(PostgresHistoryLines(c,actor),PostgresPupilScope(c,actor,'finance.payments.reverse.supervisor'),PostgresAuditTrail(c,actor))(ledger_id,b.reason)
  except IntegrityError as e:raise HTTPException(409,'Cette ligne de reprise est déjà annulée') from e
-def _cancel_history_line(ledger_id,reason,actor,services):
- with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as c:
-  l=c.execute(text("""SELECT l.id,l.charge_id,l.regularization_id,l.amount,l.currency,l.historical_paid_on,l.historical_reference,fc.label
-    FROM financial_history_import_ledger l JOIN finance_charges fc ON fc.id=l.charge_id AND fc.school_id=l.school_id
-    WHERE l.school_id=:s AND l.id=:i"""),{'s':str(actor.school_id),'i':str(ledger_id)}).mappings().first()
-  if l is None:raise HTTPException(404,'Ligne de reprise introuvable')
-  guard_student(c,actor,'finance.payments.reverse.supervisor',charge_id=l['charge_id'])
-  if c.execute(text("SELECT 1 FROM financial_history_cancellations WHERE school_id=:s AND ledger_id=:i"),{'s':str(actor.school_id),'i':str(ledger_id)}).first():
-   raise HTTPException(409,'Cette ligne de reprise est déjà annulée')
-  g=c.execute(text("SELECT amount,reference,created_at FROM finance_charge_regularizations WHERE school_id=:s AND id=:g"),
-              {'s':str(actor.school_id),'g':str(l['regularization_id'])}).mappings().first()
-  if g is None:raise HTTPException(409,'Règlement de reprise introuvable')
-  # même date que la ligne annulée : l'argent n'a jamais été reçu, les totaux de cette période sont corrigés, pas ceux d'aujourd'hui
-  rid=c.execute(text("""INSERT INTO finance_charge_regularizations(school_id,charge_id,amount,reason,reference,actor_user_id,created_at,reverses_id)
-    VALUES(:s,:c,:a,:r,:ref,:u,:dt,:g) RETURNING id"""),{'s':str(actor.school_id),'c':str(l['charge_id']),'a':-g['amount'],'r':('Annulation de reprise : '+reason)[:240],
-    'ref':g['reference'],'u':str(actor.user_id),'dt':g['created_at'],'g':str(l['regularization_id'])}).scalar_one()
-  cid=c.execute(text("""INSERT INTO financial_history_cancellations(school_id,ledger_id,reversal_regularization_id,reason,cancelled_by)
-    VALUES(:s,:l,:g,:r,:u) RETURNING id"""),{'s':str(actor.school_id),'l':str(ledger_id),'g':str(rid),'r':reason,'u':str(actor.user_id)}).scalar_one()
-  out={'id':str(cid),'ledger_id':str(ledger_id),'charge_id':str(l['charge_id']),'label':l['label'],'amount':str(l['amount']),'currency':l['currency'],
-       'paid_on':str(l['historical_paid_on']),'reference':l['historical_reference'],'cancelled':True}
-  _audit(c,actor,'CANCEL_FINANCE_HISTORY_LINE','FinanceHistoryLine',ledger_id,{'cancelled':False,'amount':str(l['amount'])},out,reason=reason)
-  return out

@@ -53,7 +53,7 @@ def balance(enrollment_id:UUID,actor:ActorContext=Depends(require_school_actor),
  need(actor,'finance.checkout.balance.read');need_pupil(services,actor,'finance.checkout.balance.read',enrollment_id=enrollment_id)
  with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
   # 'rhythm': the family's payment plan decided by the direction (owner 2026-12-07) — the cash desk prefills its amount.
-  from edusync.modules.finance_controls.api.router import open_rhythm
+  from edusync.adapters.postgres_payment_arrangements import open_rhythm
   return {'items':pupil_accounts(PostgresFinanceCheckoutRepository(conn),actor.school_id).balance(enrollment_id),'rhythm':open_rhythm(conn,actor.school_id,enrollment_id)}
 def _audit(conn,actor,action,entity_type,entity_id,new):
  PostgresAuditTrail(conn,actor).record(action,entity_type,entity_id,new)
