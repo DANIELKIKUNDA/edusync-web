@@ -16,6 +16,18 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.25.11] — 2026-12-20
+
+### Corrigé
+- **Deux décisions au même instant pour le même élève** : la seconde se calcule sur ce que la première a laissé.
+- **Décision groupée enregistrée deux fois au même instant** : aucune décision en double.
+- **Périmètre** : un agent limité à une section ou à une classe ne peut plus créer, annuler ou recalculer une décision, ni
+  fixer une prise en charge, pour un élève hors de son périmètre (il ne voyait déjà pas ces élèves dans la liste).
+
+### Modifié
+- **Décisions financières, fin du rangement** : décisions, décision groupée et prises en charge ont leurs règles et commandes ;
+  les registres ont leurs lectures. La situation d’un élève se lit en un nombre fixe de requêtes. Mêmes montants.
+
 ## [1.25.10] — 2026-12-20
 
 ### Corrigé

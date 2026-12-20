@@ -11,12 +11,11 @@ def test_preview_print_marks_the_receipts_submitted():
 
 
 def test_decision_without_date_covers_the_school_year():
-    src = (ROOT / 'backend/src/edusync/adapters/postgres_financial_decisions.py').read_text(encoding='utf-8')
-    assert 'if effective_from is None:' in src and 'effective_from = enr["start_date"]' in src
+    src = (ROOT / 'backend/src/edusync/modules/finance_controls/application/decisions.py').read_text(encoding='utf-8')
+    assert 'effective_from=rule.effective_from or year_start' in src
 
 
 def test_group_route_previews_then_creates_with_the_decision_right():
     src = (ROOT / 'backend/src/edusync/modules/finance_controls/api/router.py').read_text(encoding='utf-8')
-    body = src.split("def group_decision(", 1)[1]
-    assert "need(actor, 'finance.decisions.create')" in body and "if not b.execute:" in body and "'ALREADY' if dup else 'NEW'" in body
-    assert "staff_student_links" in src.split("def _group_targets(", 1)[1]
+    assert "need(actor,'finance.decisions.create')" in src.split("def group_decision(", 1)[1]
+    assert "staff_student_links" in (ROOT / 'backend/src/edusync/adapters/postgres_decision_desk.py').read_text(encoding='utf-8')

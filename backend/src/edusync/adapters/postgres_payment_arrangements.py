@@ -45,6 +45,9 @@ class PostgresPupilScope(_School):
     def require_pupil(self, student_id):
         self._require("SELECT 1 FROM enrollments e WHERE e.school_id=:s AND e.student_id=:x", student_id)
 
+    def require_enrollment(self, enrollment_id):
+        self._require("SELECT 1 FROM enrollments e WHERE e.school_id=:s AND e.id=:x", enrollment_id)
+
     def require_charge(self, charge_id):
         self._require("SELECT 1 FROM finance_charges fc JOIN enrollments e ON e.id=fc.enrollment_id WHERE fc.school_id=:s AND fc.id=:x", charge_id)
 
