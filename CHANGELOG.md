@@ -16,6 +16,12 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.25.4] — 2026-12-20
+
+### Modifié
+- **Troisième tranche du rangement de la caisse : les reçus.** Lire un reçu (PDF, panier, file d’impression) et changer son
+  état (envoyé, imprimé, échec) sont maintenant deux parties séparées. Mêmes reçus, mêmes refus, même journal.
+
 ## [1.25.3] — 2026-12-20
 
 ### Corrigé

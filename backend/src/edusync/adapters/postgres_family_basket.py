@@ -7,6 +7,7 @@ from uuid import UUID, uuid4
 from sqlalchemy import text
 
 from edusync.adapters.postgres_payment_ledger import PostgresPaymentLedger
+from edusync.adapters.postgres_receipts import PostgresReceiptReader
 from edusync.modules.finance_checkout.ports.repositories import RecordedBasket
 
 
@@ -44,4 +45,4 @@ class PostgresFamilyBasketLedger:
         return basket_id
 
     def read(self, basket_id):
-        return self.checkout.family_basket(self.school_id, basket_id)
+        return PostgresReceiptReader(self.conn, self.school_id).basket(basket_id)

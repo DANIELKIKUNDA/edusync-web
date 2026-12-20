@@ -112,45 +112,6 @@ class PostgresFinanceCheckoutRepository:
   basket=FamilyBasket(UUID(str(family_id)),tuple(Payment(UUID(str(l['enrollment_id'])),tuple(UUID(str(c)) for c in l['charge_ids']),Decimal(str(l['amount'])),l['currency'],mode,reference) for l in lines),mode,reference)
   return CollectFamilyBasketHandler(PostgresFamilyBasketLedger(collect.ledger),collect)(CollectFamilyBasket(basket,idempotency_key))
 
- def family_basket(self,school_id:UUID,basket_id:UUID):
-  head=self.conn.execute(text('SELECT id,family_id,totals_json,created_at,line_count FROM finance_family_baskets WHERE school_id=:sid AND id=:id'),{'sid':str(school_id),'id':str(basket_id)}).mappings().one()
-  rows=self.conn.execute(text('''SELECT bp.line_no,p.id payment_id,p.receipt_number,p.amount,p.currency,p.enrollment_id,s.last_name,s.middle_name,s.first_name,c.label class_label,
-    (SELECT coalesce(json_agg(json_build_object('label',coalesce(fc.period_label,fc.label),'amount',a.amount::text) ORDER BY fc.period_order NULLS LAST,fc.label),'[]'::json)
-       FROM finance_payment_allocations a JOIN finance_charges fc ON fc.id=a.charge_id WHERE a.payment_id=p.id AND a.school_id=p.school_id) allocations
-   FROM finance_family_basket_payments bp JOIN finance_payments p ON p.id=bp.payment_id AND p.school_id=bp.school_id
-   JOIN enrollments e ON e.id=p.enrollment_id JOIN students s ON s.id=e.student_id JOIN school_classes c ON c.id=e.class_id
-   WHERE bp.school_id=:sid AND bp.basket_id=:id ORDER BY bp.line_no'''),{'sid':str(school_id),'id':str(basket_id)}).mappings().all()
-  return {'basket_id':str(head['id']),'family_id':str(head['family_id']),'totals':head['totals_json'],'created_at':head['created_at'].isoformat(),
-   'lines':[{**{k:(str(v) if k in ('payment_id','enrollment_id','amount') else v) for k,v in dict(r).items()}} for r in rows]}
-
- # --- receipts (printing is separate from the payment commit) -------------------------------------------
- def receipt_facts(self,school_id:UUID,payment_id:UUID)->dict|None:
-  # users is readable by the tenant role only for the caller's own row (privacy): the cashier name is
-  # resolved by the router through the platform role once access to this payment is authorised.
-  p=self.conn.execute(text('''SELECT p.id,p.school_id,p.receipt_number,p.amount,p.currency,p.created_at,p.actor_user_id,p.payment_mode,p.payment_reference,u.full_name cashier,
-    m.civility cashier_civility,m.id cashier_membership_id,
-    s.last_name,s.middle_name,s.first_name,s.matricule,s.gender,f.display_name family_name,c.label class_label,y.label academic_year
-   FROM finance_payments p LEFT JOIN users u ON u.id=p.actor_user_id
-   LEFT JOIN school_memberships m ON m.school_id=p.school_id AND m.user_id=p.actor_user_id
-   LEFT JOIN enrollments e ON e.id=p.enrollment_id LEFT JOIN students s ON s.id=e.student_id LEFT JOIN families f ON f.id=s.family_id
-   LEFT JOIN school_classes c ON c.id=e.class_id LEFT JOIN academic_years y ON y.id=e.academic_year_id
-   WHERE p.school_id=:sid AND p.id=:pid'''),{'sid':str(school_id),'pid':str(payment_id)}).mappings().first()
-  if not p:return None
-  lines=[dict(r) for r in self.conn.execute(text('''SELECT coalesce(fc.period_label,fc.label) AS label,fc.label AS fee_label,fc.period_label,fc.periodicity,fc.sequence_order,to_char(fc.due_date,'MM/YYYY') AS period_value,a.amount FROM finance_payment_allocations a
-   JOIN finance_charges fc ON fc.id=a.charge_id WHERE a.school_id=:sid AND a.payment_id=:pid ORDER BY fc.period_order NULLS LAST,fc.label'''),{'sid':str(school_id),'pid':str(payment_id)}).mappings()]
-  lines+=[dict(r) for r in self.conn.execute(text('''SELECT pr.label||' × '||trim(to_char(ps.quantity,'FM999999990.###')) AS label,ps.total AS amount FROM finance_product_sales ps
-   JOIN school_products pr ON pr.id=ps.product_id WHERE ps.school_id=:sid AND ps.payment_id=:pid'''),{'sid':str(school_id),'pid':str(payment_id)}).mappings()]
-  adv=self.conn.execute(text('SELECT amount,target_summary FROM finance_advance_allocations WHERE school_id=:sid AND payment_id=:pid'),{'sid':str(school_id),'pid':str(payment_id)}).mappings().first()
-  out=dict(p);out['lines']=lines
-  if adv:out['advance_amount']=adv['amount'];out['advance_target']=adv['target_summary']
-  return out
- def record_receipt_print(self,school_id:UUID,payment_id:UUID,user_id:UUID)->int:
-  self.conn.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:k,0))"),{'k':f'receipt-print:{payment_id}'})
-  n=int(self.conn.execute(text('SELECT coalesce(max(copy_no),0) FROM finance_receipt_prints WHERE school_id=:sid AND payment_id=:pid'),{'sid':str(school_id),'pid':str(payment_id)}).scalar_one())+1
-  self.conn.execute(text("INSERT INTO finance_receipt_prints(school_id,payment_id,copy_no,kind,printed_by) VALUES(:sid,:pid,:n,:k,:u)"),{'sid':str(school_id),'pid':str(payment_id),'n':n,'k':'ORIGINAL' if n==1 else 'DUPLICATA','u':str(user_id)})
-  return n
- def receipt_copies(self,school_id:UUID,payment_id:UUID)->int:
-  return int(self.conn.execute(text('SELECT count(*) FROM finance_receipt_prints WHERE school_id=:sid AND payment_id=:pid'),{'sid':str(school_id),'pid':str(payment_id)}).scalar_one())
  def print_settings(self,school_id:UUID)->dict:
   r=self.conn.execute(text('''SELECT receipt_policy,receipt_format,receipt_prefix,receipt_copies,report_prefix,signatory_name,signatory_title,show_school_logo,version
    FROM school_print_settings WHERE school_id=:sid'''),{'sid':str(school_id)}).mappings().first()

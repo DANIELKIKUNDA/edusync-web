@@ -19,7 +19,7 @@ def test_queue_and_cash_desk_mark_browser_prints_as_sent():
 def test_server_opens_the_sent_tab_and_clears_previous_days_to_sent_only():
     src = read("backend/src/edusync/modules/finance_checkout/api/router.py")
     assert "pattern='^(PENDING|SUBMITTED|PRINTED|FAILED|ALL)$'" in src
-    i = src.index("@router.post('/receipt-queue/clear-older')")
-    body = src[i:i + 1800]
-    assert "need(actor,'finance.receipts.print')" in body and "SET status='SUBMITTED'" in body and "PRINTED" not in body.split('"""')[2]
-    assert "FINANCE_RECEIPT_QUEUE_CLEARED" in body and "p.actor_user_id=:uid" in body
+    queue = read("backend/src/edusync/adapters/postgres_receipts.py")
+    clear = queue[queue.index("def submit_previous_days"):]
+    assert "SET status='SUBMITTED'" in clear and "PRINTED" not in clear and "_OWN" in clear
+    assert "p.actor_user_id=CAST(:cashier AS uuid)" in queue     # rights and audit: test_receipts_20261220.py

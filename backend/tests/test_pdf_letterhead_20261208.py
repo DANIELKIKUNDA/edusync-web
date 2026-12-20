@@ -129,8 +129,8 @@ def test_every_pdf_route_loads_the_full_identity():
     assert (root / "modules/stewardship/api/router.py").read_text(encoding="utf-8").count("load_school_identity(c,actor.school_id)") == 2
     repo = (root / "adapters/postgres_finance_recovery.py").read_text(encoding="utf-8")
     assert "return self.register_identity(school_id)" in repo
-    for module in ("finance_checkout", "finance_reports"):
-        assert "s.email" in (root / f"modules/{module}/api/router.py").read_text(encoding="utf-8")
+    for source in ("adapters/postgres_receipts.py", "modules/finance_reports/api/router.py"):
+        assert "s.email" in (root / source).read_text(encoding="utf-8")
 
 
 def test_summary_says_which_fee_and_period_it_counts():

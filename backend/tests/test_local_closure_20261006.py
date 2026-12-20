@@ -219,8 +219,6 @@ def test_receipt_pdf_is_generated_outside_the_payment_and_marks_duplicates():
     for fmt in ("A5", "80MM"):
         assert receipt_pdf(school={"name": "École"}, receipts=[r], fmt=fmt).startswith(b"%PDF")
     assert money("50000", "CDF") == "50 000 FC" and money("12.5", "USD") == "12,50 USD"
-    router = (SRC / "modules/finance_checkout/api/router.py").read_text(encoding="utf-8")
-    assert "if repo.receipt_copies(actor.school_id,payment_id)>=1:need(actor,'finance.receipts.reprint')" in router
 
 
 def test_closure_migrations_are_provisioned_in_order():
