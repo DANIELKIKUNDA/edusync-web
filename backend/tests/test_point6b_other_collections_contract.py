@@ -16,7 +16,7 @@ def test_product_sale_is_stock_atomic_and_reference_not_manual():
  assert 'aucune référence technique n’est à saisir au guichet' in ui
  assert 'Encaisser la vente' in ui
 def test_old_debt_is_transannual_without_switching_active_year():
- s=read('backend/src/edusync/adapters/postgres_finance_checkout.py')
+ s=read('backend/src/edusync/adapters/postgres_pupil_accounts.py')
  assert "y.status IN ('CLOSED','ARCHIVED')" in s
  ui=read('frontend/src/finance.tsx')
  assert 'sans changer l’année scolaire active' in ui

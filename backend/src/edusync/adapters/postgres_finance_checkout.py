@@ -2,26 +2,10 @@ from __future__ import annotations
 from decimal import Decimal
 from uuid import UUID,uuid4
 from sqlalchemy import text
-from edusync.modules.finance_checkout.domain.models import DueCharge,sequential_eligibility
-from edusync.adapters.charge_balance import still_owed
+from edusync.modules.finance_checkout.domain.models import DueCharge
 
 class PostgresFinanceCheckoutRepository:
  def __init__(self,conn):self.conn=conn
- def search(self,school_id:UUID,q:str,limit:int=12):
-  term=f"%{q.strip()}%"
-  rows=self.conn.execute(text(f'''SELECT s.id student_id,s.family_id,s.matricule,s.last_name,s.middle_name,s.first_name,f.display_name family_name,f.phone,
-   e.id enrollment_id,c.label class_label,y.label academic_year,y.status academic_year_status,
-   EXISTS(SELECT 1 FROM enrollments oe JOIN academic_years oy ON oy.id=oe.academic_year_id JOIN finance_charges fc ON fc.enrollment_id=oe.id AND fc.school_id=oe.school_id AND fc.status='ACTIVE' AND {still_owed('fc')}>0 WHERE oe.school_id=s.school_id AND oe.student_id=s.id AND oy.status IN ('CLOSED','ARCHIVED')) has_old_debt
-   FROM students s JOIN families f ON f.id=s.family_id
-   JOIN LATERAL (SELECT ee.* FROM enrollments ee JOIN academic_years yy ON yy.id=ee.academic_year_id WHERE ee.school_id=s.school_id AND ee.student_id=s.id ORDER BY (yy.status='ACTIVE') DESC,yy.start_date DESC LIMIT 1) e ON true
-   JOIN academic_years y ON y.id=e.academic_year_id JOIN school_classes c ON c.id=e.class_id
-   WHERE s.school_id=:sid AND (s.matricule ILIKE :q OR concat_ws(' ',s.last_name,s.middle_name,s.first_name) ILIKE :q OR f.display_name ILIKE :q OR coalesce(f.phone,'') ILIKE :q)
-   ORDER BY (y.status='ACTIVE') DESC,s.last_name,s.middle_name,s.first_name LIMIT :lim'''),{'sid':str(school_id),'q':term,'lim':limit}).mappings().all()
-  return [dict(r) for r in rows]
- def family_children(self,school_id:UUID,family_id:UUID):
-  return self.search(school_id,'',50) if False else [dict(r) for r in self.conn.execute(text('''SELECT s.id student_id,s.family_id,s.matricule,s.last_name,s.middle_name,s.first_name,e.id enrollment_id,c.label class_label
-   FROM students s JOIN enrollments e ON e.student_id=s.id AND e.school_id=s.school_id AND e.status='VALIDATED' JOIN academic_years y ON y.id=e.academic_year_id AND y.status='ACTIVE' JOIN school_classes c ON c.id=e.class_id
-   WHERE s.school_id=:sid AND s.family_id=:fid AND s.status='ACTIVE' ORDER BY s.last_name,s.middle_name,s.first_name'''),{'sid':str(school_id),'fid':str(family_id)}).mappings().all()]
  def _cash_payable(self,school_id:UUID,rows)->list[DueCharge]:
   """Amount still payable at the cash desk, same definition as finance_charge_effective + recovery:
   net - active charge decisions (exemptions...) - outside-cash regularizations (historical import), minus paid."""
@@ -37,31 +21,10 @@ class PostgresFinanceCheckoutRepository:
    a=adj.get(str(r['id']),{}); payable_net=max(Decimal('0'),Decimal(str(r['net_amount']))-Decimal(str(a.get('decisions',0)))-Decimal(str(a.get('outside_cash',0))))
    out.append(DueCharge(UUID(str(r['id'])),r['label'],r['currency'],payable_net,Decimal(str(r['paid_amount'])),r['periodicity'],r['period_label'],r['period_order'],r.get('sequence_group'),r.get('sequence_order')))
   return out
- def offline_pack(self,school_id:UUID,limit:int=3000):
-  """Owner decision 2026-10-25 (« le système doit fonctionner sans internet puis synchroniser »): everything the cash desk
-  needs to keep collecting without network — the pupils of the active year (same shape as search) and, per enrollment,
-  the charges still payable with the SAME eligibility as balance() (months in order, required predecessors)."""
-  people=[dict(r) for r in self.conn.execute(text('''SELECT s.id student_id,s.family_id,s.matricule,s.last_name,s.middle_name,s.first_name,f.display_name family_name,f.phone,
-   e.id enrollment_id,c.label class_label,y.label academic_year,y.status academic_year_status
-   FROM enrollments e JOIN academic_years y ON y.id=e.academic_year_id AND y.status='ACTIVE' JOIN students s ON s.id=e.student_id AND s.school_id=e.school_id
-   JOIN families f ON f.id=s.family_id JOIN school_classes c ON c.id=e.class_id
-   WHERE e.school_id=:sid AND e.status='VALIDATED' ORDER BY s.last_name,s.middle_name,s.first_name LIMIT :lim'''),{'sid':str(school_id),'lim':limit}).mappings().all()]
-  balances={str(p['enrollment_id']):self.charges(school_id,p['enrollment_id']) for p in people}
-  return people,balances
  def charges(self,school_id:UUID,enrollment_id:UUID):
-  rows=self.conn.execute(text('''SELECT id,label,currency,net_amount,paid_amount,periodicity,period_label,period_order,sequence_group,sequence_order FROM finance_charges WHERE school_id=:sid AND enrollment_id=:eid AND status='ACTIVE' ORDER BY currency,coalesce(period_order,0),due_date NULLS LAST,label'''),{'sid':str(school_id),'eid':str(enrollment_id)}).mappings().all()
-  charges=self._cash_payable(school_id,rows); elig=sequential_eligibility(charges)
-  enrollment_exceptions=self._enrollment_month_exceptions(school_id,enrollment_id)
-  from edusync.modules.finance_checkout.domain.models import predecessors,month_siblings
-  preds=predecessors(charges); together=month_siblings(charges)
-  # Settled charges (paid, exempted or regularized outside cash) still order the sequential chain but are not offered.
-  # 'requires': unsettled earlier periods that must be selected with this one (Desktop: consecutive periods, one receipt).
-  return [{**dict(r),'remaining':str(c.remaining),'eligible':True if c.id in enrollment_exceptions else elig[c.id][0],
-           'lock_reason':None if c.id in enrollment_exceptions else elig[c.id][1],
-           'requires':[] if c.id in enrollment_exceptions else [str(x) for x in preds[c.id]],
-           # the other fees of the same month: selected with this one, paid together (owner 2026-11-29)
-           'together':[str(x) for x in together[c.id]]}
-          for r,c in zip(rows,charges) if c.remaining>0]
+  """Facade of application/account_queries.py, for the callers that still hold this repository."""
+  from edusync.adapters.postgres_pupil_accounts import pupil_accounts
+  return pupil_accounts(self,school_id).balance(UUID(str(enrollment_id)))
  def anticipation(self,school_id:UUID,enrollment_id:UUID,currency:str):
   # A plan is offered by the school; a parent does not need prior enrollment.
   # Membership is only the remembered decision for this child.
@@ -80,11 +43,6 @@ class PostgresFinanceCheckoutRepository:
  def _lock_idempotency_key(self,school_id:UUID,idempotency_key:str):
   # Serialises concurrent requests carrying the same key: the second one waits, then sees the committed payment.
   self.conn.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:k,0))"),{'k':f'finance-payment:{school_id}:{idempotency_key}'})
- def _enrollment_month_exceptions(self,school_id,enrollment_id,due=None):
-  """The tuition month required at enrollment, payable before older months (rule: domain/payment.py RegistrationDue)."""
-  from edusync.adapters.postgres_fee_schedules import PostgresFeeScheduleRepository
-  from edusync.adapters.postgres_payment_ledger import registration_due
-  return registration_due(due if due is not None else PostgresFeeScheduleRepository(self.conn).registration_bundle_due(school_id,enrollment_id)).month_exceptions
  def _require_day_open(self,school_id,session_id):
   # N3-B / G-CAI-4: no collection on a school cash day closed globally (Desktop: "La caisse du jour est clôturée").
   from edusync.adapters.postgres_cash_integrity import PostgresCashIntegrityRepository
@@ -126,16 +84,6 @@ class PostgresFinanceCheckoutRepository:
    ON CONFLICT(school_id,year) DO UPDATE SET last_number=finance_receipt_sequences.last_number+1 RETURNING last_number'''),{'sid':str(school_id),'y':year}).scalar_one()
   prefix=(self.print_settings(school_id).get('receipt_prefix') or 'REC').strip().upper()
   return f"{prefix}-{year}-{int(n):06d}"
-
- def historical_debts(self,school_id:UUID,student_id:UUID):
-  rows=self.conn.execute(text(f"""SELECT e.id enrollment_id,y.id academic_year_id,y.label academic_year,c.label class_label,
-   fc.id charge_id,fc.label,fc.currency,fc.net_amount,fc.paid_amount,{still_owed('fc')} remaining,
-   fc.period_label,fc.periodicity
-   FROM enrollments e JOIN academic_years y ON y.id=e.academic_year_id JOIN school_classes c ON c.id=e.class_id
-   JOIN finance_charges fc ON fc.enrollment_id=e.id AND fc.school_id=e.school_id AND fc.status='ACTIVE' AND {still_owed('fc')}>0
-   WHERE e.school_id=:sid AND e.student_id=:student AND y.status IN ('CLOSED','ARCHIVED')
-   ORDER BY y.start_date DESC,fc.due_date NULLS LAST,fc.label"""),{'sid':str(school_id),'student':str(student_id)}).mappings().all()
-  return [dict(r) for r in rows]
 
 
 class CheckoutGuidance:
