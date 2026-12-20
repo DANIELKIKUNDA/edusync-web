@@ -6,6 +6,8 @@ from uuid import uuid4
 import pytest
 
 from edusync.adapters.postgres_finance_checkout import PostgresFinanceCheckoutRepository
+from edusync.adapters.postgres_payment_ledger import registration_due
+from edusync.modules.finance_checkout.domain.account import open_lines
 from edusync.modules.finance_checkout.domain.models import DueCharge, validate_selection
 from edusync.modules.finance_checkout.domain.payment import Payment, PaymentPolicy, require_policy
 
@@ -27,18 +29,16 @@ def test_enrollment_june_bypasses_predecessors_but_october_does_not():
 
 
 def test_exception_comes_only_from_ready_enrollment_bundle_with_configured_tuition_month():
-    repo = PostgresFinanceCheckoutRepository(None)
     june, registration = uuid4(), uuid4()
     due = {"ready": True, "bundle": [{"fee_code": "SCOLARITE", "month": "06"},
                                       {"fee_code": "INSCRIPTION", "month": None}],
            "items": [{"charge_id": str(june), "fee_code": "SCOLARITE", "balance": "55000"},
                      {"charge_id": str(registration), "fee_code": "INSCRIPTION", "balance": "15000"}]}
-    assert repo._enrollment_month_exceptions(uuid4(), uuid4(), due) == {june}
-    assert repo._enrollment_month_exceptions(uuid4(), uuid4(), {**due, "ready": False}) == set()
-    assert repo._enrollment_month_exceptions(uuid4(), uuid4(),
-             {**due, "bundle": [{"fee_code": "SCOLARITE", "month": None}]}) == set()
-    assert repo._enrollment_month_exceptions(uuid4(), uuid4(),
-             {**due, "items": [{**due["items"][0], "balance": "0"}]}) == set()
+    exceptions = lambda facts: registration_due(facts).month_exceptions
+    assert exceptions(due) == {june}
+    assert exceptions({**due, "ready": False}) == set()
+    assert exceptions({**due, "bundle": [{"fee_code": "SCOLARITE", "month": None}]}) == set()
+    assert exceptions({**due, "items": [{**due["items"][0], "balance": "0"}]}) == set()
 
 
 def test_future_payment_policy_exempts_only_required_enrollment_month():
@@ -50,23 +50,9 @@ def test_future_payment_policy_exempts_only_required_enrollment_month():
         require_policy(Payment(uuid4(), (october.id,), october.remaining, "CDF"), [june, october], dates, policy, date.today(), {june.id})
 
 
-def test_balance_unlocks_only_the_enrollment_month(monkeypatch):
+def test_balance_unlocks_only_the_enrollment_month():
     september, october, june = _month("Septembre", 1), _month("Octobre", 2), _month("Juin", 10)
-
-    class Result:
-        def mappings(self):
-            return self
-        def all(self):
-            return [{"id": c.id, "label": c.label} for c in (september, october, june)]
-
-    class Connection:
-        def execute(self, *_args, **_kwargs):
-            return Result()
-
-    repo = PostgresFinanceCheckoutRepository(Connection())
-    monkeypatch.setattr(repo, "_cash_payable", lambda *_: [september, october, june])
-    monkeypatch.setattr(repo, "_enrollment_month_exceptions", lambda *_: {june.id})
-    balance = {row["id"]: row for row in repo.charges(uuid4(), uuid4())}
+    balance = {row["id"]: row for row in open_lines([({"id": c.id}, c) for c in (september, october, june)], {june.id})}
     assert balance[june.id]["eligible"] is True
     assert balance[june.id]["requires"] == []
     assert balance[june.id]["lock_reason"] is None

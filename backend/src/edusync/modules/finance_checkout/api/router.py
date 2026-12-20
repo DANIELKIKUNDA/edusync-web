@@ -9,7 +9,12 @@ from edusync.bootstrap.services import AppServices
 from edusync.shared.application.context import ActorContext
 from edusync.adapters.postgres_finance_checkout import PostgresFinanceCheckoutRepository
 from edusync.adapters.postgres_checkout_tender import CheckoutAdvanceFundDesk,CheckoutPaymentDesk,PostgresAuditTrail,PostgresTenderLedger
+from edusync.adapters.postgres_payment_ledger import PostgresPaymentLedger
+from edusync.adapters.postgres_pupil_accounts import PostgresAccountReader,pupil_accounts
+from edusync.adapters.postgres_sales import PostgresSaleLedger,articles_on_sale
 from edusync.modules.finance_checkout.application.collect_with_fund import CollectWithFund,CollectWithFundHandler
+from edusync.modules.finance_checkout.application.sell_product import SellProduct,SellProductHandler
+from edusync.modules.finance_checkout.domain.sale import Sale
 from edusync.modules.finance_checkout.domain.tender import Tender
 router=APIRouter(tags=['Centre financier · Encaissement'])
 def need(a,c):
@@ -27,7 +32,7 @@ def need_plan_view(a):
 @router.get('/search')
 def search(q:str=Query(...,min_length=1),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
  need(actor,'finance.checkout.search')
- with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:return {'items':PostgresFinanceCheckoutRepository(conn).search(actor.school_id,q)}
+ with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:return {'items':PostgresAccountReader(PostgresFinanceCheckoutRepository(conn),actor.school_id).search(q)}
 @router.get('/offline-pack')
 def offline_pack(actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
  """Cash desk without network (owner decision 2026-10-25): pupils of the active year + payable charges, read-only.
@@ -35,22 +40,19 @@ def offline_pack(actor:ActorContext=Depends(require_school_actor),services:AppSe
  need(actor,'finance.checkout.offline_cash');need(actor,'finance.checkout.search');need(actor,'finance.checkout.balance.read')
  from datetime import datetime,timezone
  with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
-  people,balances=PostgresFinanceCheckoutRepository(conn).offline_pack(actor.school_id)
-  # family payment plans (07/12/2026): the cash desk without network still proposes the plan amount
-  rhythms={str(r['enrollment_id']):{'id':str(r['id']),'amount':str(r['amount']),'currency':r['currency'],'until_month':r['until_month'],'reason':r['reason']}
-           for r in conn.execute(text("SELECT id,enrollment_id,amount,currency,to_char(until_month,'YYYY-MM') until_month,reason FROM finance_payment_rhythms WHERE school_id=:s AND ended_at IS NULL"),{'s':str(actor.school_id)}).mappings()}
- return _jsonable_any({'generated_at':datetime.now(timezone.utc).isoformat(),'people':people,'balances':balances,'rhythms':rhythms})
+  pack=pupil_accounts(PostgresFinanceCheckoutRepository(conn),actor.school_id).without_network()
+ return _jsonable_any({'generated_at':datetime.now(timezone.utc).isoformat(),**pack})
 @router.get('/family/{family_id}/children')
 def children(family_id:UUID,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
  need(actor,'finance.checkout.search')
- with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:return {'items':PostgresFinanceCheckoutRepository(conn).family_children(actor.school_id,family_id)}
+ with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:return {'items':PostgresAccountReader(PostgresFinanceCheckoutRepository(conn),actor.school_id).children_of(family_id)}
 @router.get('/balance/{enrollment_id}')
 def balance(enrollment_id:UUID,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
  need(actor,'finance.checkout.balance.read');need_pupil(services,actor,'finance.checkout.balance.read',enrollment_id=enrollment_id)
  with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
   # 'rhythm': the family's payment plan decided by the direction (owner 2026-12-07) — the cash desk prefills its amount.
   from edusync.modules.finance_controls.api.router import open_rhythm
-  return {'items':PostgresFinanceCheckoutRepository(conn).charges(actor.school_id,enrollment_id),'rhythm':open_rhythm(conn,actor.school_id,enrollment_id)}
+  return {'items':pupil_accounts(PostgresFinanceCheckoutRepository(conn),actor.school_id).balance(enrollment_id),'rhythm':open_rhythm(conn,actor.school_id,enrollment_id)}
 def _audit(conn,actor,action,entity_type,entity_id,new):
  PostgresAuditTrail(conn,actor).record(action,entity_type,entity_id,new)
 
@@ -187,11 +189,11 @@ def family_basket(basket_id:UUID,actor:ActorContext=Depends(require_school_actor
 @router.get('/old-debts/{student_id}')
 def old_debts(student_id:UUID,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
  need(actor,'finance.old_debt.read');need_pupil(services,actor,'finance.old_debt.read',student_id=student_id)
- with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:return {'items':PostgresFinanceCheckoutRepository(conn).historical_debts(actor.school_id,student_id)}
+ with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:return {'items':PostgresAccountReader(PostgresFinanceCheckoutRepository(conn),actor.school_id).old_debts(student_id)}
 @router.get('/products')
 def products(q:str='',actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
  need(actor,'finance.products.read')
- with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:return {'items':PostgresFinanceCheckoutRepository(conn).products(actor.school_id,q)}
+ with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:return {'items':articles_on_sale(conn,actor.school_id,q)}
 class ProductSaleBody(BaseModel):
  student_id:UUID|None=None;enrollment_id:UUID|None=None;product_id:UUID;quantity:Decimal=Field(gt=0)
 @router.post('/products/sell')
@@ -199,7 +201,9 @@ def sell_product(body:ProductSaleBody,idempotency_key:str|None=Header(None,alias
  need(actor,'finance.products.sale')
  if not idempotency_key:raise HTTPException(400,'Idempotency-Key obligatoire')
  try:
-  with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:return PostgresFinanceCheckoutRepository(conn).sell_product(actor.school_id,actor.user_id,actor.membership_id,body.student_id,body.enrollment_id,body.product_id,body.quantity,idempotency_key)
+  with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
+   ledger=PostgresSaleLedger(PostgresPaymentLedger(PostgresFinanceCheckoutRepository(conn),actor.school_id,actor.user_id,actor.membership_id))
+   return SellProductHandler(ledger)(SellProduct(Sale(body.product_id,body.quantity,body.student_id,body.enrollment_id),idempotency_key))
  except ValueError as e:raise HTTPException(409,str(e)) from e
  # Database invariants (e.g. received > obligation) are business conflicts, never a 500.
  except IntegrityError as e:raise HTTPException(409,'Opération refusée : elle violerait une règle financière (montant déjà réglé)') from e

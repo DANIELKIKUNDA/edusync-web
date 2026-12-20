@@ -223,52 +223,94 @@ class PostgresFeeScheduleRepository:
     LEGACY_BUNDLE = (("INSCRIPTION", None), ("SCOLARITE", "06"))
 
     def registration_bundle(self, school_id: UUID, enrollment_id: UUID) -> list[tuple[str, str | None]]:
-        """(fee code, month code or None) of the required AT_ENROLLMENT conditions that target this enrollment, in order.
+        return self._bundles(school_id, [enrollment_id]).get(str(enrollment_id), (None, []))[1]
+
+    def _bundles(self, school_id: UUID, enrollment_ids: list[UUID]) -> dict[str, tuple[Any, list[tuple[str, str | None]]]]:
+        """Per enrollment: its school year and the (fee code, month code or None) of the required AT_ENROLLMENT conditions
+        that target it, in order; only validated enrollments of the active year.
         SCOLARITE stands for the month required at enrollment (billing policy). Without any matching condition, a school
         that never validated the rubric keeps the Desktop historical bundle INSCRIPTION + June school fees."""
-        e = self.connection.execute(text("""SELECT e.academic_year_id,e.class_id,c.section_id,upper(coalesce(c.reference_code,'')) AS level,y.status
-              FROM enrollments e JOIN school_classes c ON c.id=e.class_id JOIN academic_years y ON y.id=e.academic_year_id
-             WHERE e.school_id=:sid AND e.id=:id AND e.status='VALIDATED'"""), {"sid": school_id, "id": enrollment_id}).first()
-        if e is None or e._mapping["status"] != "ACTIVE":
-            return []
-        m = e._mapping
-        rows = self.connection.execute(text("""SELECT a.scope_type,a.scope_ref,a.scope_refs,f.code AS fee_code FROM school_admission_conditions a
+        pupils = [r._mapping for r in self.connection.execute(text("""SELECT e.id,e.academic_year_id,e.class_id,c.section_id,upper(coalesce(c.reference_code,'')) AS level
+              FROM enrollments e JOIN school_classes c ON c.id=e.class_id JOIN academic_years y ON y.id=e.academic_year_id AND y.status='ACTIVE'
+             WHERE e.school_id=:sid AND e.id=ANY(CAST(:ids AS uuid[])) AND e.status='VALIDATED'"""),
+            {"sid": school_id, "ids": [str(e) for e in enrollment_ids]}).all()]
+        if not pupils:
+            return {}
+        conditions: dict[Any, list[Any]] = {}
+        for r in self.connection.execute(text("""SELECT a.academic_year_id,a.scope_type,a.scope_ref,a.scope_refs,f.code AS fee_code FROM school_admission_conditions a
               LEFT JOIN fee_types f ON f.id=a.fee_type_id
-             WHERE a.school_id=:sid AND a.academic_year_id=:y AND a.active AND a.required AND a.payment_timing='AT_ENROLLMENT'
-             ORDER BY a.sort_order,a.label"""), {"sid": school_id, "y": m["academic_year_id"]}).all()
+             WHERE a.school_id=:sid AND a.academic_year_id=ANY(CAST(:years AS uuid[])) AND a.active AND a.required AND a.payment_timing='AT_ENROLLMENT'
+             ORDER BY a.sort_order,a.label"""), {"sid": school_id, "years": sorted({str(p["academic_year_id"]) for p in pupils})}).all():
+            conditions.setdefault(r._mapping["academic_year_id"], []).append(r._mapping)
         month = self.settings.get_billing_policy(school_id).get("month_due_at_enrollment")
+        # The school has its own conditions: a class none of them targets has nothing to pay at enrollment. The Desktop
+        # historical bundle only stands in for a school that never set any condition (owner report 2026-11-08).
+        legacy: list[tuple[str, str | None]] = []
+        if any(p["academic_year_id"] not in conditions for p in pupils) and self.settings.admission_review(school_id)["reviewed_at"] is None:
+            legacy = list(self.LEGACY_BUNDLE)
+        found = {}
+        for p in pupils:
+            rows = conditions.get(p["academic_year_id"])
+            found[str(p["id"])] = (p["academic_year_id"], self._targets(p, rows, month) if rows else list(legacy))
+        return found
+
+    @staticmethod
+    def _targets(pupil, conditions, month) -> list[tuple[str, str | None]]:
         out: list[tuple[str, str | None]] = []
-        for r in rows:
-            scope, code = r._mapping["scope_type"], r._mapping["fee_code"]
-            refs = set(r._mapping["scope_refs"] or [r._mapping["scope_ref"]])   # several targets since 0109 (2026-11-08)
-            hit = (scope == "SCHOOL" or (scope == "SECTION" and str(m["section_id"]) in refs) or (scope == "ACADEMIC_CLASS" and m["level"] in refs)
-                   or (scope == "CLASS" and str(m["class_id"]) in refs))
+        for r in conditions:
+            scope, code = r["scope_type"], r["fee_code"]
+            refs = set(r["scope_refs"] or [r["scope_ref"]])   # several targets since 0109 (2026-11-08)
+            hit = (scope == "SCHOOL" or (scope == "SECTION" and str(pupil["section_id"]) in refs) or (scope == "ACADEMIC_CLASS" and pupil["level"] in refs)
+                   or (scope == "CLASS" and str(pupil["class_id"]) in refs))
             if not hit or not code:
                 continue
             item = (code, month) if is_tuition_code(code) and month else (code, None)
             if item not in out:
                 out.append(item)
-        # The school has its own conditions: a class none of them targets has nothing to pay at enrollment. The Desktop
-        # historical bundle only stands in for a school that never set any condition (owner report 2026-11-08).
-        if out or rows:
-            return out
-        if self.settings.admission_review(school_id)["reviewed_at"] is not None:
-            return []
-        return list(self.LEGACY_BUNDLE)
+        return out
 
     def registration_bundle_due(self, school_id: UUID, enrollment_id: UUID) -> dict[str, Any]:
         """Desktop registration_bundle_due: outstanding balance of the bundle per currency; ready = every bundle item exists."""
-        bundle = self.registration_bundle(school_id, enrollment_id)
-        if not bundle:
-            return {"bundle": [], "items": [], "totals": {}, "ready": False}
-        rows = self.connection.execute(text(f"""SELECT fc.id,f.code AS fee_code,s.period_code,fc.label,fc.currency,fc.net_amount,fc.paid_amount+{outside_cash('fc')} AS paid_amount
-              FROM finance_charges fc JOIN fee_types f ON f.id=fc.fee_type_id LEFT JOIN fee_schedules s ON s.id=fc.schedule_id
-             WHERE fc.school_id=:sid AND fc.enrollment_id=:e AND fc.status='ACTIVE'"""), {"sid": school_id, "e": enrollment_id}).all()
+        return self.registration_bundles_due(school_id, [enrollment_id])[str(enrollment_id)]
+
+    def registration_bundles_due(self, school_id: UUID, enrollment_ids: list[UUID]) -> dict[str, dict[str, Any]]:
+        """registration_bundle_due of many pupils, read together (the same rule: one pupil is a list of one)."""
+        found = {e: v for e, v in self._bundles(school_id, enrollment_ids).items() if v[1]}
+        charges: dict[str, list[Any]] = {}
+        deferrals: dict[str, Any] = {}
+        if found:
+            for r in self.connection.execute(text(f"""SELECT fc.enrollment_id,fc.id,f.code AS fee_code,s.period_code,fc.label,fc.currency,fc.net_amount,fc.paid_amount+{outside_cash('fc')} AS paid_amount
+                  FROM finance_charges fc JOIN fee_types f ON f.id=fc.fee_type_id LEFT JOIN fee_schedules s ON s.id=fc.schedule_id
+                 WHERE fc.school_id=:sid AND fc.enrollment_id=ANY(CAST(:ids AS uuid[])) AND fc.status='ACTIVE'"""), {"sid": school_id, "ids": list(found)}).all():
+                charges.setdefault(str(r._mapping["enrollment_id"]), []).append(r._mapping)
+            # Report décidé par la direction (owner 2026-11-29): the deferred obligation stays owed and payable, but no longer
+            # blocks the other months until its deadline (or until the direction ends the deferral).
+            deferrals = {str(r._mapping["charge_id"]): r._mapping for r in self.connection.execute(text("""SELECT d.charge_id,d.until_date,d.reason
+                  FROM finance_charge_deferrals d JOIN finance_charges fc ON fc.id=d.charge_id AND fc.school_id=d.school_id
+                 WHERE d.school_id=:sid AND d.ended_at IS NULL AND d.until_date>=CURRENT_DATE AND fc.enrollment_id=ANY(CAST(:ids AS uuid[]))"""),
+                {"sid": school_id, "ids": list(found)}).all()}
+        billed: dict[Any, list[str]] = {}
+        nothing = {"bundle": [], "items": [], "totals": {}, "ready": False}
+        return {str(e): self._bundle_due(school_id, *found[str(e)], charges.get(str(e), []), deferrals, billed) if str(e) in found else dict(nothing)
+                for e in enrollment_ids}
+
+    def _billed_codes(self, school_id, year_id, known: dict[Any, list[str]]) -> list[str]:
+        if year_id not in known:
+            known[year_id] = [r._mapping["code"] for r in self.connection.execute(text("""SELECT DISTINCT f.code FROM fee_schedules s JOIN fee_types f ON f.id=s.fee_type_id
+                 WHERE s.school_id=:sid AND s.academic_year_id=:y AND s.active AND s.amount>0"""), {"sid": school_id, "y": year_id}).all()]
+        return known[year_id]
+
+    def _fee_label(self, school_id, code, known: dict[Any, Any]) -> str:
+        if "fees" not in known:
+            known["fees"] = [r._mapping for r in self.connection.execute(text("SELECT code,label FROM fee_types WHERE school_id=:sid ORDER BY code"), {"sid": school_id}).all()]
+        return next((f["label"] for f in known["fees"] if canonical_fee_code(f["code"]) == canonical_fee_code(code)), None) \
+            or next((f["label"] for f in known["fees"] if same_fee(code, f["code"])), None) or code.title()
+
+    def _bundle_due(self, school_id, year_id, bundle, rows, deferrals, known) -> dict[str, Any]:
         items, missing, absent = [], [], 0
         for code, month in bundle:
             found = False
-            for r in rows:
-                rm = r._mapping
+            for rm in rows:
                 # same_fee: a class may bill the tuition under « MINERVAL_SECONDAIRE » etc. (owner report 2026-11-08).
                 if same_fee(code, rm["fee_code"]) and (month is None or rm["period_code"] == month):
                     found = True
@@ -278,26 +320,13 @@ class PostgresFeeScheduleRepository:
                 absent += 1
                 # Required at enrollment, billed by the school for other classes, but not for this class: never read as
                 # « nothing to pay ». A school that bills this fee nowhere (nothing configured yet) is not blocked.
-                billed = [r._mapping["code"] for r in self.connection.execute(text("""SELECT DISTINCT f.code FROM fee_schedules s JOIN fee_types f ON f.id=s.fee_type_id
-                      JOIN enrollments e ON e.school_id=s.school_id AND e.id=:e AND e.academic_year_id=s.academic_year_id
-                     WHERE s.school_id=:sid AND s.active AND s.amount>0"""), {"sid": school_id, "e": enrollment_id}).all()]
-                if not any(same_fee(code, b) for b in billed):
+                if not any(same_fee(code, b) for b in self._billed_codes(school_id, year_id, known)):
                     continue
-                fee = self.connection.execute(text("SELECT code,label FROM fee_types WHERE school_id=:sid ORDER BY code"), {"sid": school_id}).all()
-                label = next((f._mapping["label"] for f in fee if canonical_fee_code(f._mapping["code"]) == canonical_fee_code(code)), None) \
-                    or next((f._mapping["label"] for f in fee if same_fee(code, f._mapping["code"])), None) or code.title()
+                label = self._fee_label(school_id, code, known)
                 missing.append({"fee_code": code, "month": month, "label": f"{label} — {MONTH_LABELS.get(month or '', month)}" if month else label})
-        # Report décidé par la direction (owner 2026-11-29): the deferred obligation stays owed and payable, but no longer
-        # blocks the other months until its deadline (or until the direction ends the deferral).
-        deferred: list[dict[str, Any]] = []
-        if items:
-            open_ = {str(r._mapping["charge_id"]): r._mapping for r in self.connection.execute(text("""SELECT charge_id,until_date,reason
-                  FROM finance_charge_deferrals WHERE school_id=:sid AND ended_at IS NULL AND until_date>=CURRENT_DATE
-                   AND charge_id=ANY(CAST(:ids AS uuid[]))"""), {"sid": school_id, "ids": [i["charge_id"] for i in items]}).all()}
-            if open_:
-                deferred = [{**i, "deferred_until": str(open_[i["charge_id"]]["until_date"]), "deferral_reason": open_[i["charge_id"]]["reason"]}
-                            for i in items if i["charge_id"] in open_]
-                items = [i for i in items if i["charge_id"] not in open_]
+        deferred = [{**i, "deferred_until": str(deferrals[i["charge_id"]]["until_date"]), "deferral_reason": deferrals[i["charge_id"]]["reason"]}
+                    for i in items if i["charge_id"] in deferrals]
+        items = [i for i in items if i["charge_id"] not in deferrals]
         totals: dict[str, Decimal] = {}
         for i in items:
             totals[i["currency"]] = totals.get(i["currency"], Decimal("0")) + Decimal(i["balance"])
