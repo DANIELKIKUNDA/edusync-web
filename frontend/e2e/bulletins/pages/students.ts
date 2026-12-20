@@ -25,10 +25,9 @@ export class StudentsPage {
   }
   async changeClass(to: string, reason: string) {
     const p = this.page;
-    // 2026-12-19: the pupil's record is a centred window; what changes his situation is in one menu, each action explained
+    // 2026-12-20: every action of the pupil's record is a visible button (owner)
     const record = p.getByRole('dialog', {name: /^Fiche de /});
-    await record.locator('summary', {hasText: 'Changer la situation'}).click();
-    await record.getByRole('button', {name: /^Changer de classe/}).click();
+    await record.getByRole('button', {name: 'Changer de classe', exact: true}).click();
     const dlg = p.getByRole('dialog').filter({has: p.locator('#cc-reason')});
     await dlg.locator('.cs-trigger, button[aria-haspopup]').first().click();
     await p.getByLabel('Rechercher une classe').fill(to);
