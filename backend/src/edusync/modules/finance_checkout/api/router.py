@@ -8,6 +8,9 @@ from edusync.bootstrap.dependencies import require_school_actor,get_services
 from edusync.bootstrap.services import AppServices
 from edusync.shared.application.context import ActorContext
 from edusync.adapters.postgres_finance_checkout import PostgresFinanceCheckoutRepository
+from edusync.adapters.postgres_checkout_tender import CheckoutAdvanceFundDesk,CheckoutPaymentDesk,PostgresAuditTrail,PostgresTenderLedger
+from edusync.modules.finance_checkout.application.collect_with_fund import CollectWithFund,CollectWithFundHandler
+from edusync.modules.finance_checkout.domain.tender import Tender
 router=APIRouter(tags=['Centre financier · Encaissement'])
 def need(a,c):
  try:a.require(c)
@@ -49,11 +52,7 @@ def balance(enrollment_id:UUID,actor:ActorContext=Depends(require_school_actor),
   from edusync.modules.finance_controls.api.router import open_rhythm
   return {'items':PostgresFinanceCheckoutRepository(conn).charges(actor.school_id,enrollment_id),'rhythm':open_rhythm(conn,actor.school_id,enrollment_id)}
 def _audit(conn,actor,action,entity_type,entity_id,new):
- import json as _json
- from sqlalchemy import text as _t
- conn.execute(_t("""INSERT INTO audit_events(school_id,actor_user_id,membership_id,action,entity_type,entity_id,source,new_json)
-  VALUES(:sid,:uid,:mid,:a,:et,:eid,'WEB',CAST(:n AS jsonb))"""),{'sid':str(actor.school_id),'uid':str(actor.user_id),'mid':str(actor.membership_id),
-  'a':action,'et':entity_type,'eid':str(entity_id),'n':_json.dumps(new,default=str)})
+ PostgresAuditTrail(conn,actor).record(action,entity_type,entity_id,new)
 
 @router.get('/anticipation-plans/{enrollment_id}')
 def anticipation_plans_for(enrollment_id:UUID,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
@@ -157,55 +156,13 @@ def collect_with_fund(body:TenderWithFundBody,idempotency_key:str|None=Header(No
   need(actor,'finance.checkout.collect');need(actor,'finance.advance_funds.receive')
   if not idempotency_key or len(idempotency_key)>160:raise HTTPException(400,'Idempotency-Key invalide')
   from edusync.adapters.postgres_advance_funds import PostgresAdvanceFundsRepository
-  payment_key=f'{idempotency_key}:pay';fund_key=f'{idempotency_key}:fund'
+  tender=Tender(body.enrollment_id,tuple(body.charge_ids),body.amount,body.currency,body.mode,body.reference)
   try:
    with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
-    conn.execute(text('SELECT pg_advisory_xact_lock(hashtextextended(:k,0))'),{'k':f'tender-with-fund:{actor.school_id}:{idempotency_key}'})
-    repo=PostgresFinanceCheckoutRepository(conn);funds=PostgresAdvanceFundsRepository(conn)
-    prior=conn.execute(text('''SELECT p.id payment_id,p.amount payment_amount,p.enrollment_id,p.currency,p.payment_mode,p.payment_reference,
-      f.amount fund_amount,f.id fund_id,f.currency fund_currency,f.enrollment_id fund_enrollment_id,f.mode fund_mode,f.reference fund_reference
-      FROM finance_payments p LEFT JOIN finance_advance_funds f ON f.school_id=p.school_id AND f.idempotency_key=:fk
-      WHERE p.school_id=:sid AND p.idempotency_key=:pk'''),
-      {'sid':str(actor.school_id),'pk':payment_key,'fk':fund_key}).mappings().first()
-    if prior:
-     saved_charge_ids={str(row[0]) for row in conn.execute(text('SELECT charge_id FROM finance_payment_allocations WHERE school_id=:sid AND payment_id=:pid'),{'sid':str(actor.school_id),'pid':str(prior['payment_id'])}).all()}
-     if (saved_charge_ids!={str(i) for i in body.charge_ids} or not prior['fund_id'] or str(prior['enrollment_id'])!=str(body.enrollment_id)
-        or str(prior['fund_enrollment_id'])!=str(body.enrollment_id)
-        or prior['currency']!=body.currency or prior['fund_currency']!=body.currency
-        or prior['payment_mode']!=body.mode or prior['fund_mode']!=body.mode
-        or (prior['payment_reference'] or '')!=(body.reference or '').strip()
-        or (prior['fund_reference'] or '')!=(body.reference or '').strip()
-        or Decimal(str(prior['payment_amount']))+Decimal(str(prior['fund_amount']))!=body.amount):
-      raise ValueError('Idempotency-Key déjà utilisée pour un autre montant ou contexte')
-     payment_amount=Decimal(str(prior['payment_amount']))
-     fund_amount=Decimal(str(prior['fund_amount']))
-    else:
-     # Hold the charges while reading their payable balance, then let collect()
-     # enforce every existing priority, policy, cash-session and currency rule.
-     conn.execute(text("SELECT id FROM finance_charges WHERE school_id=:sid AND enrollment_id=:eid AND status='ACTIVE' FOR UPDATE"),
-       {'sid':str(actor.school_id),'eid':str(body.enrollment_id)}).all()
-     rows=repo.charges(actor.school_id,body.enrollment_id)
-     by_id={str(row['id']):row for row in rows}
-     selected=[str(i) for i in body.charge_ids]
-     if len(set(selected))!=len(selected) or any(i not in by_id for i in selected):
-      raise ValueError('Sélection des frais invalide ou déjà soldée')
-     if any(by_id[i]['currency']!=body.currency for i in selected):
-      raise ValueError('Les frais sélectionnés doivent avoir une seule devise')
-     payment_amount=sum((Decimal(str(by_id[i]['remaining'])) for i in selected),Decimal('0'))
-     fund_amount=body.amount-payment_amount
-     if payment_amount<=0 or fund_amount<=0:
-      raise ValueError('Aucun excédent : utilisez l’encaissement normal')
-    payment=repo.collect(actor.school_id,actor.user_id,actor.membership_id,body.enrollment_id,
-      body.charge_ids,payment_amount,body.currency,payment_key,False,mode=body.mode,reference=body.reference)
-    fund=funds.receive(actor.school_id,user_id=actor.user_id,membership_id=actor.membership_id,
-      enrollment_id=body.enrollment_id,amount=fund_amount,currency=body.currency,
-      mode=body.mode,reference=body.reference,idempotency_key=fund_key)
-    if not payment.get('replayed') and not fund.get('replayed'):
-     _audit(conn,actor,'CHECKOUT_TENDER_WITH_FUND','FinancePayment',payment['id'],
-       {'payment_amount':str(payment_amount),'fund_amount':str(fund_amount),
-        'fund_id':str(fund['id']),'currency':body.currency})
-    return _jsonable_any({'payment':payment,'fund':fund,'payment_amount':payment_amount,
-      'fund_amount':fund_amount,'replayed':bool(payment.get('replayed'))})
+    checkout=PostgresFinanceCheckoutRepository(conn)
+    handle=CollectWithFundHandler(ledger=PostgresTenderLedger(conn,actor.school_id,checkout),payments=CheckoutPaymentDesk(actor,checkout),
+      funds=CheckoutAdvanceFundDesk(actor,PostgresAdvanceFundsRepository(conn)),audit=PostgresAuditTrail(conn,actor))
+    return _jsonable_any(handle(CollectWithFund(tender,idempotency_key)))
   except ValueError as e:raise HTTPException(409,str(e)) from e
   except IntegrityError as e:raise HTTPException(409,'Opération refusée : état financier modifié, vérifiez la situation puis réessayez') from e
 

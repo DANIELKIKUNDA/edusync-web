@@ -88,7 +88,7 @@ def _setup(monkeypatch, *, prior=None, fund_failure=False):
             return {"id": str(EID), "receipt_number": "REC-2", "replayed": prior is not None}
 
     monkeypatch.setattr(checkout, "PostgresFinanceCheckoutRepository", Checkout)
-    monkeypatch.setattr(checkout, "_audit", lambda *args, **kwargs: records.append(("audit",)))
+    monkeypatch.setattr(checkout, "PostgresAuditTrail", lambda *_: SimpleNamespace(record=lambda *args: records.append(("audit",))))
     from edusync.adapters import postgres_advance_funds
     monkeypatch.setattr(postgres_advance_funds, "PostgresAdvanceFundsRepository", Funds)
     return actor, service, db, records
