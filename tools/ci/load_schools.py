@@ -350,7 +350,7 @@ def heavy_queries() -> list[dict]:
 
 def report(acc: dict, info: list[dict], tried: int, money: dict, queries: list[dict], out: Path) -> None:
     md = [f"# Essai de charge : {acc['schools']} écoles, {acc['schools'] * acc['pupils']} élèves",
-          f"Processus du serveur : {os.environ.get('WEB_CONCURRENCY', '1')} · réserve de connexions : {os.environ.get('LOAD_POOL') or 'celle de la production (5 gardées, 10 en plus)'} · machine : {os.cpu_count()} processeurs (le robot et la base y tournent aussi)", ""]
+          f"Processus du serveur : {os.environ.get('WEB_CONCURRENCY', '1')} · réserve de connexions : {os.environ.get('LOAD_POOL') or 'celle de la production (5 gardées, 10 en plus)'} · machine : {os.cpu_count()} processeurs, dont 2 pour le serveur et la base, 2 pour le robot", ""]
     data = {"stages": [], "money": money, "leaks": leaks[:50], "problems": problems[:50], "refused": refused.most_common(30), "double": double,
             "intrusions": tried, "queries": queries, "curve": curve}
     for i in info:
