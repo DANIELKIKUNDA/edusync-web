@@ -1,11 +1,48 @@
 """What the cash desk needs from outside. Every port of one command works in the SAME transaction."""
 from __future__ import annotations
 
+from dataclasses import dataclass
+from datetime import date
 from decimal import Decimal
-from typing import Any, Iterable, Mapping, Protocol
+from typing import Any, Iterable, Mapping, Protocol, Sequence
 from uuid import UUID
 
+from edusync.modules.finance_checkout.domain.models import DueCharge
+from edusync.modules.finance_checkout.domain.payment import Payment, PaymentLine, PaymentPolicy, RegistrationDue
 from edusync.modules.finance_checkout.domain.tender import PayableCharge, RecordedTender, Tender
+
+
+@dataclass(frozen=True, slots=True)
+class RecordedPayment:
+    id: UUID
+    receipt_number: str
+    amount: Decimal
+    currency: str
+    enrollment_id: UUID
+
+
+@dataclass(frozen=True, slots=True)
+class PupilAccount:
+    charges: tuple[DueCharge, ...]
+    due_dates: Mapping[UUID, date | None]
+    registration: RegistrationDue
+
+
+class PaymentLedger(Protocol):
+    def lock_key(self, key: str) -> None: ...
+
+    def recorded(self, key: str) -> RecordedPayment | None: ...
+
+    def open_session(self) -> UUID:
+        """The cashier's open session of today, held; refuses a missing session or a closed day."""
+
+    def account_for_update(self, enrollment_id: UUID) -> PupilAccount:
+        """The fees of the pupil, held until the end of the transaction."""
+
+    def policy(self) -> PaymentPolicy: ...
+
+    def save(self, payment: Payment, lines: Sequence[PaymentLine], *, session_id: UUID, key: str) -> tuple[UUID, str]:
+        """Writes the payment and its lines; returns its id and receipt number."""
 
 
 class TenderLedger(Protocol):

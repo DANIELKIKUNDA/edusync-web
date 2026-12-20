@@ -33,7 +33,8 @@ def test_n3b_authority_split_own_vs_supervisor():
 
 def test_n3b_closed_day_blocks_every_cash_entry_path():
     checkout = read("backend/src/edusync/adapters/postgres_finance_checkout.py")
-    assert checkout.count("self._require_day_open(school_id,session)") == 3   # collect, family collect, product sale
+    assert checkout.count("self._require_day_open(school_id,session)") == 2   # family collect, product sale
+    assert "self.checkout._require_day_open(self.school_id, session)" in read("backend/src/edusync/adapters/postgres_payment_ledger.py")   # every collect
     assert "co._require_day_open(school_id, session)" in read("backend/src/edusync/adapters/postgres_anticipation.py")
     assert "ci.require_day_open(actor.school_id,ci.today())" in read("backend/src/edusync/modules/finance_cash/api/router.py")
 

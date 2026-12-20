@@ -81,55 +81,10 @@ class PostgresFinanceCheckoutRepository:
   # Serialises concurrent requests carrying the same key: the second one waits, then sees the committed payment.
   self.conn.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:k,0))"),{'k':f'finance-payment:{school_id}:{idempotency_key}'})
  def _enrollment_month_exceptions(self,school_id,enrollment_id,due=None):
-  """Only the configured tuition month required at enrollment may bypass older monthly charges.
-  The charge IDs come from registration_bundle_due, which matches both the fee code and exact month."""
+  """The tuition month required at enrollment, payable before older months (rule: domain/payment.py RegistrationDue)."""
   from edusync.adapters.postgres_fee_schedules import PostgresFeeScheduleRepository
-  from edusync.shared.domain.fee_codes import is_tuition_code,canonical_fee_code
-  due=due if due is not None else PostgresFeeScheduleRepository(self.conn).registration_bundle_due(school_id,enrollment_id)
-  if not due['ready']:return set()
-  codes={canonical_fee_code(i['fee_code']) for i in due['bundle'] if i['month'] and is_tuition_code(i['fee_code'])}
-  # a deferred June stays payable whenever the family brings the money (never queued behind September…May)
-  return {UUID(i['charge_id']) for i in [*due['items'],*due.get('deferred',[])] if canonical_fee_code(i['fee_code']) in codes and Decimal(i['balance'])>0}
- def _registration_bundle_first(self,school_id,enrollment_id,charges,charge_ids,amount,due=None):
-  # Desktop finance_checkout (parity lot L4): while the registration bundle is due, no unrelated fee may leapfrog it; one
-  # checkout may settle the whole bundle plus other fees in one shot.
-  from edusync.adapters.postgres_fee_schedules import PostgresFeeScheduleRepository
-  due=due if due is not None else PostgresFeeScheduleRepository(self.conn).registration_bundle_due(school_id,enrollment_id)
-  outstanding=[i for i in due['items'] if Decimal(i['balance'])>0]
-  if not due['ready'] or not outstanding:return
-  bundle_ids={i['charge_id'] for i in due['items']}
-  selected=[c for c in charges if c.id in set(charge_ids)]
-  if not any(str(c.id) not in bundle_ids for c in selected):return
-  left=Decimal(str(amount));covered={}
-  for c in sorted(selected,key=lambda x:(x.chain or '',x.order,str(x.id))):
-   alloc=min(left,c.remaining);covered[str(c.id)]=alloc;left-=alloc
-  if any(covered.get(i['charge_id'],Decimal('0'))<Decimal(i['balance']) for i in outstanding):
-   raise ValueError("Les obligations exigées à l'inscription doivent être soldées avant les autres frais. Si la famille paiera plus tard, la direction peut les reporter depuis la fiche de l'élève.")
- def _apply_payment_policy(self,school_id,rows,charges,charge_ids,amount,mode,use_anticipation,enrollment_exceptions=()):
-  # Desktop finance_checkout (parity lot L5): accepted modes, future months, partial payments and minimum deposit, advance.
-  from edusync.adapters.postgres_settings import PostgresSettingsRepository
-  from datetime import date
-  policy=PostgresSettingsRepository(self.conn).get_payment_policy(school_id)
-  if mode not in PostgresSettingsRepository.PAYMENT_MODES:raise ValueError('Mode de paiement invalide')
-  if mode not in set(policy['accepted_modes']):raise ValueError("Ce mode de paiement n'est pas autorisé par la configuration de l'école")
-  if use_anticipation and not policy['advance_payments_enabled']:raise ValueError("Les paiements anticipés sont désactivés par la politique de l'école")
-  due={str(r['id']):r.get('due_date') for r in rows};selected=set(charge_ids)
-  if not policy['future_charge_payments_enabled'] and not use_anticipation and any(due.get(str(i)) and due[str(i)]>date.today() for i in selected-set(enrollment_exceptions)):
-   raise ValueError("Le paiement d'un mois futur est désactivé par la politique de l'école")
-  if use_anticipation:return
-  left=Decimal(str(amount));minimum=Decimal(str(policy['partial_min_amount'] or 0))
-  # Owner 2026-12-07: money beyond the months paid in full spills onto the next month of the same sequence, which may stay
-  # partly paid (« le dernier mois rempli peut rester partiel ») even where the school refuses partial payments or sets a
-  # minimum deposit: the parent paid MORE than the month, never less. A partial first month keeps the school's rules.
-  settled_before:dict={}
-  for c in sorted((x for x in charges if x.id in selected),key=lambda x:(x.chain or '',x.order,str(x.id))):
-   if left<=0:break
-   n=min(left,c.remaining);left-=n
-   if n>=c.remaining and c.chain:settled_before[c.chain]=min(settled_before.get(c.chain,c.order),c.order)
-   if 0<n<c.remaining and c.chain and settled_before.get(c.chain,c.order)<c.order:continue
-   if 0<n<c.remaining:
-    if not policy['partial_payments_enabled']:raise ValueError("Les paiements partiels ne sont pas autorisés par la politique de l'école")
-    if minimum>0 and n<minimum:raise ValueError(f"L'acompte minimum autorisé est de {minimum:,.2f}".replace(',',' '))
+  from edusync.adapters.postgres_payment_ledger import registration_due
+  return registration_due(due if due is not None else PostgresFeeScheduleRepository(self.conn).registration_bundle_due(school_id,enrollment_id)).month_exceptions
  def _require_day_open(self,school_id,session_id):
   # N3-B / G-CAI-4: no collection on a school cash day closed globally (Desktop: "La caisse du jour est clôturée").
   from edusync.adapters.postgres_cash_integrity import PostgresCashIntegrityRepository
@@ -137,66 +92,12 @@ class PostgresFinanceCheckoutRepository:
   ci=PostgresCashIntegrityRepository(self.conn);ci.require_day_open(school_id,day)
   ci.require_session_of_today(day)          # 2026-11-27: never into the forgotten session of a past day
  def collect(self,school_id:UUID,user_id:UUID,membership_id:UUID,enrollment_id:UUID,charge_ids:list[UUID],amount:Decimal,currency:str,idempotency_key:str,use_anticipation:bool=False,mode:str='CASH',reference:str|None=None):
-  self._lock_idempotency_key(school_id,idempotency_key)
-  existing=self.conn.execute(text('SELECT id,receipt_number,amount,currency,enrollment_id FROM finance_payments WHERE school_id=:sid AND idempotency_key=:k'),{'sid':str(school_id),'k':idempotency_key}).mappings().first()
-  if existing:
-   if str(existing['enrollment_id'])!=str(enrollment_id) or Decimal(str(existing['amount']))!=Decimal(str(amount)) or existing['currency']!=currency:
-    raise ValueError('Idempotency-Key déjà utilisée pour un autre encaissement')
-   out=dict(existing);out.pop('enrollment_id');return {**out,'replayed':True}
-  if use_anticipation:
-   # Parity lot L6: the former simplified plan (surplus stored as a provision) is retired from the cash desk; a payment plan
-   # is collected through collect_with_plan (Desktop model), a free advance is a distinct « fonds anticipé » (not merged).
-   raise ValueError("Le paiement anticipé s'encaisse désormais selon un plan de paiement anticipé (mois courant puis mois ciblés du plan)")
-  session=self.conn.execute(text("SELECT id FROM finance_cash_sessions WHERE school_id=:sid AND membership_id=:mid AND status='OPEN' ORDER BY opened_at DESC LIMIT 1 FOR UPDATE"),{'sid':str(school_id),'mid':str(membership_id)}).scalar_one_or_none()
-  if not session:raise ValueError('Aucune caisse ouverte pour cet utilisateur')
-  self._require_day_open(school_id,session)
-  rows=self.conn.execute(text("SELECT * FROM finance_charges WHERE school_id=:sid AND enrollment_id=:eid AND status='ACTIVE' FOR UPDATE"),{'sid':str(school_id),'eid':str(enrollment_id)}).mappings().all()
-  charges=self._cash_payable(school_id,rows); payable={str(c.id):c for c in charges}
-  from edusync.modules.finance_checkout.domain.models import validate_selection,split_payment
-  from edusync.adapters.postgres_fee_schedules import PostgresFeeScheduleRepository
-  registration_due=PostgresFeeScheduleRepository(self.conn).registration_bundle_due(school_id,enrollment_id)
-  enrollment_exceptions=self._enrollment_month_exceptions(school_id,enrollment_id,registration_due)
-  expected=validate_selection(charges,charge_ids,exempt_predecessors=enrollment_exceptions)
-  selected_ids=set(charge_ids)
-  # Only the selected charges must match: a student may owe CDF and USD fees, paid separately.
-  if currency not in {'CDF','USD'} or any(c.currency!=currency for c in charges if c.id in selected_ids):raise ValueError('Devise incohérente')
-  self._registration_bundle_first(school_id,enrollment_id,charges,charge_ids,amount,registration_due)
-  self._apply_payment_policy(school_id,rows,charges,charge_ids,amount,mode,use_anticipation,enrollment_exceptions)
-  plan=self.anticipation(school_id,enrollment_id,currency) if use_anticipation else None
-  plan_available=bool(plan and plan.get('available'))
-  normal,advance=split_payment(amount,expected,plan_available)
-  if advance>0 and plan and not plan.get('accepted'):
-   self.accept_anticipation(school_id,enrollment_id,UUID(str(plan['plan_id'])),user_id)
-   plan['accepted']=True;plan['membership_status']='ACCEPTED'
-  pid=uuid4(); receipt=self.next_receipt_number(school_id)
-  self.conn.execute(text('INSERT INTO finance_payments(id,school_id,enrollment_id,cash_session_id,actor_user_id,amount,currency,receipt_number,idempotency_key,payment_mode,payment_reference) VALUES(:id,:sid,:eid,:cs,:uid,:a,:cur,:r,:k,:mode,:ref)'),{'mode':mode,'ref':(reference or '').strip()[:80] or None,'id':str(pid),'sid':str(school_id),'eid':str(enrollment_id),'cs':str(session),'uid':str(user_id),'a':amount,'cur':currency,'r':receipt,'k':idempotency_key})
-  left=normal; details=[]
-  selected_set=set(charge_ids)
-  from edusync.modules.finance_checkout.domain.models import allocate,month_siblings
-  linked=month_siblings(charges)
-  for c,alloc in allocate((x for x in charges if x.id in selected_set),left):
-   if alloc>0:
-    aid=uuid4();self.conn.execute(text('INSERT INTO finance_payment_allocations(id,school_id,payment_id,charge_id,amount) VALUES(:id,:sid,:p,:c,:a)'),{'id':str(aid),'sid':str(school_id),'p':str(pid),'c':str(c.id),'a':alloc});self.conn.execute(text('UPDATE finance_charges SET paid_amount=paid_amount+:a,updated_at=now() WHERE id=:id'),{'a':alloc,'id':str(c.id)});left-=alloc;details.append({'label':c.label if linked.get(c.id) else (c.period_label or c.label),'amount':str(alloc)})
-  advance_detail=None
-  if advance>0:
-   target=(plan.get('rules_json') or {}).get('target_summary') if isinstance(plan.get('rules_json'),dict) else None
-   target=target or 'Échéances futures selon le plan anticipé'
-   advance_id=uuid4()
-   self.conn.execute(text('INSERT INTO finance_advance_allocations(id,school_id,payment_id,enrollment_id,plan_id,currency,amount,remaining_amount,target_summary) VALUES(:id,:sid,:p,:eid,:plan,:cur,:a,:a,:target)'),{'id':str(advance_id),'sid':str(school_id),'p':str(pid),'eid':str(enrollment_id),'plan':str(plan['plan_id']),'cur':currency,'a':advance,'target':target})
-   # When the school plan names target periods, earmark the advance to the real future charge(s).
-   rules=plan.get('rules_json') or {}; labels=rules.get('target_period_labels',[]) if isinstance(rules,dict) else []
-   target_lines=[];remain=advance
-   if labels:
-    targets=[r for r in rows if r.get('period_label') in labels and r['currency']==currency and UUID(str(r['id'])) not in selected_set]
-    targets.sort(key=lambda r:(r.get('period_order') or 999,r.get('sequence_order') or 999))
-    for tr in targets:
-     if remain<=0:break
-     room=payable[str(tr['id'])].remaining;take=min(remain,room)
-     if take>0:
-      self.conn.execute(text('INSERT INTO finance_advance_targets(id,school_id,advance_allocation_id,charge_id,amount) VALUES(:id,:sid,:aid,:cid,:a)'),{'id':str(uuid4()),'sid':str(school_id),'aid':str(advance_id),'cid':str(tr['id']),'a':take});target_lines.append({'label':tr.get('period_label') or tr['label'],'amount':str(take)});remain-=take
-    if remain>0:raise ValueError('Le montant anticipé dépasse les échéances futures prévues par le plan')
-   advance_detail={'amount':str(advance),'target':target,'plan_label':plan['label'],'targets':target_lines}
-  return {'id':str(pid),'receipt_number':receipt,'amount':str(amount),'currency':currency,'replayed':False,'allocations':details,'advance':advance_detail}
+  """Every collection (cash desk, family basket, tender with fund) goes through the command application/collect_payment.py."""
+  from edusync.adapters.postgres_payment_ledger import PostgresPaymentLedger
+  from edusync.modules.finance_checkout.application.collect_payment import CollectPayment,CollectPaymentHandler
+  from edusync.modules.finance_checkout.domain.payment import Payment
+  payment=Payment(UUID(str(enrollment_id)),tuple(charge_ids),Decimal(str(amount)),currency,mode,reference)
+  return CollectPaymentHandler(PostgresPaymentLedger(self,school_id,user_id,membership_id))(CollectPayment(payment,idempotency_key,use_anticipation))
 
  def family_collect(self,school_id:UUID,user_id:UUID,membership_id:UUID,family_id:UUID,lines:list[dict],idempotency_key:str,mode:str='CASH',reference:str|None=None):
   """Family basket: several explicit lines committed atomically (all or none) under one Idempotency-Key.

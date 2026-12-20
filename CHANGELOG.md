@@ -16,6 +16,16 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.25.3] — 2026-12-20
+
+### Corrigé
+- **Le même frais envoyé deux fois dans un encaissement est refusé.** Avant, la caisse pouvait accepter plus d’argent que les
+  frais ne pouvaient en recevoir. Les écrans d’EduSync n’envoient pas cette demande ; la règle protège la caisse elle-même.
+
+### Modifié
+- **Deuxième tranche du rangement de la caisse** : « encaisser » devient une commande, ses règles sont dans le domaine. Mêmes
+  montants, mêmes refus, mêmes reçus ; le panier famille passe par la même commande.
+
 ## [1.25.2] — 2026-12-20
 
 ### Modifié

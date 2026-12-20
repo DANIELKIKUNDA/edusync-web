@@ -5,23 +5,16 @@ paiements partiels (le parent a payé PLUS, jamais moins). Un premier mois parti
 """
 from __future__ import annotations
 
+from datetime import date
 from decimal import Decimal
 from uuid import uuid4
 
 import pytest
 
-from edusync.adapters.postgres_finance_checkout import PostgresFinanceCheckoutRepository
-from edusync.adapters.postgres_settings import PostgresSettingsRepository
 from edusync.modules.finance_checkout.domain.models import DueCharge
+from edusync.modules.finance_checkout.domain.payment import Payment, PaymentPolicy, require_policy
 
-POLICY = {"accepted_modes": ["CASH"], "advance_payments_enabled": False, "future_charge_payments_enabled": True,
-          "partial_payments_enabled": False, "partial_min_amount": "30000"}
-
-
-@pytest.fixture(autouse=True)
-def strict_school(monkeypatch):
-    monkeypatch.setattr(PostgresSettingsRepository, "__init__", lambda self, conn: None)
-    monkeypatch.setattr(PostgresSettingsRepository, "get_payment_policy", lambda self, school_id: dict(POLICY))
+POLICY = PaymentPolicy(frozenset({"CASH"}), frozenset({"CASH"}), future_months=True, partial_payments=False, minimum_deposit=Decimal("30000"))
 
 
 def month(label, order, net, paid=0, label_fee="Minerval"):
@@ -29,9 +22,7 @@ def month(label, order, net, paid=0, label_fee="Minerval"):
 
 
 def check(charges, amount):
-    repo = object.__new__(PostgresFinanceCheckoutRepository); repo.conn = None
-    repo._apply_payment_policy(uuid4(), [{"id": c.id, "due_date": None} for c in charges], charges, [c.id for c in charges],
-                               Decimal(amount), "CASH", False)
+    require_policy(Payment(uuid4(), tuple(c.id for c in charges), Decimal(amount), "CDF"), charges, {}, POLICY, date.today())
 
 
 def test_surplus_spills_onto_the_next_month_even_when_partial_payments_are_refused():
