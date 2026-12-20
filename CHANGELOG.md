@@ -23,8 +23,8 @@ seulement comme « compilation » pour le support.
   frais ne pouvaient en recevoir. Les écrans d’EduSync n’envoient pas cette demande ; la règle protège la caisse elle-même.
 
 ### Modifié
-- **Deuxième tranche du rangement de la caisse** : « encaisser » devient une commande, ses règles sont dans le domaine. Mêmes
-  montants, mêmes refus, mêmes reçus ; le panier famille passe par la même commande.
+- **Deuxième tranche du rangement de la caisse** : « encaisser » et « encaisser le panier famille » deviennent des commandes,
+  leurs règles sont dans le domaine. Mêmes montants, mêmes refus, mêmes reçus.
 
 ## [1.25.2] — 2026-12-20
 

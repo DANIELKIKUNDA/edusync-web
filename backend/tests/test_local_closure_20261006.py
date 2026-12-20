@@ -200,9 +200,10 @@ def test_sms_templates_render_strictly():
 # --- finance: family basket / receipts -------------------------------------------------------------------
 def test_family_basket_reuses_the_unchanged_collect_rule_atomically():
     repo = (SRC / "adapters/postgres_finance_checkout.py").read_text(encoding="utf-8")
-    assert "r=self.collect(school_id,user_id,membership_id,UUID(str(l['enrollment_id']))" in repo
-    assert "Idempotency-Key déjà utilisée pour un autre panier" in repo
-    assert "Un élève du panier n’appartient pas à cette famille" in repo
+    assert "collect=self._collect_payment(school_id,user_id,membership_id)" in repo      # the same command as the cash desk
+    basket = (SRC / "modules/finance_checkout/application/collect_family_basket.py").read_text(encoding="utf-8")
+    assert "Idempotency-Key déjà utilisée pour un autre panier" in basket
+    assert "Un élève du panier n’appartient pas à cette famille" in (SRC / "modules/finance_checkout/domain/family_basket.py").read_text(encoding="utf-8")
     router = (SRC / "modules/finance_checkout/api/router.py").read_text(encoding="utf-8")
     assert "need(actor,'finance.checkout.family.collect');need(actor,'finance.checkout.collect')" in router
     mig = (ROOT / "migrations/0049_finance_family_basket.sql").read_text(encoding="utf-8")

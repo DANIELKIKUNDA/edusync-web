@@ -92,54 +92,25 @@ class PostgresFinanceCheckoutRepository:
   ci=PostgresCashIntegrityRepository(self.conn);ci.require_day_open(school_id,day)
   ci.require_session_of_today(day)          # 2026-11-27: never into the forgotten session of a past day
  def collect(self,school_id:UUID,user_id:UUID,membership_id:UUID,enrollment_id:UUID,charge_ids:list[UUID],amount:Decimal,currency:str,idempotency_key:str,use_anticipation:bool=False,mode:str='CASH',reference:str|None=None):
-  """Every collection (cash desk, family basket, tender with fund) goes through the command application/collect_payment.py."""
-  from edusync.adapters.postgres_payment_ledger import PostgresPaymentLedger
-  from edusync.modules.finance_checkout.application.collect_payment import CollectPayment,CollectPaymentHandler
+  """Facade of the command application/collect_payment.py, for the callers that still hold this repository."""
+  from edusync.modules.finance_checkout.application.collect_payment import CollectPayment
   from edusync.modules.finance_checkout.domain.payment import Payment
   payment=Payment(UUID(str(enrollment_id)),tuple(charge_ids),Decimal(str(amount)),currency,mode,reference)
-  return CollectPaymentHandler(PostgresPaymentLedger(self,school_id,user_id,membership_id))(CollectPayment(payment,idempotency_key,use_anticipation))
+  return self._collect_payment(school_id,user_id,membership_id)(CollectPayment(payment,idempotency_key,use_anticipation))
+ def _collect_payment(self,school_id:UUID,user_id:UUID,membership_id:UUID):
+  from edusync.adapters.postgres_payment_ledger import PostgresPaymentLedger
+  from edusync.modules.finance_checkout.application.collect_payment import CollectPaymentHandler
+  return CollectPaymentHandler(PostgresPaymentLedger(self,school_id,user_id,membership_id))
 
  def family_collect(self,school_id:UUID,user_id:UUID,membership_id:UUID,family_id:UUID,lines:list[dict],idempotency_key:str,mode:str='CASH',reference:str|None=None):
-  """Family basket: several explicit lines committed atomically (all or none) under one Idempotency-Key.
-  Each line is an ordinary payment (own receipt) allocated by the unchanged collect() rule. The cashier
-  chooses child, charges and amount per line; EduSync never spreads one family amount across children."""
-  import hashlib,json
-  self._lock_idempotency_key(school_id,'family-basket:'+idempotency_key)
-  request={'family_id':str(family_id),'lines':[{'enrollment_id':str(l['enrollment_id']),'charge_ids':sorted(str(c) for c in l['charge_ids']),'amount':str(Decimal(str(l['amount'])).normalize()),'currency':l['currency']} for l in lines]}
-  # Keep the digest of prior CASH baskets; bind other payment choices to the idempotency key.
-  if mode!='CASH' or reference:request.update(mode=mode,reference=reference)
-  canon=json.dumps(request,sort_keys=True)
-  digest=hashlib.sha256(canon.encode()).hexdigest()
-  prev=self.conn.execute(text('SELECT id,request_sha256 FROM finance_family_baskets WHERE school_id=:sid AND idempotency_key=:k'),{'sid':str(school_id),'k':idempotency_key}).mappings().first()
-  if prev:
-   if prev['request_sha256']!=digest:raise ValueError('Idempotency-Key déjà utilisée pour un autre panier')
-   return {**self.family_basket(school_id,UUID(str(prev['id']))),'replayed':True}
-  if not 1<=len(lines)<=20:raise ValueError('Un panier contient de 1 à 20 lignes')
-  seen=set()
-  for l in lines:
-   pair=(str(l['enrollment_id']),l['currency'])
-   if pair in seen:raise ValueError('Une seule ligne par élève et par devise : regroupez les frais')
-   seen.add(pair)
-  ids=sorted({str(l['enrollment_id']) for l in lines})
-  owned={str(r[0]) for r in self.conn.execute(text('''SELECT e.id FROM enrollments e JOIN students s ON s.id=e.student_id AND s.school_id=e.school_id
-   WHERE e.school_id=:sid AND s.family_id=:fid AND e.id=ANY(CAST(:ids AS uuid[]))'''),{'sid':str(school_id),'fid':str(family_id),'ids':ids}).all()}
-  if owned!=set(ids):raise ValueError('Un élève du panier n’appartient pas à cette famille')
-  session=self.conn.execute(text("SELECT id FROM finance_cash_sessions WHERE school_id=:sid AND membership_id=:mid AND status='OPEN' ORDER BY opened_at DESC LIMIT 1"),{'sid':str(school_id),'mid':str(membership_id)}).scalar_one_or_none()
-  if not session:raise ValueError('Aucune caisse ouverte pour cet utilisateur')
-  self._require_day_open(school_id,session)
-  paid=[]
-  for n,l in enumerate(lines,start=1):
-   r=self.collect(school_id,user_id,membership_id,UUID(str(l['enrollment_id'])),[UUID(str(c)) for c in l['charge_ids']],Decimal(str(l['amount'])),l['currency'],f'{idempotency_key}#L{n}',False,mode,reference)
-   if r.get('replayed'):raise ValueError('Ligne de panier déjà encaissée séparément : actualisez le panier')
-   paid.append((n,r))
-  totals:dict[str,Decimal]={}
-  for _,r in paid:totals[r['currency']]=totals.get(r['currency'],Decimal('0'))+Decimal(r['amount'])
-  basket=uuid4()
-  self.conn.execute(text('''INSERT INTO finance_family_baskets(id,school_id,family_id,idempotency_key,request_sha256,cash_session_id,actor_user_id,line_count,totals_json)
-   VALUES(:id,:sid,:fid,:k,:h,:cs,:uid,:n,CAST(:t AS jsonb))'''),{'id':str(basket),'sid':str(school_id),'fid':str(family_id),'k':idempotency_key,'h':digest,'cs':str(session),'uid':str(user_id),'n':len(paid),'t':json.dumps({k:str(v) for k,v in totals.items()})})
-  for n,r in paid:
-   self.conn.execute(text('INSERT INTO finance_family_basket_payments(basket_id,school_id,line_no,payment_id) VALUES(:b,:sid,:n,:p)'),{'b':str(basket),'sid':str(school_id),'n':n,'p':r['id']})
-  return {**self.family_basket(school_id,basket),'replayed':False}
+  """Facade of the command application/collect_family_basket.py (cash desk and admission)."""
+  from edusync.adapters.postgres_family_basket import PostgresFamilyBasketLedger
+  from edusync.modules.finance_checkout.application.collect_family_basket import CollectFamilyBasket,CollectFamilyBasketHandler
+  from edusync.modules.finance_checkout.domain.family_basket import FamilyBasket
+  from edusync.modules.finance_checkout.domain.payment import Payment
+  collect=self._collect_payment(school_id,user_id,membership_id)
+  basket=FamilyBasket(UUID(str(family_id)),tuple(Payment(UUID(str(l['enrollment_id'])),tuple(UUID(str(c)) for c in l['charge_ids']),Decimal(str(l['amount'])),l['currency'],mode,reference) for l in lines),mode,reference)
+  return CollectFamilyBasketHandler(PostgresFamilyBasketLedger(collect.ledger),collect)(CollectFamilyBasket(basket,idempotency_key))
 
  def family_basket(self,school_id:UUID,basket_id:UUID):
   head=self.conn.execute(text('SELECT id,family_id,totals_json,created_at,line_count FROM finance_family_baskets WHERE school_id=:sid AND id=:id'),{'sid':str(school_id),'id':str(basket_id)}).mappings().one()
