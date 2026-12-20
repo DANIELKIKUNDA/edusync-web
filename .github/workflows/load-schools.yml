@@ -3,7 +3,8 @@
 # travaillent en même temps. Jamais staging, jamais la production, aucune vraie donnée, aucun secret.
 # On cherche la LIMITE : 1, 2 puis 4 processeurs pour le serveur et la base ; le nombre de personnes monte jusqu'au premier
 # palier où l'objectif n'est plus tenu. Deux passages par taille : deux serveurs GitHub n'ont pas la même vitesse (le rapport
-# donne la vitesse d'un processeur). Avec 4 processeurs, le robot partage la machine : la vraie limite est un peu plus haute.
+# donne la vitesse d'un processeur). Dans chaque passage, la MÊME machine essaie le serveur d'avant et celui d'après la
+# correction (AVANT, APRES), l'ordre étant inversé au second passage. Avec 4 processeurs, le robot partage la machine : la vraie limite est un peu plus haute.
 # Rouge = paiement perdu ou doublé, données d'une autre école vues, ou essai inutilisable. La vitesse et les erreurs du
 # serveur sont dans le rapport, avec leur verdict.
 name: Essai de charge
@@ -26,16 +27,16 @@ jobs:
   load:
     name: Capacité — ${{ matrix.cpus }} processeur(s), passage ${{ matrix.turn }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
         turn: [1, 2]
         cpus: [1, 2, 4]
         include:
-          - {cpus: 1, server: "0", robot: "2,3", workers: "2", pool: "15,0", steps: "100,150,200,250,300,400,500,600"}
-          - {cpus: 2, server: "0,1", robot: "2,3", workers: "2", pool: "15,0", steps: "200,300,400,500,600,700,800,1000"}
-          - {cpus: 4, server: "0-3", robot: "0-3", workers: "4", pool: "10,0", steps: "400,600,800,1000,1200,1400,1600"}
+          - {cpus: 1, server: "0", robot: "2,3", workers: "2", steps: "150,200,250,300,400,500,600"}
+          - {cpus: 2, server: "0,1", robot: "2,3", workers: "2", steps: "150,200,300,400,500,600,700,800"}
+          - {cpus: 4, server: "0-3", robot: "0-3", workers: "4", steps: "400,600,800,1000,1200,1400,1600"}
     env:
       CI: "true"
       PYTHONUTF8: "1"
@@ -48,7 +49,9 @@ jobs:
       EDUSYNC_CORS_ORIGINS: http://127.0.0.1:5380
       EDUSYNC_ACCESS_TOKEN_MINUTES: "60"
       WEB_CONCURRENCY: ${{ matrix.workers }}
-      LOAD_POOL: ${{ matrix.pool }}
+      AVANT: 490875dd477f785553697c440f503f314024641e  # 1.25.0
+      APRES: 323e98d375acca1ce2f14869e36742fbbe1ca2c8  # 1.25.1
+      ORDRE: ${{ matrix.turn == 1 && 'avant apres' || 'apres avant' }}
       LOAD_CPUS: "${{ matrix.cpus }}"
       LOAD_RAMP: "45"
       LOAD_STOP: "1"
@@ -58,6 +61,10 @@ jobs:
       SECONDS_PER_STEP: "120"
     steps:
       - uses: actions/checkout@v4
+      - name: Le serveur d'avant et celui d'après
+        run: |
+          git fetch -q --depth 1 origin "$AVANT" "$APRES"
+          git worktree add -q --detach "$RUNNER_TEMP/avant" "$AVANT"; git worktree add -q --detach "$RUNNER_TEMP/apres" "$APRES"
       - name: PostgreSQL 16 et Redis jetables
         run: |
           pull() {  # Docker Hub may answer 429: retry, then the official images' public mirror
@@ -96,17 +103,28 @@ jobs:
           PYTHONPATH: src:../tools/ci
         run: |
           export EDUSYNC_JWT_SECRET="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
-          mkdir -p "$RUNNER_TEMP/charge"
-          lscpu | grep -E "Model name|MHz" > "$RUNNER_TEMP/charge/machine.txt"
-          taskset -c ${{ matrix.server }} python -m uvicorn load_schools_app:create_app --factory --host 127.0.0.1 --port 58300 > "$RUNNER_TEMP/api.log" 2>&1 &
-          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:58300/health > /dev/null 2>&1 && break; sleep 1; done
-          taskset -c ${{ matrix.robot }} python ../tools/ci/load_schools.py "$RUNNER_TEMP/comptes.json" "$RUNNER_TEMP/charge" "$STEPS" "$SECONDS_PER_STEP"
+          result=0
+          for version in $ORDRE; do
+            out="$RUNNER_TEMP/charge/$version"; mkdir -p "$out"; lscpu | grep "Model name" > "$out/machine.txt"
+            echo "::group::$version"
+            docker exec load-redis redis-cli flushall > /dev/null
+            docker exec load-pg psql -q -U edusync_owner -d edusync -c "SELECT pg_stat_statements_reset() IS NOT NULL" -c "VACUUM ANALYZE" -c "CHECKPOINT" > /dev/null
+            (cd "$RUNNER_TEMP/$version/backend" && PYTHONPATH="$PWD/src:$GITHUB_WORKSPACE/tools/ci" exec taskset -c ${{ matrix.server }} python -m uvicorn load_schools_app:create_app \
+              --factory --host 127.0.0.1 --port 58300) > "$RUNNER_TEMP/api.log" 2>&1 &
+            api=$!
+            for i in $(seq 1 60); do curl -fsS http://127.0.0.1:58300/health > /dev/null 2>&1 && break; sleep 1; done
+            taskset -c ${{ matrix.robot }} python ../tools/ci/load_schools.py "$RUNNER_TEMP/comptes.json" "$out" "$STEPS" "$SECONDS_PER_STEP" || result=1
+            kill $api; wait $api || true
+            for i in $(seq 1 30); do curl -s http://127.0.0.1:58300/health > /dev/null || break; sleep 1; done
+            grep -vE '"GET |"POST |"event": "http_request"' "$RUNNER_TEMP/api.log" | tail -300 > "$out/api-erreurs.log" || true
+            echo "::endgroup::"
+          done
+          exit $result
       - name: Rapport
         if: always()
         run: |
           mkdir -p "$RUNNER_TEMP/charge"
-          cat "$RUNNER_TEMP/charge/rapport.md" >> "$GITHUB_STEP_SUMMARY" || true
-          grep -vE '"GET |"POST |"event": "http_request"' "$RUNNER_TEMP/api.log" | tail -300 > "$RUNNER_TEMP/charge/api-erreurs.log" || true
+          for v in avant apres; do echo "# $v"; cat "$RUNNER_TEMP/charge/$v/rapport.md"; done >> "$GITHUB_STEP_SUMMARY" || true
           docker logs load-pg 2>&1 | grep -E "ERROR|FATAL" | sort | uniq -c | sort -rn | head -40 > "$RUNNER_TEMP/charge/base-erreurs.log" || true
       - uses: actions/upload-artifact@v4
         if: always()
