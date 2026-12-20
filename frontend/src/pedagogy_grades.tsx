@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {toast} from 'sonner';
 import {downloadGradeSheetPdf, getGradeProgress, getGradeSheet, getGradesMissing, pasteGrades, putGradeCell, remindTeachers,
   type GradeProgress, type GradePupil, type GradeSheet, type MissingTeacher} from './api';
@@ -232,7 +232,8 @@ function OneByOne({sheet, rows, pupils, max, commit, onList, onBack, backLabel}:
   const [coach, setCoach] = useState(() => { try { return !localStorage.getItem(ONE_TIP_KEY); } catch { return true; } });
   const p = pupils[i];
   const commitRef = useRef(commit); commitRef.current = commit;   // « Annuler » a few seconds later uses the latest version
-  useEffect(() => { if (p) setText(rows[p.student_id]?.text ?? ''); setWarn(''); }, [i]);
+  // Before the screen is drawn: later, it would wipe a key typed the instant the keypad appears.
+  useLayoutEffect(() => { if (p) setText(rows[p.student_id]?.text ?? ''); setWarn(''); }, [i]);
   const waiting = pupils.filter(x => rows[x.student_id]?.state === 'queued').length;
   const done = pupils.filter(x => rows[x.student_id]?.text).length;
   const key = (k: string) => {

@@ -94,3 +94,9 @@ it('la fiche reste sous tout ce qui s’ouvre depuis elle', () => {
     level('decision_wizard.css', '.dw-backdrop'), level('platform/shell.css', '.es-modal-backdrop{position')];
   for (const z of above) expect(z).toBeGreaterThan(record);
 });
+// Owner, 2026-12-20: no menu to discover, every action of the pupil's record is a button in sight.
+it('la fiche élève montre chaque action en bouton, sans menu', () => {
+  const source = readFileSync('src/schooling.tsx', 'utf8');
+  for (const label of ['Changer de classe', 'Transfert', 'Suspendre', 'Déclarer abandon', 'Réintégrer']) expect(source).toMatch(new RegExp(`<button[^\n]{0,200}>${label}</button>`));
+  expect(source).not.toContain('Changer la situation');
+});

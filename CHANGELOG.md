@@ -16,6 +16,18 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.24.1] — 2026-12-20
+
+### Modifié
+- **Fiche élève : toutes les actions sont de nouveau des boutons visibles.** « Changer de classe », « Transfert »,
+  « Suspendre » et « Déclarer abandon » (en rouge) sont à côté de « Modifier » et « Fiche PDF ». Le menu « Changer la
+  situation » disparaît. Sur téléphone, les boutons se rangent deux par ligne.
+- La confirmation nomme l’action et l’élève (« Transférer l’élève », « Suspendre l’élève »…) au lieu de « Confirmer l’opération ».
+
+### Corrigé
+- **Saisie « une cote à la fois » :** une touche tapée à l’instant où le pavé apparaît n’est plus perdue (« 15 » pouvait
+  devenir « 5 » sur un appareil lent).
+
 ## [1.24.0] — 2026-12-19
 
 ### Ajouté

@@ -38,10 +38,6 @@
 .drawerBackdrop.rw-backdrop~.nestedModal :is(label,p,input,select){font-size:14.5px!important}
 /* Comfort of reading and of use (owner, 2026-12-19). */
 .rw-id p em{padding:4px 10px!important;font-size:13px!important;font-weight:700;line-height:1.2}
-.rw-more{position:relative}.rw-more summary{display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:0 14px;box-sizing:border-box;border:1px solid var(--es-line,#d5dce8);border-radius:10px;font-size:14px;font-weight:650;cursor:pointer;list-style:none}
-.rw-more summary::-webkit-details-marker{display:none}.rw-more summary:hover,.rw-more[open] summary{background:var(--es-bg,#f4f6fa)}
-.rw-more>div{position:absolute;z-index:3;top:calc(100% + 6px);left:0;display:grid;width:min(290px,calc(100vw - 28px));padding:6px;box-sizing:border-box;border:1px solid var(--es-line,#d5dce8);border-radius:13px;background:var(--es-surface,#fff);box-shadow:0 16px 40px rgba(9,24,48,.22)}
-.rw-more>div button{display:grid;gap:1px;min-height:52px;padding:8px 12px;border:0;border-radius:9px;background:none;text-align:left}.rw-more small{font-size:13px;font-weight:500;color:var(--es-ink-2,#3d4a63)}
 .rw-note{display:flex;align-items:center;gap:16px;margin-bottom:16px;padding:14px;border:1px solid var(--es-line,#e4e8f0);border-radius:12px;background:var(--es-bg,#f6f8fc)}.rw-note>div{flex:1;min-width:0}.rw-note p{margin:3px 0 9px;color:var(--es-ink-2,#3d4a63)}
 .rw-note i{display:block;height:7px;border-radius:99px;background:var(--es-line,#dfe5ef);overflow:hidden}.rw-note i>b{display:block;height:100%;border-radius:99px;background:var(--es-brand,#0f4fbf)}
 .rw-note button{flex:none;min-height:44px;padding:0 16px;border:0;border-radius:10px;background:var(--es-brand,#0f4fbf);color:#fff;font:inherit;font-weight:700;cursor:pointer}
@@ -50,7 +46,8 @@
 .rw-body>.rw-list+button,.rw-body>.rw-list+:not(h4){margin-top:14px}
 @media(max-width:720px){
   .drawerBackdrop.rw-backdrop{padding:0}.rw-card{width:100%;height:100dvh;border-radius:0}.rw-head{padding:14px 14px 12px}.rw-id h2{font-size:18px}
-  .rw-actions{padding:0 14px 12px}.rw-body .profileFacts{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.rw-body .profileFacts>div{padding:9px 11px}.rw-form>div:first-of-type{grid-template-columns:minmax(0,1fr)}.rw-formEnd button{flex:1}.rw-note{flex-wrap:wrap}.rw-note button{width:100%}.rw-tabs{padding:0 14px}.rw-body{padding:14px 14px calc(24px + env(safe-area-inset-bottom))}
+  /* Two equal buttons per line: every action stays in sight. */
+  .rw-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:0 14px 12px}.rw-actions button{justify-content:center;padding:0 8px}.rw-body .profileFacts{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.rw-body .profileFacts>div{padding:9px 11px}.rw-form>div:first-of-type{grid-template-columns:minmax(0,1fr)}.rw-formEnd button{flex:1}.rw-note{flex-wrap:wrap}.rw-note button{width:100%}.rw-tabs{padding:0 14px}.rw-body{padding:14px 14px calc(24px + env(safe-area-inset-bottom))}
   .drawerBackdrop.rw-backdrop~.nestedModal{padding:0!important;place-items:stretch!important}.drawerBackdrop.rw-backdrop~.nestedModal>form{border-radius:0}
 }
 @media(prefers-reduced-motion:reduce){.rw-card{animation:none}}
