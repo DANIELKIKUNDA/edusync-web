@@ -4,7 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-ROUTER = (ROOT / "backend/src/edusync/modules/finance_controls/api/router.py").read_text(encoding="utf-8")
+ROUTER = (ROOT / "backend/src/edusync/adapters/postgres_decision_desk.py").read_text(encoding="utf-8")
 FINANCE = (ROOT / "frontend/src/finance.tsx").read_text(encoding="utf-8")
 
 

@@ -18,7 +18,7 @@ def test_route_needs_the_responsible_right_and_a_reason():
     i = src.index("@router.post('/history-lines/{ledger_id}/cancel')")
     body = src[i:i + 2500]
     assert "need(actor,'finance.payments.reverse.supervisor')" in body
-    assert "CANCEL_FINANCE_HISTORY_LINE" in src and "reason:str=Field(min_length=3" in src
+    assert "CANCEL_FINANCE_HISTORY_LINE" in (ROOT / "backend/src/edusync/modules/finance_controls/application/cancel_history_line.py").read_text(encoding="utf-8") and "reason:str=Field(min_length=3" in src
 
 
 def test_cancelled_takeover_lines_leave_the_money_totals():

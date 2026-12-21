@@ -72,3 +72,10 @@ class PostgresAuditTrail:
               VALUES(:sid,:uid,:mid,:a,:et,:eid,'WEB',CAST(:n AS jsonb))"""),
             {"sid": str(self.actor.school_id), "uid": str(self.actor.user_id), "mid": str(self.actor.membership_id), "a": action, "et": entity_type,
              "eid": str(entity_id), "n": json.dumps(facts, default=str)})
+
+    def change(self, action, entity_type, entity_id, old, new, reason=None):
+        """Same trail, with what was there before and the reason given."""
+        self.conn.execute(text("""INSERT INTO audit_events(school_id,actor_user_id,membership_id,action,entity_type,entity_id,source,old_json,new_json)
+              VALUES(:sid,:uid,:mid,:a,:et,:eid,'WEB',CAST(:o AS jsonb),CAST(:n AS jsonb))"""),
+            {"sid": str(self.actor.school_id), "uid": str(self.actor.user_id), "mid": str(self.actor.membership_id), "a": action, "et": entity_type, "eid": str(entity_id),
+             "o": None if old is None else json.dumps(old, default=str), "n": json.dumps({**new, **({"reason": reason} if reason else {})}, default=str)})

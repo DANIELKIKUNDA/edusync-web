@@ -3,6 +3,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 ROUTER = ROOT / "backend/src/edusync/modules/finance_controls/api/router.py"
+PLANS = ROOT / "backend/src/edusync/modules/finance_controls/application/payment_plans.py"
 
 
 def test_migration_is_additive_tenant_isolated_and_registered():
@@ -19,11 +20,13 @@ def test_only_the_direction_sets_or_ends_a_plan_and_everything_is_traced():
     r = ROUTER.read_text(encoding="utf-8")
     body = lambda name: r.split(f"def {name}(")[1].split("@router")[0]
     assert "need(actor,'finance.decisions.read')" in body("student_rhythm")
-    assert "need(actor,'finance.decisions.create')" in body("set_rhythm") and "'SET_PAYMENT_RHYTHM'" in body("set_rhythm")
-    assert "need(actor,'finance.decisions.cancel')" in body("end_rhythm") and "'END_PAYMENT_RHYTHM'" in body("end_rhythm")
-    assert "Remplacé par un nouveau plan" in body("set_rhythm")                       # a new plan ends the old one, never erases it
+    assert "need(actor,'finance.decisions.create')" in body("set_rhythm")
+    assert "need(actor,'finance.decisions.cancel')" in body("end_rhythm")
+    plans = PLANS.read_text(encoding="utf-8")
+    assert '"SET_PAYMENT_RHYTHM"' in plans and '"END_PAYMENT_RHYTHM"' in plans and plans.count("scope.require_pupil(") == 3
+    assert "Remplacé par un nouveau plan" in plans                       # a new plan ends the old one, never erases it
     for name in ("set_rhythm", "end_rhythm"):
-        assert "guard_student(" in body(name) and "_once(" in body(name)               # scope + offline replay once
+        assert "PostgresPupilScope(" in body(name) and "_once(" in body(name)               # scope + offline replay once
 
 
 def test_the_cash_desk_receives_the_plan_with_the_charges():
@@ -42,5 +45,4 @@ def test_the_school_plan_part_joins_the_month_at_the_main_cash_desk():
 def test_the_plan_schedule_warns_before_saving():
     panel = (ROOT / "frontend/src/payment_rhythm_panel.tsx").read_text(encoding="utf-8")
     assert "Répartir également" in panel and "export function rhythmSchedule" in panel
-    r = ROUTER.read_text(encoding="utf-8")
-    assert "'owed':" in r.split("def student_rhythm(")[1].split("@router")[0]
+    assert '"owed": owed_by_plan(' in PLANS.read_text(encoding="utf-8")
