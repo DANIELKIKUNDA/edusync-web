@@ -50,8 +50,6 @@
   "modules/school_modules/api/pedagogy_router.py": 1,
   "modules/school_modules/api/platform_router.py": 1,
   "modules/school_modules/application/service.py": 7,
-  "modules/settings/api/router.py": 13,
-  "modules/settings/application/school_maintenance.py": 9,
   "modules/setup/api/router.py": 9,
   "modules/stewardship/api/router.py": 60,
   "modules/subscriptions/api/payment_webhooks.py": 5,

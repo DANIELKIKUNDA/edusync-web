@@ -16,6 +16,13 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.25.15] — 2026-12-20
+
+### Modifié
+- **Réglages, rangement** : identité imprimée (devise, code de l’école, commune, province éducationnelle), signataire des documents,
+  sauvegarde, numérotation et diagnostic passent par un seul adaptateur ; la route et le service de maintenance n’écrivent plus de SQL.
+  Mêmes réponses, mêmes fichiers, mêmes droits.
+
 ## [1.25.14] — 2026-12-20
 
 ### Modifié
