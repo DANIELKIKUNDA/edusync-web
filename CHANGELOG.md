@@ -27,6 +27,9 @@ seulement comme « compilation » pour le support.
   données ni HTTP (stock jamais négatif, sens d'une correction, bien sorti du patrimoine figé, réparation ouverte/clôturée,
   inventaire validé immuable, écart toujours justifié) ; elles lèvent `shared/domain/errors.RuleViolation`, et les tests
   appellent ces règles au lieu de lire du texte.
+- **Filet de l'interface** : tout refus du domaine (`RuleViolation`) ou d'un cas d'usage (`NotFound`) qu'une route ne
+  traduit pas elle-même devient sa réponse métier (404 / 409 / 422, en français), jamais une erreur 500 (trouvé par le
+  parcours réel « trois rôles » : sortie de stock supérieure au stock).
 - Tests de contrat : `tests/_adapter_calls.py` suit aussi les règles du domaine et les fonctions d'un même fichier
   d'application ; lecture des fichiers mise en cache.
 
