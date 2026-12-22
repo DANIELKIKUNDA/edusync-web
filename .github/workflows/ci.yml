@@ -435,9 +435,13 @@ jobs:
           PIP_RETRIES: "5"
         run: |
           pip install pip-audit==2.10.1
+          # GHSA-rr9w-vmjp-9cg9 (CVE-2026-137940, Pillow 13.0.0, publiée le 22/12/2026, aucune version corrigée) :
+          # ImageMath divisé par -1. EduSync n'appelle jamais ImageMath (garde-fou : test_pillow_audit_exception).
+          # À RETIRER dès que Pillow publie la correction (mise à jour de requirements.lock).
+          ignored="--ignore-vuln GHSA-rr9w-vmjp-9cg9"
           audited=false
           for attempt in 1 2 3; do
-            if pip-audit -r backend/requirements.lock --progress-spinner off; then audited=true; break; fi
+            if pip-audit -r backend/requirements.lock --progress-spinner off $ignored; then audited=true; break; fi
             echo "::warning::Audit PyPI interrompu (tentative $attempt/3)"
             sleep $((attempt * 20))
           done
