@@ -22,8 +22,8 @@ def test_route_needs_the_responsible_right_and_a_reason():
 
 
 def test_cancelled_takeover_lines_leave_the_money_totals():
-    for rel in ("backend/src/edusync/modules/finance_recovery/api/router.py", "backend/src/edusync/modules/finance_recovery/application/by_fee.py"):
-        assert "financial_history_cancellations" in (ROOT / rel).read_text(encoding="utf-8"), rel
+    from edusync.adapters.postgres_recovery_cash import PILOTAGE_BY_FEE_SQL, PILOTAGE_SQL
+    assert "financial_history_cancellations" in PILOTAGE_SQL and "financial_history_cancellations" in PILOTAGE_BY_FEE_SQL
 
 
 def test_pupil_screen_offers_the_cancel_button_to_responsibles_only():

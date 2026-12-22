@@ -463,7 +463,8 @@ def test_d22_fee_tracking_detail_is_paged_server_side():
     sig = inspect.signature(ft.students)
     assert sig.parameters["limit"].default.default == 200 and sig.parameters["offset"].default.default == 0
     src = (SRC / "modules/finance_fee_tracking/api/router.py").read_text(encoding="utf-8")
-    assert "le=1000" in src and "students_page(" in src and "'total':total" in src
+    queries = (SRC / "modules/finance_fee_tracking/application/queries.py").read_text(encoding="utf-8")
+    assert "le=1000" in src and "students_page(" in queries and '"total": total' in queries
     repo = (SRC / "adapters/postgres_fee_tracking.py").read_text(encoding="utf-8")
     assert "count(*) OVER() total_rows" in repo and "LIMIT %s OFFSET %s" in repo
     assert "ft.label,s.id,ft.id" in repo                                # deterministic paging order

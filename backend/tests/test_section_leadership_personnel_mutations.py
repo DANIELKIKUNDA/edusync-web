@@ -47,11 +47,10 @@ def test_unrelated_schoolwide_permission_does_not_widen_personnel():
 
 def test_missing_grant_fails_closed_in_scoped_authorizer():
     from unittest.mock import Mock
-    from edusync.modules.personnel.api.router import _authorize_staff_update
-    actor = actor_for("personnel.update", [])
-    with pytest.raises(HTTPException) as exc:
-        _authorize_staff_update(Mock(), actor, uuid4())
-    assert exc.value.status_code == 403
+    from edusync.modules.personnel.application.authorize import authorize_update
+    from edusync.modules.personnel.domain.scope import StaffOutOfScope
+    with pytest.raises(StaffOutOfScope):
+        authorize_update(Mock(), (), uuid4())
 
 
 def test_section_staff_detail_excludes_global_access_and_family_data(monkeypatch):

@@ -10,7 +10,6 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy import text
 
 from edusync.adapters.postgres_idempotency import PostgresIdempotencyRepository
 from edusync.adapters.postgres_repositories import PostgresAuditRepository, PostgresOutboxRepository, PostgresSchoolRepository
@@ -21,6 +20,7 @@ from edusync.adapters.postgres_annual_policy_activation import activate_annual_p
 from edusync.modules.finance_fee_tracking.domain.annual_policy_validation import french_policy_error, validate_policy_rules
 from edusync.adapters.postgres_annual_exigibility_preview import preview_enrollment_monthly_schedules
 from edusync.adapters.postgres_settings import PostgresSettingsRepository
+from edusync.adapters.postgres_school_profile import BULLETIN_IDENTITY, PostgresSchoolProfile
 from edusync.bootstrap.dependencies import get_services, require_school_actor
 from edusync.bootstrap.services import AppServices
 from edusync.modules.audit.domain.audit import AuditRecord
@@ -115,14 +115,6 @@ class IdentityPatch(BaseModel):
     educational_province:str|None=Field(default=None,max_length=120)
 
 
-BULLETIN_IDENTITY=('mineduc_code','commune','educational_province')
-
-
-def _bulletin_identity(conn,school_id)->dict:
-    row=conn.execute(text('SELECT mineduc_code,commune,educational_province FROM schools WHERE id=:sid'),{'sid':str(school_id)}).mappings().first()
-    return {k:(row[k] if row else None) for k in BULLETIN_IDENTITY}
-
-
 def _clean_bulletin_identity(body:IdentityPatch,old:dict)->dict:
     """A client that does not send a field keeps it (older screen, setup assistant); an explicit empty value clears it.
     The code: digits and capital letters, the State's dash kept (« 7-710625 »), spaces removed (one box per character)."""
@@ -147,12 +139,11 @@ def _clean_bulletin_identity(body:IdentityPatch,old:dict)->dict:
 def overview(actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
     _need(actor,'settings.school_identity.read')
     with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
-        repo=PostgresSettingsRepository(conn); snap,bootstrap=repo.readiness(actor.school_id)
+        repo=PostgresSettingsRepository(conn); snap,bootstrap=repo.readiness(actor.school_id); profile=PostgresSchoolProfile(conn)
         school=PostgresSchoolRepository(conn).get(actor.school_id)
         return {
             'school':{'id':str(school.id),'code':school.code,'name':school.name,'email':school.email,'phone':school.phone,'logo_url':school.logo_url,'address':school.address,'city':school.city,'province':school.province,'version':school.version,
-                      'motto':conn.execute(text('SELECT motto FROM schools WHERE id=:sid'),{'sid':str(actor.school_id)}).scalar_one_or_none(),
-                      **_bulletin_identity(conn,actor.school_id)},
+                      'motto':profile.motto(actor.school_id),**profile.bulletin_identity(actor.school_id)},
             'readiness':{'percent':snap.percent,'global_blocking':False,'items':[{'code':x.code,'label':x.label,'state':x.state,'detail':x.detail,'blocking_only_for':list(x.blocking_only_for)} for x in snap.items]},
             'bootstrap':bootstrap,
         }
@@ -173,21 +164,20 @@ def update_identity(body:IdentityPatch,response:Response,if_match:str|None=Heade
     payload={**body.model_dump(mode='json'),'expected_version':expected}
     try:
         def action(conn,request_actor):
-            schools=PostgresSchoolRepository(conn); school=schools.get(actor.school_id)
+            schools=PostgresSchoolRepository(conn); profile=PostgresSchoolProfile(conn); school=schools.get(actor.school_id)
             if school is None: raise LookupError('École introuvable')
             if school.version!=expected: raise OptimisticConcurrencyError('Identité école modifiée par une autre session')
             old={'name':school.name,'email':school.email,'phone':school.phone,'logo_url':school.logo_url,'address':school.address,'city':school.city,'province':school.province,'version':school.version}
             school.name=body.name.strip();school.email=body.email;school.phone=body.phone;school.logo_url=body.logo_url;school.address=body.address;school.city=body.city;school.province=body.province
-            old['motto']=conn.execute(text('SELECT motto FROM schools WHERE id=:sid'),{'sid':str(school.id)}).scalar_one_or_none()
+            old['motto']=profile.motto(school.id)
             schools.save_identity(school)
             # Column-level grant of migration 0088. A client that does not send the motto (older screen, setup assistant)
             # keeps it; an explicit empty value clears it.
             motto=((body.motto or '').strip() or None) if 'motto' in body.model_fields_set else old['motto']
-            conn.execute(text('UPDATE schools SET motto=:m WHERE id=:sid'),{'m':motto,'sid':str(school.id)})
-            old.update(_bulletin_identity(conn,school.id))
+            profile.save_motto(school.id,motto)
+            old.update(profile.bulletin_identity(school.id))
             official=_clean_bulletin_identity(body,old)
-            conn.execute(text('UPDATE schools SET mineduc_code=:mineduc_code,commune=:commune,educational_province=:educational_province WHERE id=:sid'),
-                         {**official,'sid':str(school.id)})
+            profile.save_bulletin_identity(school.id,official)
             new={'name':school.name,'email':school.email,'phone':school.phone,'logo_url':school.logo_url,'address':school.address,'city':school.city,'province':school.province,'version':school.version,'motto':motto,**official}
             _audit_and_outbox(conn,request_actor,action='SCHOOL_IDENTITY_UPDATED',entity_type='School',entity_id=school.id,old=old,new=new)
             return 200,new
@@ -381,13 +371,12 @@ def put_option(code:str,body:OptionPut,response:Response,idempotency_key:str|Non
     if code.strip().upper()!=body.code.strip().upper(): raise HTTPException(status_code=400,detail='Le code URL et le code du corps diffèrent')
     try:
         def action(conn,request_actor):
-            repo=PostgresSettingsRepository(conn);data=body.model_dump()
-            old=conn.execute(text("SELECT section_id,code,label,tariff_group_code,enabled,version FROM school_options WHERE school_id=:s AND code=:c"),
-                             {"s":actor.school_id,"c":body.code.strip().upper()}).first()
+            repo=PostgresSettingsRepository(conn);profile=PostgresSchoolProfile(conn);data=body.model_dump()
+            old=profile.option_snapshot(actor.school_id,body.code.strip().upper())
             old=None if old is None else _jsonable(dict(old._mapping))
             if old is None:
                 # Owner decision 2026-10-24 (desktop parity): study options exist only in the Secondaire (Humanités).
-                sec=conn.execute(text("SELECT code FROM school_sections WHERE school_id=:s AND id=:id"),{"s":actor.school_id,"id":body.section_id}).scalar()
+                sec=profile.section_code(actor.school_id,body.section_id)
                 if sec is None: raise LookupError('Section introuvable')
                 if str(sec).upper()!='SECONDAIRE': raise ValueError('Les options n’existent qu’en Secondaire (Humanités) : la Maternelle et le Primaire n’en ont pas.')
             # Desktop set_option_tariff_group: the Humanities tariff group is its own action and capability; an update that
@@ -427,9 +416,8 @@ def classes_selector(year_id:UUID|None=None,capability:str|None=Query(None,max_l
             capability='students.read'
         if capability:
             if capability not in actor.permissions:return []
-            from edusync.adapters.class_scope import visible_class_ids
             scopes=actor.scopes_for(capability)
-            v=visible_class_ids(conn.connection.driver_connection,actor.school_id,scopes) if scopes else set()
+            v=PostgresSchoolProfile(conn).visible_class_ids(actor.school_id,scopes) if scopes else set()
             if v is not None:rows=[r for r in rows if r['id'] in v]
         return _jsonable(rows)
 
@@ -462,7 +450,7 @@ class ClassStatusChange(BaseModel):
     status:Literal['ACTIVE','INACTIVE','ARCHIVED']
 
 def _class_snapshot(conn,school_id:UUID,class_id:UUID)->dict[str,Any]|None:
-    row=conn.execute(text("SELECT code,label,status,enabled,version FROM school_classes WHERE school_id=:s AND id=:id"),{"s":school_id,"id":class_id}).first()
+    row=PostgresSchoolProfile(conn).class_snapshot(school_id,class_id)
     return None if row is None else _jsonable(dict(row._mapping))
 
 @router.put('/classes/{class_id}')
@@ -488,7 +476,7 @@ def change_class_option(class_id:UUID,body:ClassOptionChange,response:Response,i
     _need(actor,'settings.classes.rename');expected=_expected(if_match);key=_key(idempotency_key)
     try:
         def action(conn,request_actor):
-            old=conn.execute(text("SELECT option_id,version FROM school_classes WHERE school_id=:s AND id=:id"),{"s":actor.school_id,"id":class_id}).first()
+            old=PostgresSchoolProfile(conn).class_option_snapshot(actor.school_id,class_id)
             old=None if old is None else _jsonable(dict(old._mapping))
             out=_jsonable(PostgresSettingsRepository(conn).set_class_option(actor.school_id,class_id,option_id=body.option_id,expected_version=expected))
             _audit_and_outbox(conn,request_actor,action='SCHOOL_CLASS_OPTION_CHANGED',entity_type='SchoolClass',entity_id=class_id,old=old,new=out);return 200,out
@@ -1041,15 +1029,14 @@ def _platform_backup(services: AppServices) -> dict:
 def numbering(actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services)):
     _need(actor, 'settings.school_identity.read')
     with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as conn:
-        return _maint.numbering(conn, actor.school_id)
+        return _maint.numbering(PostgresSchoolProfile(conn), actor.school_id)
 
 
 @router.get('/backups/status')
 def backups_status(actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services)):
     _need(actor, 'settings.backups.read')
     with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as conn:
-        last = conn.execute(text("""SELECT occurred_at AS created_at, new_json FROM audit_events WHERE school_id=:sid AND action IN ('SCHOOL_DATA_EXPORTED','SCHOOL_DATA_EXPORT_TESTED')
-            ORDER BY occurred_at DESC LIMIT 1"""), {'sid': str(actor.school_id)}).mappings().first()
+        last = PostgresSchoolProfile(conn).last_school_copy(actor.school_id)
     return _jsonable({'platform': _platform_backup(services), 'last_school_copy': dict(last) if last else None,
                       'restore': 'La restauration d’une école est réalisée par l’équipe de la plateforme EduSync, sur demande de la direction.'})
 
@@ -1058,7 +1045,7 @@ def backups_status(actor: ActorContext = Depends(require_school_actor), services
 def backups_export(actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services)):
     _need(actor, 'settings.backups.create')
     with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as conn:
-        data, manifest = _maint.export_school_data(conn, actor.school_id, generated_by=str(actor.user_id))
+        data, manifest = _maint.export_school_data(PostgresSchoolProfile(conn), actor.school_id, generated_by=str(actor.user_id))
         check = _maint.verify_export(data)
         if not check['ok']:
             raise HTTPException(status_code=500, detail='La copie générée n’a pas passé le contrôle d’intégrité : ' + '; '.join(check['problems']))
@@ -1072,7 +1059,7 @@ def backups_export(actor: ActorContext = Depends(require_school_actor), services
 def backups_test(actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services)):
     _need(actor, 'settings.backups.test')
     with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as conn:
-        data, _manifest = _maint.export_school_data(conn, actor.school_id, generated_by=str(actor.user_id))
+        data, _manifest = _maint.export_school_data(PostgresSchoolProfile(conn), actor.school_id, generated_by=str(actor.user_id))
         check = _maint.verify_export(data)
         _audit_direct(conn, actor, 'SCHOOL_DATA_EXPORT_TESTED', {k: check[k] for k in ('ok', 'tables', 'total_rows', 'sha256', 'size_bytes')})
     return check
@@ -1081,7 +1068,7 @@ def backups_test(actor: ActorContext = Depends(require_school_actor), services: 
 def _diagnostic(conn, actor: ActorContext, services: AppServices) -> dict:
     snap, _bootstrap = PostgresSettingsRepository(conn).readiness(actor.school_id)
     readiness = {'percent': snap.percent, 'items': [{'code': x.code, 'label': x.label, 'state': x.state} for x in snap.items]}
-    return _maint.diagnostic(conn, actor.school_id, readiness=readiness, backup=_platform_backup(services))
+    return _maint.diagnostic(PostgresSchoolProfile(conn), actor.school_id, readiness=readiness, backup=_platform_backup(services))
 
 
 @router.get('/diagnostics')
@@ -1113,7 +1100,7 @@ def document_settings(actor: ActorContext = Depends(require_school_actor), servi
     and copies stay in the Documents module, next to the cash desk)."""
     _need(actor, 'settings.documents.read')
     with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as conn:
-        r = conn.execute(text("SELECT signatory_name,signatory_title,show_school_logo,version FROM school_print_settings WHERE school_id=:sid"), {'sid': str(actor.school_id)}).mappings().first()
+        r = PostgresSchoolProfile(conn).document_settings(actor.school_id)
     return dict(r) if r else {'signatory_name': None, 'signatory_title': None, 'show_school_logo': True, 'version': 0}
 
 
@@ -1123,11 +1110,9 @@ def put_document_settings(body: DocumentSettingsPut, actor: ActorContext = Depen
     values = {'sid': str(actor.school_id), 'n': (body.signatory_name or '').strip() or None, 't': (body.signatory_title or '').strip() or None,
               'l': body.show_school_logo, 'u': str(actor.user_id)}
     with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as conn:
-        old = conn.execute(text("SELECT signatory_name,signatory_title,show_school_logo FROM school_print_settings WHERE school_id=:sid"), {'sid': str(actor.school_id)}).mappings().first()
-        row = conn.execute(text("""INSERT INTO school_print_settings(school_id,signatory_name,signatory_title,show_school_logo,updated_by) VALUES(:sid,:n,:t,:l,:u)
-            ON CONFLICT(school_id) DO UPDATE SET signatory_name=EXCLUDED.signatory_name,signatory_title=EXCLUDED.signatory_title,show_school_logo=EXCLUDED.show_school_logo,
-            updated_by=EXCLUDED.updated_by,updated_at=now(),version=school_print_settings.version+1
-            RETURNING signatory_name,signatory_title,show_school_logo,version"""), values).mappings().one()
+        profile = PostgresSchoolProfile(conn)
+        old = profile.document_settings(actor.school_id, with_version=False)
+        row = profile.save_document_settings(values)
         PostgresAuditRepository(conn).append(AuditRecord(action='DOCUMENT_SETTINGS_UPDATED', entity_type='SchoolPrintSettings', entity_id=actor.school_id,
             actor_user_id=actor.user_id, membership_id=actor.membership_id, school_id=actor.school_id, source=actor.source,
             old_data=dict(old) if old else None, new_data=dict(row), reason=None, correlation_id=actor.correlation_id, idempotency_key=None))

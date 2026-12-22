@@ -129,13 +129,13 @@ def test_every_pdf_route_loads_the_full_identity():
     assert (root / "modules/stewardship/api/router.py").read_text(encoding="utf-8").count("load_school_identity(c,actor.school_id)") == 2
     repo = (root / "adapters/postgres_finance_recovery.py").read_text(encoding="utf-8")
     assert "return self.register_identity(school_id)" in repo
-    for source in ("adapters/postgres_receipts.py", "modules/finance_reports/api/router.py"):
-        assert "s.email" in (root / source).read_text(encoding="utf-8")
+    assert "s.email" in (root / "adapters/postgres_receipts.py").read_text(encoding="utf-8")
+    assert (root / "modules/finance_reports/api/router.py").read_text(encoding="utf-8").count("load_school_identity(c, actor.school_id)") == 3
 
 
 def test_summary_says_which_fee_and_period_it_counts():
     """Owner, 2026-12-09: « le document … ne porte pas le type de frais, par conséquent il peut créer une confusion »."""
-    from edusync.modules.finance_recovery.api.router import summary_scope_line
+    from edusync.modules.finance_recovery.domain.summaries import summary_scope_line
     from edusync.modules.finance_recovery.application import documents as d
     assert summary_scope_line("school", {"fee": "Minerval", "period": "Octobre"}) == "Frais : Minerval · Période : Octobre"
     assert summary_scope_line("school", {}) == "Frais : tous les frais · Période : toute l'année"

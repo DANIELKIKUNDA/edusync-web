@@ -7,6 +7,7 @@ A school therefore never copies a database file: « Sauvegarder maintenant » ex
 re-checks every SHA-256 and every row count, like the Desktop backup test. Restoring stays a platform operation.
 
 The diagnostic copies app/services/diagnostics.py: versions and volumes only — no pupil name, phone number or amount.
+Every read goes through the school profile adapter (`source`, PostgresSchoolProfile): this module builds and checks only.
 """
 from __future__ import annotations
 
@@ -18,8 +19,6 @@ from datetime import date, datetime, timezone
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
-
-from sqlalchemy import text
 
 from edusync import __version__
 
@@ -56,28 +55,16 @@ def _json_default(v: Any) -> Any:
     return str(v)
 
 
-def _rows(conn, table: str, school_id: UUID) -> list[dict[str, Any]] | None:
-    """Rows of one table for this school, or None when the table is absent or not readable (savepoint: the export goes on)."""
-    sp = conn.begin_nested()
-    try:
-        rows = [dict(r) for r in conn.execute(text(f'SELECT * FROM "{table}" WHERE school_id = :sid'), {"sid": str(school_id)}).mappings().all()]
-        sp.commit()
-        return rows
-    except Exception:  # noqa: BLE001 — absent table / column / privilege: reported in the manifest
-        sp.rollback()
-        return None
-
-
-def export_school_data(conn, school_id: UUID, *, generated_by: str | None = None) -> tuple[bytes, dict[str, Any]]:
+def export_school_data(source, school_id: UUID, *, generated_by: str | None = None) -> tuple[bytes, dict[str, Any]]:
     """A ZIP: manifest.json (counts + SHA-256 of every file) and one JSON file per table."""
-    school = conn.execute(text(f"SELECT {IDENTITY_COLUMNS} FROM schools WHERE id = :sid"), {"sid": str(school_id)}).mappings().first()
+    school = source.identity_row(school_id, IDENTITY_COLUMNS)
     if school is None:
         raise LookupError("École introuvable")
     files: dict[str, bytes] = {"data/school.json": json.dumps(dict(school), default=_json_default, ensure_ascii=False, indent=1).encode("utf-8")}
     tables: list[dict[str, Any]] = [{"table": "schools", "file": "data/school.json", "rows": 1}]
     skipped: list[str] = []
     for table in SCHOOL_DATA_TABLES:
-        rows = _rows(conn, table, school_id)
+        rows = source.table_rows(table, school_id)
         if rows is None:
             skipped.append(table)
             continue
@@ -124,47 +111,27 @@ def verify_export(data: bytes) -> dict[str, Any]:
             "skipped_tables": manifest["skipped_tables"], "size_bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
 
 
-def numbering(conn, school_id: UUID) -> dict[str, str]:
+def numbering(source, school_id: UUID) -> dict[str, str]:
     """Next codes, read without consuming them (Desktop « numérotation automatique »). Formats: schooling next_code
     (ELV-00001 / FAM-00001) and finance next_receipt_number (PREFIX-YEAR-000001)."""
-    counters = {r["namespace"]: int(r["current_value"]) for r in conn.execute(text(
-        "SELECT namespace,current_value FROM school_sequence_counters WHERE school_id=:sid"), {"sid": str(school_id)}).mappings()}
+    counters = source.sequence_counters(school_id)
     year = date.today().year
-    receipts = conn.execute(text("SELECT last_number FROM finance_receipt_sequences WHERE school_id=:sid AND year=:y"),
-                            {"sid": str(school_id), "y": year}).scalar_one_or_none() or 0
-    prefix = conn.execute(text("SELECT receipt_prefix FROM school_print_settings WHERE school_id=:sid"), {"sid": str(school_id)}).scalar_one_or_none() or "REC"
+    receipts = source.last_receipt_number(school_id, year) or 0
+    prefix = source.receipt_prefix(school_id) or "REC"
     return {"student": f"ELV-{counters.get('STUDENT', 0) + 1:05d}", "family": f"FAM-{counters.get('FAMILY', 0) + 1:05d}",
             "receipt": f"{prefix.strip().upper()}-{year}-{int(receipts) + 1:06d}"}
 
 
-def _count(conn, table: str, school_id: UUID) -> int | None:
-    sp = conn.begin_nested()
-    try:
-        n = int(conn.execute(text(f'SELECT count(*) FROM "{table}" WHERE school_id=:sid'), {"sid": str(school_id)}).scalar_one())
-        sp.commit()
-        return n
-    except Exception:  # noqa: BLE001
-        sp.rollback()
-        return None
-
-
-def diagnostic(conn, school_id: UUID, *, readiness: dict[str, Any] | None = None, backup: dict[str, Any] | None = None) -> dict[str, Any]:
-    sp = conn.begin_nested()
-    try:
-        schema = conn.execute(text("SELECT max(version) FROM schema_migrations")).scalar_one_or_none()
-        sp.commit()
-    except Exception:  # noqa: BLE001 — the tenant role may not read the migration table
-        sp.rollback()
-        schema = None
-    year = conn.execute(text("SELECT label,status FROM academic_years WHERE school_id=:sid AND status IN ('ACTIVE','PREPARED') ORDER BY (status='ACTIVE') DESC, start_date DESC LIMIT 1"),
-                        {"sid": str(school_id)}).mappings().first()
+def diagnostic(source, school_id: UUID, *, readiness: dict[str, Any] | None = None, backup: dict[str, Any] | None = None) -> dict[str, Any]:
+    schema = source.schema_version()
+    year = source.current_year(school_id)
     return {
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "app_version": __version__, "schema_version": schema,
-        "database": conn.execute(text("SHOW server_version")).scalar_one(),
-        "school_code": conn.execute(text("SELECT code FROM schools WHERE id=:sid"), {"sid": str(school_id)}).scalar_one_or_none(),
+        "database": source.server_version(),
+        "school_code": source.school_code(school_id),
         "academic_year": dict(year) if year else None,
-        "volumes": [{"key": t, "label": label, "count": _count(conn, t, school_id)} for t, label in DIAGNOSTIC_VOLUMES],
+        "volumes": [{"key": t, "label": label, "count": source.table_count(t, school_id)} for t, label in DIAGNOSTIC_VOLUMES],
         "readiness": readiness, "backup": backup,
     }
 

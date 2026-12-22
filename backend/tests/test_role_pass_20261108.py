@@ -60,7 +60,9 @@ def test_money_card_for_executives_and_for_section_leaders_given_the_finances():
 def test_section_leaders_see_their_section_money_never_the_school_cash():
     src = (ROOT / "backend/src/edusync/modules/finance_recovery/api/router.py").read_text(encoding="utf-8")
     block = src.split("def pilotage(", 1)[1]
-    assert "sees_cash='finance.cash.other.read' in actor.permissions" in block and "cash=None" in block
+    assert "sees_cash='finance.cash.other.read' in actor.permissions" in block
+    queries = (ROOT / "backend/src/edusync/modules/finance_recovery/application/queries.py").read_text(encoding="utf-8")
+    assert "cards = None\n        if sees_cash:" in queries
     assert "scopes=actor.scopes_for('finance.recovery.monthly.read')" in block
 
 

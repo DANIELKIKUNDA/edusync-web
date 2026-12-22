@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from base64 import b64encode
 from dataclasses import replace
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from io import BytesIO
 from typing import Any, Literal
 from uuid import UUID, uuid4
@@ -10,19 +10,25 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
 from edusync.adapters.postgres_idempotency import PostgresIdempotencyRepository
-from edusync.adapters.postgres_repositories import PostgresAuditRepository, PostgresOutboxRepository, PostgresSchoolRepository
-from edusync.adapters.postgres_fee_schedules import PostgresFeeScheduleRepository
+from edusync.adapters.postgres_admissions import PostgresAdmissionDesk, PostgresBenefitDesk, PostgresEnrollmentDossiers, PostgresEnrollmentRows
+from edusync.adapters.postgres_repositories import PostgresAuditRepository, PostgresOutboxRepository
 from edusync.adapters.postgres_schooling import PostgresSchoolingRepository
 from edusync.bootstrap.dependencies import get_services, require_school_actor
 from edusync.bootstrap.services import AppServices
 from edusync.modules.audit.domain.audit import AuditRecord
+from edusync.modules.documents.application.letterhead import load_school_identity
 from edusync.modules.documents.application.object_store import archive_generated
+from edusync.modules.schooling.application.benefits import BenefitCommands, BenefitQueries
 from edusync.modules.schooling.application.documents import export_schooling_pdf_bytes, export_schooling_xlsx_bytes, family_directory_pdf, family_directory_xlsx, student_directory_pdf, student_directory_xlsx, student_profile_pdf
+from edusync.modules.schooling.application.dossiers import DossierCommands, DossierQueries
+from edusync.modules.schooling.application.enroll_family import EnrollFamily, EnrollFamilyHandler, admission_pack
+from edusync.modules.schooling.application.family_scope import require_whole_family_scope as _require_whole_family_scope
+from edusync.modules.schooling.application.registers import ENROLL_HEADERS, EnrollmentRegister, family_list_criteria, student_list_criteria
 from edusync.modules.schooling.application.use_cases import SchoolingService
+from edusync.modules.schooling.domain.dossiers import approved_waivers, shown, without_payment_nor_waivers
 from edusync.modules.schooling.domain.models import Guardian, GuardianRole
 from edusync.modules.sync.domain.outbox import OutboxMessage
 from edusync.shared.application.context import ActorContext
@@ -36,6 +42,9 @@ def _need(actor:ActorContext, capability:str)->None:
     try: actor.require(capability)
     except PermissionError as exc: raise HTTPException(status_code=403,detail=str(exc)) from exc
 
+def _need_one(actor:ActorContext, capabilities:tuple[str,...])->None:
+    if not any(c in actor.permissions for c in capabilities):raise HTTPException(status_code=403,detail="Permission refusée")
+
 def _scopes(actor:ActorContext, capability:str)->tuple[tuple[str,str|None],...]:
     scopes=actor.scopes_for(capability)
     return scopes if scopes else (() if capability in actor.permissions else ())
@@ -48,24 +57,6 @@ def _require_schoolwide_parity(actor:ActorContext, capability:str)->None:
     scopes=actor.scopes_for(capability)
     if not any(kind=='SCHOOL' for kind,_ in scopes):
         raise HTTPException(status_code=403,detail='Consultation non disponible pour ce périmètre de section')
-
-def _require_whole_family_scope(repo:PostgresSchoolingRepository,school_id:UUID,
-                                family_id:UUID,scopes:tuple[tuple[str,str|None],...])->None:
-    """Shared-family mutations must not affect children in another section.
-
-    A section director may read the scoped children of a shared household,
-    but changing its common identity or guardians requires SCHOOL scope.
-    """
-    if any(kind=='SCHOOL' for kind,_ in scopes):
-        return
-    visible=repo._visible_ids(school_id,scopes)
-    if visible is None:
-        return
-    all_children={row[0] for row in repo.connection.execute(
-        text("SELECT id FROM students WHERE school_id=:sid AND family_id=:fid"),
-        {"sid":school_id,"fid":family_id}).all()}
-    if not all_children.issubset(visible):
-        raise PermissionError('Foyer partagé avec une autre section : modification réservée au périmètre école')
 
 def _key(value:str|None)->str:
     key=(value or '').strip()
@@ -398,107 +389,44 @@ def family_profile(family_id:UUID,actor:ActorContext=Depends(require_school_acto
 
 @router.get('/enrollment-benefits')
 def enrollment_benefits(family_id:UUID|None=None,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
-    """Desktop preview_family_enrollment: which benefit policies are enabled this year (rate, threshold, limits) and, when
-    the staff-child policy is on, the active staff members a child can be linked to. The beneficiary stays a manual choice.
-
-    Owner request 2026-11-06: the form adapts to each school's policy. With ``family_id`` the answer also gives the
-    family's enrolled children and its current large-family beneficiaries, and each agent's current beneficiaries, so
-    the screen offers a benefit only when the school's rule allows it (the server still refuses anything else)."""
-    if not any(c in actor.permissions for c in ('enrollments.create','enrollments.reenroll')):
-        raise HTTPException(status_code=403,detail="Permission refusée")
+    _need_one(actor,('enrollments.create','enrollments.reenroll'))
     with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
-        repo=PostgresSchoolingRepository(conn);year=repo.active_year(actor.school_id)
-        if not year: return {"large_family":None,"staff_child":None,"staff":[]}
-        from edusync.shared.domain.fee_codes import same_fee
-        fee_types=[(r._mapping['code'],r._mapping['label']) for r in conn.execute(text("SELECT code,label FROM fee_types WHERE school_id=:s ORDER BY code"),{"s":actor.school_id}).all()]
-        label_of=lambda c:next((l for code,l in fee_types if code==c),None) or next((l for code,l in fee_types if same_fee(c,code)),c)
-        def view(p):
-            if not p: return None
-            free,most=int(p.get('free_beneficiaries') or 0),int(p.get('max_beneficiaries') or 0)
-            # Desktop: large family limit = free or max beneficiaries; staff child limit = max or free beneficiaries.
-            limit=(free or most) if p['benefit_type']=='LARGE_FAMILY' else (most or free)
-            codes=[c for c in (p.get('applies_to_fee_codes') or [p.get('applies_to_fee_code')]) if c]
-            return {"min_children":int(p.get('min_children') or 0),"beneficiary_limit":limit,"per_group":bool(p.get('per_group')),
-                    "discount_percent":"100" if free>0 else str(p.get('discount_percent') or 0),"fee_code":p.get('applies_to_fee_code') or 'SCOLARITE',
-                    "fee_codes":codes or ['SCOLARITE'],
-                    # Words for the screen: the school's own fee labels; no code at all means every fee.
-                    "fee_labels":list(dict.fromkeys(label_of(c) for c in codes)) if codes else [],"all_fees":not codes}
-        large=repo.benefit_policy(actor.school_id,year['id'],'LARGE_FAMILY');staff=repo.benefit_policy(actor.school_id,year['id'],'STAFF_CHILD')
-        large_view=view(large)
-        if large_view is not None:
-            large_view["family_enrolled_children"]=repo.count_family_enrolled_children(actor.school_id,family_id,year['id']) if family_id else 0
-            large_view["family_beneficiaries"]=repo.count_benefits(actor.school_id,year['id'],'LARGE_FAMILY',family_id=family_id) if family_id else 0
-        members=[] if not staff else [dict(r._mapping) for r in conn.execute(text("""SELECT m.id,trim(concat_ws(' ',m.last_name,m.middle_name,m.first_name)) AS full_name,m.employee_no,
-              (SELECT count(*) FROM student_benefits b WHERE b.school_id=m.school_id AND b.academic_year_id=:y AND b.kind='STAFF_CHILD'
-                AND b.active AND b.source_reference=m.id::text) AS beneficiaries
-            FROM staff_members m WHERE m.school_id=:s AND m.status='ACTIVE' ORDER BY m.last_name,m.first_name"""),{"s":actor.school_id,"y":year['id']}).all()]
-        # Owner report 2026-11-08: when the choice is not offered, the form says why (never a silent absence).
-        notice=None
-        if large_view is None:
-            other=conn.execute(text("""SELECT p.enabled,y.label,y.id=:y AS this_year FROM school_benefit_policies p JOIN academic_years y ON y.id=p.academic_year_id
-                WHERE p.school_id=:s AND p.benefit_type='LARGE_FAMILY' ORDER BY (y.id=:y) DESC,p.enabled DESC LIMIT 1"""),{"s":actor.school_id,"y":year['id']}).mappings().first()
-            if other and other['this_year']:notice=f"La politique « Famille nombreuse » est désactivée pour {year['label']} (Paramètres → Avantages)."
-            elif other and other['enabled']:notice=f"La politique « Famille nombreuse » est réglée pour {other['label']}, pas pour l’année en cours {year['label']} (Paramètres → Avantages)."
-        return _jsonable({"large_family":large_view,"large_family_notice":notice,"staff_child":view(staff),"staff":members})
+        return _jsonable(BenefitQueries(PostgresBenefitDesk(conn,actor)).for_the_form(family_id))
 
-class _PreviewRollback(Exception):
-    def __init__(self,result):super().__init__('preview');self.result=result
+class _DryRun(Exception):
+    """Leaves the transaction (or the savepoint) with its answer: everything written is rolled back."""
+    def __init__(self,result=None):super().__init__('preview');self.result=result
 
-def _enroll_and_settle(conn,request_actor,actor:ActorContext,body:FamilyEnrollmentBody,*,key:str,waivers:dict[int,dict]|None=None,settle:bool=True):
-    """Atomic enrollment (owner report 2026-11-06): pupils, charges AND payment of the enrollment conditions in one
-    transaction. Any refusal (unpaid conditions, validation, cash closed) rolls the whole family back."""
-    from edusync.modules.schooling.application.admission_settlement import ConditionsNotPaid,basket_lines,conditions_due,fmt_totals
-    from decimal import Decimal as _D
-    cap='enrollments.reenroll' if any(c.student_id for c in body.children) else 'enrollments.create'
-    repo=PostgresSchoolingRepository(conn);svc=SchoolingService(repo,school_id=actor.school_id,actor_user_id=actor.user_id,permitted_scopes=_scopes(actor,cap))
-    children=[x.model_dump(mode='python') for x in body.children]
-    waivers=dict(waivers or {})
-    for i,c in enumerate(children):
-        reason=(c.pop('condition_waiver',None) or '').strip()
-        if reason and i not in waivers:
-            if 'finance.decisions.create' not in actor.permissions:
-                raise PermissionError("La dérogation aux conditions d’inscription est accordée par la direction : enregistrez un dossier en attente pour qu’elle l’accorde.")
-            waivers[i]={'reason':reason,'by':str(actor.user_id),'at':datetime.utcnow().isoformat(timespec='seconds')+'Z'}
-    payload=svc.enroll_family_batch(family_id=body.family_id,household_query=body.household_query,household_confidence=body.household_confidence,primary_guardian=body.primary_guardian.model_dump(mode='python') if body.primary_guardian else None,additional_guardians=[x.model_dump(mode='python') for x in body.additional_guardians],children=children,admission_notes=body.admission_notes)
-    # Desktop generate_charges_for_enrollment: a validated enrollment receives the due charges of its class schedule.
-    fees=PostgresFeeScheduleRepository(conn)
-    payload['charges_created']=sum(fees.generate_charges_for_enrollment(actor.school_id,UUID(str(e)))[0] for e in payload.get('enrollment_ids',[]))
-    due=conditions_due(conn,actor.school_id,[{'index':i,'enrollment_id':e,'child':children[i]} for i,e in enumerate(payload.get('enrollment_ids',[]))],
-                       policy=repo.enrollment_policy(actor.school_id),waivers=waivers)
-    payload['conditions']=due;payload['waivers']=[{'index':i,**w} for i,w in sorted(waivers.items())]
-    if not settle:return payload
-    if due.get('blocked'):raise ConditionsNotPaid(due['blocked_message'])
-    if due['requires_payment']:
-        totals={k:_D(v) for k,v in due['totals'].items()}
-        if body.payment is None:
-            raise ConditionsNotPaid(f"Conditions d’inscription à payer : {fmt_totals(totals)}. Aucun enfant n’a été inscrit : encaissez ces frais à l’étape « Paiement », ou enregistrez un dossier en attente de paiement.")
-        if 'finance.checkout.collect' not in actor.permissions:
-            raise PermissionError("Vous ne pouvez pas encaisser : enregistrez un dossier en attente, le caissier encaissera et inscrira en une seule opération.")
-        from edusync.adapters.postgres_finance_checkout import PostgresFinanceCheckoutRepository
-        basket=PostgresFinanceCheckoutRepository(conn).family_collect(actor.school_id,actor.user_id,actor.membership_id,UUID(payload['family_id']),basket_lines(due),
-                                                                      f'{key}:admission',body.payment.mode,body.payment.reference)
-        paid={}
-        for l in basket.get('lines',[]):paid[l['currency']]=paid.get(l['currency'],_D('0'))+_D(str(l['amount']))
-        if any(paid.get(c,_D('0'))<a for c,a in totals.items()):
-            raise ConditionsNotPaid("Paiement incomplet des conditions d’inscription : aucun enfant n’a été inscrit.")
-        payload['admission_payment']=basket
-    return payload
+def _now_utc()->str:
+    return datetime.utcnow().isoformat(timespec='seconds')+'Z'
+
+def _enroll_capability(body:FamilyEnrollmentBody)->str:
+    return 'enrollments.reenroll' if any(c.student_id for c in body.children) else 'enrollments.create'
+
+def _enroll(conn,actor:ActorContext,body:FamilyEnrollmentBody,*,key:str,waivers:dict[int,dict]|None=None,settle:bool=True)->dict[str,Any]:
+    service=SchoolingService(PostgresSchoolingRepository(conn),school_id=actor.school_id,actor_user_id=actor.user_id,permitted_scopes=_scopes(actor,_enroll_capability(body)))
+    handler=EnrollFamilyHandler(service,PostgresAdmissionDesk(conn,actor),actor.user_id,may_waive='finance.decisions.create' in actor.permissions,may_collect='finance.checkout.collect' in actor.permissions)
+    return handler(EnrollFamily(form=body.model_dump(mode='python'),key=key,at=_now_utc(),waivers=waivers or {},settle=settle))
+
+def _may(actor:ActorContext)->dict[str,bool]:
+    return {'can_collect':'finance.checkout.collect' in actor.permissions,'can_waive':'finance.decisions.create' in actor.permissions}
+
+def _dry_run(services:AppServices,actor:ActorContext,work):
+    """Runs ``work(conn)`` for real, keeps its answer and rolls everything back."""
+    try:
+        with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:raise _DryRun(work(conn))
+    except _DryRun as answer:return _jsonable(answer.result)
+    except Exception as exc:_error(exc)
 
 @router.post('/enrollments/family/preview')
 def preview_family_enrollment(body:FamilyEnrollmentBody,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
     """Dry run of the atomic enrollment: same validations, same charges, same conditions — then everything is rolled
     back. The form shows, child by child with the class, what the school requires now and the family total."""
-    cap='enrollments.reenroll' if any(c.student_id for c in body.children) else 'enrollments.create';_need(actor,cap)
-    try:
-        with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
-            out=_enroll_and_settle(conn,actor,actor,body,key='preview',settle=False)
-            raise _PreviewRollback({'conditions':out['conditions'],'waivers':out['waivers'],'count':out.get('count'),
-                                    'can_collect':'finance.checkout.collect' in actor.permissions,'can_waive':'finance.decisions.create' in actor.permissions})
-    except _PreviewRollback as r:return _jsonable(r.result)
-    except Exception as exc:_error(exc)
-
-class _ClassPreview(Exception):
-    def __init__(self,result):self.result=result
+    _need(actor,_enroll_capability(body))
+    def work(conn):
+        out=_enroll(conn,actor,body,key='preview',settle=False)
+        return {'conditions':out['conditions'],'waivers':out['waivers'],'count':out.get('count'),**_may(actor)}
+    return _dry_run(services,actor,work)
 
 @router.get('/enrollments/offline-admission')
 def offline_admission(actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
@@ -507,117 +435,73 @@ def offline_admission(actor:ActorContext=Depends(require_school_actor),services:
     conditions, missing fees), then rolled back. The device keeps it to show the amounts without network; the server
     re-checks everything when the enrollment is replayed with its Idempotency-Key."""
     _need(actor,'enrollments.create')
-    from datetime import datetime as _dt,timezone as _tz
-    items=[]
-    try:
-        with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
-            repo=PostgresSchoolingRepository(conn);policy=repo.enrollment_policy(actor.school_id)
-            rows=conn.execute(text("""SELECT c.id,c.label FROM school_classes c JOIN academic_years y ON y.id=c.academic_year_id AND y.school_id=c.school_id
-                WHERE c.school_id=:s AND c.enabled AND y.status='ACTIVE' ORDER BY c.label"""),{"s":actor.school_id}).mappings().all()
-            for r in rows:
-                body=FamilyEnrollmentBody(household_confidence='NONE',primary_guardian=GuardianInput(full_name='Copie hors connexion'),
-                                          children=[ChildInput(last_name='HORS',middle_name='CONNEXION',first_name='Calcul',class_id=r['id'],gender='F')])
-                try:
-                    with conn.begin_nested():
-                        due=_enroll_and_settle(conn,actor,actor,body,key='offline-pack',settle=False)['conditions']
-                        raise _ClassPreview(due)
-                except _ClassPreview as p:
-                    c=(p.result.get('children') or [{}])[0]
-                    items.append({'class_id':str(r['id']),'class_label':r['label'],'available':True,
-                                  'items':[{'label':i['label'],'currency':i['currency'],'amount':str(i['amount'])} for i in c.get('items',[])],
-                                  'totals':c.get('totals',{}),'missing':c.get('missing',[]),'configured':bool(c.get('configured'))})
-                except Exception as exc:  # a class that refuses new pupils (closed, full…) is marked, never guessed
-                    items.append({'class_id':str(r['id']),'class_label':r['label'],'available':False,'reason':str(exc)[:240],'items':[],'totals':{},'missing':[],'configured':False})
-            raise _PreviewRollback({'generated_at':_dt.now(_tz.utc).isoformat(),'classes':items,
-                                    'policy':{'conditions_exempt_staff_children':bool(policy.get('conditions_exempt_staff_children')),
-                                              'conditions_exempt_benefit_beneficiaries':bool(policy.get('conditions_exempt_benefit_beneficiaries'))},
-                                    'can_collect':'finance.checkout.collect' in actor.permissions})
-    except _PreviewRollback as r:return _jsonable(r.result)
-    except Exception as exc:_error(exc)
+    def work(conn):
+        def conditions_of(class_id:UUID)->dict[str,Any]:
+            body=FamilyEnrollmentBody(household_confidence='NONE',primary_guardian=GuardianInput(full_name='Copie hors connexion'),
+                                      children=[ChildInput(last_name='HORS',middle_name='CONNEXION',first_name='Calcul',class_id=class_id,gender='F')])
+            try:
+                with conn.begin_nested():raise _DryRun(_enroll(conn,actor,body,key='offline-pack',settle=False)['conditions'])
+            except _DryRun as answer:return answer.result
+        desk=PostgresAdmissionDesk(conn,actor)
+        return {'generated_at':datetime.now(timezone.utc).isoformat(),**admission_pack(desk.open_classes(),desk.policy(),conditions_of),'can_collect':_may(actor)['can_collect']}
+    return _dry_run(services,actor,work)
 
 @router.post('/enrollments/family',status_code=201)
 def enroll_family(body:FamilyEnrollmentBody,response:Response,idempotency_key:str|None=Header(None,alias='Idempotency-Key'),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
-    cap='enrollments.reenroll' if any(c.student_id for c in body.children) else 'enrollments.create';_need(actor,cap);key=_key(idempotency_key)
+    _need(actor,_enroll_capability(body));key=_key(idempotency_key)
     try:
         def action(conn,request_actor):
-            payload=_enroll_and_settle(conn,request_actor,actor,body,key=key)
-            fid=UUID(payload['family_id']);_audit_outbox(conn,request_actor,action='FAMILY_ENROLLMENT_COMPLETED',entity_type='Family',entity_id=fid,new=payload);return 201,payload
+            payload=_enroll(conn,request_actor,body,key=key)
+            _audit_outbox(conn,request_actor,action='FAMILY_ENROLLMENT_COMPLETED',entity_type='Family',entity_id=UUID(payload['family_id']),new=payload);return 201,payload
         result=_mutate(services=services,actor=actor,key=key,operation='SCHOOLING_FAMILY_ENROLLMENT',payload=body.model_dump(mode='json'),action=action);response.status_code=result.status_code;return result.body
     except Exception as exc:_error(exc)
 
 # ---------------------------------------------------------------- dossiers « en attente de paiement » (2026-11-06)
 _DOSSIER_READERS=('enrollments.create','enrollments.reenroll','finance.checkout.collect','finance.decisions.create')
 
-def _dossier_label(body:FamilyEnrollmentBody)->str:
-    if body.primary_guardian:return f"Foyer de {body.primary_guardian.full_name}"[:200]
-    c=body.children[0];return (f"Foyer {c.last_name or ''} {c.middle_name or ''}".strip() if c.last_name else 'Réinscription')[:200]
+def _trail(conn,actor:ActorContext):
+    def write(action:str,entity_type:str,entity_id:UUID,new:dict[str,Any],reason:str|None=None)->None:
+        _audit_outbox(conn,actor,action=action,entity_type=entity_type,entity_id=entity_id,new=new,reason=reason)
+    return write
 
-def _dossier(conn,school_id,dossier_id,*,lock=False):
-    sql=("SELECT * FROM enrollment_dossiers WHERE school_id=:s AND id=:i FOR UPDATE" if lock else "SELECT * FROM enrollment_dossiers WHERE school_id=:s AND id=:i")
-    r=conn.execute(text(sql),{"s":school_id,"i":dossier_id}).mappings().first()
-    if not r:raise LookupError("Dossier d’inscription introuvable")
-    return dict(r)
+def _dossiers(conn,actor:ActorContext)->DossierCommands:
+    return DossierCommands(PostgresEnrollmentDossiers(conn,actor),_trail(conn,actor))
 
-def _dossier_out(d:dict)->dict:
-    return _jsonable({k:d[k] for k in ('id','status','label','children_count','totals','waivers','created_at','completed_at','family_id','cancel_reason','version')}|{'payload':d['payload']})
+def _on_dossier(services:AppServices,actor:ActorContext,work):
+    try:
+        with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
+            return _jsonable(work(_dossiers(conn,replace(actor,correlation_id=uuid4()))))
+    except Exception as exc:_error(exc)
 
 @router.post('/enrollment-dossiers',status_code=201)
 def create_enrollment_dossier(body:FamilyEnrollmentBody,idempotency_key:str|None=Header(None,alias='Idempotency-Key'),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
     """The form is kept without enrolling anybody; it is validated now (dry run) so the cashier only has to collect."""
-    cap='enrollments.reenroll' if any(c.student_id for c in body.children) else 'enrollments.create';_need(actor,cap)
-    data=body.model_dump(mode='json');data['payment']=None
-    requested=[{'index':i,'reason':c.get('condition_waiver'),'requested_by':str(actor.user_id)} for i,c in enumerate(data['children']) if c.get('condition_waiver')]
-    for c in data['children']:c['condition_waiver']=None
-    # The rollback exception must leave the transaction block, otherwise the dry run would be committed (2026-11-07).
+    _need(actor,_enroll_capability(body));form=body.model_dump(mode='json')
+    kept,_=without_payment_nor_waivers(form,actor.user_id)
+    def check(conn):_enroll(conn,actor,FamilyEnrollmentBody.model_validate(kept),key='dossier',settle=False)
+    _dry_run(services,actor,check)
+    # Offline (owner, 2026-11-08): a dossier recorded without network is replayed with its Idempotency-Key — the same
+    # key gives the same dossier, never a second one.
+    if not idempotency_key:return _on_dossier(services,actor,lambda dossiers:dossiers.create(form,actor.user_id))
     try:
-        with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
-            _enroll_and_settle(conn,actor,actor,FamilyEnrollmentBody.model_validate(data),key='dossier',settle=False);raise _PreviewRollback(None)
-    except _PreviewRollback:pass
-    except Exception as exc:_error(exc)
-    def action(conn,request_actor):
-        year=PostgresSchoolingRepository(conn).active_year(actor.school_id)
-        if not year:raise ValueError("Aucune année scolaire active")
-        import json as _json
-        r=conn.execute(text("""INSERT INTO enrollment_dossiers(school_id,academic_year_id,label,children_count,payload,waivers,created_by)
-            VALUES(:s,:y,:l,:n,CAST(:p AS jsonb),CAST(:w AS jsonb),:u) RETURNING *"""),{"s":actor.school_id,"y":year['id'],"l":_dossier_label(body),"n":len(body.children),
-            "p":_json.dumps(data),"w":_json.dumps([{**w,'status':'REQUESTED'} for w in requested]),"u":actor.user_id}).mappings().first()
-        _audit_outbox(conn,replace(actor,correlation_id=uuid4()),action='ENROLLMENT_DOSSIER_CREATED',entity_type='EnrollmentDossier',entity_id=r['id'],new={'label':r['label'],'children':len(body.children)})
-        if requested:
-            from edusync.modules.alerts.application.school_alerts import waiver_requested
-            names=[' '.join(x for x in (body.children[w['index']].last_name,body.children[w['index']].first_name) if x) or f"enfant {w['index']+1}" for w in requested]
-            waiver_requested(conn,school_id=actor.school_id,dossier_label=r['label'],child_names=names,dossier_id=r['id'],actor_user_id=actor.user_id)
-        return 201,_jsonable(_dossier_out(dict(r)))
-    try:
-        # Offline (owner, 2026-11-08): a dossier recorded without network is replayed with its Idempotency-Key — the same
-        # key gives the same dossier, never a second one.
-        if idempotency_key:
-            return _mutate(services=services,actor=actor,key=_key(idempotency_key),operation='SCHOOLING_ENROLLMENT_DOSSIER',payload=body.model_dump(mode='json'),action=action).body
-        with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
-            return action(conn,actor)[1]
+        return _mutate(services=services,actor=actor,key=_key(idempotency_key),operation='SCHOOLING_ENROLLMENT_DOSSIER',payload=form,
+                       action=lambda conn,request_actor:(201,_jsonable(_dossiers(conn,request_actor).create(form,actor.user_id)))).body
     except Exception as exc:_error(exc)
 
 @router.get('/enrollment-dossiers')
 def list_enrollment_dossiers(status:Literal['PENDING','COMPLETED','CANCELLED']='PENDING',actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
-    if not any(c in actor.permissions for c in _DOSSIER_READERS):raise HTTPException(status_code=403,detail="Permission refusée")
+    _need_one(actor,_DOSSIER_READERS)
     with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
-        rows=conn.execute(text("SELECT * FROM enrollment_dossiers WHERE school_id=:s AND status=:st ORDER BY created_at DESC LIMIT 200"),{"s":actor.school_id,"st":status}).mappings().all()
-        return {"items":[_dossier_out(dict(r)) for r in rows]}
-
-def _approved_waivers(d:dict)->dict[int,dict]:
-    return {int(w['index']):w for w in (d.get('waivers') or []) if w.get('status')=='APPROVED'}
+        return {"items":_jsonable(DossierQueries(PostgresEnrollmentDossiers(conn,actor)).listed(status))}
 
 @router.get('/enrollment-dossiers/{dossier_id}/preview')
 def preview_enrollment_dossier(dossier_id:UUID,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
-    if not any(c in actor.permissions for c in _DOSSIER_READERS):raise HTTPException(status_code=403,detail="Permission refusée")
-    try:
-        with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
-            d=_dossier(conn,actor.school_id,dossier_id)
-            body=FamilyEnrollmentBody.model_validate(d['payload'])
-            out=_enroll_and_settle(conn,actor,actor,body,key='preview',waivers=_approved_waivers(d),settle=False)
-            raise _PreviewRollback({'dossier':_dossier_out(d),'conditions':out['conditions'],'can_collect':'finance.checkout.collect' in actor.permissions,
-                                    'can_waive':'finance.decisions.create' in actor.permissions})
-    except _PreviewRollback as r:return _jsonable(r.result)
-    except Exception as exc:_error(exc)
+    _need_one(actor,_DOSSIER_READERS)
+    def work(conn):
+        dossier=DossierQueries(PostgresEnrollmentDossiers(conn,actor)).get(dossier_id)
+        out=_enroll(conn,actor,FamilyEnrollmentBody.model_validate(dossier['payload']),key='preview',waivers=approved_waivers(dossier),settle=False)
+        return {'dossier':shown(dossier),'conditions':out['conditions'],**_may(actor)}
+    return _dry_run(services,actor,work)
 
 class DossierWaiver(BaseModel):
     index:int=Field(ge=0,le=19)
@@ -626,23 +510,8 @@ class DossierWaiver(BaseModel):
 
 @router.post('/enrollment-dossiers/{dossier_id}/waivers')
 def set_dossier_waiver(dossier_id:UUID,body:DossierWaiver,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
-    """Direction waiver of the enrollment conditions for one child of a pending dossier (reason, author, date)."""
     _need(actor,'finance.decisions.create')
-    try:
-        with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
-            d=_dossier(conn,actor.school_id,dossier_id,lock=True)
-            if d['status']!='PENDING':raise ValueError("Ce dossier n’est plus en attente")
-            if d['version']!=body.expected_version:raise OptimisticConcurrencyError("Dossier modifié par une autre session ; rechargez")
-            if body.index>=d['children_count']:raise ValueError("Enfant introuvable dans ce dossier")
-            waivers=[w for w in (d['waivers'] or []) if int(w['index'])!=body.index]
-            if body.reason:waivers.append({'index':body.index,'reason':body.reason.strip(),'status':'APPROVED','by':str(actor.user_id),'at':datetime.utcnow().isoformat(timespec='seconds')+'Z'})
-            import json as _json
-            r=conn.execute(text("UPDATE enrollment_dossiers SET waivers=CAST(:w AS jsonb),version=version+1,updated_at=now() WHERE id=:i RETURNING *"),
-                           {"w":_json.dumps(sorted(waivers,key=lambda w:int(w['index']))),"i":dossier_id}).mappings().first()
-            _audit_outbox(conn,replace(actor,correlation_id=uuid4()),action='ENROLLMENT_CONDITION_WAIVER' if body.reason else 'ENROLLMENT_CONDITION_WAIVER_REMOVED',entity_type='EnrollmentDossier',entity_id=dossier_id,
-                          new={'index':body.index,'reason':body.reason},reason=body.reason)
-            return _dossier_out(dict(r))
-    except Exception as exc:_error(exc)
+    return _on_dossier(services,actor,lambda dossiers:dossiers.decide_waiver(dossier_id,body.expected_version,body.index,body.reason,actor.user_id,_now_utc()))
 
 class DossierComplete(BaseModel):
     payment:AdmissionPayment|None=None
@@ -652,19 +521,13 @@ class DossierComplete(BaseModel):
 def complete_enrollment_dossier(dossier_id:UUID,body:DossierComplete,response:Response,idempotency_key:str|None=Header(None,alias='Idempotency-Key'),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
     """Cashier: collect the conditions and enroll the dossier's children in ONE transaction (all or nothing)."""
     key=_key(idempotency_key)
+    def action(conn,request_actor):
+        def enroll(form,waivers):
+            enrollment=FamilyEnrollmentBody.model_validate({**form,'payment':body.payment.model_dump() if body.payment else None})
+            _need(actor,_enroll_capability(enrollment))
+            return _enroll(conn,request_actor,enrollment,key=key,waivers=waivers)
+        return 201,_dossiers(conn,request_actor).complete(dossier_id,body.expected_version,enroll)
     try:
-        def action(conn,request_actor):
-            d=_dossier(conn,actor.school_id,dossier_id,lock=True)
-            if d['status']!='PENDING':raise ValueError("Ce dossier n’est plus en attente : il a déjà été inscrit ou annulé")
-            if d['version']!=body.expected_version:raise OptimisticConcurrencyError("Dossier modifié par une autre session ; rechargez")
-            enroll=FamilyEnrollmentBody.model_validate({**d['payload'],'payment':body.payment.model_dump() if body.payment else None})
-            _need(actor,'enrollments.reenroll' if any(c.student_id for c in enroll.children) else 'enrollments.create')
-            payload=_enroll_and_settle(conn,request_actor,actor,enroll,key=key,waivers=_approved_waivers(d))
-            conn.execute(text("""UPDATE enrollment_dossiers SET status='COMPLETED',completed_by=:u,completed_at=now(),family_id=:f,version=version+1,updated_at=now()
-                WHERE id=:i"""),{"u":actor.user_id,"f":payload['family_id'],"i":dossier_id})
-            payload['dossier_id']=str(dossier_id)
-            _audit_outbox(conn,request_actor,action='FAMILY_ENROLLMENT_COMPLETED',entity_type='Family',entity_id=UUID(payload['family_id']),new=payload)
-            return 201,payload
         result=_mutate(services=services,actor=actor,key=key,operation='SCHOOLING_DOSSIER_COMPLETION',payload={'dossier':str(dossier_id),**body.model_dump(mode='json')},action=action)
         response.status_code=result.status_code;return result.body
     except Exception as exc:_error(exc)
@@ -675,17 +538,8 @@ class DossierCancel(BaseModel):
 
 @router.post('/enrollment-dossiers/{dossier_id}/cancel')
 def cancel_enrollment_dossier(dossier_id:UUID,body:DossierCancel,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
-    if not any(c in actor.permissions for c in ('enrollments.create','enrollments.reenroll','finance.checkout.collect')):raise HTTPException(status_code=403,detail="Permission refusée")
-    try:
-        with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
-            d=_dossier(conn,actor.school_id,dossier_id,lock=True)
-            if d['status']!='PENDING':raise ValueError("Ce dossier n’est plus en attente")
-            if d['version']!=body.expected_version:raise OptimisticConcurrencyError("Dossier modifié par une autre session ; rechargez")
-            r=conn.execute(text("""UPDATE enrollment_dossiers SET status='CANCELLED',cancelled_by=:u,cancelled_at=now(),cancel_reason=:r,version=version+1,updated_at=now()
-                WHERE id=:i RETURNING *"""),{"u":actor.user_id,"r":body.reason.strip(),"i":dossier_id}).mappings().first()
-            _audit_outbox(conn,replace(actor,correlation_id=uuid4()),action='ENROLLMENT_DOSSIER_CANCELLED',entity_type='EnrollmentDossier',entity_id=dossier_id,new={'reason':body.reason},reason=body.reason)
-            return _dossier_out(dict(r))
-    except Exception as exc:_error(exc)
+    _need_one(actor,('enrollments.create','enrollments.reenroll','finance.checkout.collect'))
+    return _on_dossier(services,actor,lambda dossiers:dossiers.cancel(dossier_id,body.expected_version,body.reason))
 
 @router.patch('/students/{student_id}')
 def patch_student(student_id:UUID,body:StudentPatch,if_match:str|None=Header(None,alias='If-Match'),idempotency_key:str|None=Header(None,alias='Idempotency-Key'),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
@@ -789,36 +643,15 @@ def remove_guardian(family_id:UUID,guardian_id:UUID,idempotency_key:str|None=Hea
     except Exception as exc:_error(exc)
 
 def _school_identity(conn,school_id:UUID)->dict[str,Any]:
-    school=PostgresSchoolRepository(conn).get(school_id)
-    if not school:return {'name':'École'}
-    logo_key=conn.execute(text("SELECT logo_object_key FROM school_branding WHERE school_id=:sid"),{'sid':str(school_id)}).scalar_one_or_none()
-    from edusync.modules.documents.application.identity import apply_document_preferences   # motto, signatory, logo choice
-    return apply_document_preferences(conn,{'id':str(school_id),'name':school.name,'logo_object_key':logo_key,'email':school.email,'phone':school.phone,'address':school.address,'city':school.city,'province':school.province})
+    return load_school_identity(conn,school_id)
 
 def _printed_identity(school:dict[str,Any])->dict[str,Any]:
     # Offline lists are drawn in the browser (owner, 2026-12-08): same letterhead text as the server PDFs, no storage key.
     return {k:school.get(k) for k in ('name','address','city','province','phone','email','motto')}
 
-def _school_name(conn,school_id:UUID)->str:
-    return _school_identity(conn,school_id).get('name') or 'École'
-
-def _export_filters(repo:PostgresSchoolingRepository,*,q:str|None,academic_year_id:UUID|None,section_id:UUID|None,class_id:UUID|None,status:str|None,gender:str|None,all_years:bool)->list[str]:
-    if all_years: year_label='Tout l’historique'
-    elif academic_year_id:
-        y=repo.connection.execute(text('SELECT label FROM academic_years WHERE school_id=:sid AND id=:id'),{'sid':repo.connection.execute(text('SELECT current_setting(\'app.current_school_id\', true)')).scalar_one_or_none(),'id':academic_year_id}).first()
-        year_label=str(y[0]) if y else 'Année sélectionnée'
-    else:
-        year=repo.active_year(UUID(str(repo.connection.execute(text("SELECT current_setting('app.current_school_id', true)")).scalar_one()))) if repo.connection.execute(text("SELECT current_setting('app.current_school_id', true)")).scalar_one_or_none() else None
-        year_label=str((year or {}).get('label') or 'Année active')
-    out=[f'Année : {year_label}']
-    if section_id: out.append('Section : sélectionnée')
-    else: out.append('Section : Toutes')
-    if class_id: out.append('Classe : sélectionnée')
-    else: out.append('Classe : Toutes')
-    out.append(f'Statut : {status or "Tous"}')
-    out.append(f'Sexe : {gender or "M/F"}')
-    if q: out.append(f'Recherche : {q}')
-    return out
+def _year_label(repo:PostgresSchoolingRepository,school_id:UUID,academic_year_id:UUID|None)->str|None:
+    year=repo.active_year(school_id) if academic_year_id is None else repo.year(school_id,academic_year_id)
+    return (year or {}).get('label')
 
 STUDENT_KIND_FR={'NEW':'Nouvelles inscriptions','REENROLLMENT':'Réinscriptions','STAFF_CHILD':'Enfants d’agents','MOVED':'Abandons et transferts','TO_COMPLETE':'Dossiers à compléter'}
 
@@ -827,14 +660,8 @@ def export_students_pdf(q:str|None=None,academic_year_id:UUID|None=None,section_
     _need(actor,'students.directory.export');scopes=_scopes(actor,'students.directory.export')
     with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
         repo=PostgresSchoolingRepository(conn);rows=repo.list_students(actor.school_id,scopes=scopes,q=q,class_id=class_id,section_id=section_id,academic_year_id=academic_year_id,gender=gender,status=status,all_years=all_years,option_id=option_id,kind=kind,limit=1000,offset=0)
-        filters=[]
-        if all_years: filters.append('Périmètre : tout l’historique')
-        else:
-            year=repo.active_year(actor.school_id) if academic_year_id is None else conn.execute(text('SELECT label FROM academic_years WHERE school_id=:sid AND id=:id'),{'sid':actor.school_id,'id':academic_year_id}).mappings().first()
-            filters.append(f"Année : {(year or {}).get('label','Année sélectionnée')}")
-        filters += [f"Section : {'sélectionnée' if section_id else 'Toutes'}",f"Classe : {'sélectionnée' if class_id else 'Toutes'}",f"Option : {'sélectionnée' if option_id else 'Toutes'}",f"Statut : {status or 'Tous'}",f"Sexe : {gender or 'M/F'}"]
-        if kind:filters.append(f'Liste : {STUDENT_KIND_FR[kind]}')
-        if q:filters.append(f'Recherche : {q}')
+        filters=student_list_criteria(None if all_years else _year_label(repo,actor.school_id,academic_year_id),all_years=all_years,section_id=section_id,class_id=class_id,
+                                      option_id=option_id,status=status,gender=gender,kind_label=STUDENT_KIND_FR[kind] if kind else None,q=q)
         data=student_directory_pdf(school=_school_identity(conn,actor.school_id),rows=rows,filters=filters)
         archive_generated(conn,actor,data=data,fmt='PDF',required_capability='students.directory.export',document_code='students.directory',title='Annuaire des élèves',file_name='annuaire_eleves.pdf',academic_year_id=academic_year_id if 'students.directory'!='students.profile' else None)
     return StreamingResponse(BytesIO(data),media_type='application/pdf',headers={'Content-Disposition':'inline; filename="annuaire_eleves.pdf"'})
@@ -844,57 +671,17 @@ def export_students_xlsx(q:str|None=None,academic_year_id:UUID|None=None,section
     _need(actor,'students.directory.export');scopes=_scopes(actor,'students.directory.export')
     with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
         repo=PostgresSchoolingRepository(conn);rows=repo.list_students(actor.school_id,scopes=scopes,q=q,class_id=class_id,section_id=section_id,academic_year_id=academic_year_id,gender=gender,status=status,all_years=all_years,option_id=option_id,kind=kind,limit=1000,offset=0)
-        filters=[]
-        if all_years:filters.append('Périmètre : tout l’historique')
-        else:
-            year=repo.active_year(actor.school_id) if academic_year_id is None else conn.execute(text('SELECT label FROM academic_years WHERE school_id=:sid AND id=:id'),{'sid':actor.school_id,'id':academic_year_id}).mappings().first()
-            filters.append(f"Année : {(year or {}).get('label','Année sélectionnée')}")
-        filters += [f"Section : {'sélectionnée' if section_id else 'Toutes'}",f"Classe : {'sélectionnée' if class_id else 'Toutes'}",f"Option : {'sélectionnée' if option_id else 'Toutes'}",f"Statut : {status or 'Tous'}",f"Sexe : {gender or 'M/F'}"]
-        if kind:filters.append(f'Liste : {STUDENT_KIND_FR[kind]}')
-        if q:filters.append(f'Recherche : {q}')
+        filters=student_list_criteria(None if all_years else _year_label(repo,actor.school_id,academic_year_id),all_years=all_years,section_id=section_id,class_id=class_id,
+                                      option_id=option_id,status=status,gender=gender,kind_label=STUDENT_KIND_FR[kind] if kind else None,q=q)
         data=student_directory_xlsx(school=_school_identity(conn,actor.school_id),rows=rows,filters=filters)
         archive_generated(conn,actor,data=data,fmt='XLSX',required_capability='students.directory.export',document_code='students.directory',title='Annuaire des élèves',file_name='annuaire_eleves.xlsx',academic_year_id=academic_year_id if 'students.directory'!='students.profile' else None)
     return StreamingResponse(BytesIO(data),media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',headers={'Content-Disposition':'attachment; filename="annuaire_eleves.xlsx"'})
 
 # Register of enrollments (owner decision 2026-10-30): one business capability for PDF / Excel / print (aliases), the
 # section scope applied IN the SQL query, archived like every official export. Read only.
-_ENROLL_KIND = {'NEW': 'Nouvelle', 'REENROLLMENT': 'Réinscription', 'TRANSFER_IN': 'Transfert entrant'}
-_ENROLL_STATUS = {'DRAFT': 'Brouillon', 'VALIDATED': 'Validée', 'CANCELLED': 'Annulée', 'COMPLETED': 'Terminée'}
-_ENROLL_HEADERS = ['Matricule', 'Élève', 'Sexe', 'Classe', 'Section', 'Option', 'Type', "Date d'inscription", 'Statut']
-
-
-def _enrollment_register(conn, actor, academic_year_id, section_id, class_id, status, *, offline_copy=False):
-    scopes = _scopes(actor, 'enrollments.export')
-    params = {'sid': str(actor.school_id), 'y': str(academic_year_id) if academic_year_id else None,
-              'sec': str(section_id) if section_id else None, 'cls': str(class_id) if class_id else None, 'st': status}
-    scope_sql = 'TRUE'
-    if scopes and not any(t == 'SCHOOL' for t, _ in scopes):
-        params['secs'] = sorted({str(v).upper() for t, v in scopes if t == 'SECTION' and v})
-        params['clss'] = sorted({str(v).upper() for t, v in scopes if t == 'CLASS' and v})
-        if not params['secs'] and not params['clss']:
-            raise HTTPException(status_code=403, detail='Périmètre d’export absent')
-        scope_sql = '(upper(ss.code)=ANY(:secs) OR upper(sc.code)=ANY(:clss))'
-    rows = conn.execute(text("""SELECT s.matricule, concat_ws(' ', s.last_name, s.middle_name, s.first_name) AS student, s.gender,
-            sc.label AS class_label, ss.label AS section_label, o.label AS option_label, e.enrollment_kind, e.enrolled_on, e.status, y.label AS year_label, ss.id AS section_id, sc.id AS class_id
-        FROM enrollments e
-        JOIN students s ON s.id=e.student_id AND s.school_id=e.school_id
-        JOIN school_classes sc ON sc.id=e.class_id AND sc.school_id=e.school_id
-        JOIN school_sections ss ON ss.id=sc.section_id AND ss.school_id=sc.school_id
-        LEFT JOIN school_options o ON o.id=sc.option_id AND o.school_id=sc.school_id
-        JOIN academic_years y ON y.id=e.academic_year_id AND y.school_id=e.school_id
-        WHERE e.school_id=:sid AND ((CAST(:y AS uuid) IS NULL AND y.status='ACTIVE') OR e.academic_year_id=CAST(:y AS uuid))
-          AND (CAST(:sec AS uuid) IS NULL OR ss.id=CAST(:sec AS uuid)) AND (CAST(:cls AS uuid) IS NULL OR sc.id=CAST(:cls AS uuid))
-          AND (CAST(:st AS text) IS NULL OR e.status=CAST(:st AS text)) AND """ + scope_sql + """
-        ORDER BY ss.label, sc.label, s.last_name, s.first_name LIMIT 5000"""), params).mappings().all()
-    year = rows[0]['year_label'] if rows else None
-    filters = [f"Année : {year or 'année active'}", f"Section : {'sélectionnée' if section_id else 'Toutes (de votre périmètre)'}",
-               f"Classe : {'sélectionnée' if class_id else 'Toutes'}", f"Statut : {_ENROLL_STATUS.get(status, 'Tous') if status else 'Tous'}"]
-    table = [[r['matricule'], r['student'], r['gender'] or '', r['class_label'], r['section_label'], r['option_label'] or '',
-              _ENROLL_KIND.get(r['enrollment_kind'], r['enrollment_kind'] or ''), r['enrolled_on'].strftime('%d/%m/%Y') if r['enrolled_on'] else '',
-              _ENROLL_STATUS.get(r['status'], r['status'])] for r in rows]
-    if offline_copy:
-        return [{'section_id': str(r['section_id']), 'class_id': str(r['class_id']), 'cells': cells} for r, cells in zip(rows, table)]
-    return filters, table
+def _enrollment_register(conn,actor:ActorContext)->EnrollmentRegister:
+    try:return EnrollmentRegister.within(PostgresEnrollmentRows(conn,actor),_scopes(actor,'enrollments.export'))
+    except PermissionError as exc:_error(exc)
 
 
 @router.get('/enrollment-register/offline-copy')
@@ -903,7 +690,7 @@ def offline_enrollment_register(academic_year_id: UUID | None = None, section_id
                                 services: AppServices = Depends(get_services)):
     _need(actor, 'enrollments.export')
     with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
-        rows = _enrollment_register(conn, actor, academic_year_id, section_id, class_id, None, offline_copy=True)
+        rows = _enrollment_register(conn, actor).for_the_device(academic_year_id, section_id, class_id)
         identity = _school_identity(conn, actor.school_id)
         return {'items': rows, 'school_name': identity.get('name'), 'school': _printed_identity(identity)}
 
@@ -912,8 +699,8 @@ def offline_enrollment_register(academic_year_id: UUID | None = None, section_id
 def export_enrollments_pdf(academic_year_id:UUID|None=None,section_id:UUID|None=None,class_id:UUID|None=None,status:Literal['DRAFT','VALIDATED','CANCELLED','COMPLETED']|None=None,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
     _need(actor,'enrollments.export')
     with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
-        filters,table=_enrollment_register(conn,actor,academic_year_id,section_id,class_id,status)
-        data=export_schooling_pdf_bytes(school=_school_identity(conn,actor.school_id),title='Registre des inscriptions',filters=filters,headers=_ENROLL_HEADERS,rows=table)
+        filters,table=_enrollment_register(conn,actor).printed(academic_year_id,section_id,class_id,status)
+        data=export_schooling_pdf_bytes(school=_school_identity(conn,actor.school_id),title='Registre des inscriptions',filters=filters,headers=ENROLL_HEADERS,rows=table)
         archive_generated(conn,actor,data=data,fmt='PDF',required_capability='enrollments.export',document_code='enrollments.register',title='Registre des inscriptions',file_name='registre_inscriptions.pdf',academic_year_id=academic_year_id)
     return StreamingResponse(BytesIO(data),media_type='application/pdf',headers={'Content-Disposition':'inline; filename="registre_inscriptions.pdf"'})
 
@@ -921,8 +708,8 @@ def export_enrollments_pdf(academic_year_id:UUID|None=None,section_id:UUID|None=
 def export_enrollments_xlsx(academic_year_id:UUID|None=None,section_id:UUID|None=None,class_id:UUID|None=None,status:Literal['DRAFT','VALIDATED','CANCELLED','COMPLETED']|None=None,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
     _need(actor,'enrollments.export')
     with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
-        filters,table=_enrollment_register(conn,actor,academic_year_id,section_id,class_id,status)
-        data=export_schooling_xlsx_bytes(school=_school_identity(conn,actor.school_id),title='Registre des inscriptions',filters=filters,headers=_ENROLL_HEADERS,rows=table)
+        filters,table=_enrollment_register(conn,actor).printed(academic_year_id,section_id,class_id,status)
+        data=export_schooling_xlsx_bytes(school=_school_identity(conn,actor.school_id),title='Registre des inscriptions',filters=filters,headers=ENROLL_HEADERS,rows=table)
         archive_generated(conn,actor,data=data,fmt='XLSX',required_capability='enrollments.export',document_code='enrollments.register',title='Registre des inscriptions',file_name='registre_inscriptions.xlsx',academic_year_id=academic_year_id)
     return StreamingResponse(BytesIO(data),media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',headers={'Content-Disposition':'attachment; filename="registre_inscriptions.xlsx"'})
 
@@ -931,10 +718,7 @@ def export_families_pdf(q:str|None=None,academic_year_id:UUID|None=None,enrolled
     _need(actor,'families.directory.export');scopes=_scopes(actor,'families.directory.export')
     with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
         repo=PostgresSchoolingRepository(conn);rows=repo.list_families(actor.school_id,scopes=scopes,q=q,contact_status=contact_status,academic_year_id=academic_year_id,enrolled_only=enrolled_only,limit=1000,offset=0)
-        year=repo.active_year(actor.school_id) if academic_year_id is None else conn.execute(text('SELECT label FROM academic_years WHERE school_id=:sid AND id=:id'),{'sid':actor.school_id,'id':academic_year_id}).mappings().first()
-        filters=[f"Année : {(year or {}).get('label','Année sélectionnée')}",'Inscrits dans l’année consultée' if enrolled_only else 'Répertoire global']
-        if contact_status:filters.append('Contacts à compléter' if contact_status=='TO_COMPLETE' else 'Contacts complets')
-        if q:filters.append(f'Recherche : {q}')
+        filters=family_list_criteria(_year_label(repo,actor.school_id,academic_year_id),enrolled_only=enrolled_only,contact_status=contact_status,q=q)
         data=family_directory_pdf(school=_school_identity(conn,actor.school_id),rows=rows,filters=filters)
         archive_generated(conn,actor,data=data,fmt='PDF',required_capability='families.directory.export',document_code='families.directory',title='Répertoire des familles',file_name='repertoire_familles.pdf',academic_year_id=academic_year_id if 'families.directory'!='students.profile' else None)
     return StreamingResponse(BytesIO(data),media_type='application/pdf',headers={'Content-Disposition':'inline; filename="repertoire_familles.pdf"'})
@@ -944,10 +728,7 @@ def export_families_xlsx(q:str|None=None,academic_year_id:UUID|None=None,enrolle
     _need(actor,'families.directory.export');scopes=_scopes(actor,'families.directory.export')
     with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
         repo=PostgresSchoolingRepository(conn);rows=repo.list_families(actor.school_id,scopes=scopes,q=q,contact_status=contact_status,academic_year_id=academic_year_id,enrolled_only=enrolled_only,limit=1000,offset=0)
-        year=repo.active_year(actor.school_id) if academic_year_id is None else conn.execute(text('SELECT label FROM academic_years WHERE school_id=:sid AND id=:id'),{'sid':actor.school_id,'id':academic_year_id}).mappings().first()
-        filters=[f"Année : {(year or {}).get('label','Année sélectionnée')}",'Inscrits dans l’année consultée' if enrolled_only else 'Répertoire global']
-        if contact_status:filters.append('Contacts à compléter' if contact_status=='TO_COMPLETE' else 'Contacts complets')
-        if q:filters.append(f'Recherche : {q}')
+        filters=family_list_criteria(_year_label(repo,actor.school_id,academic_year_id),enrolled_only=enrolled_only,contact_status=contact_status,q=q)
         data=family_directory_xlsx(school=_school_identity(conn,actor.school_id),rows=rows,filters=filters)
         archive_generated(conn,actor,data=data,fmt='XLSX',required_capability='families.directory.export',document_code='families.directory',title='Répertoire des familles',file_name='repertoire_familles.xlsx',academic_year_id=academic_year_id if 'families.directory'!='students.profile' else None)
     return StreamingResponse(BytesIO(data),media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',headers={'Content-Disposition':'attachment; filename="repertoire_familles.xlsx"'})
@@ -981,12 +762,11 @@ class StudentBenefitEndBody(BaseModel):
 def grant_student_benefit(student_id:UUID,body:StudentBenefitBody,idempotency_key:str|None=Header(None,alias='Idempotency-Key'),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
     """Avantage (Famille nombreuse, Enfant d'agent) pour un élève DÉJÀ inscrit (propriétaire, 29/11/2026) : mêmes règles qu'à
     l'inscription ; seules les échéances pas encore payées reçoivent la remise."""
-    from edusync.modules.schooling.application import benefits_after_enrollment as B
     _need(actor,'finance.decisions.create');scopes=_scopes(actor,'finance.decisions.create');key=_key(idempotency_key)
     try:
         def action(conn,request_actor):
             if not PostgresSchoolingRepository(conn).get_student(actor.school_id,student_id,scopes=scopes): raise LookupError('Élève introuvable dans votre périmètre')
-            payload=_benefit_json(B.grant(conn,actor.school_id,student_id,body.kind,body.reason))
+            payload=_benefit_json(BenefitCommands(PostgresBenefitDesk(conn,actor)).grant(student_id,body.kind,body.reason))
             _audit_outbox(conn,request_actor,action='STUDENT_BENEFIT_GRANTED',entity_type='Student',entity_id=student_id,new=payload,reason=body.reason);return 201,payload
         return _mutate(services=services,actor=actor,key=key,operation='SCHOOLING_GRANT_BENEFIT',payload={**body.model_dump(mode='json'),'id':str(student_id)},action=action).body
     except Exception as exc:_error(exc)
@@ -994,12 +774,11 @@ def grant_student_benefit(student_id:UUID,body:StudentBenefitBody,idempotency_ke
 @router.post('/students/{student_id}/benefits/{kind}/end')
 def end_student_benefit(student_id:UUID,kind:Literal['LARGE_FAMILY','STAFF_CHILD'],body:StudentBenefitEndBody,idempotency_key:str|None=Header(None,alias='Idempotency-Key'),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
     """Retirer l'avantage : désactivé (jamais supprimé), les échéances pas encore payées reviennent au plein tarif."""
-    from edusync.modules.schooling.application import benefits_after_enrollment as B
     _need(actor,'finance.decisions.create');scopes=_scopes(actor,'finance.decisions.create');key=_key(idempotency_key)
     try:
         def action(conn,request_actor):
             if not PostgresSchoolingRepository(conn).get_student(actor.school_id,student_id,scopes=scopes): raise LookupError('Élève introuvable dans votre périmètre')
-            payload=_benefit_json(B.end(conn,actor.school_id,student_id,kind,body.reason))
+            payload=_benefit_json(BenefitCommands(PostgresBenefitDesk(conn,actor)).end(student_id,kind,body.reason))
             _audit_outbox(conn,request_actor,action='STUDENT_BENEFIT_ENDED',entity_type='Student',entity_id=student_id,new=payload,reason=body.reason);return 200,payload
         return _mutate(services=services,actor=actor,key=key,operation='SCHOOLING_END_BENEFIT',payload={**body.model_dump(mode='json'),'id':str(student_id),'kind':kind},action=action).body
     except Exception as exc:_error(exc)
@@ -1010,9 +789,4 @@ def student_benefits(student_id:UUID,actor:ActorContext=Depends(require_school_a
     _need(actor,'students.read');scopes=_scopes(actor,'students.read')
     with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
         if not PostgresSchoolingRepository(conn).get_student(actor.school_id,student_id,scopes=scopes): raise HTTPException(status_code=404,detail='Élève introuvable dans votre périmètre')
-        items=[dict(r) for r in conn.execute(text("""SELECT b.kind,b.configured_percent,b.notes,b.updated_at FROM student_benefits b
-            JOIN academic_years y ON y.id=b.academic_year_id AND y.status='ACTIVE' WHERE b.school_id=:s AND b.student_id=:st AND b.active ORDER BY b.kind"""),
-            {'s':actor.school_id,'st':student_id}).mappings().all()]
-        enabled=list(conn.execute(text("""SELECT p.benefit_type FROM school_benefit_policies p JOIN academic_years y ON y.id=p.academic_year_id AND y.status='ACTIVE'
-            WHERE p.school_id=:s AND p.enabled AND p.benefit_type IN ('LARGE_FAMILY','STAFF_CHILD') ORDER BY 1"""),{'s':actor.school_id}).scalars().all())
-    return _benefit_json({'items':items,'enabled':enabled})
+        return _benefit_json(BenefitQueries(PostgresBenefitDesk(conn,actor)).of_student(student_id))

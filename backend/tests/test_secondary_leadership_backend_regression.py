@@ -241,12 +241,11 @@ def test_staff_assignment_scope_options_are_filtered_by_capability():
     endpoint = PERSONNEL.split("def scope_options(", 1)[1].split("\n@router.", 1)[0]
     # merged with PR #27: options come from the grants of the capability used to assign, never a broad read grant
     assert "'personnel.assignments.add', 'personnel.create'," in endpoint
-    assert "sections=[s for s in sections if str(s['code']).upper() in allowed_sections]" in endpoint
-    assert "or str(cl['section_code']).upper() in allowed_sections" in endpoint
+    assert "destinations(_places(conn,actor),tuple(grants))" in endpoint          # filtered by the rule the write uses (tested there)
 
 
 def test_staff_scope_options_joins_belong_to_same_school():
-    endpoint = PERSONNEL.split("def scope_options(", 1)[1].split("\n@router.", 1)[0]
+    endpoint = (ROOT / "src/edusync/adapters/postgres_staff_places.py").read_text(encoding="utf-8")
     assert "s.id=c.section_id AND s.school_id=c.school_id" in endpoint
     assert "y.id=c.academic_year_id AND y.school_id=c.school_id" in endpoint
 

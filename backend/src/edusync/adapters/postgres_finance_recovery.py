@@ -384,6 +384,11 @@ class PostgresFinanceRecoveryRepository:
                 for r in charges if r['net']<=0]
         return charges,arrived+exempt
 
+    def period_label(self,school_id,period_order):
+        with self.conn.cursor() as c:
+            c.execute("SELECT period_label FROM finance_charges WHERE school_id=%s AND period_order=%s AND period_label IS NOT NULL LIMIT 1",(school_id,period_order))
+            r=c.fetchone();return r[0] if r else None
+
     def fee_label(self,school_id,fee_type_id,period_order=None):
         with self.conn.cursor(row_factory=dict_row) as c:
             c.execute("SELECT label FROM fee_types WHERE school_id=%s AND id=%s",(school_id,fee_type_id)); f=c.fetchone()

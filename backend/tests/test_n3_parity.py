@@ -167,7 +167,8 @@ def test_n3g_periodic_reports_follow_desktop_rules():
     assert 'f"{prefix}-{int(n):03d}"' in repo
     router = read("backend/src/edusync/modules/finance_reports/api/router.py")
     assert "@router.post('/periodic/pdf')" in router and "never consumes an official number" in router
-    assert "COALESCE(pa.amount,fp.amount)" in router and "count(DISTINCT fp.id)" in router          # former double counting fixed
+    desk = read("backend/src/edusync/adapters/postgres_report_desk.py")
+    assert "COALESCE(pa.amount,fp.amount)" in desk and "count(DISTINCT fp.id)" in desk          # former double counting fixed
     sql = read("backend/migrations/0074_n3g_periodic_reports.sql")
     assert "report_prefix varchar(12) NOT NULL DEFAULT 'RAP'" in sql and "REVOKE UPDATE, DELETE ON finance_generated_reports" in sql
     assert "noncash" in read("backend/src/edusync/adapters/postgres_finance_recovery.py")

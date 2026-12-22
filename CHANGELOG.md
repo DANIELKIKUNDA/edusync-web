@@ -16,6 +16,41 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.25.15] — 2026-12-20
+
+### Modifié
+- **Réglages, rangement** : identité imprimée (devise, code de l’école, commune, province éducationnelle), signataire des documents,
+  sauvegarde, numérotation et diagnostic passent par un seul adaptateur ; la route et le service de maintenance n’écrivent plus de SQL.
+  Mêmes réponses, mêmes fichiers, mêmes droits.
+
+## [1.25.14] — 2026-12-20
+
+### Modifié
+- **Personnel, rangement** : les règles qui décident qui peut affecter ou modifier un agent (section, classe, toute l’école)
+  sont écrites à part et testées seules ; les requêtes vivent dans les adaptateurs. Mêmes réponses, mêmes documents, mêmes droits.
+
+## [1.25.13] — 2026-12-20
+
+### Corrigé
+- **Avantages « Famille nombreuse » et « Enfant d’agent »** : deux avantages accordés au même instant à une même famille (ou aux
+  enfants d’un même agent) sont comptés l’un après l’autre ; la limite fixée par l’école ne peut plus être dépassée.
+- **Inscription sans internet** : la raison pour laquelle une classe n’est pas disponible est toujours écrite en français clair.
+
+### Modifié
+- **Élèves, rangement** : l’inscription, les dossiers en attente, les avantages et le registre ont chacun leurs règles, leurs
+  commandes et leurs lectures ; les requêtes vivent dans les adaptateurs. Mêmes réponses, mêmes documents, mêmes droits.
+
+## [1.25.12] — 2026-12-20
+
+### Corrigé
+- **Modèle de rapport avec un code déjà pris** : un message clair le dit, au lieu d’une erreur technique.
+- **Aperçu d’un rapport, « Qui n’a pas payé ? » et lettre de la semaine** : le jour est celui de Lubumbashi, aussi entre
+  minuit et 2 h du matin.
+
+### Modifié
+- **Rapports financiers, recouvrement et suivi par frais, rangement** : les règles, les commandes et les lectures ont chacune
+  leur place ; les requêtes vivent dans les adaptateurs. Mêmes chiffres, mêmes documents, mêmes droits.
+
 ## [1.25.11] — 2026-12-20
 
 ### Corrigé

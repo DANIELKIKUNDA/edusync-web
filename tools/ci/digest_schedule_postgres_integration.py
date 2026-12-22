@@ -18,7 +18,7 @@ import three_roles_postgres_integration as H  # noqa: E402
 from three_roles_postgres_integration import check, school  # noqa: E402
 import direction_report_postgres_integration as D  # noqa: E402
 import digest_send_postgres_integration as S  # noqa: E402
-from edusync.modules.finance_recovery.application.digest_schedule import run_school  # noqa: E402
+from edusync.adapters.postgres_digest_delivery import run_school  # noqa: E402
 
 
 def run(A: dict) -> None:

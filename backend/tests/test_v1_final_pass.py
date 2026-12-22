@@ -19,12 +19,11 @@ def test_no_invisible_space_that_pdf_fonts_cannot_draw():
 
 
 def test_dashboard_breakdown_uses_exactly_the_card_movements():
-    shared = (SRC / "modules/finance_recovery/application/by_fee.py").read_text(encoding="utf-8")
+    shared = (SRC / "adapters/postgres_recovery_cash.py").read_text(encoding="utf-8")
     for part in ("finance_payment_allocations", "finance_payment_reversals", "finance_advance_funds", "finance_advance_fund_closures",
                  "financial_history_import_ledger", "Ventes d’articles", "Avance non encore affectée"):
         assert part in shared
-    router = (SRC / "modules/finance_recovery/api/router.py").read_text(encoding="utf-8")
-    assert "'by_fee':by_fee[cur]" in router and "PILOTAGE_BY_FEE_SQL" in router
+    assert "by_fee_breakdown(cash.received_by_fee(" in (SRC / "modules/finance_recovery/application/queries.py").read_text(encoding="utf-8")
 
 
 def test_expense_names_its_fee_and_daily_report_splits_by_fee():

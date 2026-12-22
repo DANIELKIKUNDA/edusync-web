@@ -8,34 +8,16 @@ person and period (idempotent): sending twice the same week never sends twice.
 """
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import date
-from uuid import NAMESPACE_URL, UUID, uuid5
+from typing import Any
 
-from sqlalchemy import text
+from edusync.modules.finance_recovery.application.digest_document import digest_pdf
+from edusync.modules.finance_recovery.domain.digest import paragraphs, title
+from edusync.modules.finance_recovery.ports.recovery import LetterPost
 
 READ = "finance.recovery.monthly.read"
 LEADERS = ("finance.cash.other.read", "finance.reports.periodic.generate")
-
-
-def recipients(conn, school_id) -> list[dict]:
-    rows = conn.execute(text("""SELECT DISTINCT m.id AS membership_id, m.user_id
-          FROM school_memberships m
-          JOIN rbac_assignments a ON a.membership_id=m.id AND a.school_id=m.school_id AND a.active
-               AND a.valid_from<=now() AND (a.valid_until IS NULL OR a.valid_until>now())
-          JOIN rbac_role_capabilities rc ON rc.role_id=a.role_id
-         WHERE m.school_id=:s AND m.active AND rc.capability_code=:read"""), {"s": str(school_id), "read": READ}).mappings().all()
-    return [dict(r) for r in rows]
-
-
-def actor_of(conn, school_id, member: dict):
-    """The recipient's own rights, re-evaluated now (same rule as the signed document links)."""
-    from edusync.adapters.postgres_authorization import PostgresAuthorizationRepository
-    from edusync.adapters.postgres_repositories import PostgresMembershipRepository
-    from edusync.shared.application.context import ActorContext
-    permissions = PostgresMembershipRepository(conn).permissions(member["membership_id"])
-    grants = PostgresAuthorizationRepository(conn).effective_capability_grants(UUID(str(member["user_id"])), UUID(str(school_id)))
-    return ActorContext(user_id=UUID(str(member["user_id"])), school_id=UUID(str(school_id)), membership_id=member["membership_id"],
-                        permissions=permissions, capability_scopes=grants)
 
 
 def letter_text(greeting: str, paragraphs: list[tuple[str, str]], signature: str) -> str:
@@ -46,40 +28,30 @@ def letter_text(greeting: str, paragraphs: list[tuple[str, str]], signature: str
     return "\n".join(lines)
 
 
-def send_digest(services, sender, *, kind: str, as_of: date | None, currency: str, load) -> dict:
-    """`load(actor, services, kind, as_of, currency)` builds (year, digest, greeting, classes) for one reader."""
-    from edusync.modules.alerts.application.school_alerts import _identities
-    from edusync.modules.communications.application.messaging import Recipient, request_message
-    from edusync.modules.finance_recovery.application.digest_document import digest_pdf
-    from edusync.modules.finance_recovery.domain.digest import paragraphs, title
-    with services.tenant_db.tenant_transaction(school_id=sender.school_id, user_id=sender.user_id) as conn:
-        from edusync.modules.documents.application.letterhead import load_school_identity
-        school = load_school_identity(conn, sender.school_id)
-        people = []
-        for m in recipients(conn, sender.school_id):
-            a = actor_of(conn, sender.school_id, m)
-            if READ not in a.permissions or not any(c in a.permissions for c in LEADERS):
-                continue                                           # e.g. a cashier: reads the recovery, not a leader
-            whole = any(t == "SCHOOL" for t, _ in a.scopes_for(READ))
-            if kind == "WEEK" and not whole:
-                continue                                           # the weekly letter is for the whole-school leaders
-            people.append(a)
-    ids = _identities(services, [a.user_id for a in people])
-    sent, already, skipped = [], [], []
-    for a in people:
-        email, name = ids.get(str(a.user_id), (None, None))
-        if not email:
-            skipped.append(name or str(a.user_id)); continue
-        _, d, hello, classes = load(a, services, kind, as_of, currency)
-        signature = f"EduSync — pour {d.school_name}"
-        pdf = digest_pdf(digest=d, greeting=hello, classes=classes, signature=signature, school=school)
-        file_name = f"rapport_{ {'WEEK': 'semaine', 'MONTH': 'mois', 'QUARTER': 'trimestre'}[kind]}_{d.start.isoformat()}.pdf"
-        with services.tenant_db.tenant_transaction(school_id=sender.school_id, user_id=sender.user_id) as conn:
-            res = request_message(conn, school_id=sender.school_id, kind="REPORT", channels=["EMAIL", "PUSH"], subject=title(d)[:120],
-                            body=letter_text(hello, paragraphs(d), signature)[:2000], link_path="/finance",
-                            idempotency_key=f"digest:{kind}:{d.start.isoformat()}:{a.user_id}"[:180], created_by=sender.user_id,
-                            recipients=[Recipient("USER", uuid5(NAMESPACE_URL, f"{a.user_id}:{sender.school_id}"), name, email=email, user_id=a.user_id)],
-                            attachments=[(file_name, "application/pdf", pdf)])
-        (already if res.get("replayed") else sent).append(name or email)
-    return {"sent": sent, "already_sent": already, "without_email": skipped}
+def receives(reader: Any, kind: str) -> bool:
+    if READ not in reader.permissions or not any(c in reader.permissions for c in LEADERS):
+        return False                                           # e.g. a cashier: reads the recovery, not a leader
+    return kind != "WEEK" or any(t == "SCHOOL" for t, _ in reader.scopes_for(READ))   # the weekly letter: whole-school leaders only
 
+
+@dataclass(slots=True)
+class SendDigestHandler:
+    post: LetterPost
+
+    def __call__(self, kind: str, as_of: date | None, currency: str) -> dict[str, list[str]]:
+        people, school = [p for p in self.post.members() if receives(p, kind)], self.post.letterhead()
+        addresses = self.post.addresses([p.user_id for p in people])
+        sent, already, skipped = [], [], []
+        for person in people:
+            email, name = addresses.get(str(person.user_id), (None, None))
+            if not email:
+                skipped.append(name or str(person.user_id))
+                continue
+            letter = self.post.compose(person, kind, as_of, currency)
+            pdf = digest_pdf(digest=letter.digest, greeting=letter.greeting, classes=letter.classes, signature=letter.signature, school=school)
+            new = self.post.send(person, name=name, email=email, subject=title(letter.digest)[:120],
+                                 body=letter_text(letter.greeting, paragraphs(letter.digest), letter.signature)[:2000],
+                                 key=f"digest:{kind}:{letter.digest.start.isoformat()}:{person.user_id}"[:180],
+                                 attachment=(letter.file_name, "application/pdf", pdf))
+            (sent if new else already).append(name or email)
+        return {"sent": sent, "already_sent": already, "without_email": skipped}
