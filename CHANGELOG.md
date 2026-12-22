@@ -16,6 +16,14 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.25.16] — 2026-12-22
+
+### Sécurité
+- **Audit Python** : la faille GHSA-rr9w-vmjp-9cg9 (CVE-2026-137940, Pillow 13.0.0, publiée le 22/12/2026, sans version
+  corrigée) est ignorée temporairement par le contrôle de dépendances. Elle ne touche que `ImageMath`, qu'EduSync n'appelle
+  jamais ; un test le garantit et exige de retirer l'exception dès que Pillow changera de version. Toutes les autres failles
+  restent bloquantes.
+
 ## [1.25.15] — 2026-12-20
 
 ### Modifié
