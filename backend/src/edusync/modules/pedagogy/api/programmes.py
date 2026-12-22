@@ -26,8 +26,8 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import text
 
+from edusync.adapters.postgres_programmes import LINE_COLS, PostgresProgrammeDesk
 from edusync.adapters.postgres_repositories import PostgresAuditRepository
 from edusync.bootstrap.dependencies import get_services, require_school_actor
 from edusync.bootstrap.services import AppServices
@@ -41,7 +41,6 @@ from edusync.shared.application.context import ActorContext
 router = APIRouter(tags=["Pédagogie (V2) — programmes"])
 READ, MANAGE = "pedagogy.referential.read", "pedagogy.programmes.manage"
 SECTION_NAME = {"MAT": "MATERNELLE", "PRI": "PRIMAIRE", "SEC": "SECONDAIRE"}
-LINE_COLS = "course_code,sort_order,source,mandatory,has_exam,calculable,domain,subdomain,max_p1,max_p2,max_ex1,max_p3,max_p4,max_ex2,max_p5,max_p6,max_ex3"
 assert LINE_COLS.endswith(",".join(MAX_KEYS))
 
 
@@ -94,28 +93,16 @@ def _audit(conn, actor: ActorContext, action: str, entity_id: UUID, new=None, ol
 
 
 def _official_lines(conn, ref_class: str) -> list[dict]:
-    return [dict(r) for r in conn.execute(text("""SELECT course_code,sort_order,'OFFICIEL' AS source,mandatory,has_exam,calculable,domain,subdomain,
-          max_p1,max_p2,max_ex1,max_p3,max_p4,max_ex2,max_p5,max_p6,max_ex3
-        FROM ref_programme_lines WHERE version_code=:v AND class_code=:c ORDER BY sort_order"""), {"v": CURRENT_VERSION, "c": ref_class}).mappings()]
+    return PostgresProgrammeDesk(conn).official_lines(ref_class)
 
 
 def _insert_lines(conn, actor: ActorContext, programme_id, structure: str, lines: list[dict]) -> None:
-    for i, line in enumerate(lines, start=1):
-        conn.execute(text("""INSERT INTO pedagogy_programme_lines(programme_id,school_id,course_code,sort_order,source,mandatory,has_exam,calculable,
-              semester_structure,domain,subdomain,max_p1,max_p2,max_ex1,max_p3,max_p4,max_ex2,max_p5,max_p6,max_ex3)
-            VALUES(:p,:s,:course_code,:o,:source,:mandatory,:has_exam,:calculable,:sem,:domain,:subdomain,
-              :max_p1,:max_p2,:max_ex1,:max_p3,:max_p4,:max_ex2,:max_p5,:max_p6,:max_ex3)"""),
-            {**line, "p": str(programme_id), "s": str(actor.school_id), "o": i, "sem": structure == "SEMESTRIEL"})
+    PostgresProgrammeDesk(conn).insert_lines(actor.school_id, programme_id, structure, lines)
 
 
 def _linked_classes(conn, actor: ActorContext, year_id) -> dict[str, dict]:
     """Official classes used by the school's classes of the year → {code: {label, structure, section, classes[]}}."""
-    rows = conn.execute(text("""SELECT rc.code,rc.label,rc.structure,rc.section_code,c.label AS class_label,
-          (SELECT count(*) FROM ref_programme_lines l WHERE l.version_code=:v AND l.class_code=rc.code) AS official_lines
-        FROM pedagogy_class_links pl JOIN school_classes c ON c.id=pl.class_id JOIN ref_classes rc ON rc.code=pl.ref_class_code
-        JOIN ref_sections rs ON rs.code=rc.section_code LEFT JOIN ref_options o ON o.code=rc.option_code
-        WHERE pl.school_id=:s AND c.academic_year_id=:y
-        ORDER BY rs.sort_order, o.sort_order NULLS FIRST, rc.level_order, c.label"""), {"s": str(actor.school_id), "y": str(year_id), "v": CURRENT_VERSION}).mappings()
+    rows = PostgresProgrammeDesk(conn).linked_classes(actor.school_id, year_id)
     out: dict[str, dict] = {}
     for r in rows:
         item = out.setdefault(r["code"], {"ref_class_code": r["code"], "label": r["label"], "structure": r["structure"],
@@ -125,10 +112,7 @@ def _linked_classes(conn, actor: ActorContext, year_id) -> dict[str, dict]:
 
 
 def _programme_rows(conn, actor: ActorContext, year_id) -> dict[str, dict]:
-    rows = conn.execute(text("""SELECT p.id,p.ref_class_code,p.status,p.validated_at,p.created_at,
-          (SELECT count(*) FROM pedagogy_programme_lines l WHERE l.programme_id=p.id) AS lines
-        FROM pedagogy_programmes p WHERE p.school_id=:s AND p.academic_year_id=:y AND p.status<>'ARCHIVED'"""),
-        {"s": str(actor.school_id), "y": str(year_id)}).mappings()
+    rows = PostgresProgrammeDesk(conn).programmes_of_year(actor.school_id, year_id)
     out: dict[str, dict] = {}
     for r in rows:
         out.setdefault(r["ref_class_code"], {})[r["status"]] = {"id": str(r["id"]), "status": r["status"], "lines": r["lines"],
@@ -173,9 +157,8 @@ def adopt_official(body: AdoptIn | None = None, actor: ActorContext = Depends(re
                 continue
             if not _allowed(actor, MANAGE, item["section_code"]):
                 continue
-            pid = conn.execute(text("""INSERT INTO pedagogy_programmes(school_id,academic_year_id,ref_class_code,structure,status,based_on_version,
-                  created_by,validated_by,validated_at) VALUES(:s,:y,:c,:t,'VALIDATED',:v,:u,:u,now()) RETURNING id"""),
-                {"s": str(actor.school_id), "y": str(year["id"]), "c": code, "t": item["structure"], "v": CURRENT_VERSION, "u": str(actor.user_id)}).scalar()
+            pid = PostgresProgrammeDesk(conn).adopt_official(school_id=actor.school_id, year_id=year["id"], ref_class=code, structure=item["structure"],
+                                                             user_id=actor.user_id)
             _insert_lines(conn, actor, pid, item["structure"], _official_lines(conn, code))
             adopted.append(code)
         if adopted:
@@ -184,9 +167,7 @@ def adopt_official(body: AdoptIn | None = None, actor: ActorContext = Depends(re
 
 
 def _load(conn, actor: ActorContext, programme_id: UUID, *, for_update: bool = False) -> dict:
-    row = conn.execute(text("""SELECT p.id,p.ref_class_code,p.structure,p.status,p.academic_year_id,p.validated_at,p.replaces_id,rc.label,rc.section_code
-        FROM pedagogy_programmes p JOIN ref_classes rc ON rc.code=p.ref_class_code WHERE p.id=:id AND p.school_id=:s""" + (" FOR UPDATE OF p" if for_update else "")),
-        {"id": str(programme_id), "s": str(actor.school_id)}).mappings().first()
+    row = PostgresProgrammeDesk(conn).programme(actor.school_id, programme_id, for_update=for_update)
     if row is None:
         raise HTTPException(404, "Programme introuvable")
     return dict(row)
@@ -197,7 +178,7 @@ NATIONAL_MODEL = ("Cette classe suit le modèle national du bulletin : son progr
 
 
 def _is_national(conn, ref_class: str) -> bool:
-    return conn.execute(text("SELECT 1 FROM ref_programme_lines WHERE class_code=:c LIMIT 1"), {"c": ref_class}).first() is not None
+    return PostgresProgrammeDesk(conn).is_national(ref_class)
 
 
 def _editable(conn, actor: ActorContext, programme_id: UUID, *, change: bool = True) -> dict:
@@ -214,14 +195,14 @@ def _editable(conn, actor: ActorContext, programme_id: UUID, *, change: bool = T
 
 def _view(conn, actor: ActorContext, programme_id: UUID) -> dict:
     p = _load(conn, actor, programme_id)
-    lines = [dict(r) for r in conn.execute(text("SELECT " + LINE_COLS + """,k.label FROM pedagogy_programme_lines l JOIN ref_courses k ON k.code=l.course_code
-        WHERE l.programme_id=:p ORDER BY l.sort_order"""), {"p": str(programme_id)}).mappings()]
+    desk = PostgresProgrammeDesk(conn)
+    lines = desk.labelled_lines(programme_id)
     official = {r["course_code"]: r for r in _official_lines(conn, p["ref_class_code"])}
     for line in lines:
         maxima = [int(line[k]) for k in MAX_KEYS]
         line["term_points"] = prog.terms_from_maxima(p["structure"], maxima)
         line["modified"] = line["source"] == "OFFICIEL" and prog.differs_from_official(line, official.get(line["course_code"]))
-    removed = [{"course_code": c, "label": conn.execute(text("SELECT label FROM ref_courses WHERE code=:c"), {"c": c}).scalar()}
+    removed = [{"course_code": c, "label": desk.course_label(c)}
                for c in official if c not in {l["course_code"] for l in lines}]
     return {"id": str(p["id"]), "ref_class_code": p["ref_class_code"], "label": p["label"], "structure": p["structure"], "status": p["status"],
             "validated_at": p["validated_at"].isoformat() if p["validated_at"] else None, "has_official": bool(official),
@@ -247,14 +228,10 @@ def open_draft(body: DraftIn, actor: ActorContext = Depends(require_school_actor
         if existing.get("DRAFT"):
             return _view(conn, actor, UUID(existing["DRAFT"]["id"]))
         in_use = existing.get("VALIDATED")
-        pid = conn.execute(text("""INSERT INTO pedagogy_programmes(school_id,academic_year_id,ref_class_code,structure,based_on_version,replaces_id,created_by)
-            VALUES(:s,:y,:c,:t,:v,:r,:u) RETURNING id"""), {"s": str(actor.school_id), "y": str(year["id"]), "c": code, "t": item["structure"],
-            "v": CURRENT_VERSION, "r": in_use["id"] if in_use else None, "u": str(actor.user_id)}).scalar()
-        if in_use:
-            lines = [dict(r) for r in conn.execute(text("SELECT " + LINE_COLS + " FROM pedagogy_programme_lines WHERE programme_id=:p ORDER BY sort_order"),
-                                                   {"p": in_use["id"]}).mappings()]
-        else:
-            lines = _official_lines(conn, code)
+        desk = PostgresProgrammeDesk(conn)
+        pid = desk.open_draft(school_id=actor.school_id, year_id=year["id"], ref_class=code, structure=item["structure"],
+                              replaces_id=in_use["id"] if in_use else None, user_id=actor.user_id)
+        lines = desk.lines(in_use["id"]) if in_use else _official_lines(conn, code)
         _insert_lines(conn, actor, pid, item["structure"], lines)
         _audit(conn, actor, "PEDAGOGY_PROGRAMME_DRAFT_OPENED", pid, new={"ref_class": code, "from": "in_use" if in_use else "official" if lines else "empty"})
         return _view(conn, actor, pid)
@@ -275,7 +252,8 @@ def put_line(programme_id: UUID, course_code: str, body: LineIn, actor: ActorCon
     course = course_code.strip().upper()
     with _tx(services, actor) as conn:
         p = _editable(conn, actor, programme_id)
-        if conn.execute(text("SELECT 1 FROM ref_courses WHERE code=:c"), {"c": course}).first() is None:
+        desk = PostgresProgrammeDesk(conn)
+        if not desk.course_exists(course):
             raise HTTPException(404, "Cours inconnu du référentiel officiel")
         try:
             maxima = prog.maxima_from_terms(p["structure"], body.term_points, body.has_exam)
@@ -283,20 +261,16 @@ def put_line(programme_id: UUID, course_code: str, body: LineIn, actor: ActorCon
         except prog.ProgrammeError as exc:
             raise HTTPException(422, str(exc)) from exc
         values = dict(zip(MAX_KEYS, maxima))
-        current = conn.execute(text("SELECT source FROM pedagogy_programme_lines WHERE programme_id=:p AND course_code=:c"),
-                               {"p": str(programme_id), "c": course}).first()
+        current = desk.line(programme_id, course)
         if current is None:
             official = next((l for l in _official_lines(conn, p["ref_class_code"]) if l["course_code"] == course), None)
-            last = conn.execute(text("SELECT coalesce(max(sort_order),0) FROM pedagogy_programme_lines WHERE programme_id=:p"), {"p": str(programme_id)}).scalar()
+            last = desk.last_sort_order(programme_id)
             line = {"course_code": course, "source": "OFFICIEL" if official else "ECOLE", "mandatory": body.mandatory, "has_exam": body.has_exam,
                     "calculable": True, "domain": official["domain"] if official else None, "subdomain": official["subdomain"] if official else None, **values}
             _insert_lines(conn, actor, programme_id, p["structure"], [line])
-            conn.execute(text("UPDATE pedagogy_programme_lines SET sort_order=:o WHERE programme_id=:p AND course_code=:c"),
-                         {"o": last + 1, "p": str(programme_id), "c": course})
+            desk.set_sort_order(programme_id, course, last + 1)
         else:
-            conn.execute(text("""UPDATE pedagogy_programme_lines SET mandatory=:m, has_exam=:e, max_p1=:max_p1, max_p2=:max_p2, max_ex1=:max_ex1,
-                  max_p3=:max_p3, max_p4=:max_p4, max_ex2=:max_ex2, max_p5=:max_p5, max_p6=:max_p6, max_ex3=:max_ex3
-                WHERE programme_id=:p AND course_code=:c"""), {"m": body.mandatory, "e": body.has_exam, "p": str(programme_id), "c": course, **values})
+            desk.update_line(programme_id, course, mandatory=body.mandatory, has_exam=body.has_exam, maxima=values)
         _audit(conn, actor, "PEDAGOGY_PROGRAMME_LINE_SAVED", programme_id, new={"course": course, "term_points": body.term_points, "exam": body.has_exam})
         return _view(conn, actor, programme_id)
 
@@ -307,15 +281,15 @@ def delete_line(programme_id: UUID, course_code: str, actor: ActorContext = Depe
     course = course_code.strip().upper()
     with _tx(services, actor) as conn:
         _editable(conn, actor, programme_id)
-        line = conn.execute(text("SELECT source,mandatory FROM pedagogy_programme_lines WHERE programme_id=:p AND course_code=:c"),
-                            {"p": str(programme_id), "c": course}).mappings().first()
+        desk = PostgresProgrammeDesk(conn)
+        line = desk.line(programme_id, course)
         if line is None:
             raise HTTPException(404, "Cours absent de ce programme")
         try:
             prog.can_remove(dict(line))
         except prog.ProgrammeError as exc:
             raise HTTPException(409, str(exc)) from exc
-        conn.execute(text("DELETE FROM pedagogy_programme_lines WHERE programme_id=:p AND course_code=:c"), {"p": str(programme_id), "c": course})
+        desk.remove_line(programme_id, course)
         _audit(conn, actor, "PEDAGOGY_PROGRAMME_LINE_REMOVED", programme_id, old={"course": course})
         return _view(conn, actor, programme_id)
 
@@ -326,16 +300,15 @@ def move_line(programme_id: UUID, body: MoveIn, actor: ActorContext = Depends(re
     course = body.course_code.strip().upper()
     with _tx(services, actor) as conn:
         _editable(conn, actor, programme_id)
-        order = [r[0] for r in conn.execute(text("SELECT course_code FROM pedagogy_programme_lines WHERE programme_id=:p ORDER BY sort_order"),
-                                            {"p": str(programme_id)})]
+        desk = PostgresProgrammeDesk(conn)
+        order = desk.course_order(programme_id)
         if course not in order:
             raise HTTPException(404, "Cours absent de ce programme")
         i = order.index(course); j = i - 1 if body.direction == "up" else i + 1
         if 0 <= j < len(order):
             order[i], order[j] = order[j], order[i]
             for n, c in enumerate(order, start=1):        # renumber (temporary offset avoids nothing: no unique index on order)
-                conn.execute(text("UPDATE pedagogy_programme_lines SET sort_order=:o WHERE programme_id=:p AND course_code=:c"),
-                             {"o": n, "p": str(programme_id), "c": c})
+                desk.set_sort_order(programme_id, c, n)
         return _view(conn, actor, programme_id)
 
 
@@ -344,14 +317,11 @@ def validate_programme(programme_id: UUID, actor: ActorContext = Depends(require
                        services: AppServices = Depends(get_services), _module: ActorContext = Depends(require_pedagogy)):
     with _tx(services, actor) as conn:
         p = _editable(conn, actor, programme_id)
-        n = conn.execute(text("SELECT count(*) FROM pedagogy_programme_lines WHERE programme_id=:p"), {"p": str(programme_id)}).scalar()
+        desk = PostgresProgrammeDesk(conn)
+        n = desk.line_count(programme_id)
         if not n:
             raise HTTPException(409, "Ajoutez au moins un cours avant de valider.")
-        old = conn.execute(text("""UPDATE pedagogy_programmes SET status='ARCHIVED', archived_at=now(), version=version+1
-            WHERE school_id=:s AND academic_year_id=:y AND ref_class_code=:c AND status='VALIDATED' RETURNING id"""),
-            {"s": str(actor.school_id), "y": str(p["academic_year_id"]), "c": p["ref_class_code"]}).scalar()
-        conn.execute(text("""UPDATE pedagogy_programmes SET status='VALIDATED', validated_by=:u, validated_at=now(), version=version+1 WHERE id=:id"""),
-                     {"u": str(actor.user_id), "id": str(programme_id)})
+        old = desk.validate(school_id=actor.school_id, year_id=p["academic_year_id"], ref_class=p["ref_class_code"], programme_id=programme_id, user_id=actor.user_id)
         _audit(conn, actor, "PEDAGOGY_PROGRAMME_VALIDATED", programme_id, new={"ref_class": p["ref_class_code"], "courses": n},
                old={"archived": str(old)} if old else None)
         return _view(conn, actor, programme_id)
@@ -362,7 +332,7 @@ def discard_draft(programme_id: UUID, actor: ActorContext = Depends(require_scho
                   services: AppServices = Depends(get_services), _module: ActorContext = Depends(require_pedagogy)):
     with _tx(services, actor) as conn:
         p = _editable(conn, actor, programme_id, change=False)              # an old draft can always be discarded
-        conn.execute(text("DELETE FROM pedagogy_programmes WHERE id=:id AND status='DRAFT'"), {"id": str(programme_id)})
+        PostgresProgrammeDesk(conn).discard_draft(programme_id)
         _audit(conn, actor, "PEDAGOGY_PROGRAMME_DRAFT_DISCARDED", programme_id, old={"ref_class": p["ref_class_code"]})
     return {"discarded": True}
 
@@ -373,6 +343,5 @@ def courses(q: str = Query(default="", max_length=60), actor: ActorContext = Dep
     _need(actor, READ)
     needle = "%" + " ".join(q.split()).lower() + "%"
     with _tx(services, actor) as conn:
-        rows = conn.execute(text("""SELECT code,label FROM ref_courses WHERE lower(label) LIKE :q OR lower(code) LIKE :q
-            ORDER BY (lower(label) LIKE :start) DESC, label LIMIT 30"""), {"q": needle, "start": needle[1:]}).mappings().all()
-    return [dict(r) for r in rows]
+        return PostgresProgrammeDesk(conn).search_courses(needle)
+
