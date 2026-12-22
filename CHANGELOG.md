@@ -16,6 +16,16 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.25.32] — 2026-12-22
+
+### Ajouté
+- **Le titulaire change le bulletin de sa classe** : quand le nouveau bulletin de l'État arrive, le titulaire d'une classe le
+  prépare et l'applique lui-même, pas seulement la direction. Le bulletin est le même pour une classe officielle dans tout le
+  pays : avec des classes parallèles (1re CG A et B), un seul titulaire le change et le changement vaut pour toutes. Un
+  enseignant qui n'est titulaire d'aucune classe de ce niveau ne peut ni l'ouvrir, ni le voir, ni l'appliquer.
+- **Historique des changements de bulletin** : visible aussi par le titulaire (pour ses classes) ; chaque ligne dit qui l'a
+  préparé et qui l'a appliqué ou annulé.
+
 ## [1.25.31] — 2026-12-22
 
 ### Corrigé

@@ -58,7 +58,7 @@ export function BulletinsTab({token, direction, canChangeModel = false}: {token:
             : <span className={`pc-chip ${c.left ? 'pc-warn' : 'pc-ok'}`}>{c.period ? `${c.period} · ` : ''}{c.left ? `${c.left} cours à finir` : 'Prêt'}</span>}
           <NavGlyph g="chevronRight" size={16}/></button>
       </li>)}</ul></section>)}
-    {direction && <ModelChangeHistory token={token}/>}
+    <ModelChangeHistory token={token}/>
   </>;
 }
 

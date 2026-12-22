@@ -265,5 +265,6 @@ div.pgr-conflict .ui-btn{min-height:44px}
 .pmh-list button{all:unset;cursor:pointer;box-sizing:border-box;width:100%;min-height:56px;display:flex;align-items:center;gap:10px}
 .pmh-list button>span:first-child{display:grid;gap:3px;flex:1;min-width:0}.pmh-list button small{color:var(--es-muted);font-size:12.5px}
 .pmh-list button>svg{color:var(--es-muted);transition:transform .15s}.pmh-list button[aria-expanded="true"]>svg{transform:rotate(90deg)}
+.pmh-list button small.pmh-who{font-style:italic}
 .pmh-list button:focus-visible{outline:2px solid var(--es-brand);outline-offset:2px;border-radius:8px}
 .pmh-list .pmc-diffs{margin:0 0 12px}

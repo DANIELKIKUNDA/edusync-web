@@ -35,3 +35,18 @@ test('nouveau bulletin commencé puis abandonné : rien ne change', async ({phon
   await dlg.cancelChange();
   await b.expectInHistory(cls, 'Annulé');
 });
+
+// 22/12/2026 (propriétaire) — le titulaire change aussi le bulletin de sa classe ; avec des classes parallèles (1re CG A et B),
+// un seul le fait pour toutes. Ici il le prépare pour la 1re CG B puis l'abandonne : rien ne change, l'historique dit qui.
+test('le titulaire : nouveau bulletin de sa classe préparé puis abandonné, l\'historique dit qui', async ({phone}) => {
+  const page = await phone('titulaire', 'modele-titulaire');
+  const b = new BulletinsPage(page);
+  await b.openClass('1re CG B');
+  await b.openModelChange();
+  const dlg = new ModelChangeDialog(page);
+  await dlg.setPoints(0, x => x + 10);
+  await dlg.cancelChange();
+  await b.expectInHistory('1re CG B', 'Annulé');
+  const row = page.getByRole('region', {name: 'Changements de bulletin'}).locator('li').filter({hasText: 'Annulé'}).first();
+  await expect(row.locator('.pmh-who'), 'le nom de celui qui l\'a préparé').toContainText('préparé par');
+});

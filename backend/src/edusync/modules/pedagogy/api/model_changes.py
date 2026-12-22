@@ -2,7 +2,8 @@
 
 In the DRC the school buys the State's printed bulletins and discovers the new national model before the platform: its
 direction (pedagogy.programmes.manage: préfet, directeur des études, direction de section within its section) applies it
-for one official class, at once. Parent project: comparison of the two bulletins, migration of the local programme,
+for one official class, at once. Owner 2026-12-22: the titular of any school class linked to that official class may too;
+with parallel classes one titular changes it for all (domain.model_change.may_change). Parent project: comparison of the two bulletins, migration of the local programme,
 marks converted with round(mark ÷ old max × new max) and traced, cancellable until applied, nothing ever deleted.
 
 GET    /pedagogy/model-changes                                the school's changes of the active year
@@ -27,6 +28,7 @@ from edusync.adapters.postgres_model_changes import PostgresModelChangeDesk
 from edusync.bootstrap.dependencies import get_services, require_school_actor
 from edusync.bootstrap.services import AppServices
 from edusync.modules.pedagogy.api.calendar import active_year
+from edusync.modules.pedagogy.api.teaching import _names
 from edusync.modules.pedagogy.api.programmes import MANAGE, READ, _allowed, _audit, _linked_classes, _need, _programme_rows, _tx
 from edusync.modules.pedagogy.domain import model_change as mc
 from edusync.modules.pedagogy.domain import programme as prog
@@ -56,9 +58,25 @@ class UseReportIn(BaseModel):
     signature: str = Field(min_length=64, max_length=64)
 
 
+def _titular_of(conn, actor: ActorContext, year_id) -> set[str]:
+    if actor.membership_id is None:
+        return set()
+    return PostgresModelChangeDesk(conn).titular_ref_classes(actor.school_id, actor.membership_id, year_id)
+
+
+def _direction(actor: ActorContext, section_code: str) -> bool:
+    return MANAGE in actor.permissions and _allowed(actor, MANAGE, section_code)
+
+
+def _may(conn, actor: ActorContext, ref_class_code: str, section_code: str, year_id) -> bool:
+    direction = _direction(actor, section_code)
+    return mc.may_change(direction_allowed=direction, ref_class_code=ref_class_code,
+                         titular_of=set() if direction else _titular_of(conn, actor, year_id))
+
+
 def _load(conn, actor: ActorContext, change_id: UUID, *, draft: bool = True) -> dict:
     row = PostgresModelChangeDesk(conn).locked_change(actor.school_id, change_id)
-    if row is None or not _allowed(actor, MANAGE, row["section_code"]):
+    if row is None or not _may(conn, actor, row["ref_class_code"], row["section_code"], row["academic_year_id"]):
         raise HTTPException(404, "Changement introuvable")
     if draft and row["status"] != "DRAFT":
         raise HTTPException(409, "Ce changement est déjà " + ("appliqué." if row["status"] == "APPLIED" else "annulé."))
@@ -104,20 +122,29 @@ def list_changes(actor: ActorContext = Depends(require_school_actor), services: 
     with _tx(services, actor) as conn:
         year = active_year(conn, actor)
         rows = PostgresModelChangeDesk(conn).changes_of_year(actor.school_id, year["id"])
-    return {"items": [{**dict(r), "id": str(r["id"]), "opened_at": r["opened_at"].isoformat(),
-                       "decided_at": r["decided_at"].isoformat() if r["decided_at"] else None} for r in rows if _allowed(actor, READ, r["section_code"])]}
+        titular = _titular_of(conn, actor, year["id"])
+        # the direction sees the changes of its sections; a titular, those of the official classes of his classes
+        rows = [r for r in rows if mc.may_change(direction_allowed=_direction(actor, r["section_code"]), ref_class_code=r["ref_class_code"],
+                                                 titular_of=titular)]
+        # who prepared / applied it: tenant RLS on users shows only one's own row, the members' names come the usual way
+        cards = _names(conn, {r["opened_by_user"] for r in rows} | {r["decided_by_user"] for r in rows})
+    name = lambda u: cards.get(str(u), {}).get("full_name", "Membre") if u else None   # noqa: E731
+    return {"items": [{**{k: v for k, v in dict(r).items() if k not in ("opened_by_user", "decided_by_user")}, "id": str(r["id"]),
+                       "opened_at": r["opened_at"].isoformat(), "decided_at": r["decided_at"].isoformat() if r["decided_at"] else None,
+                       "opened_by_name": name(r["opened_by_user"]), "decided_by_name": name(r["decided_by_user"])} for r in rows]}
 
 
 @router.post("/model-changes")
 def open_change(body: OpenIn, actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services),
                 _module: ActorContext = Depends(require_pedagogy)):
-    _need(actor, MANAGE)
     code = body.ref_class_code.strip().upper()
     with _tx(services, actor) as conn:
         year = active_year(conn, actor)
         item = _linked_classes(conn, actor, year["id"]).get(code)
-        if item is None or not _allowed(actor, MANAGE, item["section_code"]):
+        if item is None:
             raise HTTPException(404, "Aucune classe de l’école n’est reliée à cette classe officielle")
+        if not _may(conn, actor, code, item["section_code"], year["id"]):
+            raise HTTPException(403, "Seuls la direction et le titulaire d’une classe de ce niveau changent son bulletin.")
         if not item["has_official"]:
             raise HTTPException(409, "Cette classe n’a pas de bulletin national : son programme se construit dans « Programmes ».")
         in_use = (_programme_rows(conn, actor, year["id"]).get(code) or {}).get("VALIDATED")
@@ -144,7 +171,6 @@ def get_change(change_id: UUID, actor: ActorContext = Depends(require_school_act
 @router.put("/model-changes/{change_id}/lines/{course_code}")
 def put_line(change_id: UUID, course_code: str, body: LineIn, actor: ActorContext = Depends(require_school_actor),
              services: AppServices = Depends(get_services), _module: ActorContext = Depends(require_pedagogy)):
-    _need(actor, MANAGE)
     course = course_code.strip().upper()
     with _tx(services, actor) as conn:
         ch = _load(conn, actor, change_id)
@@ -170,7 +196,6 @@ def put_line(change_id: UUID, course_code: str, body: LineIn, actor: ActorContex
 @router.delete("/model-changes/{change_id}/lines/{course_code}")
 def remove_line(change_id: UUID, course_code: str, actor: ActorContext = Depends(require_school_actor),
                 services: AppServices = Depends(get_services), _module: ActorContext = Depends(require_pedagogy)):
-    _need(actor, MANAGE)
     course = course_code.strip().upper()
     with _tx(services, actor) as conn:
         ch = _load(conn, actor, change_id)
@@ -184,7 +209,6 @@ def remove_line(change_id: UUID, course_code: str, actor: ActorContext = Depends
 @router.post("/model-changes/{change_id}/move")
 def move_line(change_id: UUID, body: MoveIn, actor: ActorContext = Depends(require_school_actor),
               services: AppServices = Depends(get_services), _module: ActorContext = Depends(require_pedagogy)):
-    _need(actor, MANAGE)
     with _tx(services, actor) as conn:
         ch = _load(conn, actor, change_id)
         desk = PostgresModelChangeDesk(conn)
@@ -204,7 +228,6 @@ def move_line(change_id: UUID, body: MoveIn, actor: ActorContext = Depends(requi
 def use_report(change_id: UUID, body: UseReportIn, actor: ActorContext = Depends(require_school_actor),
                services: AppServices = Depends(get_services), _module: ActorContext = Depends(require_pedagogy)):
     """Take, in one gesture, the bulletin another school already reported for this class (lines only)."""
-    _need(actor, MANAGE)
     with _tx(services, actor) as conn:
         ch = _load(conn, actor, change_id)
         desk = PostgresModelChangeDesk(conn)
@@ -226,7 +249,6 @@ def use_report(change_id: UUID, body: UseReportIn, actor: ActorContext = Depends
 @router.post("/model-changes/{change_id}/apply")
 def apply_change(change_id: UUID, actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services),
                  _module: ActorContext = Depends(require_pedagogy)):
-    _need(actor, MANAGE)
     with _tx(services, actor) as conn:
         ch = _load(conn, actor, change_id)
         desk = PostgresModelChangeDesk(conn)
@@ -281,7 +303,6 @@ def apply_change(change_id: UUID, actor: ActorContext = Depends(require_school_a
 @router.post("/model-changes/{change_id}/cancel")
 def cancel_change(change_id: UUID, actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services),
                   _module: ActorContext = Depends(require_pedagogy)):
-    _need(actor, MANAGE)
     with _tx(services, actor) as conn:
         ch = _load(conn, actor, change_id)
         PostgresModelChangeDesk(conn).cancel(change_id, actor.membership_id)
