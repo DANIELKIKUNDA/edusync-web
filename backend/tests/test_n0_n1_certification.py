@@ -100,7 +100,7 @@ def test_school_suspension_has_real_effects_everywhere():
     assert "revoked_reason=coalesce(revoked_reason,'SCHOOL_SUSPENDED')" in platform
     iam = (ROOT / "backend/src/edusync/modules/iam/api/router.py").read_text(encoding="utf-8")
     assert "SELECT status FROM schools WHERE id=:sid" in iam
-    docs = (ROOT / "backend/src/edusync/modules/documents/api/router.py").read_text(encoding="utf-8")
+    docs = (ROOT / "backend/src/edusync/adapters/postgres_documents.py").read_text(encoding="utf-8")
     assert "m.active AND s.status='ACTIVE'" in docs
     worker = (ROOT / "backend/src/edusync/modules/communications/worker.py").read_text(encoding="utf-8")
     assert "sc.status='ACTIVE'" in worker

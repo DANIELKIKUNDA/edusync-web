@@ -8,7 +8,7 @@ from edusync.modules.documents.application import object_store
 from edusync.shared.infrastructure.object_storage import ObjectStorageError
 from edusync.bootstrap.dependencies import require_school_actor,get_services
 from edusync.bootstrap.services import AppServices
-from sqlalchemy import text
+from edusync.adapters.postgres_documents import PostgresDocumentShelf
 from uuid import UUID
 from edusync.shared.application.context import ActorContext
 from edusync.modules.documents.domain.catalog import CATALOG, visible_catalog
@@ -55,26 +55,7 @@ def _student_template(actor: ActorContext, services: AppServices, academic_year_
     classes=[]
     with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
         if academic_year_id:
-            predicates = ["sc.school_id=:sid", "sc.academic_year_id=:y", "sc.enabled"]
-            params = {"sid": actor.school_id, "y": academic_year_id}
-            if not schoolwide:
-                allowed = []
-                if sections:
-                    allowed.append("upper(ss.code) IN :sections")
-                    params["sections"] = sections
-                if class_codes:
-                    allowed.append("upper(sc.code) IN :class_codes")
-                    params["class_codes"] = class_codes
-                predicates.append("(" + " OR ".join(allowed) + ")")
-            from sqlalchemy import bindparam
-            stmt = text(f"""SELECT sc.code FROM school_classes sc
-                JOIN school_sections ss ON ss.id=sc.section_id
-                WHERE {' AND '.join(predicates)} ORDER BY sc.code""")
-            if sections and not schoolwide:
-                stmt = stmt.bindparams(bindparam("sections", expanding=True))
-            if class_codes and not schoolwide:
-                stmt = stmt.bindparams(bindparam("class_codes", expanding=True))
-            classes=[row[0] for row in conn.execute(stmt, params).all()]
+            classes=PostgresDocumentShelf(conn).template_classes(actor.school_id, academic_year_id, schoolwide=schoolwide, sections=sections, class_codes=class_codes)
     return student_import_template_xlsx(school_name="EduSync École", classes=classes)
 
 
@@ -109,11 +90,9 @@ async def upload_logo(request: Request, actor: ActorContext = Depends(require_sc
     except ObjectStorageError as exc:
         raise HTTPException(503, _UNAVAILABLE) from exc
     with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as conn:
-        old = conn.execute(text("SELECT logo_object_key,logo_sha256,version FROM school_branding WHERE school_id=:s FOR UPDATE"), {"s": str(actor.school_id)}).mappings().first()
-        conn.execute(text("""INSERT INTO school_branding(school_id,logo_object_key,logo_content_type,logo_sha256,logo_byte_size,updated_by)
-            VALUES(:s,:k,:ct,:h,:n,:u) ON CONFLICT(school_id) DO UPDATE SET logo_object_key=EXCLUDED.logo_object_key,logo_content_type=EXCLUDED.logo_content_type,
-            logo_sha256=EXCLUDED.logo_sha256,logo_byte_size=EXCLUDED.logo_byte_size,updated_by=EXCLUDED.updated_by,updated_at=now(),version=school_branding.version+1"""),
-            {"s": str(actor.school_id), "k": key, "ct": content_type, "h": digest, "n": len(data), "u": str(actor.user_id)})
+        shelf = PostgresDocumentShelf(conn)
+        old = shelf.locked_logo(actor.school_id)
+        shelf.save_logo(school_id=actor.school_id, key=key, content_type=content_type, digest=digest, size=len(data), user_id=actor.user_id)
         from edusync.adapters.postgres_repositories import PostgresAuditRepository
         from edusync.modules.audit.domain.audit import AuditRecord
         PostgresAuditRepository(conn).append(AuditRecord(action="SCHOOL_LOGO_UPDATED", entity_type="SchoolBranding", entity_id=actor.school_id,
@@ -126,7 +105,7 @@ async def upload_logo(request: Request, actor: ActorContext = Depends(require_sc
 @router.get("/branding/logo")
 def school_logo(actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services)):
     with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as conn:
-        row = conn.execute(text("SELECT logo_object_key,logo_content_type,logo_sha256 FROM school_branding WHERE school_id=:s"), {"s": str(actor.school_id)}).mappings().first()
+        row = PostgresDocumentShelf(conn).logo(actor.school_id)
     if not row:
         raise HTTPException(404, "Aucun logo enregistré")
     if not str(row["logo_object_key"]).startswith(f"schools/{actor.school_id}/branding/"):
@@ -153,20 +132,11 @@ def document_history(offset: int = Query(0, ge=0, le=100_000), limit: int = Quer
                 "restricted": "Historique documentaire sans provenance de section vérifiable : les archives de l’école "
                               "ne sont consultables qu’avec un périmètre école. Vos exports restent téléchargeables à leur création."}
     with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as conn:
+        shelf = PostgresDocumentShelf(conn)
         if scope == "mine":
-            rows = conn.execute(text("""SELECT g.id,g.document_code,g.format,g.title,g.byte_size,g.generated_at updated_at,g.file_name,u.full_name generated_by,
-                  (SELECT count(*) FROM generated_documents h WHERE h.school_id=g.school_id AND h.logical_key=g.logical_key) generations
-                FROM generated_documents g LEFT JOIN users u ON u.id=g.generated_by
-                WHERE g.school_id=:s AND g.generated_by=:u
-                ORDER BY g.generated_at DESC,g.id LIMIT :l OFFSET :o"""),
-                {"s": str(actor.school_id), "u": str(actor.user_id), "l": limit + 1, "o": offset}).mappings().all()
+            rows = shelf.history_mine(actor.school_id, actor.user_id, limit=limit + 1, offset=offset)
         else:
-            rows = conn.execute(text("""SELECT c.latest_generation_id id,c.document_code,c.format,c.title,c.byte_size,c.updated_at,g.file_name,u.full_name generated_by,
-                  (SELECT count(*) FROM generated_documents h WHERE h.school_id=c.school_id AND h.logical_key=c.logical_key) generations
-                FROM current_documents c JOIN generated_documents g ON g.id=c.latest_generation_id AND g.school_id=c.school_id LEFT JOIN users u ON u.id=c.updated_by
-                WHERE c.school_id=:s AND (g.generated_by=:u OR g.required_capability=ANY(CAST(:caps AS text[])))
-                ORDER BY c.updated_at DESC,c.logical_key LIMIT :l OFFSET :o"""),
-                {"s": str(actor.school_id), "u": str(actor.user_id), "caps": object_store.school_wide_capabilities(actor), "l": limit + 1, "o": offset}).mappings().all()
+            rows = shelf.history_school(actor.school_id, actor.user_id, object_store.school_wide_capabilities(actor), limit=limit + 1, offset=offset)
     items = [dict(r) for r in rows[:limit]]
     return {"items": items, "offset": offset, "limit": limit, "has_more": len(rows) > limit, "storage_available": services.object_storage is not None}
 
@@ -177,8 +147,7 @@ def document_link(generation_id: UUID, actor: ActorContext = Depends(require_sch
     if not any(t == "SCHOOL" for t, _ in actor.scopes_for("documents.open")):
         raise HTTPException(403, "Document sans provenance de section vérifiable")
     with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as conn:
-        found = conn.execute(text("SELECT 1 FROM generated_documents WHERE school_id=:s AND id=:id AND (generated_by=:u OR required_capability=ANY(CAST(:caps AS text[])))"),
-                             {"s": str(actor.school_id), "id": str(generation_id), "u": str(actor.user_id), "caps": object_store.school_wide_capabilities(actor)}).first()
+        found = PostgresDocumentShelf(conn).can_open(actor.school_id, generation_id, actor.user_id, object_store.school_wide_capabilities(actor))
     if not found:
         raise HTTPException(404, "Document introuvable")
     token, exp = object_store.sign_link(services.settings, document_id=str(generation_id), school_id=str(actor.school_id), user_id=str(actor.user_id))
@@ -194,25 +163,24 @@ def open_signed_document(token: str = Query(..., min_length=20, max_length=600),
         raise HTTPException(403, str(exc)) from exc
     with services.tenant_db.tenant_transaction(school_id=UUID(claim["school_id"]), user_id=UUID(claim["user_id"])) as conn:
         # the account must still be active too (certification 2026-10-30: a disabled account closes its links at once)
-        member = conn.execute(text("""SELECT 1 FROM school_memberships m JOIN schools s ON s.id=m.school_id JOIN users u ON u.id=m.user_id
-            WHERE m.user_id=:u AND m.school_id=:s AND m.active AND s.status='ACTIVE' AND u.active"""), {"u": claim["user_id"], "s": claim["school_id"]}).first()
-        doc = conn.execute(text("SELECT object_key,content_type,file_name,format,generated_by,required_capability FROM generated_documents WHERE school_id=:s AND id=:id"), {"s": claim["school_id"], "id": claim["document_id"]}).mappings().first()
+        shelf = PostgresDocumentShelf(conn)
+        member = shelf.link_member(claim["school_id"], claim["user_id"])
+        doc = shelf.generated(claim["school_id"], claim["document_id"])
         # Signed URLs cannot outlive membership or permission revocation.
         # Re-evaluate effective RBAC inside the same tenant transaction.
         if not member or not doc:
             raise HTTPException(403, "Lien invalide")
         from edusync.adapters.postgres_repositories import PostgresMembershipRepository
         from edusync.adapters.postgres_authorization import PostgresAuthorizationRepository
-        membership = conn.execute(text("SELECT id FROM school_memberships WHERE school_id=:s AND user_id=:u AND active LIMIT 1"),
-                                  {"s": claim["school_id"], "u": claim["user_id"]}).first()
+        membership = shelf.active_membership(claim["school_id"], claim["user_id"])
         if not membership:
             raise HTTPException(403, "Lien invalide")
         from edusync.modules.visibility.policy import narrow as _visibility_narrow
         permissions, grants = _visibility_narrow(conn, UUID(claim["school_id"]), UUID(claim["user_id"]),
-            PostgresMembershipRepository(conn).permissions(membership[0]),
+            PostgresMembershipRepository(conn).permissions(membership),
             PostgresAuthorizationRepository(conn).effective_capability_grants(UUID(claim["user_id"]), UUID(claim["school_id"])))
         current_actor = ActorContext(user_id=UUID(claim["user_id"]), school_id=UUID(claim["school_id"]),
-                                     membership_id=membership[0], permissions=permissions, capability_scopes=grants)
+                                     membership_id=membership, permissions=permissions, capability_scopes=grants)
         if "documents.open" not in permissions:
             raise HTTPException(403, "Droit de consultation révoqué")
         if not any(t == "SCHOOL" for t, _ in current_actor.scopes_for("documents.open")):

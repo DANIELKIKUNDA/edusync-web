@@ -16,7 +16,6 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.platypus import Image, Paragraph, Spacer, Table, TableStyle
-from sqlalchemy import text
 
 from edusync.shared.infrastructure.school_time import school_now
 
@@ -27,8 +26,8 @@ MUTED = colors.HexColor("#344054")
 def load_school_identity(conn, school_id) -> dict[str, Any]:
     """Name, contacts and logo key of the school, with its document preferences (motto, signatory, logo choice)."""
     from edusync.modules.documents.application.identity import apply_document_preferences
-    row = conn.execute(text("""SELECT s.id, s.name, s.code, s.email, s.phone, s.address, s.city, s.province, b.logo_object_key
-          FROM schools s LEFT JOIN school_branding b ON b.school_id = s.id WHERE s.id = :sid"""), {"sid": str(school_id)}).mappings().first()
+    from edusync.adapters.postgres_documents import school_identity_row
+    row = school_identity_row(conn, school_id)
     if not row:
         return {"name": "École"}
     return apply_document_preferences(conn, {**dict(row), "id": str(row["id"])})

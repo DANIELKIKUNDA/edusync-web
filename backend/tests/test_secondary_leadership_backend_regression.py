@@ -258,13 +258,14 @@ def test_communication_delivery_history_joins_tenant_message_and_recipient():
 
 
 DOCUMENTS = (ROOT / "src/edusync/modules/documents/api/router.py").read_text(encoding="utf-8")
+DOCUMENT_SHELF = (ROOT / "src/edusync/adapters/postgres_documents.py").read_text(encoding="utf-8")
 AUDIT = (ROOT / "src/edusync/modules/audit/api/router.py").read_text(encoding="utf-8")
 NOTIFICATIONS = (ROOT / "src/edusync/modules/notifications/api/router.py").read_text(encoding="utf-8")
 
 
 def test_current_documents_history_joins_generations_in_same_tenant():
-    assert "g.id=c.latest_generation_id AND g.school_id=c.school_id" in DOCUMENTS
-    assert "g.required_capability=ANY(CAST(:caps AS text[]))" in DOCUMENTS
+    assert "g.id=c.latest_generation_id AND g.school_id=c.school_id" in DOCUMENT_SHELF
+    assert "g.required_capability=ANY(CAST(:caps AS text[]))" in DOCUMENT_SHELF
     assert "object_store.school_wide_capabilities(actor)" in DOCUMENTS
 
 

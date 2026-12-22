@@ -16,6 +16,12 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.25.18] — 2026-12-21
+
+### Modifié
+- **Documents, rangement** : modèle d’import, logo, archive des documents, historique, liens signés et en-tête des PDF
+  lisent et écrivent par un seul adaptateur ; la route et les services du module n’écrivent plus de SQL. Mêmes réponses, mêmes fichiers, mêmes droits.
+
 ## [1.25.17] — 2026-12-21
 
 ### Modifié

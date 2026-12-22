@@ -122,8 +122,8 @@ def test_archive_visibility_is_bound_to_the_producing_capability():
     a = ActorContext(uuid4(), uuid4(), uuid4(), frozenset({"students.directory.print_pdf", "personnel.directory.print_pdf"}),
                      capability_scopes=(("students.directory.print_pdf", "CLASS", "6A"), ("personnel.directory.print_pdf", "SCHOOL", None)))
     assert school_wide_capabilities(a) == ["personnel.directory.print_pdf"]
-    router = (SRC / "modules/documents/api/router.py").read_text(encoding="utf-8")
-    assert router.count("required_capability=ANY(CAST(:caps AS text[]))") == 2
+    shelf = (SRC / "adapters/postgres_documents.py").read_text(encoding="utf-8")   # SQL in the adapter since 1.25.17
+    assert shelf.count("required_capability=ANY(CAST(:caps AS text[]))") == 2
     for rel in ("modules/schooling/api/router.py", "modules/personnel/api/router.py", "modules/effectifs/api/router.py", "modules/finance_recovery/api/router.py"):
         s = (SRC / rel).read_text(encoding="utf-8")
         assert s.count("archive_generated") - 1 == s.count("required_capability=")

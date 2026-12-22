@@ -18,8 +18,6 @@ from io import BytesIO
 from typing import Any
 from uuid import UUID, uuid4
 
-from sqlalchemy import text
-
 from edusync.shared.infrastructure.object_storage import ObjectStorageError, ObjectStoragePort
 
 log = logging.getLogger("edusync.documents")
@@ -114,12 +112,8 @@ def archive_generated(conn, actor, *, data: bytes, fmt: str, document_code: str,
     try:
         # Savepoint: an archive failure never aborts the business transaction that produced the document.
         with conn.begin_nested():
-            conn.execute(text("""INSERT INTO generated_documents(id,school_id,academic_year_id,document_code,format,title,object_key,logical_key,sha256,byte_size,
-                filters_json,generated_by,content_type,file_name,required_capability) VALUES(:id,:sid,:y,:code,:fmt,:title,:key,:logical,:sha,:size,CAST(:filters AS jsonb),:uid,:ct,:fn,:cap)"""), params)
-            conn.execute(text("""INSERT INTO current_documents(school_id,logical_key,latest_generation_id,document_code,format,title,object_key,sha256,byte_size,academic_year_id,updated_by,updated_at)
-                VALUES(:sid,:logical,:id,:code,:fmt,:title,:key,:sha,:size,:y,:uid,now())
-                ON CONFLICT(school_id,logical_key) DO UPDATE SET latest_generation_id=EXCLUDED.latest_generation_id,title=EXCLUDED.title,object_key=EXCLUDED.object_key,
-                  sha256=EXCLUDED.sha256,byte_size=EXCLUDED.byte_size,updated_by=EXCLUDED.updated_by,updated_at=now()"""), params)
+            from edusync.adapters.postgres_documents import record_generation
+            record_generation(conn, params)
     except Exception:  # noqa: BLE001
         log.exception("document archive metadata not recorded", extra={"document_code": document_code})
         return None
@@ -145,13 +139,8 @@ def archive_official_pdf_strict(conn, actor, *, data: bytes, document_code: str,
               "size": stored.byte_size, "uid": str(actor.user_id), "ct": FORMATS["PDF"],
               "fn": name, "cap": required_capability}
     try:
-        conn.execute(text("""INSERT INTO generated_documents(id,school_id,document_code,format,title,object_key,logical_key,sha256,byte_size,
-            filters_json,generated_by,content_type,file_name,required_capability)
-            VALUES(:id,:sid,:code,'PDF',:title,:key,:logical,:sha,:size,'{}'::jsonb,:uid,:ct,:fn,:cap)"""), params)
-        conn.execute(text("""INSERT INTO current_documents(school_id,logical_key,latest_generation_id,document_code,format,title,object_key,sha256,byte_size,updated_by,updated_at)
-            VALUES(:sid,:logical,:id,:code,'PDF',:title,:key,:sha,:size,:uid,now())
-            ON CONFLICT(school_id,logical_key) DO UPDATE SET latest_generation_id=EXCLUDED.latest_generation_id,title=EXCLUDED.title,
-              object_key=EXCLUDED.object_key,sha256=EXCLUDED.sha256,byte_size=EXCLUDED.byte_size,updated_by=EXCLUDED.updated_by,updated_at=now()"""), params)
+        from edusync.adapters.postgres_documents import record_official_pdf
+        record_official_pdf(conn, params)
     except Exception:
         try:
             _storage.delete(key)
