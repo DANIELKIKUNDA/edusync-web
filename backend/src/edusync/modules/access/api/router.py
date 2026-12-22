@@ -23,9 +23,9 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
+from edusync.adapters.postgres_access_admin import PostgresAccessAdminDesk
 from edusync.modules.access.domain.titles import role_title
 from edusync.modules.access.application import policies, projection
 from edusync.modules.iam.application import account_links
@@ -41,8 +41,6 @@ from edusync.modules.school_modules.api.guard import school_module_codes
 
 router = APIRouter(tags=["Accès & rôles de l'école"])
 MANAGER_CAPABILITY = "access.roles.manage"
-SECTION_EXISTS = text("SELECT 1 FROM school_sections WHERE school_id=:s AND upper(code)=:v LIMIT 1")
-CLASS_EXISTS = text("SELECT 1 FROM school_classes WHERE school_id=:s AND upper(code)=:v LIMIT 1")
 
 
 def _need(actor: ActorContext, capability: str) -> None:
@@ -92,12 +90,7 @@ def _user_cards(services: AppServices, user_ids: set[str], school_id: UUID | Non
     if not ids:
         return {}
     with services.platform_db.platform_transaction() as conn:
-        rows = conn.execute(text("""SELECT u.id,u.full_name,u.email,u.must_change_password,
-              (CAST(:s AS uuid) IS NOT NULL AND (u.is_platform_admin
-                OR EXISTS (SELECT 1 FROM school_memberships o WHERE o.user_id=u.id AND o.school_id<>CAST(:s AS uuid) AND o.active)
-                OR EXISTS (SELECT 1 FROM rbac_assignments a JOIN rbac_roles r ON r.id=a.role_id
-                           WHERE a.user_id=u.id AND a.school_id IS NULL AND a.active AND r.level='PLATFORM'))) AS shared
-            FROM users u WHERE u.id=ANY(CAST(:ids AS uuid[]))"""), {"ids": ids, "s": str(school_id) if school_id else None}).mappings().all()
+        rows = PostgresAccessAdminDesk(conn).member_users({"ids": ids, "s": str(school_id) if school_id else None})
     # "shared": the account also opens another school or Atelier Pro (its password and name belong to its owner).
     return {str(r["id"]): {"full_name": r["full_name"], "email": str(r["email"]), "must_change_password": bool(r["must_change_password"]),
                            "shared_account": bool(r["shared"])} for r in rows}
@@ -106,9 +99,7 @@ def _user_cards(services: AppServices, user_ids: set[str], school_id: UUID | Non
 def _school_capabilities(conn) -> dict[str, dict]:
     """Capabilities the rights editor offers: ACTIVE ones only (PLANNED, DEPRECATED and ALIAS are hidden, owner
     decision 4) and never a platform capability."""
-    rows = conn.execute(text("""SELECT code,domain_name,group_name,label,risk,scope_types FROM capability_catalog
-                                WHERE code NOT LIKE 'platform.%' AND NOT (scope_types ? 'PLATFORM') AND lifecycle='ACTIVE'
-                                ORDER BY domain_name,group_name,code""")).mappings().all()
+    rows = PostgresAccessAdminDesk(conn).school_capabilities()
     return {r["code"]: dict(r) for r in rows}
 
 
@@ -116,7 +107,7 @@ def _hidden_caps(conn, caps) -> set[str]:
     """Capabilities of `caps` that the editor does not show (kept untouched when a role is saved)."""
     if not caps:
         return set()
-    return {r[0] for r in conn.execute(text("SELECT code FROM capability_catalog WHERE code = ANY(:c) AND lifecycle<>'ACTIVE'"), {"c": list(caps)})}
+    return {r[0] for r in PostgresAccessAdminDesk(conn).inactive_capabilities({"c": list(caps)})}
 
 
 def _assert_managers_remain(conn, school_id: UUID) -> None:
@@ -133,23 +124,22 @@ def _section_bound(role) -> bool:
 
 
 def _role(conn, role_id: UUID, *, for_update: bool = False) -> dict:
-    row = conn.execute(text("""SELECT id,school_id,code,label,description,kind,status,version FROM rbac_roles
-                               WHERE id=:id AND level='SCHOOL'"""), {"id": str(role_id)}).mappings().first()
+    row = PostgresAccessAdminDesk(conn).school_role({"id": str(role_id)})
     if not row:
         raise HTTPException(404, "Rôle introuvable")
     if for_update:
         if row["kind"] != "SCHOOL_CUSTOM":
             raise HTTPException(409, "Les rôles standards ne se modifient pas : clonez-le pour l'adapter")
-        conn.execute(text("SELECT 1 FROM rbac_roles WHERE id=:id FOR UPDATE"), {"id": str(role_id)})
+        PostgresAccessAdminDesk(conn).lock_role({"id": str(role_id)})
     return dict(row)
 
 
 def _role_caps(conn, role_id) -> list[str]:
-    return [r[0] for r in conn.execute(text("SELECT capability_code FROM rbac_role_capabilities WHERE role_id=:r ORDER BY 1"), {"r": str(role_id)})]
+    return [r[0] for r in PostgresAccessAdminDesk(conn).role_capabilities({"r": str(role_id)})]
 
 
 def _section_labels(conn, school_id) -> dict[str, str]:
-    return {r[0]: r[1] for r in conn.execute(text("SELECT upper(code),label FROM school_sections WHERE school_id=:s"), {"s": str(school_id)})}
+    return {r[0]: r[1] for r in PostgresAccessAdminDesk(conn).section_labels({"s": str(school_id)})}
 
 
 def _titled(code, kind, label, civility, scopes, labels: dict[str, str]) -> str:
@@ -174,12 +164,7 @@ def catalog(actor: ActorContext = Depends(require_school_actor), services: AppSe
 def roles(actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services)):
     _need(actor, "access.roles.read")
     with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as conn:
-        rows = conn.execute(text("""SELECT r.id,r.code,r.label,r.description,r.kind,r.status,r.version,
-              (SELECT count(*) FROM rbac_assignments a WHERE a.role_id=r.id AND a.school_id=:sid AND a.active=true
-                 AND (a.valid_until IS NULL OR a.valid_until>now())) holders,
-              coalesce((SELECT array_agg(rc.capability_code ORDER BY rc.capability_code) FROM rbac_role_capabilities rc WHERE rc.role_id=r.id),'{}') capabilities
-              FROM rbac_roles r WHERE r.level='SCHOOL' AND r.status IN ('ACTIVE','ARCHIVED')
-              ORDER BY CASE r.kind WHEN 'SCHOOL_CUSTOM' THEN 0 ELSE 1 END, r.label"""), {"sid": str(actor.school_id)}).mappings().all()
+        rows = PostgresAccessAdminDesk(conn).roles_overview({"sid": str(actor.school_id)})
         active = _active_only(conn)
         items = []
         for r in rows:
@@ -196,15 +181,7 @@ def roles(actor: ActorContext = Depends(require_school_actor), services: AppServ
 def members(q: str | None = Query(None, max_length=120), actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services)):
     _need(actor, "access.roles.read")
     with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as conn:
-        rows = conn.execute(text("""SELECT m.id membership_id,m.user_id,m.active,m.civility,
-              coalesce(json_agg(json_build_object('assignment_id',a.id,'role_id',r.id,'role_label',r.label,'role_kind',r.kind,'role_code',r.code,
-                 'valid_until',a.valid_until,'scopes',(SELECT coalesce(json_agg(json_build_object('type',s.scope_type,'value',s.scope_value)),'[]')
-                                                        FROM rbac_assignment_scopes s WHERE s.assignment_id=a.id)) ORDER BY r.label)
-                 FILTER (WHERE a.id IS NOT NULL),'[]') roles
-              FROM school_memberships m
-              LEFT JOIN rbac_assignments a ON a.membership_id=m.id AND a.school_id=m.school_id AND a.active=true AND (a.valid_until IS NULL OR a.valid_until>now())
-              LEFT JOIN rbac_roles r ON r.id=a.role_id
-              WHERE m.school_id=:sid GROUP BY m.id,m.user_id,m.active,m.civility"""), {"sid": str(actor.school_id)}).mappings().all()
+        rows = PostgresAccessAdminDesk(conn).members_with_roles({"sid": str(actor.school_id)})
         labels = _section_labels(conn, actor.school_id)
     cards = _user_cards(services, {str(r["user_id"]) for r in rows}, actor.school_id)
     needle = (q or "").strip().lower()
@@ -227,11 +204,8 @@ def scope_options(actor: ActorContext = Depends(require_school_actor), services:
     """Sections and classes of the active year a role assignment can be limited to."""
     _need(actor, "access.roles.read")
     with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as conn:
-        sections = conn.execute(text("SELECT upper(code) code,label FROM school_sections WHERE school_id=:s AND enabled ORDER BY label"),
-                                {"s": str(actor.school_id)}).mappings().all()
-        classes = conn.execute(text("""SELECT upper(c.code) code,c.label,upper(s.code) section FROM school_classes c
-              JOIN school_sections s ON s.id=c.section_id JOIN academic_years y ON y.id=c.academic_year_id AND y.status='ACTIVE'
-              WHERE c.school_id=:s AND c.enabled ORDER BY s.label,c.label"""), {"s": str(actor.school_id)}).mappings().all()
+        sections = PostgresAccessAdminDesk(conn).enabled_sections({"s": str(actor.school_id)})
+        classes = PostgresAccessAdminDesk(conn).active_year_classes({"s": str(actor.school_id)})
     return {"sections": [dict(r) for r in sections], "classes": [dict(r) for r in classes]}
 
 
@@ -241,9 +215,7 @@ def journal(limit: int = Query(50, ge=1, le=200), actor: ActorContext = Depends(
     if "access.roles.read" not in actor.permissions and "audit.school.read" not in actor.permissions:
         raise HTTPException(403, "Permission requise: audit.school.read")
     with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as conn:
-        rows = conn.execute(text("""SELECT e.occurred_at created_at,e.action,e.reason,e.new_json new_data,e.old_json old_data,e.actor_user_id
-              FROM audit_events e WHERE e.school_id=:sid AND e.action LIKE 'ACCESS_%' ORDER BY e.occurred_at DESC LIMIT :lim"""),
-                            {"sid": str(actor.school_id), "lim": limit}).mappings().all()
+        rows = PostgresAccessAdminDesk(conn).access_history({"sid": str(actor.school_id), "lim": limit})
     cards = _user_cards(services, {str(r["actor_user_id"]) for r in rows if r["actor_user_id"]})
     items = []
     for r in rows:
@@ -287,11 +259,9 @@ def create_role(b: RoleInput, idempotency_key: str | None = Header(None, alias="
         caps = sorted(set(_validated_caps(conn, caps)) | hidden)
         _assert_can_delegate(actor, caps)  # N2 anti-escalation: a role never carries more than its author holds
         code = "CUSTOM_" + uuid4().hex[:10].upper()
-        rid = conn.execute(text("""INSERT INTO rbac_roles(school_id,code,label,description,level,kind,status,created_by_user_id)
-              VALUES(:s,:c,:l,:d,'SCHOOL','SCHOOL_CUSTOM','ACTIVE',:u) RETURNING id"""),
-                           {"s": str(actor.school_id), "c": code, "l": b.label.strip(), "d": b.description.strip(), "u": str(actor.user_id)}).scalar_one()
+        rid = PostgresAccessAdminDesk(conn).create_role({"s": str(actor.school_id), "c": code, "l": b.label.strip(), "d": b.description.strip(), "u": str(actor.user_id)})
         for cap in caps:
-            conn.execute(text("INSERT INTO rbac_role_capabilities(role_id,capability_code) VALUES(:r,:c)"), {"r": str(rid), "c": cap})
+            PostgresAccessAdminDesk(conn).add_role_capability({"r": str(rid), "c": cap})
         out = {"id": str(rid), "code": code, "label": b.label.strip(), "capabilities": caps,
                "cloned_from": base["label"] if base else None, "version": 1}
         _audit(conn, actor, "ACCESS_ROLE_CREATED", "rbac_role", rid, out)
@@ -314,18 +284,16 @@ def update_role(role_id: UUID, b: RoleInput, if_match: str | None = Header(None,
             raise HTTPException(409, "Rôle archivé")
         if if_match is None or str(role["version"]) != if_match.strip('"'):
             raise HTTPException(409, "Rôle modifié par un autre utilisateur : rechargez")
-        holders = conn.execute(text("SELECT 1 FROM rbac_assignments WHERE role_id=:r AND membership_id=:m AND active=true LIMIT 1"),
-                               {"r": str(role_id), "m": str(actor.membership_id)}).first()
+        holders = PostgresAccessAdminDesk(conn).holds_role({"r": str(role_id), "m": str(actor.membership_id)})
         if holders:
             raise HTTPException(403, "Refusé : vous ne pouvez pas modifier un rôle que vous détenez vous-même")
         before = _role_caps(conn, role_id)
         caps = sorted(set(_validated_caps(conn, b.capabilities)) | _hidden_caps(conn, before))  # hidden ones are kept
         _assert_can_delegate(actor, set(caps) - set(before))  # N2 anti-escalation on the added capabilities
-        conn.execute(text("DELETE FROM rbac_role_capabilities WHERE role_id=:r"), {"r": str(role_id)})
+        PostgresAccessAdminDesk(conn).clear_role_capabilities({"r": str(role_id)})
         for cap in caps:
-            conn.execute(text("INSERT INTO rbac_role_capabilities(role_id,capability_code) VALUES(:r,:c)"), {"r": str(role_id), "c": cap})
-        conn.execute(text("UPDATE rbac_roles SET label=:l,description=:d,version=version+1,updated_at=now() WHERE id=:r"),
-                     {"l": b.label.strip(), "d": b.description.strip(), "r": str(role_id)})
+            PostgresAccessAdminDesk(conn).add_role_capability({"r": str(role_id), "c": cap})
+        PostgresAccessAdminDesk(conn).update_role({"l": b.label.strip(), "d": b.description.strip(), "r": str(role_id)})
         _assert_managers_remain(conn, actor.school_id)
         out = {"id": str(role_id), "label": b.label.strip(), "capabilities": caps, "version": int(role["version"]) + 1,
                "added": sorted(set(caps) - set(before)), "removed": sorted(set(before) - set(caps))}
@@ -348,10 +316,10 @@ def archive_role(role_id: UUID, b: ReasonInput, idempotency_key: str | None = He
         role = _role(conn, role_id, for_update=True)
         if role["kind"] != "SCHOOL_CUSTOM" or str(role["school_id"]) != str(actor.school_id):
             raise HTTPException(409, "Seuls les rôles propres à l'école peuvent être archivés")
-        n = conn.execute(text("SELECT count(*) FROM rbac_assignments WHERE role_id=:r AND active=true"), {"r": str(role_id)}).scalar_one()
+        n = PostgresAccessAdminDesk(conn).active_assignment_count({"r": str(role_id)})
         if n:
             raise HTTPException(409, f"Rôle encore attribué à {n} personne(s) : retirez d'abord ces attributions")
-        conn.execute(text("UPDATE rbac_roles SET status='ARCHIVED',version=version+1,updated_at=now() WHERE id=:r"), {"r": str(role_id)})
+        PostgresAccessAdminDesk(conn).archive_role({"r": str(role_id)})
         out = {"id": str(role_id), "label": role["label"], "status": "ARCHIVED"}
         _audit(conn, actor, "ACCESS_ROLE_ARCHIVED", "rbac_role", role_id, out, reason=b.reason)
         return 200, out
@@ -399,8 +367,7 @@ def assign(membership_id: UUID, b: AssignInput, idempotency_key: str | None = He
 
 def _assign_core(conn, actor: ActorContext, membership_id: UUID, b: AssignInput, *, approving: bool = False, request_id=None):
     """Assignment shared by the direct call and the approval of a request (the approver is then `actor`)."""
-    m = conn.execute(text("SELECT user_id,active FROM school_memberships WHERE id=:m AND school_id=:s"),
-                     {"m": str(membership_id), "s": str(actor.school_id)}).mappings().first()
+    m = PostgresAccessAdminDesk(conn).membership({"m": str(membership_id), "s": str(actor.school_id)})
     if not m:
         raise HTTPException(404, "Membre introuvable dans cette école")
     if not m["active"]:
@@ -418,13 +385,10 @@ def _assign_core(conn, actor: ActorContext, membership_id: UUID, b: AssignInput,
             scopes.append(("SCHOOL", None))
             continue
         value = (s.value or "").strip().upper()
-        lookup = SECTION_EXISTS if s.type == "SECTION" else CLASS_EXISTS
-        if not value or not conn.execute(lookup,
-                                         {"s": str(actor.school_id), "v": value}).first():
+        if not value or not PostgresAccessAdminDesk(conn).scope_value_exists({"s": str(actor.school_id), "v": value}, kind=s.type):
             raise HTTPException(422, f"Périmètre inconnu dans cette école : {s.type} {s.value}")
         scopes.append((s.type, value))
-    dup = conn.execute(text("SELECT 1 FROM rbac_assignments WHERE membership_id=:m AND role_id=:r AND active=true AND (valid_until IS NULL OR valid_until>now())"),
-                       {"m": str(membership_id), "r": str(b.role_id)}).first()
+    dup = PostgresAccessAdminDesk(conn).has_active_assignment({"m": str(membership_id), "r": str(b.role_id)})
     if dup:
         raise HTTPException(409, "Ce rôle est déjà attribué à ce membre : retirez-le pour changer son périmètre")
     verdict = policies.evaluate(conn, school_id=actor.school_id, actor=actor, added=role_caps, affected_members=[str(membership_id)],
@@ -435,13 +399,11 @@ def _assign_core(conn, actor: ActorContext, membership_id: UUID, b: AssignInput,
     if verdict["effect"] == "REQUIRE_APPROVAL" and not approving:
         return 202, _create_request(conn, actor, "ROLE_ASSIGNMENT", {"membership_id": str(membership_id), **b.model_dump(mode="json")},
                                     verdict, b.reason, summary=f"Attribuer « {role['label']} »")
-    aid = conn.execute(text("""INSERT INTO rbac_assignments(user_id,role_id,school_id,membership_id,valid_until,granted_by_user_id,reason)
-          VALUES(:u,:r,:s,:m,:vu,:by,:reason) RETURNING id"""),
-                       {"u": str(m["user_id"]), "r": str(b.role_id), "s": str(actor.school_id), "m": str(membership_id),
-                        "vu": b.valid_until, "by": str(actor.user_id), "reason": b.reason}).scalar_one()
+    aid = PostgresAccessAdminDesk(conn).create_assignment({"u": str(m["user_id"]), "r": str(b.role_id), "s": str(actor.school_id), "m": str(membership_id),
+                        "vu": b.valid_until, "by": str(actor.user_id), "reason": b.reason})
     try:
         for t, v in sorted(set(scopes), key=lambda x: (x[0], x[1] or "")):
-            conn.execute(text("INSERT INTO rbac_assignment_scopes(assignment_id,scope_type,scope_value) VALUES(:a,:t,:v)"), {"a": str(aid), "t": t, "v": v})
+            PostgresAccessAdminDesk(conn).add_assignment_scope({"a": str(aid), "t": t, "v": v})
     except DBAPIError as e:  # scope rules of a standard role (e.g. Préfet = Secondaire only) are database triggers
         raise HTTPException(422, "Périmètre refusé : " + str(getattr(e.orig, "diag", None) and e.orig.diag.message_primary or "non autorisé pour ce rôle")) from None
     out = {"assignment_id": str(aid), "membership_id": str(membership_id), "role_id": str(b.role_id), "role_label": role["label"],
@@ -454,23 +416,20 @@ def _assign_core(conn, actor: ActorContext, membership_id: UUID, b: AssignInput,
     return 201, out
 
 
-
-
 @router.post("/assignments/{assignment_id}/revoke")
 def revoke(assignment_id: UUID, b: ReasonInput, idempotency_key: str | None = Header(None, alias="Idempotency-Key"),
            actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services)):
     _need(actor, "access.permissions.assign")
 
     def action(conn):
-        a = conn.execute(text("""SELECT a.id,a.membership_id,a.active,r.label FROM rbac_assignments a JOIN rbac_roles r ON r.id=a.role_id
-              WHERE a.id=:a AND a.school_id=:s FOR UPDATE OF a"""), {"a": str(assignment_id), "s": str(actor.school_id)}).mappings().first()
+        a = PostgresAccessAdminDesk(conn).locked_assignment({"a": str(assignment_id), "s": str(actor.school_id)})
         if not a:
             raise HTTPException(404, "Attribution introuvable")
         if str(a["membership_id"]) == str(actor.membership_id):
             raise HTTPException(403, "Refusé : personne ne modifie ses propres droits")
         if not a["active"]:
             return 200, {"assignment_id": str(assignment_id), "status": "REVOKED"}
-        conn.execute(text("UPDATE rbac_assignments SET active=false,version=version+1,updated_at=now() WHERE id=:a"), {"a": str(assignment_id)})
+        PostgresAccessAdminDesk(conn).deactivate_assignment({"a": str(assignment_id)})
         _assert_managers_remain(conn, actor.school_id)
         out = {"assignment_id": str(assignment_id), "membership_id": str(a["membership_id"]), "role_label": a["label"], "status": "REVOKED"}
         _audit(conn, actor, "ACCESS_ROLE_REVOKED", "rbac_assignment", assignment_id, out, reason=b.reason)
@@ -536,15 +495,11 @@ def _assert_can_delegate(actor: ActorContext, capabilities) -> None:
 
 def _account_shared(conn, user_id, school_id: UUID) -> bool:
     """The account also opens another school or the platform console."""
-    return bool(conn.execute(text("""SELECT 1 FROM school_memberships WHERE user_id=:u AND school_id<>:s AND active
-        UNION ALL SELECT 1 FROM rbac_assignments a JOIN rbac_roles r ON r.id=a.role_id
-          WHERE a.user_id=:u AND a.school_id IS NULL AND a.active AND r.level='PLATFORM'
-        UNION ALL SELECT 1 FROM users WHERE id=:u AND is_platform_admin LIMIT 1"""), {"u": str(user_id), "s": str(school_id)}).first())
+    return bool(PostgresAccessAdminDesk(conn).member_elsewhere({"u": str(user_id), "s": str(school_id)}))
 
 
 def _target(conn, actor: ActorContext, membership_id: UUID) -> dict:
-    row = conn.execute(text("""SELECT m.id, m.user_id, m.active, m.version FROM school_memberships m
-        WHERE m.id=:m AND m.school_id=:s FOR UPDATE OF m"""), {"m": str(membership_id), "s": str(actor.school_id)}).mappings().first()
+    row = PostgresAccessAdminDesk(conn).locked_membership({"m": str(membership_id), "s": str(actor.school_id)})
     if not row:
         raise HTTPException(404, "Membre introuvable dans cette école")
     if str(membership_id) == str(actor.membership_id):
@@ -569,8 +524,7 @@ def _idempotent_iam(services: AppServices, actor: ActorContext, key: str | None,
 
 
 def _revoke_member_sessions(conn, school_id: UUID, membership_id, reason: str) -> int:
-    return conn.execute(text("""UPDATE user_device_sessions SET revoked_at=coalesce(revoked_at,now()),revoked_reason=coalesce(revoked_reason,:r)
-        WHERE school_id=:s AND membership_id=:m AND revoked_at IS NULL"""), {"s": str(school_id), "m": str(membership_id), "r": reason}).rowcount
+    return PostgresAccessAdminDesk(conn).revoke_member_sessions({"s": str(school_id), "m": str(membership_id), "r": reason})
 
 
 @router.post("/members", status_code=201)
@@ -590,8 +544,8 @@ def create_member(b: MemberCreate, idempotency_key: str | None = Header(None, al
         with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as tconn:
             for s in b.scopes:
                 value = (s.value or "").strip().upper() if s.type != "SCHOOL" else None
-                if s.type != "SCHOOL" and (not value or not tconn.execute(SECTION_EXISTS if s.type == "SECTION" else CLASS_EXISTS,
-                                                                         {"s": str(actor.school_id), "v": value}).first()):
+                if s.type != "SCHOOL" and (not value or not PostgresAccessAdminDesk(tconn).scope_value_exists(
+                        {"s": str(actor.school_id), "v": value}, kind=s.type)):
                     raise HTTPException(422, f"Périmètre inconnu dans cette école : {s.type} {s.value}")
                 first_scopes.append((s.type, value))
     email = b.email.strip().lower()
@@ -606,12 +560,11 @@ def create_member(b: MemberCreate, idempotency_key: str | None = Header(None, al
 
     def action(conn):
         temporary = None
-        user = conn.execute(text("SELECT id, active, full_name FROM users WHERE lower(email::text)=:e FOR UPDATE"), {"e": email}).mappings().first()
+        user = PostgresAccessAdminDesk(conn).locked_user_by_email({"e": email})
         if user and not user["active"]:
             raise HTTPException(409, "Ce compte EduSync est désactivé : il ne peut pas être rattaché")
         if user:
-            existing = conn.execute(text("SELECT id, active FROM school_memberships WHERE user_id=:u AND school_id=:s"),
-                                    {"u": str(user["id"]), "s": str(actor.school_id)}).mappings().first()
+            existing = PostgresAccessAdminDesk(conn).membership_of_user({"u": str(user["id"]), "s": str(actor.school_id)})
             if existing:
                 raise HTTPException(409, "Cette personne est déjà membre de l’école" + ("" if existing["active"] else " (désactivée : réactivez-la)"))
             uid, created = user["id"], False
@@ -619,12 +572,10 @@ def create_member(b: MemberCreate, idempotency_key: str | None = Header(None, al
             # Invitation: the account gets an unknown random password until the person chooses one through the link.
             temporary = None if invite else new_temporary_password()
             secret_pw = temporary or new_temporary_password() + new_temporary_password()
-            uid = conn.execute(text("""INSERT INTO users(email,full_name,password_hash,active,is_platform_admin,version,must_change_password,password_set_by)
-                VALUES(:e,:n,:p,true,false,1,:must,'SCHOOL') RETURNING id"""), {"e": email, "n": b.full_name.strip(), "p": hash_password(secret_pw),
-                                                                       "must": not invite}).scalar_one()
+            uid = PostgresAccessAdminDesk(conn).create_user({"e": email, "n": b.full_name.strip(), "p": hash_password(secret_pw),
+                                                                       "must": not invite})
             created = True
-        mid = conn.execute(text("INSERT INTO school_memberships(id,school_id,user_id,active,created_at,version,civility) VALUES(gen_random_uuid(),:s,:u,true,now(),1,:c) RETURNING id"),
-                           {"s": str(actor.school_id), "u": str(uid), "c": b.civility}).scalar_one()
+        mid = PostgresAccessAdminDesk(conn).create_membership({"s": str(actor.school_id), "u": str(uid), "c": b.civility})
         role_label = None
         if b.role_id:
             role = _role(conn, b.role_id)
@@ -634,13 +585,11 @@ def create_member(b: MemberCreate, idempotency_key: str | None = Header(None, al
             scopes = first_scopes
             if _section_bound(role) and any(t == "SCHOOL" for t, _ in scopes):
                 raise HTTPException(422, f"Le rôle « {role['label']} » s’attribue sur une ou plusieurs sections : choisissez sa ou ses sections")
-            aid = conn.execute(text("""INSERT INTO rbac_assignments(user_id,role_id,school_id,membership_id,granted_by_user_id,reason)
-                VALUES(:u,:r,:s,:m,:by,:reason) RETURNING id"""), {"u": str(uid), "r": str(b.role_id), "s": str(actor.school_id), "m": str(mid),
-                                                                    "by": str(actor.user_id), "reason": b.reason}).scalar_one()
+            aid = PostgresAccessAdminDesk(conn).create_assignment_without_end({"u": str(uid), "r": str(b.role_id), "s": str(actor.school_id), "m": str(mid),
+                                                                    "by": str(actor.user_id), "reason": b.reason})
             try:
                 for t, v in sorted(set(scopes), key=lambda x: (x[0], x[1] or "")):
-                    conn.execute(text("INSERT INTO rbac_assignment_scopes(assignment_id,scope_type,scope_value) VALUES(:a,:t,:v)"),
-                                 {"a": str(aid), "t": t, "v": v})
+                    PostgresAccessAdminDesk(conn).add_assignment_scope({"a": str(aid), "t": t, "v": v})
             except DBAPIError as e:  # scope rules of a standard role (e.g. Préfet = Secondaire only) are database triggers
                 raise HTTPException(422, "Périmètre refusé : " + str(getattr(e.orig, "diag", None) and e.orig.diag.message_primary or "non autorisé pour ce rôle")) from None
             role_label = role["label"]
@@ -668,18 +617,18 @@ def update_member(membership_id: UUID, b: MemberUpdate, idempotency_key: str | N
 
     def action(conn):
         m = _target(conn, actor, membership_id)
-        old = conn.execute(text("SELECT full_name FROM users WHERE id=:u"), {"u": str(m["user_id"])}).scalar_one()
+        old = PostgresAccessAdminDesk(conn).user_full_name({"u": str(m["user_id"])})
         renamed = (old or "").strip() != b.full_name.strip()
         # the civility belongs to this school's membership: it may be set even for an account shared with another space
         if renamed and _account_shared(conn, m["user_id"], actor.school_id):
             raise HTTPException(409, "Compte partagé avec un autre espace EduSync : seul son titulaire peut modifier son nom")
         if renamed:
-            conn.execute(text("UPDATE users SET full_name=:n WHERE id=:u"), {"n": b.full_name.strip(), "u": str(m["user_id"])})
+            PostgresAccessAdminDesk(conn).rename_user({"n": b.full_name.strip(), "u": str(m["user_id"])})
         out = {"membership_id": str(membership_id), "full_name": b.full_name.strip()}
-        oldc = conn.execute(text("SELECT civility FROM school_memberships WHERE id=:m AND school_id=:s"), {"m": str(membership_id), "s": str(actor.school_id)}).scalar()
+        oldc = PostgresAccessAdminDesk(conn).member_civility({"m": str(membership_id), "s": str(actor.school_id)})
         if b.civility is not None:
             newc = None if b.civility == "NONE" else b.civility
-            conn.execute(text("UPDATE school_memberships SET civility=:c WHERE id=:m AND school_id=:s"), {"c": newc, "m": str(membership_id), "s": str(actor.school_id)})
+            PostgresAccessAdminDesk(conn).set_member_civility({"c": newc, "m": str(membership_id), "s": str(actor.school_id)})
             out["civility"] = newc
         _audit(conn, actor, "ACCESS_MEMBER_UPDATED", "school_membership", membership_id, out, reason=b.reason, old={"full_name": old, "civility": oldc})
         return 200, out
@@ -695,17 +644,14 @@ def _set_member_active(membership_id: UUID, active: bool, b: ReasonInput, key: s
         if bool(m["active"]) == active:
             return 200, {"membership_id": str(membership_id), "active": active, "unchanged": True}
         # The membership version moves on: tokens of this school carry it and stop working at once.
-        conn.execute(text("UPDATE school_memberships SET active=:a, version=version+1 WHERE id=:m AND school_id=:s"),
-                     {"a": active, "m": str(membership_id), "s": str(actor.school_id)})
+        PostgresAccessAdminDesk(conn).set_membership_active({"a": active, "m": str(membership_id), "s": str(actor.school_id)})
         revoked = 0
         if not active:
             _assert_managers_remain(conn, actor.school_id)
             revoked = _revoke_member_sessions(conn, actor.school_id, membership_id, "MEMBER_DEACTIVATED")
             # Push devices of this membership stop receiving; open invitations of this membership die.
-            conn.execute(text("""UPDATE push_subscriptions SET revoked_at=now(), revoked_reason='MEMBER_DEACTIVATED'
-                WHERE membership_id=:m AND revoked_at IS NULL"""), {"m": str(membership_id)})
-            conn.execute(text("""UPDATE account_tokens SET revoked_at=now(), revoked_reason='MEMBER_DEACTIVATED'
-                WHERE membership_id=:m AND used_at IS NULL AND revoked_at IS NULL"""), {"m": str(membership_id)})
+            PostgresAccessAdminDesk(conn).revoke_member_push({"m": str(membership_id)})
+            PostgresAccessAdminDesk(conn).revoke_member_tokens({"m": str(membership_id)})
         out = {"membership_id": str(membership_id), "active": active, "sessions_revoked": revoked}
         _audit(conn, actor, "ACCESS_MEMBER_ACTIVATED" if active else "ACCESS_MEMBER_DEACTIVATED", "school_membership", membership_id, out, reason=b.reason)
         return 200, out
@@ -743,10 +689,8 @@ def reset_member_credentials(membership_id: UUID, b: ReasonInput, idempotency_ke
         if _account_shared(conn, m["user_id"], actor.school_id):
             raise HTTPException(409, "Compte partagé avec un autre espace EduSync : la réinitialisation revient à son titulaire ou à la plateforme")
         temporary = new_temporary_password()
-        conn.execute(text("""UPDATE users SET password_hash=:p, version=version+1, must_change_password=true, password_set_by='SCHOOL' WHERE id=:u"""),
-                     {"p": hash_password(temporary), "u": str(m["user_id"])})
-        revoked = conn.execute(text("""UPDATE user_device_sessions SET revoked_at=coalesce(revoked_at,now()),revoked_reason=coalesce(revoked_reason,'PASSWORD_RESET')
-            WHERE user_id=:u AND revoked_at IS NULL"""), {"u": str(m["user_id"])}).rowcount
+        PostgresAccessAdminDesk(conn).reset_password_by_school({"p": hash_password(temporary), "u": str(m["user_id"])})
+        revoked = PostgresAccessAdminDesk(conn).revoke_sessions_after_reset({"u": str(m["user_id"])})
         out = {"membership_id": str(membership_id), "sessions_revoked": revoked, "must_change_password": True}
         _audit(conn, actor, "ACCESS_MEMBER_CREDENTIALS_RESET", "school_membership", membership_id, out, reason=b.reason)
     return {**out, "temporary_password": temporary}
@@ -775,18 +719,17 @@ def change_member_email(membership_id: UUID, b: EmailChangeInput, idempotency_ke
         m = _target(conn, actor, membership_id)
         if _account_shared(conn, m["user_id"], actor.school_id):
             raise HTTPException(409, "Compte partagé avec un autre espace EduSync : l’adresse revient à son titulaire ou à la plateforme")
-        old = conn.execute(text("SELECT email, full_name FROM users WHERE id=:u FOR UPDATE"), {"u": str(m["user_id"])}).mappings().one()
+        old = PostgresAccessAdminDesk(conn).locked_user_identity({"u": str(m["user_id"])})
         if str(old["email"]).lower() == email:
             raise HTTPException(409, "C’est déjà l’adresse de ce membre")
-        if conn.execute(text("SELECT 1 FROM users WHERE lower(email::text)=:e AND id<>:u"), {"e": email, "u": str(m["user_id"])}).first():
+        if PostgresAccessAdminDesk(conn).email_taken({"e": email, "u": str(m["user_id"])}):
             raise HTTPException(409, "Cette adresse est déjà utilisée par un autre compte EduSync")
         notice = (f"L’adresse de connexion EduSync de {old['full_name']} a été modifiée par l’administration de l’école "
                   f"({old['email']} → {email}). Motif : {b.reason.strip()}. Si vous n’êtes pas à l’origine de cette demande, "
                   "contactez immédiatement votre école.")
         account_links.security_alert(conn, services.settings, user_id=m["user_id"], text_=notice, subject="Adresse de connexion modifiée")
-        conn.execute(text("UPDATE users SET email=:e, version=version+1 WHERE id=:u"), {"e": email, "u": str(m["user_id"])})
-        revoked = conn.execute(text("""UPDATE user_device_sessions SET revoked_at=coalesce(revoked_at,now()),revoked_reason=coalesce(revoked_reason,'EMAIL_CHANGED')
-            WHERE user_id=:u AND revoked_at IS NULL"""), {"u": str(m["user_id"])}).rowcount
+        PostgresAccessAdminDesk(conn).change_email({"e": email, "u": str(m["user_id"])})
+        revoked = PostgresAccessAdminDesk(conn).revoke_sessions_after_email({"u": str(m["user_id"])})
         account_links.security_alert(conn, services.settings, user_id=m["user_id"], text_=notice, subject="Adresse de connexion modifiée")
         out = {"membership_id": str(membership_id), "email": email, "sessions_revoked": revoked}
         _audit(conn, actor, "ACCESS_MEMBER_EMAIL_CHANGED", "school_membership", membership_id, out, reason=b.reason.strip(),
@@ -801,10 +744,8 @@ def _dumps(value) -> str:
 
 
 def _create_request(conn, actor: ActorContext, kind: str, payload: dict, verdict: dict, reason: str, *, summary: str) -> dict:
-    rid = conn.execute(text("""INSERT INTO rbac_change_requests(school_id,kind,payload,rules,reason,requested_by_user_id,requested_by_membership_id)
-        VALUES(:s,:k,CAST(:p AS jsonb),CAST(:r AS jsonb),:reason,:u,:m) RETURNING id"""),
-        {"s": str(actor.school_id), "k": kind, "p": _dumps({**payload, "summary": summary}), "r": _dumps(verdict["rules"]),
-         "reason": reason, "u": str(actor.user_id), "m": str(actor.membership_id)}).scalar_one()
+    rid = PostgresAccessAdminDesk(conn).create_change_request({"s": str(actor.school_id), "k": kind, "p": _dumps({**payload, "summary": summary}), "r": _dumps(verdict["rules"]),
+         "reason": reason, "u": str(actor.user_id), "m": str(actor.membership_id)})
     out = {"status": "PENDING_APPROVAL", "request_id": str(rid), "kind": kind, "summary": summary, "rules": verdict["rules"],
            "message": "Demande enregistrée : un autre gestionnaire des accès doit l’approuver."}
     _audit(conn, actor, "ACCESS_CHANGE_REQUESTED", "rbac_change_request", rid, out, reason=reason)
@@ -812,8 +753,7 @@ def _create_request(conn, actor: ActorContext, kind: str, payload: dict, verdict
 
 
 def _holds_role(conn, actor: ActorContext, role_id) -> bool:
-    return bool(conn.execute(text("""SELECT 1 FROM rbac_assignments WHERE role_id=:r AND membership_id=:m AND active
-        AND (valid_until IS NULL OR valid_until>now()) LIMIT 1"""), {"r": str(role_id), "m": str(actor.membership_id)}).first())
+    return bool(PostgresAccessAdminDesk(conn).holds_role_now({"r": str(role_id), "m": str(actor.membership_id)}))
 
 
 def _active_only(conn):
@@ -839,9 +779,7 @@ def role_policy(role_id: UUID, actor: ActorContext = Depends(require_school_acto
         effective = policies.role_effective(conn, actor.school_id, role_id) if standard else base
         pol = policies.active_policies(conn, actor.school_id, role_id) if standard else []
         lock = policies.locked(conn, role_id)
-        pending = conn.execute(text("""SELECT id,created_at,payload->>'summary' summary FROM rbac_change_requests
-            WHERE school_id=:s AND status='PENDING' AND payload->>'role_id'=:r ORDER BY created_at"""),
-                               {"s": str(actor.school_id), "r": str(role_id)}).mappings().all()
+        pending = PostgresAccessAdminDesk(conn).pending_requests_for_role({"s": str(actor.school_id), "r": str(role_id)})
         holders = len(policies.holders(conn, actor.school_id, role_id))
         mine = _holds_role(conn, actor, role_id)
     cards = _user_cards(services, {str(p["created_by_user_id"]) for p in pol if p["created_by_user_id"]})
@@ -869,7 +807,7 @@ def _apply_policy(conn, actor: ActorContext, role_id: UUID, desired: set[str], r
     role = _role(conn, role_id)
     if role["status"] != "ACTIVE":
         raise HTTPException(409, "Rôle archivé")
-    conn.execute(text("SELECT 1 FROM rbac_roles WHERE id=:id FOR UPDATE"), {"id": str(role_id)})
+    PostgresAccessAdminDesk(conn).lock_role({"id": str(role_id)})
     plan = policies.plan_role_policy(conn, school_id=actor.school_id, role=role, desired=desired)
     if not plan["create"] and not plan["withdraw"]:
         return 200, {"role_id": str(role_id), "status": "UNCHANGED", "added": [], "removed": []}
@@ -897,10 +835,8 @@ def _apply_policy(conn, actor: ActorContext, role_id: UUID, desired: set[str], r
 def change_requests(status: str = Query("PENDING", pattern="^(PENDING|ALL)$"), actor: ActorContext = Depends(require_school_actor),
                     services: AppServices = Depends(get_services)):
     _need(actor, "access.roles.read")
-    only_pending = "AND status='PENDING'" if status == "PENDING" else ""
     with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as conn:
-        rows = conn.execute(text(f"""SELECT id,kind,payload,rules,status,reason,requested_by_user_id,decided_by_user_id,decided_at,decision_reason,created_at
-              FROM rbac_change_requests WHERE school_id=:s {only_pending} ORDER BY created_at DESC LIMIT 100"""), {"s": str(actor.school_id)}).mappings().all()
+        rows = PostgresAccessAdminDesk(conn).change_requests({"s": str(actor.school_id)}, only_pending=status == "PENDING")
     cards = _user_cards(services, {str(r["requested_by_user_id"]) for r in rows} | {str(r["decided_by_user_id"]) for r in rows if r["decided_by_user_id"]})
     items = []
     for r in rows:
@@ -920,8 +856,7 @@ class DecisionInput(BaseModel):
 
 
 def _request_for_update(conn, actor: ActorContext, request_id: UUID) -> dict:
-    r = conn.execute(text("SELECT * FROM rbac_change_requests WHERE id=:id AND school_id=:s FOR UPDATE"),
-                     {"id": str(request_id), "s": str(actor.school_id)}).mappings().first()
+    r = PostgresAccessAdminDesk(conn).locked_change_request({"id": str(request_id), "s": str(actor.school_id)})
     if not r:
         raise HTTPException(404, "Demande introuvable")
     if r["status"] != "PENDING":
@@ -951,8 +886,7 @@ def approve_request(request_id: UUID, b: DecisionInput, idempotency_key: str | N
         else:
             body = AssignInput(**{k: v for k, v in payload.items() if k in AssignInput.model_fields})
             _, result = _assign_core(conn, actor, UUID(payload["membership_id"]), body, approving=True, request_id=request_id)
-        conn.execute(text("""UPDATE rbac_change_requests SET status='APPROVED', decided_by_user_id=:u, decided_at=now(), decision_reason=:d WHERE id=:id"""),
-                     {"u": str(actor.user_id), "d": b.reason, "id": str(request_id)})
+        PostgresAccessAdminDesk(conn).approve_change_request({"u": str(actor.user_id), "d": b.reason, "id": str(request_id)})
         out = {"request_id": str(request_id), "status": "APPROVED", "result": result}
         _audit(conn, actor, "ACCESS_CHANGE_APPROVED", "rbac_change_request", request_id, out, reason=b.reason)
         return 200, out
@@ -970,8 +904,7 @@ def reject_request(request_id: UUID, b: DecisionInput, idempotency_key: str | No
         r = _request_for_update(conn, actor, request_id)
         mine = str(r["requested_by_user_id"]) == str(actor.user_id)
         status = "CANCELLED" if mine else "REJECTED"
-        conn.execute(text("""UPDATE rbac_change_requests SET status=:st, decided_by_user_id=:u, decided_at=now(), decision_reason=:d WHERE id=:id"""),
-                     {"st": status, "u": str(actor.user_id), "d": b.reason, "id": str(request_id)})
+        PostgresAccessAdminDesk(conn).decide_change_request({"st": status, "u": str(actor.user_id), "d": b.reason, "id": str(request_id)})
         out = {"request_id": str(request_id), "status": status}
         _audit(conn, actor, f"ACCESS_CHANGE_{status}", "rbac_change_request", request_id, out, reason=b.reason)
         return 200, out
@@ -1005,10 +938,7 @@ def update_sod(code: str, b: SodInput, idempotency_key: str | None = Header(None
             raise HTTPException(404, "Règle introuvable")
         if not rule["school_overridable"]:
             raise HTTPException(409, "Règle critique : son niveau est fixé par la plateforme")
-        conn.execute(text("""INSERT INTO rbac_school_sod_overrides(school_id,rule_code,effect,reason,updated_by_user_id)
-            VALUES(:s,:c,:e,:r,:u) ON CONFLICT (school_id,rule_code) DO UPDATE SET effect=EXCLUDED.effect, reason=EXCLUDED.reason,
-            updated_by_user_id=EXCLUDED.updated_by_user_id, updated_at=now(), version=rbac_school_sod_overrides.version+1"""),
-                     {"s": str(actor.school_id), "c": code, "e": b.effect, "r": b.reason, "u": str(actor.user_id)})
+        PostgresAccessAdminDesk(conn).save_sod_override({"s": str(actor.school_id), "c": code, "e": b.effect, "r": b.reason, "u": str(actor.user_id)})
         out = {"rule": code, "effect": b.effect, "previous": rule["effect"]}
         _audit(conn, actor, "ACCESS_SOD_RULE_UPDATED", "rbac_sod_rule", uuid4(), out, reason=b.reason)
         return 200, out
@@ -1018,13 +948,11 @@ def update_sod(code: str, b: SodInput, idempotency_key: str | None = Header(None
 
 # --------------------------------------------------------------------------------------- assisted conversion of a cloned role
 def _member_roles(conn, actor: ActorContext, membership_id: str) -> list[str]:
-    return [str(r[0]) for r in conn.execute(text("""SELECT role_id FROM rbac_assignments WHERE school_id=:s AND membership_id=:m AND active
-        AND valid_from<=now() AND (valid_until IS NULL OR valid_until>now())"""), {"s": str(actor.school_id), "m": membership_id})]
+    return [str(r[0]) for r in PostgresAccessAdminDesk(conn).active_role_ids({"s": str(actor.school_id), "m": membership_id})]
 
 
 def _member_exceptions(conn, actor: ActorContext, membership_id: str) -> set[str]:
-    return {r[0] for r in conn.execute(text("""SELECT capability_code FROM rbac_exception_grants WHERE school_id=:s AND membership_id=:m
-        AND active AND valid_from<=now() AND valid_until>now()"""), {"s": str(actor.school_id), "m": membership_id})}
+    return {r[0] for r in PostgresAccessAdminDesk(conn).exception_capabilities({"s": str(actor.school_id), "m": membership_id})}
 
 
 def _conversion(conn, actor: ActorContext, custom_id: UUID, standard_id: UUID | None) -> dict:
@@ -1036,8 +964,7 @@ def _conversion(conn, actor: ActorContext, custom_id: UUID, standard_id: UUID | 
         raise HTTPException(409, "Seul un rôle actif propre à l’école se convertit")
     active = _active_only(conn)
     custom_caps = active(_role_caps(conn, custom_id))
-    standards = [dict(r) for r in conn.execute(text("""SELECT id,code,label,kind,school_id,status,description,version FROM rbac_roles
-        WHERE kind='SCHOOL_STANDARD' AND status='ACTIVE'""")).mappings()]
+    standards = [dict(r) for r in PostgresAccessAdminDesk(conn).standard_roles()]
     def score(r):
         base = active(policies.baseline(conn, r["id"]))
         return len(custom_caps & base) / max(1, len(custom_caps | base))
@@ -1103,18 +1030,16 @@ def convert_role(role_id: UUID, b: ConvertInput, idempotency_key: str | None = H
         plan = policies.plan_role_policy(conn, school_id=actor.school_id, role=target, desired=active(_role_caps(conn, role_id)))
         policies.apply_role_policy(conn, school_id=actor.school_id, role_id=target["id"], plan=plan, reason=b.reason, user_id=actor.user_id)
         moved = 0
-        for a in conn.execute(text("""SELECT id,user_id,membership_id,valid_until FROM rbac_assignments WHERE role_id=:r AND school_id=:s AND active
-                AND (valid_until IS NULL OR valid_until>now())"""), {"r": str(role_id), "s": str(actor.school_id)}).mappings().all():
-            scopes = conn.execute(text("SELECT scope_type,scope_value FROM rbac_assignment_scopes WHERE assignment_id=:a"), {"a": str(a["id"])}).all()
-            conn.execute(text("UPDATE rbac_assignments SET active=false,version=version+1,updated_at=now() WHERE id=:a"), {"a": str(a["id"])})
-            nid = conn.execute(text("""INSERT INTO rbac_assignments(user_id,role_id,school_id,membership_id,valid_until,granted_by_user_id,reason)
-                VALUES(:u,:r,:s,:m,:vu,:by,:reason) RETURNING id"""), {"u": str(a["user_id"]), "r": str(target["id"]), "s": str(actor.school_id),
+        for a in PostgresAccessAdminDesk(conn).active_role_assignments({"r": str(role_id), "s": str(actor.school_id)}):
+            scopes = PostgresAccessAdminDesk(conn).assignment_scopes({"a": str(a["id"])})
+            PostgresAccessAdminDesk(conn).deactivate_assignment({"a": str(a["id"])})
+            nid = PostgresAccessAdminDesk(conn).copy_assignment({"u": str(a["user_id"]), "r": str(target["id"]), "s": str(actor.school_id),
                                                                      "m": str(a["membership_id"]), "vu": a["valid_until"], "by": str(actor.user_id),
-                                                                     "reason": "Conversion assistée : " + b.reason}).scalar_one()
+                                                                     "reason": "Conversion assistée : " + b.reason})
             for t, v in scopes:
-                conn.execute(text("INSERT INTO rbac_assignment_scopes(assignment_id,scope_type,scope_value) VALUES(:a,:t,:v)"), {"a": str(nid), "t": t, "v": v})
+                PostgresAccessAdminDesk(conn).add_assignment_scope({"a": str(nid), "t": t, "v": v})
             moved += 1
-        conn.execute(text("UPDATE rbac_roles SET status='ARCHIVED',version=version+1,updated_at=now() WHERE id=:r"), {"r": str(role_id)})
+        PostgresAccessAdminDesk(conn).archive_role({"r": str(role_id)})
         changed = [m["membership_id"] for m in preview["_proof"] if active(policies.member_effective(conn, actor.school_id, m["membership_id"])) != set(m["before"])]
         if changed:
             raise HTTPException(409, f"Conversion annulée : la vérification après application a détecté {len(changed)} différence(s)")
@@ -1133,8 +1058,7 @@ def _has_subscription(services: AppServices, school_id) -> bool:
     tables are not readable by the tenant role). Never breaks /access/me: on error, the entry stays hidden."""
     try:
         with services.platform_db.platform_transaction() as conn:
-            return bool(conn.execute(text("SELECT 1 FROM saas_subscriptions WHERE school_id=:s AND status<>'CANCELLED' LIMIT 1"),
-                                     {"s": str(school_id)}).first())
+            return bool(PostgresAccessAdminDesk(conn).has_subscription({"s": str(school_id)}))
     except Exception:  # noqa: BLE001
         return False
 
@@ -1150,10 +1074,7 @@ def switch_active_role(b: ActiveRoleBody, actor: ActorContext = Depends(require_
     choice itself is applied on every request (X-EduSync-Role, which can only narrow); this call checks the role is
     really held and writes the switch in the audit log (who, when, from which role to which role)."""
     with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as conn:
-        held = {str(r["id"]): r["label"] for r in conn.execute(text("""SELECT r.id, r.label FROM rbac_assignments a
-              JOIN rbac_roles r ON r.id=a.role_id AND r.status='ACTIVE'
-             WHERE a.membership_id=:m AND a.school_id=:s AND a.active AND a.valid_from<=now()
-               AND (a.valid_until IS NULL OR a.valid_until>now())"""), {"m": str(actor.membership_id), "s": str(actor.school_id)}).mappings().all()}
+        held = {str(r["id"]): r["label"] for r in PostgresAccessAdminDesk(conn).member_roles({"m": str(actor.membership_id), "s": str(actor.school_id)})}
         if b.role_id is not None and str(b.role_id) not in held:
             raise HTTPException(403, "Ce rôle ne vous est pas attribué dans cette école")
         label = held.get(str(b.role_id)) if b.role_id else "Tous mes rôles"
@@ -1170,17 +1091,9 @@ def access_me(actor: ActorContext = Depends(require_school_actor), services: App
     """What the signed-in member may see and do in this school (owner decision 8): effective capabilities and scopes,
     roles, navigation, dashboard widgets and shortcuts — computed here, never guessed by the browser."""
     with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as conn:
-        roles = conn.execute(text("""SELECT r.id,r.code,r.label,r.kind,a.valid_until,
-              (SELECT coalesce(json_agg(json_build_object('type',s.scope_type,'value',s.scope_value) ORDER BY s.scope_type,s.scope_value),'[]')
-                 FROM rbac_assignment_scopes s WHERE s.assignment_id=a.id) scopes,
-              (SELECT count(*) FROM rbac_school_role_policies p WHERE p.active AND p.school_id=a.school_id AND p.role_id=r.id) adjustments
-            FROM rbac_assignments a JOIN rbac_roles r ON r.id=a.role_id AND r.status='ACTIVE'
-            WHERE a.membership_id=:m AND a.school_id=:s AND a.active AND a.valid_from<=now() AND (a.valid_until IS NULL OR a.valid_until>now())
-            ORDER BY CASE r.kind WHEN 'SCHOOL_STANDARD' THEN 0 ELSE 1 END, r.label"""),
-                             {"m": str(actor.membership_id), "s": str(actor.school_id)}).mappings().all()
-        lifecycle = {r[0]: r[1] for r in conn.execute(text("SELECT code, lifecycle FROM capability_catalog"))}
-        civility = conn.execute(text("SELECT civility FROM school_memberships WHERE id=:m AND school_id=:s"),
-                                {"m": str(actor.membership_id), "s": str(actor.school_id)}).scalar()
+        roles = PostgresAccessAdminDesk(conn).my_roles({"m": str(actor.membership_id), "s": str(actor.school_id)})
+        lifecycle = {r[0]: r[1] for r in PostgresAccessAdminDesk(conn).capability_lifecycles()}
+        civility = PostgresAccessAdminDesk(conn).member_civility({"m": str(actor.membership_id), "s": str(actor.school_id)})
         labels = _section_labels(conn, actor.school_id)
     titles = [_titled(r["code"], r["kind"], r["label"], civility, r["scopes"] if isinstance(r["scopes"], list) else [], labels) for r in roles]
     caps = set(actor.permissions)
@@ -1211,25 +1124,18 @@ def admin_dashboard(actor: ActorContext = Depends(require_school_actor), service
     sid = {"s": str(actor.school_id)}
     with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as conn:
         if "access.users.read" in caps:
-            out["access.members"] = dict(conn.execute(text("""SELECT count(*) FILTER (WHERE m.active) active, count(*) FILTER (WHERE NOT m.active) inactive,
-                  count(*) FILTER (WHERE m.active AND NOT EXISTS (SELECT 1 FROM rbac_assignments a WHERE a.membership_id=m.id AND a.active
-                     AND (a.valid_until IS NULL OR a.valid_until>now()))) without_role,
-                  (SELECT count(*) FROM rbac_assignments a WHERE a.school_id=:s AND a.active AND a.valid_until BETWEEN now() AND now()+interval '30 days') expiring
-                FROM school_memberships m WHERE m.school_id=:s"""), sid).mappings().one())
+            out["access.members"] = dict(PostgresAccessAdminDesk(conn).member_counts(sid))
         if "access.roles.manage" in caps:
             out["access.requests"] = {
-                "pending": conn.execute(text("SELECT count(*) FROM rbac_change_requests WHERE school_id=:s AND status='PENDING'"), sid).scalar_one(),
-                "adjusted_roles": conn.execute(text("SELECT count(DISTINCT role_id) FROM rbac_school_role_policies WHERE school_id=:s AND active"), sid).scalar_one()}
+                "pending": PostgresAccessAdminDesk(conn).pending_request_count(sid),
+                "adjusted_roles": PostgresAccessAdminDesk(conn).adjusted_role_count(sid)}
         if "settings.academic_year.read" in caps:
-            years = conn.execute(text("SELECT label,status,start_date,end_date FROM academic_years WHERE school_id=:s ORDER BY start_date DESC LIMIT 3"), sid).mappings().all()
+            years = PostgresAccessAdminDesk(conn).recent_years(sid)
             out["settings.academic_year"] = {"years": [_json(dict(y)) for y in years], "active": next((y["label"] for y in years if y["status"] == "ACTIVE"), None)}
         if "settings.structure.read" in caps:
-            out["settings.structure"] = dict(conn.execute(text("""SELECT (SELECT count(*) FROM school_sections WHERE school_id=:s AND enabled) sections,
-                  (SELECT count(*) FROM school_classes c JOIN academic_years y ON y.id=c.academic_year_id AND y.status='ACTIVE'
-                    WHERE c.school_id=:s AND c.enabled) classes"""), sid).mappings().one())
+            out["settings.structure"] = dict(PostgresAccessAdminDesk(conn).structure_counts(sid))
         if "audit.school.read" in caps:
-            rows = conn.execute(text("""SELECT occurred_at,action,actor_user_id FROM audit_events WHERE school_id=:s
-                  AND (action LIKE 'ACCESS_%' OR action LIKE 'SETTINGS_%' OR action LIKE 'ACADEMIC_YEAR_%') ORDER BY occurred_at DESC LIMIT 8"""), sid).mappings().all()
+            rows = PostgresAccessAdminDesk(conn).recent_access_events(sid)
         else:
             rows = []
     if rows:

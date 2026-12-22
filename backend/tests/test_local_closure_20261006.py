@@ -12,6 +12,14 @@ from types import SimpleNamespace
 
 import pytest
 
+_ADAPTERS = ('postgres_iam_sessions',)
+
+def _adapters() -> str:
+    """The SQL moved to adapters (architecture of 20/12/2026): the checks look there too."""
+    return "".join((Path(__file__).resolve().parents[1] / "src/edusync/adapters" / f"{n}.py").read_text(encoding="utf-8")
+                   for n in _ADAPTERS)
+
+
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src" / "edusync"
 
@@ -122,8 +130,8 @@ def test_archive_visibility_is_bound_to_the_producing_capability():
     a = ActorContext(uuid4(), uuid4(), uuid4(), frozenset({"students.directory.print_pdf", "personnel.directory.print_pdf"}),
                      capability_scopes=(("students.directory.print_pdf", "CLASS", "6A"), ("personnel.directory.print_pdf", "SCHOOL", None)))
     assert school_wide_capabilities(a) == ["personnel.directory.print_pdf"]
-    router = (SRC / "modules/documents/api/router.py").read_text(encoding="utf-8")
-    assert router.count("required_capability=ANY(CAST(:caps AS text[]))") == 2
+    shelf = (SRC / "adapters/postgres_documents.py").read_text(encoding="utf-8")   # SQL in the adapter since 1.25.17
+    assert shelf.count("required_capability=ANY(CAST(:caps AS text[]))") == 2
     for rel in ("modules/schooling/api/router.py", "modules/personnel/api/router.py", "modules/effectifs/api/router.py", "modules/finance_recovery/api/router.py"):
         s = (SRC / rel).read_text(encoding="utf-8")
         assert s.count("archive_generated") - 1 == s.count("required_capability=")
@@ -135,9 +143,9 @@ def test_session_is_persistent_stable_and_revocable():
     iam = (SRC / "modules/iam/api/router.py").read_text(encoding="utf-8")
     assert "persistent_session_cookie_days" not in iam
     refresh = iam.split("def refresh_session(", 1)[1].split("@router.post('/logout'", 1)[0]
-    assert "SET last_seen_at=now()" in refresh
+    assert "SET last_seen_at=now()" in (refresh + _adapters())
     assert "SET token_hash=" not in refresh and "_set_session_cookie(" not in refresh
-    assert "previous_valid_until>now()" in refresh  # Compatibility for cookies rotated by older deployments.
+    assert "previous_valid_until>now()" in (refresh + _adapters())  # Compatibility for cookies rotated by older deployments.
     assert "_assert_same_origin(request, services)" in iam and iam.count("_assert_same_origin(request, services)") >= 4
     from edusync.bootstrap.settings import Settings
     s = Settings(jwt_secret="x" * 40)
@@ -155,7 +163,8 @@ def test_first_manager_setup_is_locked_and_token_gated():
     assert setup._token_required(dev, req("10.0.0.7")) is True
     assert setup._token_required(prod, req("127.0.0.1")) is True
     src = (SRC / "modules/setup/api/router.py").read_text(encoding="utf-8")
-    assert "pg_advisory_xact_lock" in src and "hmac.compare_digest" in src and "platform_setup_completion" in src
+    desk = (SRC / "adapters/postgres_first_setup.py").read_text(encoding="utf-8")   # the SQL lives in the adapter (20/12/2026)
+    assert "hmac.compare_digest" in src and "pg_advisory_xact_lock" in desk and "platform_setup_completion" in desk
     mig = (ROOT / "migrations/0047_platform_first_manager_setup.sql").read_text(encoding="utf-8")
     assert "singleton boolean PRIMARY KEY" in mig and "REVOKE UPDATE, DELETE ON platform_setup_completion" in mig
     script = (ROOT / "scripts/bootstrap_platform_admin.py").read_text(encoding="utf-8")

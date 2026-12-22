@@ -9,6 +9,7 @@ from pypdf import PdfReader
 from edusync.modules.pedagogy.application.followup import COLUMN, REMIND_DAYS_BEFORE_END
 from edusync.modules.pedagogy.application.points_sheet import points_sheet_pdf
 from edusync.modules.pedagogy.domain import results as rs
+from _adapter_calls import with_called_methods
 
 ROOT = Path(__file__).resolve().parents[2]
 SEM = {"P1": 20, "P2": 20, "EX1": 40, "P3": 20, "P4": 20, "EX2": 40, "P5": 0, "P6": 0, "EX3": 0}
@@ -41,9 +42,9 @@ def test_printable_sheet_is_the_parents_fiche_des_points_whole_year():
 def test_reminders_and_offline_sheets_wiring():
     assert REMIND_DAYS_BEFORE_END == 3 and set(COLUMN) == {"P1", "P2", "EX1", "P3", "P4", "EX2", "P5", "P6", "EX3"}
     sup = (ROOT / "backend/src/edusync/modules/alerts/application/supervision.py").read_text(encoding="utf-8")
-    assert "automatic_reminders(conn, sid)" in sup and "module_code='ACADEMIC'" in sup        # only schools with the module
+    assert "automatic_reminders(conn, sid)" in sup and "module_code='ACADEMIC'" in with_called_methods(sup)        # only schools with the module
     followup = (ROOT / "backend/src/edusync/modules/pedagogy/application/followup.py").read_text(encoding="utf-8")
-    assert "created_at > now() - interval '1 day'" in followup                               # never twice the same day
+    assert "created_at > now() - interval '1 day'" in (ROOT / "backend/src/edusync/adapters/postgres_pedagogy_followup.py").read_text(encoding="utf-8")                               # never twice the same day
     cache = (ROOT / "frontend/src/pedagogy_cache.ts").read_text(encoding="utf-8")
     assert "s.scope === outboxScope()" in cache and "token" not in cache.split("type Store")[1].split("}")[0]
     outbox = (ROOT / "frontend/src/offline/outbox.ts").read_text(encoding="utf-8")

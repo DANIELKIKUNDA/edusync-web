@@ -3,6 +3,15 @@ last Manager under real concurrency, expiry, audit) is proven by tools/local/tea
 from pathlib import Path
 
 from edusync.modules.platform_team.api.router import GrantInput, MemberAdd, UserCreate
+from _adapter_calls import index_of, with_called_methods
+
+_ADAPTERS = ('postgres_platform_team',)
+
+def _adapters() -> str:
+    """The SQL moved to adapters (architecture of 20/12/2026): the checks look there too."""
+    return "".join((Path(__file__).resolve().parents[1] / "src/edusync/adapters" / f"{n}.py").read_text(encoding="utf-8")
+                   for n in _ADAPTERS)
+
 
 ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "backend/src/edusync"
@@ -42,7 +51,7 @@ def test_nobody_types_someone_elses_password():
     create = fn("team_create_user")
     assert "new_temporary_password()" in create and 'issued.get("temporary_password")' in create and "no-store" in create
     assert '"temporary_password"' not in create.split("_audit(", 1)[1].split(")", 1)[0]
-    assert "account_links.issue(" in create and "must_change_password" in create
+    assert "account_links.issue(" in create and "must_change_password" in (create + _adapters())
     assert "IntegrityError" in create                                              # concurrent creation of one address
 
 
@@ -52,7 +61,7 @@ def test_existing_identity_keeps_the_same_user_id_and_school_access():
     assert set(MemberAdd.model_fields) == {"role_codes", "reason"}
     remove = fn("team_remove_access")
     assert "school_memberships" in remove and "DELETE" not in remove and "UPDATE school_memberships" not in remove
-    assert "a.school_id IS NULL" in remove and "_end_grants(c, user_id, actor, \"ACCESS_REMOVED\"" in remove
+    assert "a.school_id IS NULL" in (remove + _adapters()) and "_end_grants(c, user_id, actor, \"ACCESS_REMOVED\"" in remove
 
 
 def test_individual_grants_follow_the_delegation_rules():
@@ -70,8 +79,8 @@ def test_last_manager_lock_is_taken_first_everywhere():
     lock = "pg_advisory_xact_lock(hashtext('edusync:platform:managers'))"
     for name in ("team_revoke_role", "team_remove_access", "_set_status"):
         body = fn(name)
-        assert lock in body, name
-        assert body.index(lock) < body.index("FOR UPDATE"), f"{name}: the Manager lock must precede any row lock (no deadlock)"
+        assert lock in with_called_methods(body), name
+        assert index_of(body, lock) < index_of(body, "FOR UPDATE"), f"{name}: the Manager lock must precede any row lock (no deadlock)"
         assert "_active_managers(c, exclude_user=user_id) == 0" in body, name
 
 
@@ -86,7 +95,7 @@ def test_governance_mutations_are_idempotent():
 
 def test_expiry_is_audited_once_and_grants_never_revive():
     sweep = ROUTER[ROUTER.index("def _sweep_expired_grants("):ROUTER.index("def _end_grants(")]
-    assert "PLATFORM_CAPABILITY_GRANT_EXPIRED" in sweep and "WHERE active AND valid_until IS NOT NULL AND valid_until<=now()" in sweep
+    assert "PLATFORM_CAPABILITY_GRANT_EXPIRED" in (sweep + _adapters()) and "WHERE active AND valid_until IS NOT NULL AND valid_until<=now()" in (sweep + _adapters())
     assert "_end_grants(c, user_id, actor, \"ACCESS_REMOVED\"" in fn("team_revoke_role")
     assert "_end_grants(c, uid, actor, \"ACCESS_REMOVED\"" in ROUTER[ROUTER.index("def _set_role_status("):]
 

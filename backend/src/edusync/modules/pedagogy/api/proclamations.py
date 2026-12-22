@@ -18,8 +18,8 @@ from datetime import date
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
-from sqlalchemy import text
 
+from edusync.adapters.postgres_pedagogy_proclamations import PostgresProclamationsDesk
 from edusync.bootstrap.dependencies import get_services, require_school_actor
 from edusync.bootstrap.services import AppServices
 from edusync.modules.pedagogy.api.bulletins import ascii_name
@@ -35,26 +35,7 @@ router = APIRouter(tags=["Pédagogie (V2) — proclamation et synthèse"])
 # directeur des études : son nom complet »)
 SIGNATORY_ROLES = ("PREFET_ETUDES", "DIRECTEUR_ETUDES", "DIRECTEUR_PRIMAIRE", "DIRECTRICE_MATERNELLE", "DIRECTEUR_MATERNELLE",
                    "PROMOTEUR", "ADMIN_SYSTEME_ECOLE")
-SQL_SCHOOL = """SELECT s.id,s.name,s.address,s.city,b.logo_object_key FROM schools s LEFT JOIN school_branding b ON b.school_id=s.id
-    WHERE s.id=:s"""
-SQL_TITULAR = """SELECT m.user_id FROM pedagogy_class_titulars t JOIN school_memberships m ON m.id=t.membership_id WHERE t.class_id=:c"""
-SQL_SECTION_CLASSES = """SELECT c.id,c.label,s.label AS section_label,rc.structure FROM school_classes c
-    JOIN school_sections s ON s.id=c.section_id
-    JOIN pedagogy_class_links lk ON lk.class_id=c.id JOIN ref_classes rc ON rc.code=lk.ref_class_code
-    WHERE c.school_id=:s AND c.academic_year_id=:y AND c.enabled AND upper(s.code)=:sec
-      AND EXISTS (SELECT 1 FROM pedagogy_programmes p WHERE p.school_id=c.school_id AND p.academic_year_id=c.academic_year_id
-                  AND p.ref_class_code=lk.ref_class_code AND p.status='VALIDATED')
-    ORDER BY rc.level_order, c.label"""
 DIRECTION = "pedagogy.calendar.manage"         # who closes the periods may proclaim a class of its sections
-SQL_ACTIVE = """SELECT id,column_code,snapshot,classified,non_classified,proclaimed_by_name,proclaimed_at FROM pedagogy_proclamations
-    WHERE school_id=:s AND class_id=:c AND status='PROCLAIMED'"""
-SQL_INSERT = """INSERT INTO pedagogy_proclamations(school_id,academic_year_id,class_id,column_code,snapshot,classified,non_classified,
-    proclaimed_by,proclaimed_by_name) VALUES(:s,:y,:c,:col,CAST(:snap AS jsonb),:n,:nc,:m,:who) RETURNING id,proclaimed_at"""
-SQL_ONE = """SELECT p.*,c.section_id FROM pedagogy_proclamations p JOIN school_classes c ON c.id=p.class_id WHERE p.id=:i AND p.school_id=:s"""
-SQL_CANCEL = """UPDATE pedagogy_proclamations SET status='CANCELLED',cancelled_by=:m,cancelled_at=now(),cancel_reason=:r
-    WHERE id=:i AND school_id=:s AND status='PROCLAIMED'"""
-SQL_SECTION = """SELECT s.code FROM school_classes c JOIN school_sections s ON s.id=c.section_id WHERE c.id=:c"""
-SQL_ROLES = """SELECT r.code,r.label FROM rbac_assignments a JOIN rbac_roles r ON r.id=a.role_id WHERE a.membership_id=:m AND a.active"""
 
 
 def _tx(services: AppServices, actor: ActorContext):
@@ -64,7 +45,7 @@ def _tx(services: AppServices, actor: ActorContext):
 def _letterhead(conn, actor: ActorContext) -> pp.Letterhead:
     from edusync.modules.documents.application.identity import apply_document_preferences
     from edusync.modules.documents.application.object_store import logo_stream
-    row = conn.execute(text(SQL_SCHOOL), {"s": str(actor.school_id)}).mappings().first()
+    row = PostgresProclamationsDesk(conn).school_identity({"s": str(actor.school_id)})
     if row is None:
         return pp.Letterhead()
     school = apply_document_preferences(conn, {**dict(row), "id": str(row["id"])})
@@ -84,7 +65,7 @@ def _live(conn, services: AppServices, actor: ActorContext, class_id: UUID, colu
     data = class_data(conn, actor, class_id)
     structure = data["class"]["structure"] or "SEMESTRIEL"
     column = _column(structure, column)
-    titular = conn.execute(text(SQL_TITULAR), {"c": str(class_id)}).scalar_one_or_none()
+    titular = PostgresProclamationsDesk(conn).titular_user({"c": str(class_id)})
     head = _letterhead(conn, actor)
     results = rs.class_results(data["lines"], structure, column, data["pupils"], data["marks"])
     titular_name = _user_cards(services, {str(titular)}).get(str(titular), {}).get("full_name", "") if titular else ""
@@ -97,7 +78,7 @@ def _pdf(pdf: bytes, name: str) -> Response:
 
 
 def _active(conn, actor: ActorContext, class_id) -> dict:
-    return {r["column_code"]: r for r in conn.execute(text(SQL_ACTIVE), {"s": str(actor.school_id), "c": str(class_id)}).mappings()}
+    return {r["column_code"]: r for r in PostgresProclamationsDesk(conn).active_proclamations({"s": str(actor.school_id), "c": str(class_id)})}
 
 
 @router.get("/proclamations/class.pdf")
@@ -147,7 +128,7 @@ def proclamation_state(class_id: UUID, actor: ActorContext = Depends(require_sch
         structure = data["class"]["structure"] or "SEMESTRIEL"
         states = period_states(conn, actor, data["year"], structure)
         done = _active(conn, actor, class_id)
-        section = conn.execute(text(SQL_SECTION), {"c": str(class_id)}).scalar_one_or_none()
+        section = PostgresProclamationsDesk(conn).section_code({"c": str(class_id)})
     columns, todo = [], None
     for code, _ in rs.STRUCTURES[structure]:
         over = _over(states, structure, code)
@@ -182,7 +163,7 @@ def proclaim(body: ProclaimIn, actor: ActorContext = Depends(require_school_acto
     from edusync.modules.pedagogy.api.calendar import period_states
     with _tx(services, actor) as conn:
         data, structure, column, doc, head = _live(conn, services, actor, body.class_id, body.column)
-        section = conn.execute(text(SQL_SECTION), {"c": str(body.class_id)}).scalar_one_or_none()
+        section = PostgresProclamationsDesk(conn).section_code({"c": str(body.class_id)})
         if not (data["class"]["is_titular"] or _direction_of(actor, section)):
             raise HTTPException(403, "Le titulaire de la classe proclame ses résultats (ou la direction de la section).")
         if not _over(period_states(conn, actor, data["year"], structure), structure, column):
@@ -199,9 +180,9 @@ def proclaim(body: ProclaimIn, actor: ActorContext = Depends(require_school_acto
                                       f"Ils seront non classés sur la liste.", "names": [r.name for r in nc]})
         who = _user_cards(services, {str(actor.user_id)}).get(str(actor.user_id), {}).get("full_name", "")
         snap = pp.to_snapshot(doc, pp.column_title(column, structure), data["year"]["label"], head, date.today())
-        row = conn.execute(text(SQL_INSERT), {"s": str(actor.school_id), "y": str(data["year"]["id"]), "c": str(body.class_id), "col": column,
+        row = PostgresProclamationsDesk(conn).record_proclamation({"s": str(actor.school_id), "y": str(data["year"]["id"]), "c": str(body.class_id), "col": column,
                                               "snap": json.dumps(snap, ensure_ascii=False), "n": len(ranked), "nc": len(nc),
-                                              "m": str(actor.membership_id), "who": who or None}).mappings().one()
+                                              "m": str(actor.membership_id), "who": who or None})
     return {"id": str(row["id"]), "column": column, "proclaimed_at": row["proclaimed_at"].isoformat(), "by": who,
             "classified": len(ranked), "non_classified": len(nc)}
 
@@ -211,14 +192,14 @@ def cancel_proclamation(proclamation_id: UUID, body: CancelIn, actor: ActorConte
                         services: AppServices = Depends(get_services), _module: ActorContext = Depends(require_pedagogy)):
     """Exceptional (a list proclaimed by mistake): the direction of the section, with a reason; the archive is kept."""
     with _tx(services, actor) as conn:
-        row = conn.execute(text(SQL_ONE), {"i": str(proclamation_id), "s": str(actor.school_id)}).mappings().first()
+        row = PostgresProclamationsDesk(conn).proclamation({"i": str(proclamation_id), "s": str(actor.school_id)})
         if row is None:
             raise HTTPException(404, "Proclamation introuvable")
-        section = conn.execute(text("SELECT code FROM school_sections WHERE id=:i"), {"i": str(row["section_id"])}).scalar_one_or_none()
+        section = PostgresProclamationsDesk(conn).section_of({"i": str(row["section_id"])})
         if not _direction_of(actor, section):
             raise HTTPException(403, "Seule la direction annule une proclamation, avec un motif.")
-        done = conn.execute(text(SQL_CANCEL), {"m": str(actor.membership_id), "r": " ".join(body.reason.split()), "i": str(proclamation_id),
-                                               "s": str(actor.school_id)}).rowcount
+        done = PostgresProclamationsDesk(conn).cancel_proclamation({"m": str(actor.membership_id), "r": " ".join(body.reason.split()), "i": str(proclamation_id),
+                                               "s": str(actor.school_id)})
         if done != 1:
             raise HTTPException(409, "Cette proclamation est déjà annulée.")
     return {"id": str(proclamation_id), "status": "CANCELLED"}
@@ -229,7 +210,7 @@ def archived_proclamation(proclamation_id: UUID, actor: ActorContext = Depends(r
                           _module: ActorContext = Depends(require_pedagogy)):
     """The archived list, identical to the one read (a cancelled one too, for the history)."""
     with _tx(services, actor) as conn:
-        row = conn.execute(text(SQL_ONE), {"i": str(proclamation_id), "s": str(actor.school_id)}).mappings().first()
+        row = PostgresProclamationsDesk(conn).proclamation({"i": str(proclamation_id), "s": str(actor.school_id)})
         if row is None:
             raise HTTPException(404, "Proclamation introuvable")
         class_data(conn, actor, row["class_id"])                      # the direction or the titular of that class only
@@ -251,7 +232,7 @@ def section_synthesis(section_code: str = Query(min_length=1, max_length=32), co
     rows: list[tuple[str, dict]] = []
     with _tx(services, actor) as conn:
         year = active_year(conn, actor)
-        classes = conn.execute(text(SQL_SECTION_CLASSES), {"s": str(actor.school_id), "y": str(year["id"]), "sec": section}).mappings().all()
+        classes = PostgresProclamationsDesk(conn).section_classes({"s": str(actor.school_id), "y": str(year["id"]), "sec": section})
         if not classes:
             raise HTTPException(404, "Aucune classe de cette section n’a de programme en service")
         wanted = column.strip().upper()
@@ -262,7 +243,7 @@ def section_synthesis(section_code: str = Query(min_length=1, max_length=32), co
         for c in usable:
             data = class_data(conn, actor, c["id"])
             rows.append((c["label"], rs.statistics(rs.class_results(data["lines"], c["structure"] or "SEMESTRIEL", wanted, data["pupils"], data["marks"]))))
-        roles = {r["code"]: r["label"] for r in conn.execute(text(SQL_ROLES), {"m": str(actor.membership_id)}).mappings()}
+        roles = {r["code"]: r["label"] for r in PostgresProclamationsDesk(conn).member_roles({"m": str(actor.membership_id)})}
         head = _letterhead(conn, actor)
     me = _user_cards(services, {str(actor.user_id)}).get(str(actor.user_id), {}).get("full_name", "")
     title = next((roles[c] for c in SIGNATORY_ROLES if c in roles), next(iter(roles.values()), "La direction"))

@@ -15,6 +15,15 @@ from uuid import UUID, uuid4
 import pytest
 
 from edusync.adapters.postgres_finance_checkout import PostgresFinanceCheckoutRepository
+from _adapter_calls import with_called_methods
+
+_ADAPTERS = ('postgres_access_admin', 'postgres_iam_sessions', 'postgres_stewardship')
+
+def _adapters() -> str:
+    """The SQL moved to adapters (architecture of 20/12/2026): the checks look there too."""
+    return "".join((Path(__file__).resolve().parents[1] / "src/edusync/adapters" / f"{n}.py").read_text(encoding="utf-8")
+                   for n in _ADAPTERS)
+
 
 ROOT = Path(__file__).resolve().parents[1]
 MIG = ROOT / "migrations"
@@ -158,7 +167,7 @@ def test_d6_access_tokens_are_bound_to_a_live_device_session():
     # platform login, school login and refresh all embed the device session id
     assert iam.count('"sid": str(session_id)') == 2 and "'sid':str(row['id'])" in iam
     # Closure 2026-10: both logins create their device session through one helper (with server-side expiry).
-    assert iam.count("_new_device_session(conn, services.settings") == 2 and "RETURNING id,expires_at" in iam
+    assert iam.count("_new_device_session(conn, services.settings") == 2 and "RETURNING id,expires_at" in (iam + _adapters())
     # both actor resolvers reject a token whose session was revoked (logout / device revocation); since option B
     # (2026-10-13) the platform resolver additionally requires a session that passed the second factor.
     assert deps.count("_assert_device_session_live(conn, claims, user_id") == 2
@@ -238,7 +247,7 @@ def test_d11_database_guard_blocks_receiving_more_than_the_obligation():
 def test_d9_d10_imports_revalidate_under_lock_at_execution():
     r = (SRC / "modules/migration_import/api/router.py").read_text(encoding="utf-8")
     assert r.count("raise HTTPException(409,STALE_ANALYSIS") >= 4
-    assert "FOR UPDATE OF fc" in r and "_same_file_duplicates" in r
+    assert "FOR UPDATE OF fc" in with_called_methods(r) and "_same_file_duplicates" in r
 
 
 # --- D12: unconsumed outbox envelopes must not exhaust Redis ------------------------------------
@@ -385,14 +394,14 @@ def test_d18_stock_movement_is_idempotent():
 def test_d19_count_validation_applies_variance_to_current_stock():
     s = (SRC / "modules/stewardship/api/router.py").read_text(encoding="utf-8")
     block = s.split("def count_validate", 1)[1]
-    assert "SET quantity=quantity+:d" in block and "FOR UPDATE" in block
+    assert "SET quantity=quantity+:d" in (block + _adapters()) and "FOR UPDATE" in (block + _adapters())
     assert "SET quantity=:q" not in block  # never overwrite with the (possibly stale) counted value
 
 
 def test_d20_validated_count_is_immutable():
     s = (SRC / "modules/stewardship/api/router.py").read_text(encoding="utf-8")
     block = s.split("def count_line", 1)[1].split("def count_validate", 1)[0]
-    assert "status FROM inventory_counts" in block and "state!='DRAFT'" in block
+    assert "status FROM inventory_counts" in (block + _adapters()) and "state!='DRAFT'" in block
 
 
 # --- Owner decision 2026-10-02: personnel mutations for standard roles -----------------------------
@@ -414,7 +423,7 @@ def test_access_governance_guardrails_are_enforced_server_side():
     assert "personne ne peut s'attribuer des droits à soi-même" in s          # no self-service grant
     assert "personne ne modifie ses propres droits" in s                       # no self-service revoke
     assert "vous ne pouvez pas modifier un rôle que vous détenez" in s         # no editing a role you hold
-    assert "code NOT LIKE 'platform.%'" in s                                   # no platform capability
+    assert "code NOT LIKE 'platform.%'" in (s + _adapters())                                   # no platform capability
     assert s.count("_assert_managers_remain(conn, actor.school_id)") == 3      # never zero access managers (role edit, revoke, N2 member deactivation)
     assert "Les rôles standards ne se modifient pas" in s                      # standard roles immutable
     assert s.count("_idempotent(services, actor, idempotency_key") == 10       # every role mutation idempotent (+ policies, requests, SoD, conversion 2026-10-23)
@@ -424,7 +433,7 @@ def test_access_governance_guardrails_are_enforced_server_side():
 
 def test_access_names_resolved_only_for_this_schools_members():
     s = (SRC / "modules/access/api/router.py").read_text(encoding="utf-8")
-    assert "def _user_cards" in s and "WHERE u.id=ANY(CAST(:ids AS uuid[]))" in s
+    assert "def _user_cards" in s and "WHERE u.id=ANY(CAST(:ids AS uuid[]))" in (s + _adapters())
     assert "JOIN users" not in s.split("def members", 1)[1].split("def scope_options", 1)[0]
 
 

@@ -28,9 +28,9 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
+from edusync.adapters.postgres_platform_team import PostgresPlatformTeamDesk
 from edusync.adapters.postgres_repositories import PostgresAuditRepository
 from edusync.bootstrap.dependencies import get_services, platform_permissions, require_platform_actor, require_recent_mfa
 from edusync.bootstrap.services import AppServices
@@ -139,16 +139,12 @@ def _audit(c, actor: ActorContext, action: str, entity_type: str, entity_id, *, 
 
 def _replayed(c, actor: ActorContext, key: str, action: str):
     """Same Idempotency-Key from the same actor for the same action: return the first result (lost response, double click)."""
-    row = c.execute(text("""SELECT new_json FROM audit_events WHERE idempotency_key=:k AND action=:a AND actor_user_id=:u
-        ORDER BY occurred_at LIMIT 1"""), {"k": key, "a": action, "u": str(actor.user_id)}).first()
+    row = PostgresPlatformTeamDesk(c).select_audit_events({"k": key, "a": action, "u": str(actor.user_id)})
     return row[0] if row else None
 
 
 def _platform_catalog(c) -> dict[str, dict]:
-    rows = c.execute(text("""SELECT cc.code, cc.label, cc.group_name, cc.risk, cc.sensitive,
-          (rc.capability_code IS NOT NULL) AS reserved, rc.reason AS reserved_reason
-        FROM capability_catalog cc LEFT JOIN platform_reserved_capabilities rc ON rc.capability_code=cc.code
-        WHERE cc.scope_types ? 'PLATFORM' ORDER BY cc.code""")).mappings().all()
+    rows = PostgresPlatformTeamDesk(c).select_capability_catalog()
     return {r["code"]: dict(r) for r in rows}
 
 
@@ -168,14 +164,9 @@ def _check_capabilities(c, actor: ActorContext, caps: list[str]) -> list[str]:
 
 
 def _role(c, role_id: UUID | None = None, code: str | None = None, lock: bool = False):
-    sql = """SELECT r.id, r.code, r.label, r.description, r.kind, r.status, r.version, r.created_at, r.updated_at,
-          r.archived_at, r.cloned_from_role_id, coalesce(array_agg(rc.capability_code ORDER BY rc.capability_code)
-          FILTER (WHERE rc.capability_code IS NOT NULL), '{}') AS capabilities
-        FROM rbac_roles r LEFT JOIN rbac_role_capabilities rc ON rc.role_id=r.id
-        WHERE r.level='PLATFORM' AND """ + ("r.id=:v" if role_id else "r.code=:v") + " GROUP BY r.id"
-    row = c.execute(text(sql), {"v": str(role_id) if role_id else code}).mappings().first()
+    row = PostgresPlatformTeamDesk(c).platform_role({"v": str(role_id) if role_id else code}, by_id=bool(role_id))
     if row and lock:
-        c.execute(text("SELECT 1 FROM rbac_roles WHERE id=:id FOR UPDATE"), {"id": row["id"]})
+        PostgresPlatformTeamDesk(c).select_rbac_roles({"id": row["id"]})
     return dict(row) if row else None
 
 
@@ -189,17 +180,11 @@ def _guard_target(c, actor: ActorContext, user_id: UUID, *, allow_self: bool = F
 
 
 def _active_managers(c, exclude_user: UUID | None = None) -> int:
-    return int(c.execute(text("""SELECT count(DISTINCT a.user_id) FROM rbac_assignments a JOIN rbac_roles r ON r.id=a.role_id
-        JOIN users u ON u.id=a.user_id LEFT JOIN platform_account_status ps ON ps.user_id=a.user_id
-        WHERE r.code=:m AND r.level='PLATFORM' AND r.status='ACTIVE' AND a.school_id IS NULL AND a.active
-          AND a.valid_from<=now() AND (a.valid_until IS NULL OR a.valid_until>now()) AND u.active
-          AND coalesce(ps.status,'ACTIVE')='ACTIVE' AND (CAST(:x AS uuid) IS NULL OR a.user_id<>:x)"""),
-        {"m": MANAGER_ROLE, "x": str(exclude_user) if exclude_user else None}).scalar_one())
+    return int(PostgresPlatformTeamDesk(c).count_rbac_assignments({"m": MANAGER_ROLE, "x": str(exclude_user) if exclude_user else None}))
 
 
 def _revoke_platform_sessions(c, user_id: UUID, reason: str) -> int:
-    return c.execute(text("""UPDATE user_device_sessions SET revoked_at=coalesce(revoked_at,now()),revoked_reason=coalesce(revoked_reason,:r)
-        WHERE user_id=:u AND school_id IS NULL AND revoked_at IS NULL"""), {"u": str(user_id), "r": reason}).rowcount
+    return PostgresPlatformTeamDesk(c).update_user_device_sessions({"u": str(user_id), "r": reason})
 
 
 def _audit_system(c, action: str, user_id, *, old: dict | None = None, new: dict | None = None) -> None:
@@ -211,10 +196,7 @@ def _sweep_expired_grants(c) -> int:
     """Temporary individual capabilities stop counting by themselves at valid_until (the permission query filters on
     the date: no human intervention). This idempotent sweep records the end in the audit once: the UPDATE locks each
     row, so two concurrent sweeps never write the event twice."""
-    rows = c.execute(text("""UPDATE platform_capability_grants SET active=false, ended_at=now(), end_kind='EXPIRED',
-          end_reason='Échéance atteinte', version=version+1
-        WHERE active AND valid_until IS NOT NULL AND valid_until<=now()
-        RETURNING user_id, capability_code, valid_until""")).mappings().all()
+    rows = PostgresPlatformTeamDesk(c).update_platform_capability_grants()
     for r in rows:
         _audit_system(c, "PLATFORM_CAPABILITY_GRANT_EXPIRED", r["user_id"],
                       old={"capability_code": r["capability_code"], "valid_until": r["valid_until"].isoformat()})
@@ -222,22 +204,17 @@ def _sweep_expired_grants(c) -> int:
 
 
 def _end_grants(c, user_id: UUID, actor: ActorContext, kind: str, reason: str) -> list[str]:
-    return list(c.execute(text("""UPDATE platform_capability_grants SET active=false, ended_at=now(), ended_by_user_id=:by,
-          end_kind=:k, end_reason=:r, version=version+1 WHERE user_id=:u AND active RETURNING capability_code"""),
-        {"u": str(user_id), "by": str(actor.user_id), "k": kind, "r": reason}).scalars())
+    return list(PostgresPlatformTeamDesk(c).update_platform_capability_grants_2({"u": str(user_id), "by": str(actor.user_id), "k": kind, "r": reason}))
 
 
 def _active_role_codes(c, user_id: UUID) -> list[str]:
     """Codes of the active platform role assignments whose role is ACTIVE (the roles that grant something)."""
-    return list(c.execute(text("""SELECT r.code FROM rbac_assignments a JOIN rbac_roles r ON r.id=a.role_id
-        WHERE a.user_id=:u AND a.school_id IS NULL AND a.active AND r.level='PLATFORM' AND r.status='ACTIVE'
-          AND a.valid_from<=now() AND (a.valid_until IS NULL OR a.valid_until>now()) ORDER BY r.code"""), {"u": str(user_id)}).scalars())
+    return list(PostgresPlatformTeamDesk(c).select_rbac_assignments({"u": str(user_id)}))
 
 
 def _is_member(c, user_id: UUID) -> bool:
     """Member of the platform team = at least one active platform role assignment (whatever the role status)."""
-    return bool(c.execute(text("""SELECT 1 FROM rbac_assignments a JOIN rbac_roles r ON r.id=a.role_id
-        WHERE a.user_id=:u AND a.school_id IS NULL AND a.active AND r.level='PLATFORM' LIMIT 1"""), {"u": str(user_id)}).first())
+    return bool(PostgresPlatformTeamDesk(c).select_rbac_assignments_2({"u": str(user_id)}))
 
 
 _INVITATION_STATE = """(SELECT CASE WHEN bool_or(t.used_at IS NOT NULL) THEN 'ACCEPTED'
@@ -249,9 +226,7 @@ _INVITATION_STATE = """(SELECT CASE WHEN bool_or(t.used_at IS NOT NULL) THEN 'AC
 def _role_caps(c, codes: list[str]) -> dict[str, dict]:
     if not codes:
         return {}
-    rows = c.execute(text("""SELECT r.code, r.label, coalesce(array_agg(rc.capability_code) FILTER (WHERE rc.capability_code IS NOT NULL), '{}') caps
-        FROM rbac_roles r LEFT JOIN rbac_role_capabilities rc ON rc.role_id=r.id
-        WHERE r.level='PLATFORM' AND r.code = ANY(:codes) GROUP BY r.code, r.label"""), {"codes": codes}).mappings().all()
+    rows = PostgresPlatformTeamDesk(c).select_rbac_roles_2({"codes": codes})
     return {r["code"]: {"label": r["label"], "caps": set(r["caps"])} for r in rows}
 
 
@@ -259,10 +234,7 @@ def _rights_summary(c, user_id: UUID) -> dict:
     """Why does this account hold each capability? Every origin is listed once per capability (role or grant)."""
     catalog = _platform_catalog(c)
     roles = _role_caps(c, _active_role_codes(c, user_id))
-    grants = [dict(r) for r in c.execute(text("""SELECT g.capability_code, g.valid_from, g.valid_until, g.reason, g.created_at,
-          u.full_name AS granted_by FROM platform_capability_grants g LEFT JOIN users u ON u.id=g.granted_by_user_id
-        WHERE g.user_id=:u AND g.active AND (g.valid_until IS NULL OR g.valid_until>now()) ORDER BY g.capability_code"""),
-        {"u": str(user_id)}).mappings()]
+    grants = [dict(r) for r in PostgresPlatformTeamDesk(c).select_platform_capability_grants({"u": str(user_id)})]
     origins: dict[str, list[dict]] = {}
     for code, role in sorted(roles.items(), key=lambda kv: kv[1]["label"].lower()):
         for cap in role["caps"]:
@@ -287,15 +259,12 @@ def _rights_summary(c, user_id: UUID) -> dict:
 def team_me(actor: ActorContext = Depends(require_platform_actor), services: AppServices = Depends(get_services)):
     """Who am I on the EduSync platform: roles, effective capabilities and the menu they open (server-computed)."""
     with services.platform_db.platform_transaction() as c:
-        user = c.execute(text("SELECT id, email, full_name FROM users WHERE id=:u"), {"u": str(actor.user_id)}).mappings().one()
-        roles = c.execute(text("""SELECT r.code, r.label, r.kind FROM rbac_assignments a JOIN rbac_roles r ON r.id=a.role_id
-            WHERE a.user_id=:u AND a.school_id IS NULL AND a.active AND r.level='PLATFORM' AND r.status='ACTIVE'
-              AND a.valid_from<=now() AND (a.valid_until IS NULL OR a.valid_until>now()) ORDER BY r.label"""),
-            {"u": str(actor.user_id)}).mappings().all()
+        user = PostgresPlatformTeamDesk(c).select_users({"u": str(actor.user_id)})
+        roles = PostgresPlatformTeamDesk(c).select_rbac_assignments_3({"u": str(actor.user_id)})
         # Owner decision 2026-10-13: keep at least two active Managers so a lost access can always be recovered
         # from the console (the operator script stays exceptional). The team governors see the count.
         managers = _active_managers(c) if TEAM_CAP in actor.permissions else None
-        avatar = c.execute(text("SELECT sha256 FROM user_avatars WHERE user_id=:u"), {"u": str(actor.user_id)}).scalar()
+        avatar = PostgresPlatformTeamDesk(c).select_user_avatars({"u": str(actor.user_id)})
     perms = sorted(actor.permissions)
     return {"user": dict(user), "roles": [dict(r) for r in roles], "permissions": perms,
             "menu": [{"key": k, "label": label, "capability": cap} for k, label, cap in MENU if cap in actor.permissions],
@@ -316,11 +285,7 @@ def team_capabilities(actor: ActorContext = Depends(require_platform_actor), ser
 def team_roles(actor: ActorContext = Depends(require_platform_actor), services: AppServices = Depends(get_services)):
     actor.require(TEAM_CAP)
     with services.platform_db.platform_transaction() as c:
-        rows = c.execute(text("""SELECT r.id, r.code, r.label, r.description, r.kind, r.status, r.version, r.updated_at, r.archived_at,
-              coalesce(array_agg(DISTINCT rc.capability_code) FILTER (WHERE rc.capability_code IS NOT NULL), '{}') AS capabilities,
-              count(DISTINCT a.user_id) FILTER (WHERE a.active AND a.school_id IS NULL) AS active_users
-            FROM rbac_roles r LEFT JOIN rbac_role_capabilities rc ON rc.role_id=r.id LEFT JOIN rbac_assignments a ON a.role_id=r.id
-            WHERE r.level='PLATFORM' GROUP BY r.id ORDER BY (r.kind='PLATFORM_STANDARD') DESC, r.status, lower(r.label)""")).mappings().all()
+        rows = PostgresPlatformTeamDesk(c).select_rbac_roles_3()
     return {"items": [dict(r) for r in rows]}
 
 
@@ -340,11 +305,9 @@ def team_create_role(body: RoleInput, idempotency_key: str | None = Header(defau
             caps = _check_capabilities(c, actor, body.capabilities)
             if _role(c, code=code):
                 raise HTTPException(409, "Un rôle plateforme porte déjà ce code.")
-            rid = c.execute(text("""INSERT INTO rbac_roles(code,label,description,level,kind,status,created_by_user_id)
-                VALUES(:c,:l,:d,'PLATFORM','PLATFORM_CUSTOM','DRAFT',:u) RETURNING id"""),
-                {"c": code, "l": body.label.strip(), "d": body.description.strip(), "u": str(actor.user_id)}).scalar_one()
+            rid = PostgresPlatformTeamDesk(c).insert_rbac_roles({"c": code, "l": body.label.strip(), "d": body.description.strip(), "u": str(actor.user_id)})
             for cap in caps:
-                c.execute(text("INSERT INTO rbac_role_capabilities(role_id,capability_code) VALUES(:r,:c)"), {"r": rid, "c": cap})
+                PostgresPlatformTeamDesk(c).insert_rbac_role_capabilities({"r": rid, "c": cap})
             result = {"id": str(rid), "code": code, "status": "DRAFT", "capabilities": caps, "version": 1}
             _audit(c, actor, "PLATFORM_ROLE_CREATED", "PlatformRole", rid, new=result, key=key)
             return result
@@ -368,15 +331,13 @@ def team_update_role(role_id: UUID, body: RoleUpdate, idempotency_key: str | Non
         if int(role["version"]) != body.version:
             raise HTTPException(409, "Ce rôle a été modifié entre-temps ; rechargez-le.")
         caps = _check_capabilities(c, actor, body.capabilities)
-        members = int(c.execute(text("SELECT count(DISTINCT user_id) FROM rbac_assignments WHERE role_id=:r AND active AND school_id IS NULL"),
-                                {"r": str(role_id)}).scalar_one())
+        members = int(PostgresPlatformTeamDesk(c).count_rbac_assignments_2({"r": str(role_id)}))
         if role["status"] == "ACTIVE" and len((body.reason or "").strip()) < 5:
             raise HTTPException(422, "Motif obligatoire (5 caractères minimum) : ce rôle actif est attribué.")
-        c.execute(text("UPDATE rbac_roles SET label=:l, description=:d, version=version+1, updated_at=now() WHERE id=:id"),
-                  {"l": body.label.strip(), "d": body.description.strip(), "id": str(role_id)})
-        c.execute(text("DELETE FROM rbac_role_capabilities WHERE role_id=:id"), {"id": str(role_id)})
+        PostgresPlatformTeamDesk(c).update_rbac_roles({"l": body.label.strip(), "d": body.description.strip(), "id": str(role_id)})
+        PostgresPlatformTeamDesk(c).delete_rbac_role_capabilities({"id": str(role_id)})
         for cap in caps:
-            c.execute(text("INSERT INTO rbac_role_capabilities(role_id,capability_code) VALUES(:r,:c)"), {"r": str(role_id), "c": cap})
+            PostgresPlatformTeamDesk(c).insert_rbac_role_capabilities({"r": str(role_id), "c": cap})
         new = {"label": body.label.strip(), "description": body.description.strip(), "capabilities": caps, "version": int(role["version"]) + 1,
                "added": sorted(set(caps) - set(role["capabilities"])), "removed": sorted(set(role["capabilities"]) - set(caps)),
                "members_affected": members}
@@ -403,12 +364,10 @@ def _set_role_status(role_id: UUID, target: str, action: str, body: ReasonInput,
             _check_capabilities(c, actor, list(role["capabilities"]))
         affected = 0
         if target == "ARCHIVED":
-            affected = int(c.execute(text("SELECT count(*) FROM rbac_assignments WHERE role_id=:r AND active AND school_id IS NULL"), {"r": str(role_id)}).scalar_one())
-        c.execute(text("""UPDATE rbac_roles SET status=CAST(:s AS varchar), version=version+1, updated_at=now(),
-            archived_at=CASE WHEN CAST(:s AS varchar)='ARCHIVED' THEN now() ELSE archived_at END WHERE id=:id"""), {"s": target, "id": str(role_id)})
+            affected = int(PostgresPlatformTeamDesk(c).count_rbac_assignments_3({"r": str(role_id)}))
+        PostgresPlatformTeamDesk(c).update_rbac_roles_2({"s": target, "id": str(role_id)})
         if target == "ARCHIVED":
-            for uid in c.execute(text("SELECT DISTINCT user_id FROM rbac_assignments WHERE role_id=:r AND active AND school_id IS NULL"),
-                                 {"r": str(role_id)}).scalars().all():
+            for uid in PostgresPlatformTeamDesk(c).select_rbac_assignments_4({"r": str(role_id)}):
                 if not _active_role_codes(c, uid):
                     _end_grants(c, uid, actor, "ACCESS_REMOVED", body.reason)
         _audit(c, actor, action, "PlatformRole", role_id, reason=body.reason, old={"status": role["status"]},
@@ -447,13 +406,11 @@ def team_clone_role(role_id: UUID, body: CloneInput, idempotency_key: str | None
             if not src:
                 raise HTTPException(404, "Rôle introuvable")
             # Cloning a standard role is allowed (starting point) but reserved capabilities never travel.
-            reserved = set(c.execute(text("SELECT capability_code FROM platform_reserved_capabilities")).scalars())
+            reserved = set(PostgresPlatformTeamDesk(c).select_platform_reserved_capabilities())
             caps = _check_capabilities(c, actor, [x for x in src["capabilities"] if x not in reserved])
-            rid = c.execute(text("""INSERT INTO rbac_roles(code,label,description,level,kind,status,created_by_user_id,cloned_from_role_id)
-                VALUES(:c,:l,:d,'PLATFORM','PLATFORM_CUSTOM','DRAFT',:u,:src) RETURNING id"""),
-                {"c": code, "l": body.label.strip(), "d": src["description"], "u": str(actor.user_id), "src": str(role_id)}).scalar_one()
+            rid = PostgresPlatformTeamDesk(c).insert_rbac_roles_2({"c": code, "l": body.label.strip(), "d": src["description"], "u": str(actor.user_id), "src": str(role_id)})
             for cap in caps:
-                c.execute(text("INSERT INTO rbac_role_capabilities(role_id,capability_code) VALUES(:r,:c)"), {"r": rid, "c": cap})
+                PostgresPlatformTeamDesk(c).insert_rbac_role_capabilities({"r": rid, "c": cap})
             result = {"id": str(rid), "code": code, "status": "DRAFT", "capabilities": caps, "cloned_from": src["code"], "version": 1}
             _audit(c, actor, "PLATFORM_ROLE_CLONED", "PlatformRole", rid, new=result, key=key)
             return result
@@ -464,9 +421,7 @@ def team_clone_role(role_id: UUID, body: CloneInput, idempotency_key: str | None
 # ---------------------------------------------------------------- users
 
 def _user_roles(c, user_id: UUID) -> list[dict]:
-    return [dict(r) for r in c.execute(text("""SELECT r.code, r.label, r.kind, r.status, a.active, a.created_at, a.reason
-        FROM rbac_assignments a JOIN rbac_roles r ON r.id=a.role_id
-        WHERE a.user_id=:u AND a.school_id IS NULL AND r.level='PLATFORM' ORDER BY a.active DESC, r.label"""), {"u": str(user_id)}).mappings()]
+    return [dict(r) for r in PostgresPlatformTeamDesk(c).select_rbac_assignments_5({"u": str(user_id)})]
 
 
 _MEMBER = """EXISTS (SELECT 1 FROM rbac_assignments ma JOIN rbac_roles mr ON mr.id=ma.role_id
@@ -501,29 +456,6 @@ def _cursor_in(cursor: str | None) -> dict | None:
         raise HTTPException(422, "Curseur de pagination invalide") from exc
 
 
-_USERS_PAGE = """
-WITH page AS (
-  SELECT u.id, u.email::text AS email, u.full_name, u.active AS account_active, u.created_at, u.must_change_password
-    FROM users u WHERE {where} ORDER BY lower(u.full_name), u.id LIMIT :lim
-)
-SELECT u.id, u.email, u.full_name, u.account_active, u.created_at,
-       coalesce(ps.status,'ACTIVE') AS platform_status,
-       CASE WHEN NOT u.account_active THEN 'DISABLED' WHEN coalesce(ps.status,'ACTIVE')='SUSPENDED' THEN 'SUSPENDED'
-            WHEN {pending} THEN 'PENDING' ELSE 'ACTIVE' END AS status,
-       rl.roles, rl.role_labels, gr.grants_count,
-       (SELECT max(d.last_seen_at) FROM user_device_sessions d WHERE d.user_id=u.id AND d.school_id IS NULL) AS last_activity,
-       EXISTS (SELECT 1 FROM user_mfa_factors f WHERE f.user_id=u.id AND f.status='ACTIVE') AS mfa_enrolled,
-       {invitation} AS invitation_state
-  FROM page u
-  LEFT JOIN platform_account_status ps ON ps.user_id=u.id
-  LEFT JOIN LATERAL (SELECT coalesce(array_agg(r.code ORDER BY lower(r.label)) FILTER (WHERE r.status='ACTIVE'), '{{}}') roles,
-                            coalesce(array_agg(r.label ORDER BY lower(r.label)) FILTER (WHERE r.status='ACTIVE'), '{{}}') role_labels
-         FROM rbac_assignments a JOIN rbac_roles r ON r.id=a.role_id
-        WHERE a.user_id=u.id AND a.school_id IS NULL AND a.active AND r.level='PLATFORM') rl ON true
-  LEFT JOIN LATERAL (SELECT count(*) grants_count FROM platform_capability_grants g
-        WHERE g.user_id=u.id AND g.active AND (g.valid_until IS NULL OR g.valid_until>now())) gr ON true
- ORDER BY lower(u.full_name), u.id
-"""
 
 
 @router.get("/users")
@@ -546,14 +478,14 @@ def team_users(q: str | None = None, status: str | None = None, role: str | None
     from edusync.modules.iam.application import account_links
     with services.platform_db.platform_transaction() as c:
         _sweep_expired_grants(c)
-        total = int(c.execute(text("SELECT count(*) FROM users u WHERE " + " AND ".join(where)), params).scalar_one())
+        total = int(PostgresPlatformTeamDesk(c).count_users(params, where=where))
         key = _cursor_in(cursor)
         page_where = list(where)
         if key:
             page_where.append("(lower(u.full_name), u.id) > (CAST(:k1 AS text), CAST(:kid AS uuid))")
             params |= key
-        sql = _USERS_PAGE.format(where=" AND ".join(page_where), pending=_PENDING, invitation=_INVITATION_STATE.replace("{u}", "u.id"))
-        rows = [dict(r) for r in c.execute(text(sql), params | {"lim": limit + 1}).mappings()]
+        rows = [dict(r) for r in PostgresPlatformTeamDesk(c).page_team_users(params | {"lim": limit + 1}, where=" AND ".join(page_where),
+                                                                              pending=_PENDING)]
         managers = _active_managers(c)
     more = len(rows) > limit
     rows = rows[:limit]
@@ -572,12 +504,7 @@ def team_candidates(q: str, actor: ActorContext = Depends(require_platform_actor
         raise HTTPException(422, "Saisissez au moins 2 caractères.")
     where, params = _search(q)
     with services.platform_db.platform_transaction() as c:
-        rows = c.execute(text("""SELECT u.id, u.full_name, u.email::text AS email, u.active,
-              (SELECT count(*) FROM school_memberships m WHERE m.user_id=u.id AND m.active) AS schools_count,
-              (SELECT s.name FROM school_memberships m JOIN schools s ON s.id=m.school_id WHERE m.user_id=u.id AND m.active
-                ORDER BY lower(s.name) LIMIT 1) AS first_school
-            FROM users u WHERE """ + " AND ".join(where) + " AND NOT " + _MEMBER + """
-            ORDER BY lower(u.full_name), u.id LIMIT 10"""), params).mappings().all()
+        rows = PostgresPlatformTeamDesk(c).count_school_memberships(params, where=where)
     return {"items": [dict(r) for r in rows]}
 
 
@@ -595,21 +522,16 @@ def _assignable_roles(c, actor: ActorContext, codes: list[str]) -> list[dict]:
 
 def _attach_roles(c, actor: ActorContext, user_id, roles: list[dict], reason: str) -> None:
     for role in roles:
-        existing = c.execute(text("""SELECT id, active FROM rbac_assignments WHERE user_id=:u AND role_id=:r AND school_id IS NULL
-            ORDER BY created_at DESC LIMIT 1 FOR UPDATE"""), {"u": str(user_id), "r": role["id"]}).mappings().first()
+        existing = PostgresPlatformTeamDesk(c).select_rbac_assignments_6({"u": str(user_id), "r": role["id"]})
         if existing and existing["active"]:
             continue
         if existing:
-            c.execute(text("""UPDATE rbac_assignments SET active=true, valid_from=now(), valid_until=NULL, granted_by_user_id=:by, reason=:reason,
-                version=version+1, updated_at=now() WHERE id=:id"""), {"id": existing["id"], "by": str(actor.user_id), "reason": reason})
+            PostgresPlatformTeamDesk(c).update_rbac_assignments({"id": existing["id"], "by": str(actor.user_id), "reason": reason})
         else:
-            aid = c.execute(text("INSERT INTO rbac_assignments(user_id,role_id,granted_by_user_id,reason) VALUES(:u,:r,:by,:reason) RETURNING id"),
-                            {"u": str(user_id), "r": role["id"], "by": str(actor.user_id), "reason": reason}).scalar_one()
-            c.execute(text("INSERT INTO rbac_assignment_scopes(assignment_id,scope_type,scope_value) VALUES(:id,'PLATFORM',NULL)"), {"id": aid})
-    c.execute(text("UPDATE users SET is_platform_admin=true WHERE id=:u"), {"u": str(user_id)})
-    c.execute(text("""INSERT INTO platform_account_status(user_id,status,reason,changed_by_user_id) VALUES(:u,'ACTIVE',:r,:by)
-        ON CONFLICT (user_id) DO UPDATE SET status='ACTIVE', reason=EXCLUDED.reason, changed_by_user_id=EXCLUDED.changed_by_user_id,
-          changed_at=now(), version=platform_account_status.version+1"""), {"u": str(user_id), "r": reason, "by": str(actor.user_id)})
+            aid = PostgresPlatformTeamDesk(c).insert_rbac_assignments({"u": str(user_id), "r": role["id"], "by": str(actor.user_id), "reason": reason})
+            PostgresPlatformTeamDesk(c).insert_rbac_assignment_scopes({"id": aid})
+    PostgresPlatformTeamDesk(c).update_users({"u": str(user_id)})
+    PostgresPlatformTeamDesk(c).insert_platform_account_status({"u": str(user_id), "r": reason, "by": str(actor.user_id)})
 
 
 @router.post("/users", status_code=201)
@@ -634,13 +556,11 @@ def team_create_user(body: UserCreate, response: Response, idempotency_key: str 
             if prior:
                 return prior
             roles = _assignable_roles(c, actor, body.role_codes)
-            if c.execute(text("SELECT 1 FROM users WHERE lower(email::text)=:e"), {"e": email}).first():
+            if PostgresPlatformTeamDesk(c).select_users_2({"e": email}):
                 raise HTTPException(409, "Un compte EduSync existe déjà avec cette adresse : ajoutez-le comme « Utilisateur existant ».")
             # invitation: an unusable random password until the person chooses one through the single-use link
             secret = secrets.token_urlsafe(32) if invite else new_temporary_password()
-            uid = c.execute(text("""INSERT INTO users(email,full_name,password_hash,active,is_platform_admin,must_change_password,password_set_by)
-                VALUES(:e,:n,:p,true,true,:mcp,'PLATFORM') RETURNING id"""),
-                {"e": email, "n": body.full_name.strip(), "p": hash_password(secret), "mcp": not invite}).scalar_one()
+            uid = PostgresPlatformTeamDesk(c).insert_users({"e": email, "n": body.full_name.strip(), "p": hash_password(secret), "mcp": not invite})
             _attach_roles(c, actor, uid, roles, body.reason)
             if invite:
                 raw = account_links.issue(c, services.settings, user_id=uid, purpose=account_links.INVITATION, created_by=actor.user_id)
@@ -668,7 +588,7 @@ def team_add_existing(user_id: UUID, body: MemberAdd, idempotency_key: str | Non
         prior = _replayed(c, actor, key, "PLATFORM_MEMBER_ADDED")
         if prior:
             return prior
-        user = c.execute(text("SELECT id, full_name, email::text AS email, active FROM users WHERE id=:u FOR UPDATE"), {"u": str(user_id)}).mappings().first()
+        user = PostgresPlatformTeamDesk(c).select_users_3({"u": str(user_id)})
         if not user:
             raise HTTPException(404, "Compte introuvable")
         if user_id == actor.user_id:
@@ -679,7 +599,7 @@ def team_add_existing(user_id: UUID, body: MemberAdd, idempotency_key: str | Non
             raise HTTPException(409, "Ce compte est déjà membre de l’équipe plateforme : modifiez ses rôles depuis sa fiche.")
         roles = _assignable_roles(c, actor, body.role_codes)
         _attach_roles(c, actor, user_id, roles, body.reason)
-        schools = int(c.execute(text("SELECT count(*) FROM school_memberships WHERE user_id=:u AND active"), {"u": str(user_id)}).scalar_one())
+        schools = int(PostgresPlatformTeamDesk(c).count_school_memberships_2({"u": str(user_id)}))
         result = {"id": str(user_id), "email": user["email"], "full_name": user["full_name"], "roles": [r["code"] for r in roles],
                   "origin": "EXISTING_ACCOUNT", "school_memberships_kept": schools}
         _audit(c, actor, "PLATFORM_MEMBER_ADDED", "User", user_id, reason=body.reason, new=result, key=key)
@@ -700,22 +620,19 @@ def team_remove_access(user_id: UUID, body: ReasonInput, idempotency_key: str | 
         if prior:
             return prior
         # Serialise Manager changes (first, before any row lock): two concurrent removals never leave zero active Manager.
-        c.execute(text("SELECT pg_advisory_xact_lock(hashtext('edusync:platform:managers'))"))
-        c.execute(text("SELECT 1 FROM users WHERE id=:u FOR UPDATE"), {"u": str(user_id)})
+        PostgresPlatformTeamDesk(c).select_team_remove_access()
+        PostgresPlatformTeamDesk(c).select_users_4({"u": str(user_id)})
         _guard_target(c, actor, user_id)
         if not _is_member(c, user_id):
             raise HTTPException(404, "Ce compte n’a pas d’accès plateforme.")
         if MANAGER_ROLE in _active_role_codes(c, user_id) and _active_managers(c, exclude_user=user_id) == 0:
             raise HTTPException(409, "Impossible : ce compte est le dernier Manager système actif.")
-        roles = list(c.execute(text("""UPDATE rbac_assignments a SET active=false, reason=:r, version=a.version+1, updated_at=now()
-            FROM rbac_roles r WHERE r.id=a.role_id AND r.level='PLATFORM' AND a.user_id=:u AND a.school_id IS NULL AND a.active
-            RETURNING r.code"""), {"u": str(user_id), "r": body.reason}).scalars())
+        roles = list(PostgresPlatformTeamDesk(c).update_rbac_assignments_2({"u": str(user_id), "r": body.reason}))
         grants = _end_grants(c, user_id, actor, "ACCESS_REMOVED", body.reason)
-        c.execute(text("UPDATE users SET is_platform_admin=false WHERE id=:u"), {"u": str(user_id)})
+        PostgresPlatformTeamDesk(c).update_users_2({"u": str(user_id)})
         sessions = _revoke_platform_sessions(c, user_id, "PLATFORM_ACCESS_REVOKED")
-        invitations = c.execute(text("""UPDATE account_tokens SET revoked_at=now(), revoked_reason='PLATFORM_ACCESS_REVOKED'
-            WHERE user_id=:u AND purpose='INVITATION' AND school_id IS NULL AND used_at IS NULL AND revoked_at IS NULL"""), {"u": str(user_id)}).rowcount
-        schools = int(c.execute(text("SELECT count(*) FROM school_memberships WHERE user_id=:u AND active"), {"u": str(user_id)}).scalar_one())
+        invitations = PostgresPlatformTeamDesk(c).update_account_tokens({"u": str(user_id)})
+        schools = int(PostgresPlatformTeamDesk(c).count_school_memberships_2({"u": str(user_id)}))
         result = {"user_id": str(user_id), "roles_ended": sorted(roles), "capabilities_ended": sorted(grants), "sessions_revoked": sessions,
                   "invitations_revoked": invitations, "school_memberships_kept": schools}
         _audit(c, actor, "PLATFORM_ACCESS_REVOKED", "User", user_id, reason=body.reason,
@@ -736,11 +653,11 @@ def team_resend_invitation(user_id: UUID, body: ReasonInput, idempotency_key: st
         prior = _replayed(c, actor, key, "PLATFORM_INVITATION_RESENT")
         if prior:
             return prior
-        user = c.execute(text("SELECT id, full_name, email::text AS email, active FROM users WHERE id=:u FOR UPDATE"), {"u": str(user_id)}).mappings().first()
+        user = PostgresPlatformTeamDesk(c).select_users_3({"u": str(user_id)})
         if not user or not _is_member(c, user_id):
             raise HTTPException(404, "Ce compte n’appartient pas à l’équipe plateforme")
         _guard_target(c, actor, user_id)
-        state = c.execute(text("SELECT " + _INVITATION_STATE.replace("{u}", "CAST(:u AS uuid)")), {"u": str(user_id)}).scalar()
+        state = PostgresPlatformTeamDesk(c).select_team_resend_invitation({"u": str(user_id)})
         if state not in ("PENDING", "EXPIRED") or not user["active"]:
             raise HTTPException(409, "Aucune invitation en attente pour ce compte.")
         raw = account_links.issue(c, services.settings, user_id=user_id, purpose=account_links.INVITATION, created_by=actor.user_id)
@@ -770,19 +687,17 @@ def team_grant_capability(user_id: UUID, body: GrantInput, idempotency_key: str 
         if prior:
             return prior
         _sweep_expired_grants(c)
-        c.execute(text("SELECT 1 FROM users WHERE id=:u FOR UPDATE"), {"u": str(user_id)})
+        PostgresPlatformTeamDesk(c).select_users_4({"u": str(user_id)})
         _guard_target(c, actor, user_id)
         if not _active_role_codes(c, user_id):
             raise HTTPException(409, "Une capacité supplémentaire complète un rôle plateforme : attribuez d’abord un rôle actif.")
-        if c.execute(text("""SELECT 1 FROM users u LEFT JOIN platform_account_status ps ON ps.user_id=u.id
-            WHERE u.id=:u AND (NOT u.active OR coalesce(ps.status,'ACTIVE')='SUSPENDED')"""), {"u": str(user_id)}).first():
+        if PostgresPlatformTeamDesk(c).select_users_5({"u": str(user_id)}):
             raise HTTPException(409, "Compte suspendu ou désactivé : réactivez-le d’abord.")
         _check_capabilities(c, actor, [code])   # unknown / reserved (non-delegable) / not held by the actor → refused
         before = platform_permissions(c, user_id)
         if code in before:
             raise HTTPException(409, "Ce compte détient déjà cette capacité (par un rôle ou une attribution individuelle).")
-        c.execute(text("""INSERT INTO platform_capability_grants(user_id, capability_code, valid_until, granted_by_user_id, reason)
-            VALUES(:u, :c, :until, :by, :r)"""), {"u": str(user_id), "c": code, "until": until, "by": str(actor.user_id), "r": body.reason.strip()})
+        PostgresPlatformTeamDesk(c).insert_platform_capability_grants({"u": str(user_id), "c": code, "until": until, "by": str(actor.user_id), "r": body.reason.strip()})
         after = platform_permissions(c, user_id)
         result = {"user_id": str(user_id), "capability_code": code, "valid_until": until.isoformat() if until else None,
                   "effective_before": len(before), "effective_after": len(after), "added": sorted(after - before)}
@@ -800,12 +715,10 @@ def team_revoke_capability(user_id: UUID, capability_code: str, body: ReasonInpu
         prior = _replayed(c, actor, key, "PLATFORM_CAPABILITY_REVOKED")
         if prior:
             return prior
-        c.execute(text("SELECT 1 FROM users WHERE id=:u FOR UPDATE"), {"u": str(user_id)})
+        PostgresPlatformTeamDesk(c).select_users_4({"u": str(user_id)})
         _guard_target(c, actor, user_id)
         before = platform_permissions(c, user_id)
-        n = c.execute(text("""UPDATE platform_capability_grants SET active=false, ended_at=now(), ended_by_user_id=:by, end_kind='REVOKED',
-              end_reason=:r, version=version+1 WHERE user_id=:u AND capability_code=:c AND active"""),
-            {"u": str(user_id), "c": capability_code, "by": str(actor.user_id), "r": body.reason.strip()}).rowcount
+        n = PostgresPlatformTeamDesk(c).update_platform_capability_grants_3({"u": str(user_id), "c": capability_code, "by": str(actor.user_id), "r": body.reason.strip()})
         if not n:
             raise HTTPException(404, "Aucune capacité supplémentaire active de ce type pour ce compte.")
         after = platform_permissions(c, user_id)
@@ -819,9 +732,7 @@ def team_revoke_capability(user_id: UUID, capability_code: str, body: ReasonInpu
 def team_user_detail(user_id: UUID, actor: ActorContext = Depends(require_platform_actor), services: AppServices = Depends(get_services)):
     actor.require(TEAM_CAP)
     with services.platform_db.platform_transaction() as c:
-        user = c.execute(text("""SELECT u.id, u.email, u.full_name, u.active AS account_active, u.created_at,
-              coalesce(ps.status,'ACTIVE') AS platform_status, ps.reason AS status_reason, ps.changed_at AS status_changed_at
-            FROM users u LEFT JOIN platform_account_status ps ON ps.user_id=u.id WHERE u.id=:u"""), {"u": str(user_id)}).mappings().first()
+        user = PostgresPlatformTeamDesk(c).select_users_6({"u": str(user_id)})
         if not user:
             raise HTTPException(404, "Compte introuvable")
         roles = _user_roles(c, user_id)
@@ -830,19 +741,10 @@ def team_user_detail(user_id: UUID, actor: ActorContext = Depends(require_platfo
         _sweep_expired_grants(c)
         perms = sorted(platform_permissions(c, user_id))
         rights = _rights_summary(c, user_id)
-        extra = c.execute(text("SELECT coalesce(u.must_change_password,false) must_change_password, " + _INVITATION_STATE.replace("{u}", "u.id")
-                               + " AS invitation_state, (SELECT max(d.last_seen_at) FROM user_device_sessions d WHERE d.user_id=u.id AND d.school_id IS NULL) last_activity, "
-                               + "(SELECT count(*) FROM school_memberships m WHERE m.user_id=u.id AND m.active) school_memberships FROM users u WHERE u.id=:u"),
-                          {"u": str(user_id)}).mappings().one()
-        changed = c.execute(text("""SELECT a.occurred_at, a.action, u.full_name AS actor FROM audit_events a LEFT JOIN users u ON u.id=a.actor_user_id
-            WHERE a.entity_id=:u AND a.action IN ('PLATFORM_ROLE_ASSIGNED','PLATFORM_ROLE_REVOKED','PLATFORM_CAPABILITY_GRANTED',
-              'PLATFORM_CAPABILITY_REVOKED','PLATFORM_CAPABILITY_GRANT_EXPIRED','PLATFORM_USER_CREATED','PLATFORM_MEMBER_ADDED','PLATFORM_ACCESS_REVOKED')
-            ORDER BY a.occurred_at DESC LIMIT 1"""), {"u": str(user_id)}).mappings().first()
-        sessions = [dict(r) for r in c.execute(text("""SELECT id, label, created_at, last_seen_at FROM user_device_sessions
-            WHERE user_id=:u AND school_id IS NULL AND revoked_at IS NULL ORDER BY last_seen_at DESC LIMIT 50"""), {"u": str(user_id)}).mappings()]
-        audit = [dict(r) for r in c.execute(text("""SELECT a.occurred_at, a.action, a.reason, u.full_name AS actor FROM audit_events a
-            LEFT JOIN users u ON u.id=a.actor_user_id WHERE a.entity_id=:u OR (a.actor_user_id=:u AND a.entity_type='UserSecurity')
-            ORDER BY a.occurred_at DESC LIMIT 30"""), {"u": str(user_id)}).mappings()]
+        extra = PostgresPlatformTeamDesk(c).count_user_device_sessions({"u": str(user_id)})
+        changed = PostgresPlatformTeamDesk(c).select_audit_events_2({"u": str(user_id)})
+        sessions = [dict(r) for r in PostgresPlatformTeamDesk(c).select_user_device_sessions({"u": str(user_id)})]
+        audit = [dict(r) for r in PostgresPlatformTeamDesk(c).select_audit_events_3({"u": str(user_id)})]
         mfa = platform_mfa.status(c, user_id)
     # Second-factor status only (enrolled, date, codes left): never the secret nor the codes.
     return {**dict(user), **dict(extra), "roles": roles, "effective_permissions": perms, "sessions": sessions, "audit": audit,
@@ -861,28 +763,25 @@ def team_assign_role(user_id: UUID, body: RoleAssignInput, idempotency_key: str 
         prior = _replayed(c, actor, key, "PLATFORM_ROLE_ASSIGNED")
         if prior:
             return prior
-        c.execute(text("SELECT 1 FROM users WHERE id=:u FOR UPDATE"), {"u": str(user_id)})
+        PostgresPlatformTeamDesk(c).select_users_4({"u": str(user_id)})
         _guard_target(c, actor, user_id)
         role = _role(c, code=body.role_code.strip().upper())
         if not role or role["status"] != "ACTIVE":
             raise HTTPException(404, "Rôle plateforme actif introuvable")
         if set(role["capabilities"]) - actor.permissions:
             raise HTTPException(403, "Vous ne pouvez pas attribuer un rôle contenant des capacités que vous n’avez pas.")
-        if not c.execute(text("SELECT 1 FROM users WHERE id=:u AND active"), {"u": str(user_id)}).first():
+        if not PostgresPlatformTeamDesk(c).select_users_7({"u": str(user_id)}):
             raise HTTPException(404, "Compte actif introuvable")
-        existing = c.execute(text("SELECT id, active FROM rbac_assignments WHERE user_id=:u AND role_id=:r AND school_id IS NULL ORDER BY created_at DESC LIMIT 1 FOR UPDATE"),
-                             {"u": str(user_id), "r": role["id"]}).mappings().first()
+        existing = PostgresPlatformTeamDesk(c).select_rbac_assignments_7({"u": str(user_id), "r": role["id"]})
         if existing and existing["active"]:
             return {"user_id": str(user_id), "role_code": role["code"], "status": "already_assigned"}
         before = platform_permissions(c, user_id)
         if existing:
-            c.execute(text("""UPDATE rbac_assignments SET active=true, valid_from=now(), valid_until=NULL, granted_by_user_id=:by, reason=:reason,
-                version=version+1, updated_at=now() WHERE id=:id"""), {"id": existing["id"], "by": str(actor.user_id), "reason": body.reason})
+            PostgresPlatformTeamDesk(c).update_rbac_assignments({"id": existing["id"], "by": str(actor.user_id), "reason": body.reason})
         else:
-            aid = c.execute(text("INSERT INTO rbac_assignments(user_id,role_id,granted_by_user_id,reason) VALUES(:u,:r,:by,:reason) RETURNING id"),
-                            {"u": str(user_id), "r": role["id"], "by": str(actor.user_id), "reason": body.reason}).scalar_one()
-            c.execute(text("INSERT INTO rbac_assignment_scopes(assignment_id,scope_type,scope_value) VALUES(:id,'PLATFORM',NULL)"), {"id": aid})
-        c.execute(text("UPDATE users SET is_platform_admin=true WHERE id=:u"), {"u": str(user_id)})
+            aid = PostgresPlatformTeamDesk(c).insert_rbac_assignments({"u": str(user_id), "r": role["id"], "by": str(actor.user_id), "reason": body.reason})
+            PostgresPlatformTeamDesk(c).insert_rbac_assignment_scopes({"id": aid})
+        PostgresPlatformTeamDesk(c).update_users({"u": str(user_id)})
         after = platform_permissions(c, user_id)
         result = {"user_id": str(user_id), "role_code": role["code"], "status": "assigned", "effective_before": len(before),
                   "effective_after": len(after), "added": sorted(after - before)}
@@ -904,18 +803,16 @@ def team_revoke_role(user_id: UUID, role_code: str, body: ReasonInput, idempoten
         if code == MANAGER_ROLE:
             # Serialise Manager changes so two concurrent revocations cannot remove the last Manager. The lock is taken
             # before any row lock: every Manager-affecting mutation takes the locks in the same order (no deadlock).
-            c.execute(text("SELECT pg_advisory_xact_lock(hashtext('edusync:platform:managers'))"))
-        c.execute(text("SELECT 1 FROM users WHERE id=:u FOR UPDATE"), {"u": str(user_id)})
+            PostgresPlatformTeamDesk(c).select_team_remove_access()
+        PostgresPlatformTeamDesk(c).select_users_4({"u": str(user_id)})
         _guard_target(c, actor, user_id)
         if code == MANAGER_ROLE:
             if _active_managers(c, exclude_user=user_id) == 0:
                 raise HTTPException(409, "Impossible : ce compte est le dernier Manager système actif.")
-        a = c.execute(text("""SELECT a.id FROM rbac_assignments a JOIN rbac_roles r ON r.id=a.role_id
-            WHERE a.user_id=:u AND a.school_id IS NULL AND a.active AND r.code=:c AND r.level='PLATFORM' FOR UPDATE OF a"""),
-            {"u": str(user_id), "c": code}).first()
+        a = PostgresPlatformTeamDesk(c).select_rbac_assignments_8({"u": str(user_id), "c": code})
         if not a:
             raise HTTPException(404, "Attribution active introuvable")
-        c.execute(text("UPDATE rbac_assignments SET active=false, reason=:r, version=version+1, updated_at=now() WHERE id=:id"), {"id": a[0], "r": body.reason})
+        PostgresPlatformTeamDesk(c).update_rbac_assignments_3({"id": a[0], "r": body.reason})
         ended: list[str] = []
         if not _active_role_codes(c, user_id):
             # no active role left: individual capabilities end too (they never survive their role, nor revive later)
@@ -923,7 +820,7 @@ def team_revoke_role(user_id: UUID, role_code: str, body: ReasonInput, idempoten
         remaining = platform_permissions(c, user_id)
         revoked = 0
         if not remaining:
-            c.execute(text("UPDATE users SET is_platform_admin=false WHERE id=:u"), {"u": str(user_id)})
+            PostgresPlatformTeamDesk(c).update_users_2({"u": str(user_id)})
             revoked = _revoke_platform_sessions(c, user_id, "PLATFORM_ROLE_REVOKED")
         result = {"user_id": str(user_id), "role_code": code, "status": "revoked", "sessions_revoked": revoked,
                   "remaining_capabilities": len(remaining), "capabilities_ended": ended}
@@ -934,22 +831,19 @@ def team_revoke_role(user_id: UUID, role_code: str, body: ReasonInput, idempoten
 def _set_status(user_id: UUID, target: str, body: ReasonInput, key: str, actor: ActorContext, services: AppServices):
     with services.platform_db.platform_transaction() as c:
         if target == "SUSPENDED":
-            c.execute(text("SELECT pg_advisory_xact_lock(hashtext('edusync:platform:managers'))"))  # first, before any row lock (same order everywhere)
-        c.execute(text("SELECT 1 FROM users WHERE id=:u FOR UPDATE"), {"u": str(user_id)})
+            PostgresPlatformTeamDesk(c).select_team_remove_access()  # first, before any row lock (same order everywhere)
+        PostgresPlatformTeamDesk(c).select_users_4({"u": str(user_id)})
         _guard_target(c, actor, user_id)
         if not _user_roles(c, user_id):
             raise HTTPException(404, "Ce compte n’appartient pas à l’équipe plateforme")
-        current = c.execute(text("SELECT status FROM platform_account_status WHERE user_id=:u FOR UPDATE"), {"u": str(user_id)}).scalar_one_or_none() or "ACTIVE"
+        current = PostgresPlatformTeamDesk(c).select_platform_account_status({"u": str(user_id)}) or "ACTIVE"
         if current == target:
             return {"user_id": str(user_id), "platform_status": target, "unchanged": True}
         if target == "SUSPENDED":
-            is_manager = c.execute(text("""SELECT 1 FROM rbac_assignments a JOIN rbac_roles r ON r.id=a.role_id
-                WHERE a.user_id=:u AND a.school_id IS NULL AND a.active AND r.code=:m"""), {"u": str(user_id), "m": MANAGER_ROLE}).first()
+            is_manager = PostgresPlatformTeamDesk(c).select_rbac_assignments_9({"u": str(user_id), "m": MANAGER_ROLE})
             if is_manager and _active_managers(c, exclude_user=user_id) == 0:
                 raise HTTPException(409, "Impossible : ce compte est le dernier Manager système actif.")
-        c.execute(text("""INSERT INTO platform_account_status(user_id,status,reason,changed_by_user_id) VALUES(:u,:s,:r,:by)
-            ON CONFLICT (user_id) DO UPDATE SET status=EXCLUDED.status, reason=EXCLUDED.reason, changed_by_user_id=EXCLUDED.changed_by_user_id,
-              changed_at=now(), version=platform_account_status.version+1"""), {"u": str(user_id), "s": target, "r": body.reason, "by": str(actor.user_id)})
+        PostgresPlatformTeamDesk(c).insert_platform_account_status_2({"u": str(user_id), "s": target, "r": body.reason, "by": str(actor.user_id)})
         revoked = _revoke_platform_sessions(c, user_id, "PLATFORM_ACCOUNT_SUSPENDED") if target == "SUSPENDED" else 0
         _audit(c, actor, "PLATFORM_USER_SUSPENDED" if target == "SUSPENDED" else "PLATFORM_USER_REACTIVATED", "User", user_id,
                reason=body.reason, old={"platform_status": current}, new={"platform_status": target, "sessions_revoked": revoked}, key=key)
@@ -978,8 +872,7 @@ def team_revoke_user_session(user_id: UUID, session_id: UUID, body: ReasonInput,
     key = _key(idempotency_key)
     with services.platform_db.platform_transaction() as c:
         _guard_target(c, actor, user_id)
-        n = c.execute(text("""UPDATE user_device_sessions SET revoked_at=coalesce(revoked_at,now()),revoked_reason='PLATFORM_ADMIN_REVOKED'
-            WHERE id=:s AND user_id=:u AND school_id IS NULL AND revoked_at IS NULL"""), {"s": str(session_id), "u": str(user_id)}).rowcount
+        n = PostgresPlatformTeamDesk(c).update_user_device_sessions_2({"s": str(session_id), "u": str(user_id)})
         if not n:
             raise HTTPException(404, "Session active introuvable pour ce compte")
         _audit(c, actor, "PLATFORM_USER_SESSION_REVOKED", "User", user_id, reason=body.reason, new={"session_id": str(session_id)}, key=key)
@@ -1009,16 +902,14 @@ def team_reset_password(user_id: UUID, body: PasswordResetInput, response: Respo
         prior = _replayed(c, actor, key, "PLATFORM_USER_PASSWORD_RESET")
         if prior:
             return prior   # replay: same reset, the password is never returned again
-        c.execute(text("SELECT 1 FROM users WHERE id=:u FOR UPDATE"), {"u": str(user_id)})
+        PostgresPlatformTeamDesk(c).select_users_4({"u": str(user_id)})
         _guard_target(c, actor, user_id)
         if not _user_roles(c, user_id):
             raise HTTPException(404, "Ce compte n’appartient pas à l’équipe plateforme")
         generated = body.new_password is None
         password = new_temporary_password() if generated else body.new_password
-        c.execute(text("UPDATE users SET password_hash=:p, version=version+1, must_change_password=true, password_set_by='PLATFORM' WHERE id=:u"),
-                  {"p": hash_password(password), "u": str(user_id)})
-        n = c.execute(text("""UPDATE user_device_sessions SET revoked_at=coalesce(revoked_at,now()),revoked_reason='PASSWORD_RESET'
-            WHERE user_id=:u AND revoked_at IS NULL"""), {"u": str(user_id)}).rowcount
+        PostgresPlatformTeamDesk(c).update_users_3({"p": hash_password(password), "u": str(user_id)})
+        n = PostgresPlatformTeamDesk(c).update_user_device_sessions_3({"u": str(user_id)})
         _audit(c, actor, "PLATFORM_USER_PASSWORD_RESET", "User", user_id, reason=body.reason, new={"sessions_revoked": n}, key=key)
     response.headers["Cache-Control"] = "no-store"
     return {"user_id": str(user_id), "sessions_revoked": n, "temporary_password": password if generated else None}
@@ -1037,7 +928,7 @@ def team_reset_mfa(user_id: UUID, body: MfaResetInput, response: Response, idemp
         prior = _replayed(c, actor, key, "PLATFORM_USER_MFA_RESET")
         if prior:
             return prior
-        c.execute(text("SELECT 1 FROM users WHERE id=:u FOR UPDATE"), {"u": str(user_id)})
+        PostgresPlatformTeamDesk(c).select_users_4({"u": str(user_id)})
         _guard_target(c, actor, user_id)
         if not _user_roles(c, user_id):
             raise HTTPException(404, "Ce compte n’appartient pas à l’équipe plateforme")
@@ -1047,12 +938,10 @@ def team_reset_mfa(user_id: UUID, body: MfaResetInput, response: Response, idemp
         issued = new_temporary_password() if body.reset_password and not body.new_password else None
         if body.new_password or issued:
             # Password changed too: the account version moves on, so every session of every space ends.
-            c.execute(text("UPDATE users SET password_hash=:p, version=version+1, must_change_password=true, password_set_by='PLATFORM' WHERE id=:u"),
-                      {"p": hash_password(body.new_password or issued), "u": str(user_id)})
-            sessions += c.execute(text("""UPDATE user_device_sessions SET revoked_at=coalesce(revoked_at,now()),revoked_reason='PASSWORD_RESET'
-                WHERE user_id=:u AND revoked_at IS NULL"""), {"u": str(user_id)}).rowcount
+            PostgresPlatformTeamDesk(c).update_users_3({"p": hash_password(body.new_password or issued), "u": str(user_id)})
+            sessions += PostgresPlatformTeamDesk(c).update_user_device_sessions_4({"u": str(user_id)})
             password_reset = True
-        manager = c.execute(text("SELECT full_name FROM users WHERE id=:u"), {"u": str(actor.user_id)}).scalar_one()
+        manager = PostgresPlatformTeamDesk(c).select_users_8({"u": str(actor.user_id)})
         # The account is told at once: if the reset was not legitimate, its owner can react (decision 2026-10-13).
         platform_mfa.notify_security(c, user_id=user_id, title="Validation en deux étapes réinitialisée",
             body=(f"{manager} a réinitialisé votre validation en deux étapes" + (" et votre mot de passe" if password_reset else "")

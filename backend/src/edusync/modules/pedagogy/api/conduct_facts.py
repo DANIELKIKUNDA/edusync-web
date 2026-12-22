@@ -15,8 +15,8 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import text
 
+from edusync.adapters.postgres_conduct import PostgresConductDesk
 from edusync.adapters.postgres_idempotency import PostgresIdempotencyRepository
 from edusync.adapters.postgres_repositories import PostgresAuditRepository
 from edusync.bootstrap.dependencies import get_services, require_school_actor
@@ -74,11 +74,10 @@ def _sections(actor: ActorContext, capability: str) -> set[str] | None:
 
 
 def _scale(conn, actor: ActorContext) -> tuple[dict[str, cd.Rule], dict]:
-    rows = conn.execute(text("SELECT code,label,points,grave FROM pedagogy_conduct_rules WHERE school_id=:s AND active ORDER BY sort_order"),
-                        {"s": str(actor.school_id)}).mappings().all()
+    desk = PostgresConductDesk(conn)
+    rows = desk.rules(actor.school_id)
     rules = {r["code"]: cd.Rule(r["code"], r["label"], r["points"], r["grave"]) for r in rows} or {r.code: r for r in cd.DEFAULT_RULES}
-    s = conn.execute(text("SELECT late_rule_code,late_threshold,late_penalty,alert_below FROM pedagogy_conduct_settings WHERE school_id=:s"),
-                     {"s": str(actor.school_id)}).mappings().first()
+    s = desk.settings(actor.school_id)
     return rules, dict(s) if s else dict(cd.DEFAULT_SETTINGS)
 
 
@@ -93,14 +92,12 @@ def _class(conn, actor: ActorContext, class_id: UUID) -> dict:
     """The class (active year) if the member may report on it: he teaches it, is its titular, or holds the right on its
     section (directors)."""
     year = active_year(conn, actor)
-    c = conn.execute(text("""SELECT c.id,c.label,s.code AS section_code,rc.structure FROM school_classes c JOIN school_sections s ON s.id=c.section_id
-        LEFT JOIN pedagogy_class_links l ON l.class_id=c.id LEFT JOIN ref_classes rc ON rc.code=l.ref_class_code
-        WHERE c.id=:c AND c.school_id=:s AND c.academic_year_id=:y"""), {"c": str(class_id), "s": str(actor.school_id), "y": str(year["id"])}).mappings().first()
+    desk = PostgresConductDesk(conn)
+    c = desk.class_of_year(actor.school_id, class_id, year["id"])
     if c is None:
         raise HTTPException(404, "Classe introuvable")
     _need(actor, REPORT)
-    own = conn.execute(text("""SELECT 1 FROM pedagogy_teaching_assignments WHERE class_id=:c AND membership_id=:m
-        UNION SELECT 1 FROM pedagogy_class_titulars WHERE class_id=:c AND membership_id=:m"""), {"c": str(class_id), "m": str(actor.membership_id)}).first()
+    own = desk.teaches_or_titular(class_id, actor.membership_id)
     secs = _sections(actor, REPORT)
     is_teacher_only = "pedagogy.teaching.own.read" in actor.permissions and not ({"pedagogy.grades.read", MANAGE} & set(actor.permissions))
     in_scope = not is_teacher_only and (secs is None or str(c["section_code"]).upper() in secs)
@@ -123,12 +120,7 @@ def _current_period(conn, actor: ActorContext, cls: dict, day: date) -> tuple[st
 
 def _pupils(conn, actor: ActorContext, cls: dict, *, with_departed: bool = False) -> list[dict]:
     """Pupils present in the class; a pupil who left (abandon, transfer) is no longer reported on (his facts stay)."""
-    rows = conn.execute(text("""SELECT st.id,st.last_name,st.middle_name,st.first_name,st.status,
-          (SELECT max(ev.effective_date) FROM student_status_events ev WHERE ev.school_id=st.school_id AND ev.student_id=st.id
-             AND ev.event_type IN ('ABANDON','TRANSFER')) AS left_on
-        FROM enrollments e JOIN students st ON st.id=e.student_id
-        WHERE e.school_id=:s AND e.class_id=:c AND e.academic_year_id=:y AND e.status IN ('VALIDATED','COMPLETED')
-        ORDER BY (st.status IN ('ABANDON','TRANSFERRED')), st.last_name, st.middle_name NULLS FIRST, st.first_name"""), {"s": str(actor.school_id), "c": str(cls["id"]), "y": str(cls["year"]["id"])}).mappings()
+    rows = PostgresConductDesk(conn).pupils(actor.school_id, cls["id"], cls["year"]["id"])
     return [{"student_id": str(r["id"]), "name": " ".join(x for x in (r["last_name"], r["middle_name"], r["first_name"]) if x),
              "suspended": r["status"] == "SUSPENDED"}
             for r in rows if with_departed or r["status"] not in ("ABANDON", "TRANSFERRED")]
@@ -137,13 +129,10 @@ def _pupils(conn, actor: ActorContext, cls: dict, *, with_departed: bool = False
 def _conducts(conn, actor: ActorContext, cls: dict, period: str, student_id: str | None = None) -> dict[str, dict]:
     _, settings = _scale(conn, actor)
     facts: dict[str, list] = {}
-    for f in conn.execute(text("""SELECT id,student_id,rule_code,rule_label,points,grave,note,occurred_on,reported_by,reported_at
-            FROM pedagogy_conduct_facts WHERE school_id=:s AND academic_year_id=:y AND period_code=:p AND cancelled_at IS NULL
-              AND (CAST(:st AS uuid) IS NULL OR student_id=CAST(:st AS uuid)) ORDER BY reported_at DESC"""),
-            {"s": str(actor.school_id), "y": str(cls["year"]["id"]), "p": period, "st": student_id}).mappings():
+    desk = PostgresConductDesk(conn)
+    for f in desk.facts(actor.school_id, cls["year"]["id"], period, student_id):
         facts.setdefault(str(f["student_id"]), []).append(f)
-    adjust = {str(r[0]): int(r[1]) for r in conn.execute(text("""SELECT student_id,sum(points) FROM pedagogy_conduct_adjustments
-        WHERE school_id=:s AND academic_year_id=:y AND period_code=:p GROUP BY 1"""), {"s": str(actor.school_id), "y": str(cls["year"]["id"]), "p": period})}
+    adjust = desk.adjustments(actor.school_id, cls["year"]["id"], period)
     out = {}
     for sid in ({student_id} if student_id else {p["student_id"] for p in _pupils(conn, actor, cls)}):
         mine = facts.get(sid, [])
@@ -163,13 +152,7 @@ def conduct_classes(actor: ActorContext = Depends(require_school_actor), service
     _need(actor, REPORT)
     with _tx(services, actor) as conn:
         year = active_year(conn, actor)
-        rows = conn.execute(text("""SELECT c.id,c.label,s.code AS section_code,s.label AS section_label,
-              EXISTS(SELECT 1 FROM pedagogy_teaching_assignments a WHERE a.class_id=c.id AND a.membership_id=:m) AS teaches,
-              EXISTS(SELECT 1 FROM pedagogy_class_titulars t WHERE t.class_id=c.id AND t.membership_id=:m) AS titular
-            FROM school_classes c JOIN school_sections s ON s.id=c.section_id JOIN pedagogy_class_links l ON l.class_id=c.id
-            WHERE c.school_id=:s AND c.academic_year_id=:y AND c.enabled
-            ORDER BY s.code, (c.reference_code LIKE 'H%') NULLS LAST, c.reference_code NULLS LAST, c.code"""),
-            {"s": str(actor.school_id), "y": str(year["id"]), "m": str(actor.membership_id)}).mappings().all()
+        rows = PostgresConductDesk(conn).classes(actor.school_id, year["id"], actor.membership_id)
     secs = _sections(actor, REPORT)
     teacher_only = "pedagogy.teaching.own.read" in actor.permissions and not ({"pedagogy.grades.read", MANAGE} & set(actor.permissions))
     items = [{"class_id": str(r["id"]), "label": r["label"], "section_label": r["section_label"], "titular": r["titular"], "teaches": r["teaches"]}
@@ -204,15 +187,10 @@ def conduct_class(class_id: UUID, period: str | None = Query(default=None, max_l
 
 def _alert(conn, actor: ActorContext, cls: dict, pupil_name: str, rule: cd.Rule) -> None:
     """A serious fact: the members who manage conduct are told at once (bell rings after the commit)."""
-    rows = conn.execute(text("""SELECT DISTINCT m.user_id FROM school_memberships m
-        JOIN rbac_assignments a ON a.membership_id=m.id AND a.active AND a.valid_from<=now() AND (a.valid_until IS NULL OR a.valid_until>now())
-        JOIN rbac_role_capabilities rc ON rc.role_id=a.role_id AND rc.capability_code=:cap
-        WHERE m.school_id=:s AND m.active AND m.id<>:me"""), {"s": str(actor.school_id), "cap": MANAGE, "me": str(actor.membership_id)}).all()
-    for (user_id,) in rows:
-        conn.execute(text("""INSERT INTO notifications(school_id,user_id,category,severity,title,body,link_path)
-            VALUES(:s,:u,'CONDUITE','WARNING',:t,:b,'/pedagogie')"""),
-            {"s": str(actor.school_id), "u": str(user_id), "t": f"Fait grave : {rule.label}"[:180],
-             "b": f"{pupil_name} ({cls['label']}) : {rule.label} ({rule.points} points)."[:2000]})
+    desk = PostgresConductDesk(conn)
+    for user_id in desk.managers(actor.school_id, MANAGE, actor.membership_id):
+        desk.notify(actor.school_id, user_id, title=f"Fait grave : {rule.label}"[:180],
+                    body=f"{pupil_name} ({cls['label']}) : {rule.label} ({rule.points} points)."[:2000])
         note_inbox_changed(user_id, actor.school_id)
 
 
@@ -240,10 +218,9 @@ def report_fact(body: FactIn, response: Response, idempotency_key: str | None = 
                 period, periods = _current_period(conn, actor, cls, date.today())
                 if periods[period]["closed"]:
                     raise HTTPException(409, "Période clôturée : la conduite est figée.")
-                fid = conn.execute(text("""INSERT INTO pedagogy_conduct_facts(school_id,academic_year_id,class_id,student_id,period_code,rule_code,rule_label,points,grave,note,reported_by)
-                    VALUES(:s,:y,:c,:st,:p,:r,:l,:pts,:g,:n,:m) RETURNING id"""),
-                    {"s": str(actor.school_id), "y": str(cls["year"]["id"]), "c": str(cls["id"]), "st": str(body.student_id), "p": period, "r": rule.code,
-                     "l": rule.label, "pts": rule.points, "g": rule.grave, "n": (body.note or "").strip() or None, "m": str(actor.membership_id)}).scalar()
+                fid = PostgresConductDesk(conn).record_fact(school_id=actor.school_id, year_id=cls["year"]["id"], class_id=cls["id"],
+                                                            student_id=body.student_id, period=period, rule=rule,
+                                                            note=(body.note or "").strip() or None, membership_id=actor.membership_id)
                 if rule.grave:
                     _alert(conn, actor, cls, pupil["name"], rule)
                 conduct = _conducts(conn, actor, cls, period, str(body.student_id))[str(body.student_id)]
@@ -262,8 +239,8 @@ def report_fact(body: FactIn, response: Response, idempotency_key: str | None = 
 def cancel_fact(fact_id: UUID, body: CancelIn, actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services),
                 _module: ActorContext = Depends(require_pedagogy)):
     with _tx(services, actor) as conn:
-        f = conn.execute(text("""SELECT f.id,f.class_id,f.student_id,f.period_code,f.reported_by,f.reported_at,f.cancelled_at,f.rule_label,f.points
-            FROM pedagogy_conduct_facts f WHERE f.id=:id AND f.school_id=:s FOR UPDATE"""), {"id": str(fact_id), "s": str(actor.school_id)}).mappings().first()
+        desk = PostgresConductDesk(conn)
+        f = desk.locked_fact(actor.school_id, fact_id)
         if f is None:
             raise HTTPException(404, "Fait introuvable")
         cls = _class(conn, actor, f["class_id"])
@@ -274,8 +251,7 @@ def cancel_fact(fact_id: UUID, body: CancelIn, actor: ActorContext = Depends(req
             raise HTTPException(403, "Seul l’auteur (le jour même) ou le directeur de discipline annule un fait.")
         if period_states(conn, actor, cls["year"], cls["structure"]).get(f["period_code"], {}).get("closed"):
             raise HTTPException(409, "Période clôturée : la conduite est figée.")
-        conn.execute(text("UPDATE pedagogy_conduct_facts SET cancelled_at=now(), cancelled_by=:m, cancel_reason=:r WHERE id=:id"),
-                     {"m": str(actor.membership_id), "r": " ".join(body.reason.split()), "id": str(fact_id)})
+        desk.cancel_fact(fact_id, membership_id=actor.membership_id, reason=" ".join(body.reason.split()))
         PostgresAuditRepository(conn).append(AuditRecord(action="PEDAGOGY_CONDUCT_FACT_CANCELLED", entity_type="PedagogyConductFact", entity_id=fact_id,
             actor_user_id=actor.user_id, school_id=actor.school_id, source=actor.source, reason=body.reason, old_data={"fact": f["rule_label"], "points": f["points"]},
             new_data=None, correlation_id=uuid4()))
@@ -291,11 +267,7 @@ def conduct_week(actor: ActorContext = Depends(require_school_actor), services: 
     if MANAGE not in actor.permissions:
         return {"manages": False}
     with _tx(services, actor) as conn:
-        rows = conn.execute(text("""SELECT c.id, c.label, s.code AS section_code, count(*) AS facts, count(*) FILTER (WHERE f.grave) AS grave,
-              count(DISTINCT f.student_id) AS pupils
-            FROM pedagogy_conduct_facts f JOIN school_classes c ON c.id=f.class_id JOIN school_sections s ON s.id=c.section_id
-            WHERE f.school_id=:s AND f.cancelled_at IS NULL AND f.occurred_on >= CURRENT_DATE - 6
-            GROUP BY c.id, c.label, s.code ORDER BY count(*) DESC"""), {"s": str(actor.school_id)}).mappings().all()
+        rows = PostgresConductDesk(conn).week_by_class(actor.school_id)
     mine = [r for r in rows if _manages(actor, r["section_code"])]
     return {"manages": True, "facts": sum(r["facts"] for r in mine), "grave": sum(r["grave"] for r in mine),
             "pupils": sum(r["pupils"] for r in mine),
@@ -316,9 +288,8 @@ def adjust(body: AdjustIn, actor: ActorContext = Depends(require_school_actor), 
             raise HTTPException(404, "Élève absent de cette classe")
         if period_states(conn, actor, cls["year"], cls["structure"]).get(period, {}).get("closed"):
             raise HTTPException(409, "Période clôturée : la conduite est figée.")
-        conn.execute(text("""INSERT INTO pedagogy_conduct_adjustments(school_id,academic_year_id,student_id,period_code,points,reason,adjusted_by)
-            VALUES(:s,:y,:st,:p,:pts,:r,:m)"""), {"s": str(actor.school_id), "y": str(cls["year"]["id"]), "st": str(body.student_id), "p": period,
-            "pts": body.points, "r": " ".join(body.reason.split()), "m": str(actor.membership_id)})
+        PostgresConductDesk(conn).record_adjustment(school_id=actor.school_id, year_id=cls["year"]["id"], student_id=body.student_id, period=period,
+                                                    points=body.points, reason=" ".join(body.reason.split()), membership_id=actor.membership_id)
         PostgresAuditRepository(conn).append(AuditRecord(action="PEDAGOGY_CONDUCT_ADJUSTED", entity_type="PedagogyConduct", entity_id=body.student_id,
             actor_user_id=actor.user_id, school_id=actor.school_id, source=actor.source, reason=body.reason, old_data=None,
             new_data={"period": period, "points": body.points}, correlation_id=uuid4()))
@@ -359,10 +330,10 @@ def report_batch(body: BatchIn, response: Response, idempotency_key: str | None 
                 period, periods = _current_period(conn, actor, cls, date.today())
                 if periods[period]["closed"]:
                     raise HTTPException(409, "Période clôturée : la conduite est figée.")
+                desk = PostgresConductDesk(conn)
                 for sid in ids:
-                    conn.execute(text("""INSERT INTO pedagogy_conduct_facts(school_id,academic_year_id,class_id,student_id,period_code,rule_code,rule_label,points,grave,reported_by)
-                        VALUES(:s,:y,:c,:st,:p,:r,:l,:pts,:g,:m)"""), {"s": str(actor.school_id), "y": str(cls["year"]["id"]), "c": str(cls["id"]), "st": sid,
-                        "p": period, "r": rule.code, "l": rule.label, "pts": rule.points, "g": rule.grave, "m": str(actor.membership_id)})
+                    desk.record_fact(school_id=actor.school_id, year_id=cls["year"]["id"], class_id=cls["id"], student_id=sid, period=period,
+                                     rule=rule, note=None, membership_id=actor.membership_id)
                 if rule.grave:
                     _alert(conn, actor, cls, ", ".join(present[s]["name"] for s in ids)[:300], rule)
                 conducts = _conducts(conn, actor, cls, period)

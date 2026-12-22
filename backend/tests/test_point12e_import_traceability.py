@@ -1,11 +1,12 @@
 from pathlib import Path
+from _adapter_calls import with_called_methods
 ROOT=Path(__file__).resolve().parents[2]
 router=(ROOT/'backend/src/edusync/modules/migration_import/api/router.py').read_text(encoding='utf-8')
 api=(ROOT/'frontend/src/api.ts').read_text(encoding='utf-8')
 
 def test_closed_kind_allowlist_and_tenant_filters():
  assert "_IMPORT_KIND =" in router and "Type d’import inconnu" in router
- assert "WHERE school_id=:sid" in router
+ assert "WHERE school_id=:sid" in with_called_methods(router)
  assert "student_import_batches" in router and "staff_import_batches" in router and "financial_history_import_batches" in router
 
 def test_history_and_control_report_are_real_endpoints():

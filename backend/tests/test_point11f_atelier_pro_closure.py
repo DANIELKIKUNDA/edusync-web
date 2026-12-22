@@ -1,4 +1,5 @@
 from pathlib import Path
+from _adapter_calls import with_called_methods
 
 ROOT=Path(__file__).resolve().parents[2]
 APP=(ROOT/'frontend/src/App.tsx').read_text()
@@ -25,7 +26,7 @@ def test_atelier_pro_real_backend_surfaces_are_wired():
 def test_atelier_pro_sensitive_governance_is_permissioned_locked_and_audited():
     for permission in ['platform.schools.create','platform.schools.suspend','platform.schools.activate','platform.school_admin.bootstrap','platform.access.manage','platform.notifications.system.send']:
         assert permission in (ROUTER + (ROOT/'backend/src/edusync/modules/platform/application/use_cases.py').read_text())
-    assert ROUTER.count('FOR UPDATE') >= 4
+    assert with_called_methods(ROUTER).count('FOR UPDATE') >= 4
     for action in ['PLATFORM_MEMBERSHIP_DEACTIVATED','PLATFORM_MEMBERSHIP_ACTIVATED','PLATFORM_STANDARD_ROLE_ASSIGNED','PLATFORM_STANDARD_ROLE_REVOKED','PLATFORM_SYSTEM_NOTIFICATION_SENT']:
         assert action in ROUTER
 

@@ -8,15 +8,14 @@ from __future__ import annotations
 
 from typing import Any
 
-from sqlalchemy import text
 
 
 def apply_document_preferences(conn, school: dict[str, Any]) -> dict[str, Any]:
     school_id = school.get("id")
     if not school_id:
         return school
-    row = conn.execute(text("""SELECT s.motto, p.signatory_name, p.signatory_title, coalesce(p.show_school_logo, true) AS show_logo
-          FROM schools s LEFT JOIN school_print_settings p ON p.school_id = s.id WHERE s.id = :sid"""), {"sid": str(school_id)}).mappings().first()
+    from edusync.adapters.postgres_documents import document_preferences_row
+    row = document_preferences_row(conn, school_id)
     if row is None:
         return school
     out = {**school, "motto": row["motto"], "signatory_name": row["signatory_name"], "signatory_title": row["signatory_title"]}

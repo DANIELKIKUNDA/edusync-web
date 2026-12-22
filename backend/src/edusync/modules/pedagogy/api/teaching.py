@@ -17,9 +17,9 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import text
 
 from edusync.adapters.postgres_repositories import PostgresAuditRepository
+from edusync.adapters.postgres_teaching import PostgresTeachingDesk
 from edusync.bootstrap.dependencies import get_services, require_school_actor
 from edusync.bootstrap.services import AppServices
 from edusync.modules.audit.domain.audit import AuditRecord
@@ -108,17 +108,6 @@ def _audit(conn, actor: ActorContext, action: str, entity_id: UUID, old=None, ne
                                                      reason=None, old_data=old, new_data=new, correlation_id=uuid4()))
 
 
-TEACHERS_SQL = """SELECT m.id AS membership_id, m.user_id,
-      (SELECT count(*) FROM pedagogy_teaching_assignments t WHERE t.membership_id=m.id) AS courses,
-      (SELECT count(*) FROM pedagogy_class_titulars c WHERE c.membership_id=m.id) AS titular_of
-    FROM school_memberships m
-    WHERE m.school_id=:s AND m.active AND EXISTS (
-      SELECT 1 FROM rbac_assignments a JOIN rbac_roles r ON r.id=a.role_id AND r.status='ACTIVE'
-      JOIN rbac_role_capabilities rc ON rc.role_id=a.role_id AND rc.capability_code=:cap
-      WHERE a.membership_id=m.id AND a.school_id=m.school_id AND a.active AND a.valid_from<=now() AND (a.valid_until IS NULL OR a.valid_until>now()))
-    ORDER BY m.id"""
-
-
 def _names(conn, user_ids) -> dict[str, dict]:
     """Display names of members already proven to belong to this school (tenant RLS on users shows only one's own row;
     the platform pool resolves exactly these ids — same rule as « Accès et rôles »)."""
@@ -126,7 +115,7 @@ def _names(conn, user_ids) -> dict[str, dict]:
 
 
 def _teachers(conn, actor: ActorContext) -> dict[str, dict]:
-    rows = conn.execute(text(TEACHERS_SQL), {"s": str(actor.school_id), "cap": TEACH_CAP}).mappings().all()
+    rows = PostgresTeachingDesk(conn).teachers(actor.school_id, TEACH_CAP)
     cards = _names(conn, {r["user_id"] for r in rows})
     out = [{"membership_id": str(r["membership_id"]), "full_name": cards.get(str(r["user_id"]), {}).get("full_name", "Membre"),
             "email": cards.get(str(r["user_id"]), {}).get("email", ""), "courses": r["courses"], "titular_of": r["titular_of"]} for r in rows]
@@ -142,17 +131,7 @@ def teachers(actor: ActorContext = Depends(require_school_actor), services: AppS
 
 
 def _classes(conn, actor: ActorContext, year_id, sections: set[str] | None, class_id: UUID | None = None) -> list[dict]:
-    rows = conn.execute(text("""SELECT c.id,c.label,c.code,s.code AS section_code,s.label AS section_label,l.ref_class_code,rc.label AS ref_label,
-          (SELECT p.id FROM pedagogy_programmes p WHERE p.school_id=c.school_id AND p.academic_year_id=c.academic_year_id
-             AND p.ref_class_code=l.ref_class_code AND p.status='VALIDATED') AS programme_id,
-          t.membership_id AS titular_id, tm.user_id AS titular_user
-        FROM school_classes c JOIN school_sections s ON s.id=c.section_id
-        LEFT JOIN pedagogy_class_links l ON l.class_id=c.id LEFT JOIN ref_classes rc ON rc.code=l.ref_class_code
-        LEFT JOIN pedagogy_class_titulars t ON t.class_id=c.id
-        LEFT JOIN school_memberships tm ON tm.id=t.membership_id
-        WHERE c.school_id=:s AND c.academic_year_id=:y AND c.enabled AND (CAST(:id AS uuid) IS NULL OR c.id=CAST(:id AS uuid))
-        ORDER BY s.code, (c.reference_code LIKE 'H%') NULLS LAST, c.reference_code NULLS LAST, c.code"""),
-        {"s": str(actor.school_id), "y": str(year_id), "id": str(class_id) if class_id else None}).mappings().all()
+    rows = PostgresTeachingDesk(conn).classes(actor.school_id, year_id, class_id)
     out = [dict(r) for r in rows if sections is None or str(r["section_code"]).upper() in sections]
     cards = _names(conn, {r["titular_user"] for r in out})
     for r in out:
@@ -163,12 +142,7 @@ def _classes(conn, actor: ActorContext, year_id, sections: set[str] | None, clas
 def _courses(conn, actor: ActorContext, class_row: dict) -> list[dict]:
     if not class_row["programme_id"]:
         return []
-    rows = conn.execute(text("""SELECT l.course_code,k.label,l.subdomain,l.sort_order,a.membership_id,m.user_id
-        FROM pedagogy_programme_lines l JOIN ref_courses k ON k.code=l.course_code
-        LEFT JOIN pedagogy_teaching_assignments a ON a.class_id=:c AND a.course_code=l.course_code
-        LEFT JOIN school_memberships m ON m.id=a.membership_id
-        WHERE l.programme_id=:p AND l.taught ORDER BY l.sort_order"""), {"c": str(class_row["id"]), "p": str(class_row["programme_id"])}).mappings()
-    rows = rows.all()
+    rows = PostgresTeachingDesk(conn).courses(class_row["id"], class_row["programme_id"])        # taught courses only
     cards = _names(conn, {r["user_id"] for r in rows})
     out = [{"course_code": r["course_code"], "label": r["label"], "subdomain": r["subdomain"],
             "teacher": {"membership_id": str(r["membership_id"]), "full_name": cards.get(str(r["user_id"]), {}).get("full_name", "Membre")}
@@ -228,16 +202,12 @@ def assign_course(class_id: UUID, course_code: str, body: MemberIn, actor: Actor
         if course not in {c["course_code"] for c in _courses(conn, actor, cls)}:
             raise HTTPException(404, "Ce cours n’est pas au programme en service de cette classe")
         teacher = _teacher(conn, actor, body.membership_id)
-        old = conn.execute(text("SELECT membership_id FROM pedagogy_teaching_assignments WHERE class_id=:c AND course_code=:k"),
-                           {"c": str(class_id), "k": course}).scalar()
+        desk = PostgresTeachingDesk(conn)
+        old = desk.course_teacher(class_id, course)
         if teacher is None:
-            conn.execute(text("DELETE FROM pedagogy_teaching_assignments WHERE class_id=:c AND course_code=:k AND school_id=:s"),
-                         {"c": str(class_id), "k": course, "s": str(actor.school_id)})
+            desk.unassign_course(actor.school_id, class_id, course)
         else:
-            conn.execute(text("""INSERT INTO pedagogy_teaching_assignments(class_id,course_code,school_id,membership_id,assigned_by)
-                VALUES(:c,:k,:s,:m,:u) ON CONFLICT (class_id,course_code) DO UPDATE SET membership_id=EXCLUDED.membership_id,
-                  assigned_by=EXCLUDED.assigned_by, assigned_at=now()"""),
-                {"c": str(class_id), "k": course, "s": str(actor.school_id), "m": teacher["membership_id"], "u": str(actor.user_id)})
+            desk.assign_course(actor.school_id, class_id, course, teacher["membership_id"], actor.user_id)
         _audit(conn, actor, "PEDAGOGY_COURSE_ASSIGNED" if teacher else "PEDAGOGY_COURSE_UNASSIGNED", class_id,
                old={"course": course, "membership_id": str(old) if old else None},
                new={"class": cls["label"], "course": course, "membership_id": teacher["membership_id"] if teacher else None})
@@ -257,10 +227,9 @@ def assign_all(class_id: UUID, body: MemberIn, actor: ActorContext = Depends(req
         free = [c["course_code"] for c in _courses(conn, actor, cls) if not c["teacher"]]
         if not cls["programme_id"]:
             raise HTTPException(409, "Mettez d’abord le programme de cette classe en service (onglet Programmes).")
+        desk = PostgresTeachingDesk(conn)
         for course in free:
-            conn.execute(text("""INSERT INTO pedagogy_teaching_assignments(class_id,course_code,school_id,membership_id,assigned_by)
-                VALUES(:c,:k,:s,:m,:u) ON CONFLICT (class_id,course_code) DO NOTHING"""),
-                {"c": str(class_id), "k": course, "s": str(actor.school_id), "m": teacher["membership_id"], "u": str(actor.user_id)})
+            desk.assign_course(actor.school_id, class_id, course, teacher["membership_id"], actor.user_id, replace=False)
         if free:
             _audit(conn, actor, "PEDAGOGY_COURSES_ASSIGNED_ALL", class_id, new={"class": cls["label"], "membership_id": teacher["membership_id"], "courses": free})
         view = _class_view(conn, actor, _target(conn, actor, class_id))
@@ -274,12 +243,11 @@ def set_titular(class_id: UUID, body: MemberIn, actor: ActorContext = Depends(re
     with _tx(services, actor) as conn:
         cls = _target(conn, actor, class_id)
         teacher = _teacher(conn, actor, body.membership_id)
+        desk = PostgresTeachingDesk(conn)
         if teacher is None:
-            conn.execute(text("DELETE FROM pedagogy_class_titulars WHERE class_id=:c AND school_id=:s"), {"c": str(class_id), "s": str(actor.school_id)})
+            desk.remove_titular(actor.school_id, class_id)
         else:
-            conn.execute(text("""INSERT INTO pedagogy_class_titulars(class_id,school_id,membership_id,assigned_by) VALUES(:c,:s,:m,:u)
-                ON CONFLICT (class_id) DO UPDATE SET membership_id=EXCLUDED.membership_id, assigned_by=EXCLUDED.assigned_by, assigned_at=now()"""),
-                {"c": str(class_id), "s": str(actor.school_id), "m": teacher["membership_id"], "u": str(actor.user_id)})
+            desk.set_titular(actor.school_id, class_id, teacher["membership_id"], actor.user_id)
         _audit(conn, actor, "PEDAGOGY_TITULAR_SET" if teacher else "PEDAGOGY_TITULAR_REMOVED", class_id,
                old={"membership_id": str(cls["titular_id"]) if cls["titular_id"] else None},
                new={"class": cls["label"], "membership_id": teacher["membership_id"] if teacher else None})
@@ -292,18 +260,9 @@ def my_teaching(actor: ActorContext = Depends(require_school_actor), services: A
     _need(actor, OWN)
     with _tx(services, actor) as conn:
         year = active_year(conn, actor)
-        rows = conn.execute(text("""SELECT c.id,c.label,s.code AS section_code,s.label AS section_label,a.course_code,k.label AS course_label,
-              (SELECT pl.subdomain FROM pedagogy_class_links lk JOIN pedagogy_programmes p ON p.school_id=c.school_id AND p.academic_year_id=c.academic_year_id
-                 AND p.ref_class_code=lk.ref_class_code AND p.status='VALIDATED'
-               JOIN pedagogy_programme_lines pl ON pl.programme_id=p.id AND pl.course_code=a.course_code WHERE lk.class_id=c.id) AS subdomain
-            FROM pedagogy_teaching_assignments a JOIN school_classes c ON c.id=a.class_id JOIN school_sections s ON s.id=c.section_id
-            JOIN ref_courses k ON k.code=a.course_code
-            WHERE a.school_id=:s AND a.membership_id=:m AND c.academic_year_id=:y ORDER BY s.code,c.label,k.label"""),
-            {"s": str(actor.school_id), "m": str(actor.membership_id), "y": str(year["id"])}).mappings().all()
-        titular = conn.execute(text("""SELECT c.id,c.label,s.code AS section_code FROM pedagogy_class_titulars t
-            JOIN school_classes c ON c.id=t.class_id JOIN school_sections s ON s.id=c.section_id
-            WHERE t.school_id=:s AND t.membership_id=:m AND c.academic_year_id=:y ORDER BY c.label"""),
-            {"s": str(actor.school_id), "m": str(actor.membership_id), "y": str(year["id"])}).mappings().all()
+        desk = PostgresTeachingDesk(conn)
+        rows = desk.my_courses(actor.school_id, actor.membership_id, year["id"])
+        titular = desk.my_titular_classes(actor.school_id, actor.membership_id, year["id"])
     classes: dict[str, dict] = {}
     for r in rows:
         item = classes.setdefault(str(r["id"]), {"class_id": str(r["id"]), "label": r["label"], "section_label": r["section_label"], "courses": []})
@@ -315,10 +274,9 @@ def my_teaching(actor: ActorContext = Depends(require_school_actor), services: A
 
 
 def _scale(conn, actor: ActorContext) -> dict:
-    rules = [dict(r) for r in conn.execute(text("""SELECT code,label,points,grave,active FROM pedagogy_conduct_rules WHERE school_id=:s
-        ORDER BY sort_order, code"""), {"s": str(actor.school_id)}).mappings()]
-    settings = conn.execute(text("SELECT late_rule_code,late_threshold,late_penalty,alert_below FROM pedagogy_conduct_settings WHERE school_id=:s"),
-                            {"s": str(actor.school_id)}).mappings().first()
+    desk = PostgresTeachingDesk(conn)
+    rules = desk.conduct_rules(actor.school_id)
+    settings = desk.conduct_settings(actor.school_id)
     saved = bool(rules)
     if not saved:
         rules = [{"code": r.code, "label": r.label, "points": r.points, "grave": r.grave, "active": True} for r in cd.DEFAULT_RULES]
@@ -349,21 +307,15 @@ def save_conduct_scale(body: ScaleIn, actor: ActorContext = Depends(require_scho
         raise HTTPException(422, str(exc)) from exc
     with _tx(services, actor) as conn:
         old = _scale(conn, actor)
+        desk = PostgresTeachingDesk(conn)
         for i, (r, code) in enumerate(zip(body.rules, codes), start=1):
-            conn.execute(text("""INSERT INTO pedagogy_conduct_rules(school_id,code,label,points,grave,active,sort_order,updated_by)
-                VALUES(:s,:c,:l,:p,:g,:a,:o,:u) ON CONFLICT (school_id,code) DO UPDATE SET label=EXCLUDED.label, points=EXCLUDED.points,
-                  grave=EXCLUDED.grave, active=EXCLUDED.active, sort_order=EXCLUDED.sort_order, updated_by=EXCLUDED.updated_by, updated_at=now()"""),
-                {"s": str(actor.school_id), "c": code, "l": " ".join(r.label.split()), "p": r.points, "g": r.grave, "a": r.active, "o": i, "u": str(actor.user_id)})
+            desk.save_rule(actor.school_id, code=code, label=" ".join(r.label.split()), points=r.points, grave=r.grave, active=r.active,
+                           order=i, user_id=actor.user_id)
         # a fact removed from the list is deactivated, never deleted (facts already reported keep their meaning)
-        conn.execute(text("UPDATE pedagogy_conduct_rules SET active=false, updated_at=now() WHERE school_id=:s AND NOT (code = ANY(:codes))"),
-                     {"s": str(actor.school_id), "codes": codes})
+        desk.deactivate_rules_except(actor.school_id, codes)
         late_code = "RETARD" if "RETARD" in codes else codes[0]
-        conn.execute(text("""INSERT INTO pedagogy_conduct_settings(school_id,late_rule_code,late_threshold,late_penalty,alert_below,updated_by)
-            VALUES(:s,:lc,:lt,:lp,:ab,:u) ON CONFLICT (school_id) DO UPDATE SET late_rule_code=EXCLUDED.late_rule_code,
-              late_threshold=EXCLUDED.late_threshold, late_penalty=EXCLUDED.late_penalty, alert_below=EXCLUDED.alert_below,
-              updated_by=EXCLUDED.updated_by, updated_at=now(), version=pedagogy_conduct_settings.version+1"""),
-            {"s": str(actor.school_id), "lc": late_code, "lt": body.settings.late_threshold, "lp": body.settings.late_penalty,
-             "ab": body.settings.alert_below, "u": str(actor.user_id)})
+        desk.save_settings(actor.school_id, late_code=late_code, late_threshold=body.settings.late_threshold,
+                           late_penalty=body.settings.late_penalty, alert_below=body.settings.alert_below, user_id=actor.user_id)
         PostgresAuditRepository(conn).append(AuditRecord(action="PEDAGOGY_CONDUCT_SCALE_SAVED", entity_type="PedagogyConductScale",
             entity_id=actor.school_id, actor_user_id=actor.user_id, school_id=actor.school_id, source=actor.source, reason=None,
             old_data={"rules": old["rules"], "settings": old["settings"]}, new_data=body.model_dump(), correlation_id=uuid4()))

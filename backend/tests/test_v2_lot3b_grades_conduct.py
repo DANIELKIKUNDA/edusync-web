@@ -67,8 +67,9 @@ def test_pupils_who_left_are_kept_apart():
     """Owner 2026-11-22: « un élève qui a déjà abandonné, comment la liste le gère ? » — at the end, read-only, his marks
     kept, no more mark nor fact, not counted, not in the pasted order; a suspended pupil stays (flagged)."""
     grades = (ROOT / "backend/src/edusync/modules/pedagogy/api/grades.py").read_text(encoding="utf-8")
-    assert "ORDER BY (st.status IN ('ABANDON','TRANSFERRED'))" in grades and "plus de cote à saisir pour cet élève" in grades
+    desk = (ROOT / "backend/src/edusync/adapters/postgres_grades.py").read_text(encoding="utf-8")     # SQL in the adapter (1.25.20)
+    assert "ORDER BY (st.status IN ('ABANDON','TRANSFERRED'))" in desk and "plus de cote à saisir pour cet élève" in grades
     assert 'pupils = [p for p in _pupils(conn, actor, ctx) if not p["departed"]]' in grades
-    assert "st.status NOT IN ('ABANDON','TRANSFERRED')" in grades                      # directors' follow-up
+    assert "st.status NOT IN ('ABANDON','TRANSFERRED')" in desk                        # directors' follow-up
     conduct = (ROOT / "backend/src/edusync/modules/pedagogy/api/conduct_facts.py").read_text(encoding="utf-8")
     assert "plus de fait à signaler" in conduct

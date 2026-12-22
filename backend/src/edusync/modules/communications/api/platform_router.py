@@ -22,9 +22,9 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
+from edusync.adapters.postgres_communications_platform import PostgresCommunicationsPlatformDesk
 from edusync.adapters.postgres_repositories import PostgresAuditRepository
 from edusync.bootstrap.dependencies import get_services, require_platform_actor, require_recent_mfa
 from edusync.bootstrap.services import AppServices
@@ -40,9 +40,6 @@ READ = 'platform.messaging.read'
 CREDIT = 'platform.sms_wallet.credit'
 ADJUST = 'platform.sms_wallet.adjust'
 RETRY = 'platform.messaging.retry'
-CHANNELS = ('EMAIL', 'PUSH', 'SMS')
-STATUSES = ('QUEUED', 'PROCESSING', 'SENT', 'DELIVERED', 'FAILED_RETRYABLE', 'FAILED_PERMANENT', 'CANCELLED')
-CURRENT_WINDOW = timedelta(minutes=15)       # a failure older than this is history, never the current state
 HEALTH_FRESH = timedelta(minutes=15)
 LATE_QUEUE_SECONDS = 600
 SYSTEMIC_FAILURES = 3                        # DELIVERY failures that may indicate a provider problem (15 min, no success)
@@ -186,32 +183,13 @@ def channel_state(key: str, cfg_state: dict, snap: dict | None, facts: dict, now
 
 
 def _facts(c) -> dict[str, dict]:
-    rows = c.execute(text("""SELECT channel,
-            max(sent_at) AS last_success,
-            max(failed_at) FILTER (WHERE status='FAILED_PERMANENT') AS last_failure,
-            count(*) FILTER (WHERE ((status='FAILED_PERMANENT' AND failed_at > now() - interval '15 minutes')
-                             OR (status='FAILED_RETRYABLE' AND last_attempt_at > now() - interval '15 minutes'))
-                             AND coalesce(last_error_code, '') <> ALL(:recipient)) AS failed_15m,
-            count(*) FILTER (WHERE ((status='FAILED_PERMANENT' AND failed_at > now() - interval '15 minutes')
-                             OR (status='FAILED_RETRYABLE' AND last_attempt_at > now() - interval '15 minutes'))
-                             AND last_error_code = ANY(:recipient)) AS failed_15m_recipient,
-            count(*) FILTER (WHERE sent_at > now() - interval '15 minutes') AS sent_15m,
-            count(*) FILTER (WHERE status IN ('QUEUED','FAILED_RETRYABLE','PROCESSING')) AS backlog,
-            count(*) FILTER (WHERE status='FAILED_RETRYABLE') AS retrying,
-            count(*) FILTER (WHERE status='FAILED_PERMANENT' AND failed_at > now() - interval '7 days') AS dead_7d,
-            extract(epoch FROM now() - min(created_at) FILTER (WHERE status IN ('QUEUED','FAILED_RETRYABLE')))::int AS oldest_due_seconds
-        FROM communication_deliveries GROUP BY channel"""), {'recipient': list(RECIPIENT_CODES)}).mappings().all()
+    rows = PostgresCommunicationsPlatformDesk(c).select_now({'recipient': list(RECIPIENT_CODES)})
     out = {r['channel']: dict(r) for r in rows}
-    for r in c.execute(text("""SELECT DISTINCT ON (channel) channel, last_error_code, last_error_detail FROM communication_deliveries
-            WHERE status IN ('FAILED_PERMANENT','FAILED_RETRYABLE') AND last_error_code IS NOT NULL
-            ORDER BY channel, coalesce(failed_at, last_attempt_at) DESC NULLS LAST""")).mappings():
+    for r in PostgresCommunicationsPlatformDesk(c).select_communication_deliveries():
         out.setdefault(r['channel'], {}).update(last_failure_code=r['last_error_code'], last_failure_detail=r['last_error_detail'])
-    for r in c.execute(text("""SELECT channel, status, count(*) n FROM communication_deliveries
-            WHERE created_at >= now() - interval '24 hours' GROUP BY channel, status""")).mappings():
+    for r in PostgresCommunicationsPlatformDesk(c).select_communication_deliveries_2():
         out.setdefault(r['channel'], {}).setdefault('volumes_24h', {})[r['status']] = r['n']
-    for r in c.execute(text("""SELECT DISTINCT ON (d.channel) d.channel, d.status, d.last_error_code, d.sent_at, d.created_at, d.provider_message_id
-            FROM communication_deliveries d JOIN communication_messages m ON m.id=d.message_id
-            WHERE m.idempotency_key LIKE 'provider-test:%' ORDER BY d.channel, d.created_at DESC""")).mappings():
+    for r in PostgresCommunicationsPlatformDesk(c).select_communication_deliveries_3():
         out.setdefault(r['channel'], {})['last_test'] = {'status': r['status'], 'error_code': r['last_error_code'], 'at': _iso(r['created_at']),
                                                          'sent_at': _iso(r['sent_at']), 'provider_proof': bool(r['provider_message_id'])}
     return out
@@ -231,16 +209,9 @@ def status(actor: ActorContext = Depends(require_platform_actor), services: AppS
     now = datetime.now(timezone.utc)
     with services.platform_db.platform_transaction() as c:
         facts = _facts(c)
-        q = c.execute(text("""SELECT count(*) FILTER (WHERE status IN ('QUEUED','FAILED_RETRYABLE')) due,
-                count(*) FILTER (WHERE status='PROCESSING') processing,
-                count(*) FILTER (WHERE status='FAILED_RETRYABLE') retrying,
-                count(*) FILTER (WHERE status='FAILED_PERMANENT' AND failed_at >= now() - interval '7 days') dead_7d,
-                count(*) FILTER (WHERE status='FAILED_PERMANENT' AND failed_at >= now() - interval '15 minutes') failed_15m,
-                min(created_at) FILTER (WHERE status IN ('QUEUED','FAILED_RETRYABLE')) oldest_due
-            FROM communication_deliveries""")).mappings().one()
-        undispatched = c.execute(text("""SELECT count(*) FROM communication_messages WHERE dispatched_at IS NULL
-            AND created_at >= now() - interval '7 days'""")).scalar_one()
-        receipts = c.execute(text("SELECT count(*) FROM provider_receipts WHERE applied_at IS NULL")).scalar_one()
+        q = PostgresCommunicationsPlatformDesk(c).count_communication_deliveries()
+        undispatched = PostgresCommunicationsPlatformDesk(c).count_communication_messages()
+        receipts = PostgresCommunicationsPlatformDesk(c).count_provider_receipts()
     cfg = channel_status(services.settings)
     from edusync.shared.messaging import diagnose
     api_checks = diagnose.all_checks(services.settings, 'api')
@@ -336,11 +307,7 @@ def deliveries(channel: str | None = Query(None, pattern='^(EMAIL|PUSH|SMS)$'),
         at, did = _decode(cursor)
         where.append('(d.created_at, d.id) < (:cat, CAST(:cid AS uuid))'); p.update(cat=at, cid=did)
     with services.platform_db.platform_transaction() as c:
-        rows = c.execute(text(f"""SELECT d.id, d.channel, d.status, d.provider_code, d.destination, d.attempts, d.created_at, d.last_attempt_at,
-                d.next_attempt_at, d.sent_at, d.delivered_at, d.failed_at, d.last_error_code, d.school_id, s.name AS school_name,
-                m.kind, m.template_code
-            FROM communication_deliveries d LEFT JOIN communication_messages m ON m.id=d.message_id LEFT JOIN schools s ON s.id=d.school_id
-            WHERE {' AND '.join(where)} ORDER BY d.created_at DESC, d.id DESC LIMIT :n"""), p).mappings().all()
+        rows = PostgresCommunicationsPlatformDesk(c).select_communication_deliveries_4(p, where=where)
     more = len(rows) > limit
     rows = rows[:limit]
     return {'items': [{'id': str(r['id']), 'channel': r['channel'], 'status': r['status'], 'provider': r['provider_code'],
@@ -362,19 +329,11 @@ IMPACT = {'ACCOUNT_INVITATION': 'La personne invitée ne peut pas activer son co
 def delivery_detail(delivery_id: UUID, actor: ActorContext = Depends(require_platform_actor), services: AppServices = Depends(get_services)):
     _need(actor, READ)
     with services.platform_db.platform_transaction() as c:
-        r = c.execute(text("""SELECT d.*, s.name AS school_name, m.kind, m.template_code, m.correlation_id AS message_correlation_id,
-                m.recipient_count, m.created_at AS message_created_at, m.dispatched_at,
-                (SELECT o.id FROM outbox_events o WHERE o.aggregate_id=d.message_id AND o.event_type='COMMUNICATION_REQUESTED' ORDER BY o.created_at LIMIT 1) AS outbox_id,
-                (SELECT o.correlation_id FROM outbox_events o WHERE o.aggregate_id=d.message_id AND o.event_type='COMMUNICATION_REQUESTED' ORDER BY o.created_at LIMIT 1) AS outbox_correlation_id
-            FROM communication_deliveries d LEFT JOIN communication_messages m ON m.id=d.message_id LEFT JOIN schools s ON s.id=d.school_id
-            WHERE d.id=:id"""), {'id': str(delivery_id)}).mappings().first()
+        r = PostgresCommunicationsPlatformDesk(c).select_outbox_events({'id': str(delivery_id)})
         if r is None:
             raise HTTPException(404, 'Envoi introuvable')
-        siblings = c.execute(text("""SELECT status, count(*) n FROM communication_deliveries WHERE message_id=:m GROUP BY status"""),
-                             {'m': str(r['message_id'])}).mappings().all()
-        retries = c.execute(text("""SELECT occurred_at, reason FROM audit_events WHERE entity_id=:id AND action IN
-            ('PLATFORM_MESSAGING_DELIVERY_RETRIED','COMMUNICATION_DELIVERY_RETRIED') ORDER BY occurred_at DESC LIMIT 10"""),
-                             {'id': str(delivery_id)}).mappings().all()
+        siblings = PostgresCommunicationsPlatformDesk(c).select_communication_deliveries_5({'m': str(r['message_id'])})
+        retries = PostgresCommunicationsPlatformDesk(c).select_audit_events({'id': str(delivery_id)})
     # a school message is private: the platform sees the delivery metadata, never the message (row-level security)
     event = r['template_code'] or r['kind'] or 'SCHOOL_MESSAGE'
     can_retry = (RETRY in actor.permissions and r['status'] == 'FAILED_PERMANENT' and r['channel'] in ('EMAIL', 'PUSH'))
@@ -410,21 +369,19 @@ def retry_delivery(delivery_id: UUID, body: RetryBody, idempotency_key: str | No
     require_recent_mfa(services, actor, RETRY)
     key = _key(idempotency_key)
     with services.platform_db.platform_transaction() as c:
-        replay = c.execute(text("""SELECT 1 FROM audit_events WHERE action='PLATFORM_MESSAGING_DELIVERY_RETRIED' AND entity_id=:id AND idempotency_key=:k"""),
-                           {'id': str(delivery_id), 'k': key}).first()
-        seen = c.execute(text("SELECT status, channel FROM communication_deliveries WHERE id=:id"), {'id': str(delivery_id)}).mappings().first()
+        replay = PostgresCommunicationsPlatformDesk(c).select_audit_events_2({'id': str(delivery_id), 'k': key})
+        seen = PostgresCommunicationsPlatformDesk(c).select_communication_deliveries_6({'id': str(delivery_id)})
         if seen is None:
             raise HTTPException(404, 'Envoi introuvable')
         if seen['channel'] == 'SMS':
             raise HTTPException(409, 'Un SMS se relance depuis l’école : la relance engage son portefeuille.')
         # the row lock is only possible on e-mail / push rows (row-level security of the platform role)
-        cur = c.execute(text("SELECT status, channel FROM communication_deliveries WHERE id=:id FOR UPDATE"), {'id': str(delivery_id)}).mappings().one()
+        cur = PostgresCommunicationsPlatformDesk(c).select_communication_deliveries_7({'id': str(delivery_id)})
         if replay:
             return {'status': cur['status'], 'requeued': False, 'replayed': True}
         if cur['status'] != 'FAILED_PERMANENT':
             return {'status': cur['status'], 'requeued': False}
-        c.execute(text("""UPDATE communication_deliveries SET status='QUEUED', attempts=0, next_attempt_at=NULL, last_error_code=NULL,
-            last_error_detail=NULL, failed_at=NULL WHERE id=:id AND status='FAILED_PERMANENT' AND channel IN ('EMAIL','PUSH')"""), {'id': str(delivery_id)})
+        PostgresCommunicationsPlatformDesk(c).update_communication_deliveries({'id': str(delivery_id)})
         _audit(c, actor, 'PLATFORM_MESSAGING_DELIVERY_RETRIED', 'CommunicationDelivery', delivery_id,
                {'channel': cur['channel'], 'previous_status': 'FAILED_PERMANENT'}, reason=body.reason.strip(), key=key)
     try:
@@ -455,18 +412,8 @@ def wallets(q: str | None = Query(None, max_length=120), low: bool = False, curs
             raise HTTPException(422, 'Curseur invalide') from exc
         where.append('(s.name, s.id) > (:cn, CAST(:cs AS uuid))'); p.update(cn=name, cs=sid)
     with services.platform_db.platform_transaction() as c:
-        base = f"""SELECT s.id AS school_id, s.name, s.code, s.status, coalesce(w.balance,0) balance, coalesce(w.reserved,0) reserved,
-                coalesce(cs.sms_enabled,false) sms_enabled, coalesce(cs.sms_low_balance_threshold,50) threshold,
-                coalesce((SELECT sum(l.quantity) FROM school_sms_ledger l WHERE l.school_id=s.id AND l.movement_type='CONSUMPTION'
-                          AND l.created_at >= now() - interval '30 days'),0) consumed_30d,
-                (SELECT max(l.created_at) FROM school_sms_ledger l WHERE l.school_id=s.id AND l.movement_type='TOPUP') last_topup_at
-            FROM schools s LEFT JOIN school_sms_wallets w ON w.school_id=s.id LEFT JOIN communication_settings cs ON cs.school_id=s.id
-            WHERE {' AND '.join(where)}"""
-        if low:
-            base = f"SELECT * FROM ({base}) x WHERE x.sms_enabled AND x.balance - x.reserved <= x.threshold"
-        rows = c.execute(text(base + " ORDER BY name, school_id LIMIT :n"), p).mappings().all()
-        totals = c.execute(text("""SELECT coalesce(sum(balance),0) balance, coalesce(sum(reserved),0) reserved, count(*) FILTER (WHERE balance>0) funded
-            FROM school_sms_wallets""")).mappings().one()
+        rows = PostgresCommunicationsPlatformDesk(c).wallets(p, where=where, low=low)
+        totals = PostgresCommunicationsPlatformDesk(c).select_school_sms_wallets()
     more = len(rows) > limit
     rows = rows[:limit]
     return {'items': [{**{k: (str(v) if k == 'school_id' else _iso(v)) for k, v in dict(r).items()}, 'available': r['balance'] - r['reserved'],
@@ -481,14 +428,10 @@ def ledger(school_id: UUID, limit: int = Query(100, ge=1, le=500), actor: ActorC
            services: AppServices = Depends(get_services)):
     _need(actor, READ)
     with services.platform_db.platform_transaction() as c:
-        wallet = c.execute(text("""SELECT s.name, coalesce(w.balance,0) balance, coalesce(w.reserved,0) reserved FROM schools s
-            LEFT JOIN school_sms_wallets w ON w.school_id=s.id WHERE s.id=:s"""), {'s': str(school_id)}).mappings().first()
+        wallet = PostgresCommunicationsPlatformDesk(c).select_schools({'s': str(school_id)})
         if wallet is None:
             raise HTTPException(404, 'École introuvable')
-        rows = c.execute(text("""SELECT l.id, l.movement_type, l.direction, l.quantity, l.balance_after, l.reserved_after, l.reference, l.reason,
-                l.source_type, l.provider_cost, l.provider_cost_currency, l.commercial_price, l.commercial_currency, l.created_at, u.full_name AS actor
-            FROM school_sms_ledger l LEFT JOIN users u ON u.id=l.actor_user_id WHERE l.school_id=:s
-            ORDER BY l.created_at DESC, l.id DESC LIMIT :n"""), {'s': str(school_id), 'n': limit}).mappings().all()
+        rows = PostgresCommunicationsPlatformDesk(c).select_school_sms_ledger({'s': str(school_id), 'n': limit})
     items = []
     for r in rows:
         signed = r['quantity'] if r['direction'] == 'CREDIT' else -r['quantity'] if r['direction'] == 'DEBIT' else 0
@@ -527,11 +470,10 @@ def _apply(services, actor, school_id: UUID, movement: str, quantity: int, key: 
            price=None, price_cur=None, cost=None, cost_cur=None, paid_on=None) -> dict:
     try:
         with services.platform_db.platform_transaction() as c:
-            if not c.execute(text("SELECT 1 FROM schools WHERE id=:s"), {'s': str(school_id)}).first():
+            if not PostgresCommunicationsPlatformDesk(c).select_schools_2({'s': str(school_id)}):
                 raise HTTPException(404, 'École introuvable')
-            replay = c.execute(text("SELECT 1 FROM school_sms_ledger WHERE school_id=:s AND idempotency_key=:k"), {'s': str(school_id), 'k': key}).first()
-            before = c.execute(text("SELECT coalesce(balance,0) b, coalesce(reserved,0) r FROM school_sms_wallets WHERE school_id=:s"),
-                               {'s': str(school_id)}).mappings().first() or {'b': 0, 'r': 0}
+            replay = PostgresCommunicationsPlatformDesk(c).select_school_sms_ledger_2({'s': str(school_id), 'k': key})
+            before = PostgresCommunicationsPlatformDesk(c).select_school_sms_wallets_2({'s': str(school_id)}) or {'b': 0, 'r': 0}
             row = wallet_apply(c, school_id=school_id, movement=movement, quantity=quantity, key=key, actor=actor.user_id, source_type='platform',
                                reference=reference, reason=reason, direction=direction, provider_cost=cost, provider_cost_currency=cost_cur,
                                commercial_price=price, commercial_currency=price_cur)
@@ -593,9 +535,8 @@ def test_send(body: TestSendBody, actor: ActorContext = Depends(require_platform
     _need(actor, READ)
     require_recent_mfa(services, actor)
     with services.platform_db.platform_transaction() as c:
-        user = c.execute(text("SELECT id, email, full_name FROM users WHERE id=:u"), {'u': str(actor.user_id)}).mappings().one()
-        if body.channel == 'PUSH' and not c.execute(text("""SELECT 1 FROM push_subscriptions WHERE user_id=:u AND school_id IS NULL
-                AND revoked_at IS NULL AND token_ciphertext IS NOT NULL LIMIT 1"""), {'u': str(actor.user_id)}).first():
+        user = PostgresCommunicationsPlatformDesk(c).select_users({'u': str(actor.user_id)})
+        if body.channel == 'PUSH' and not PostgresCommunicationsPlatformDesk(c).select_push_subscriptions({'u': str(actor.user_id)}):
             raise HTTPException(409, 'Aucun appareil enregistré pour vos notifications plateforme : activez d’abord les notifications sur ce téléphone ou cet ordinateur.')
         out = request_message(c, school_id=None, kind='PLATFORM', channels=[body.channel],
                               subject='Test EduSync', body=f'Message de test {body.channel} envoyé depuis la plateforme EduSync.',
@@ -611,6 +552,5 @@ def test_send(body: TestSendBody, actor: ActorContext = Depends(require_platform
 def test_send_status(message_id: UUID, actor: ActorContext = Depends(require_platform_actor), services: AppServices = Depends(get_services)):
     _need(actor, READ)
     with services.platform_db.platform_transaction() as c:
-        rows = c.execute(text("""SELECT id, channel, status, last_error_code, attempts, sent_at, provider_message_id IS NOT NULL AS provider_proof
-            FROM communication_deliveries WHERE message_id=:m AND school_id IS NULL"""), {'m': str(message_id)}).mappings().all()
+        rows = PostgresCommunicationsPlatformDesk(c).select_communication_deliveries_8({'m': str(message_id)})
     return {'items': [{**dict(r), 'id': str(r['id']), 'sent_at': _iso(r['sent_at'])} for r in rows]}

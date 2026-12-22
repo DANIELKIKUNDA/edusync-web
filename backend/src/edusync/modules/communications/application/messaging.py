@@ -9,8 +9,8 @@ import json
 from dataclasses import dataclass
 from uuid import UUID, uuid4
 
-from sqlalchemy import text
 
+from edusync.adapters.postgres_messaging import PostgresMessagingDesk
 from edusync.modules.communications.domain.models import sms_segments
 
 MAX_SMS_CHARS = 400            # Orange bills up to 400 characters (3 units); longer texts are refused before sending
@@ -78,28 +78,10 @@ def resolve_audience(conn, actor, school_id: UUID, audience_type: str, audience_
     # Certification 2026-10-30: a section-scoped sender targeting a section / class / pupil OUTSIDE its sections is
     # refused explicitly (403) before any guardian is read, instead of silently resolving an empty audience (409).
     if audience_type in ("SECTION", "CLASS", "INDIVIDUAL") and cap and not getattr(actor, "is_platform_admin", False)             and actor.scopes_for(cap) and not any(t == "SCHOOL" for t, _ in actor.scopes_for(cap)):
-        target = {"SECTION": "SELECT upper(code) AS section_code FROM school_sections WHERE school_id=:sid AND id=:ref",
-                  "CLASS": """SELECT upper(sec.code) AS section_code FROM school_classes c JOIN school_sections sec ON sec.id=c.section_id AND sec.school_id=c.school_id
-                              WHERE c.school_id=:sid AND c.id=:ref""",
-                  "INDIVIDUAL": """SELECT upper(sec.code) AS section_code FROM enrollments e JOIN academic_years y ON y.id=e.academic_year_id AND y.school_id=e.school_id AND y.status='ACTIVE'
-                                   JOIN school_classes c ON c.id=e.class_id AND c.school_id=e.school_id JOIN school_sections sec ON sec.id=c.section_id AND sec.school_id=c.school_id
-                                   WHERE e.school_id=:sid AND e.student_id=:ref AND e.status='VALIDATED'"""}[audience_type]
-        codes = [r["section_code"] for r in conn.execute(text(target), params).mappings().all()]
+        codes = [r["section_code"] for r in PostgresMessagingDesk(conn).audience_sections(params, audience_type=audience_type)]
         if not codes or not any(_scope_ok(actor, cap, code) for code in codes):
             raise PermissionError("Audience hors de votre périmètre")
-    rows = conn.execute(text(f"""
-        SELECT g.id, g.full_name, coalesce(g.normalized_phone, g.phone) AS phone, g.email,
-               min(sec.code) AS section_code, array_agg(DISTINCT sec.code) AS section_codes
-        FROM students s
-        JOIN enrollments e ON e.student_id=s.id AND e.school_id=s.school_id AND e.status='VALIDATED'
-        JOIN academic_years y ON y.id=e.academic_year_id AND y.school_id=e.school_id AND y.status='ACTIVE'
-        JOIN school_classes c ON c.id=e.class_id AND c.school_id=e.school_id
-        JOIN school_sections sec ON sec.id=c.section_id AND sec.school_id=c.school_id
-        JOIN family_guardians fg ON fg.family_id=s.family_id AND fg.school_id=s.school_id AND fg.is_primary AND fg.active
-        JOIN guardians g ON g.id=fg.guardian_id AND g.school_id=fg.school_id
-        WHERE s.school_id=:sid AND s.status='ACTIVE' {('AND ' + ' AND '.join(where)) if where else ''}
-        GROUP BY g.id, g.full_name, g.normalized_phone, g.phone, g.email
-        ORDER BY g.id"""), params).mappings().all()
+    rows = PostgresMessagingDesk(conn).select_students(params, where=where)
     out = []
     for r in rows:
         # A guardian can have children in several sections. DISTINCT ON (g.id)
@@ -127,7 +109,7 @@ def preview(conn, school_id: UUID, recipients: list[Recipient], channels: list[s
             sms_targets.append(r)
     units_each = sms_units(body) if "SMS" in channels else 0
     units = units_each * len(sms_targets) if "SMS" in channels else 0
-    wallet = conn.execute(text("SELECT balance, reserved FROM school_sms_wallets WHERE school_id=:s"), {"s": str(school_id)}).mappings().first()
+    wallet = PostgresMessagingDesk(conn).select_school_sms_wallets({"s": str(school_id)})
     balance, reserved = (wallet["balance"], wallet["reserved"]) if wallet else (0, 0)
     available = balance - reserved
     emails = {(r.email or "").strip().lower() for r in recipients if r.email and "@" in r.email}
@@ -159,8 +141,7 @@ def request_message(conn, *, school_id: UUID | None, kind: str, channels: list[s
     channels = [c for c in dict.fromkeys(ch.upper() for ch in channels) if c in CHANNELS]
     if not channels:
         raise ValueError("Aucun canal externe demandé")
-    existing = conn.execute(text("""SELECT id, sms_segments_reserved, recipient_count FROM communication_messages
-        WHERE idempotency_key=:k AND school_id IS NOT DISTINCT FROM :s"""), {"k": idempotency_key, "s": str(school_id) if school_id else None}).mappings().first()
+    existing = PostgresMessagingDesk(conn).select_communication_messages({"k": idempotency_key, "s": str(school_id) if school_id else None})
     if existing:
         return {"id": str(existing["id"]), "replayed": True, "sms_units_reserved": existing["sms_segments_reserved"],
                 "recipients": existing["recipient_count"]}
@@ -178,27 +159,20 @@ def request_message(conn, *, school_id: UUID | None, kind: str, channels: list[s
                 seen.add(p)
                 sms_count += 1
         units = sms_units(body) * sms_count
-    conn.execute(text("""INSERT INTO communication_messages(id, school_id, kind, audience_type, audience_ref, subject, body, created_by,
-            idempotency_key, channels, template_code, link_path, recipient_count, sms_segments_reserved)
-        VALUES (:id, :s, :kind, :aud, :ref, :sub, :body, :by, :key, :ch, :tpl, :link, :n, :units)"""),
-        {"id": str(mid), "s": str(school_id) if school_id else None, "kind": kind, "aud": audience_type.upper(),
+    PostgresMessagingDesk(conn).insert_communication_messages({"id": str(mid), "s": str(school_id) if school_id else None, "kind": kind, "aud": audience_type.upper(),
          "ref": str(audience_ref) if audience_ref else None, "sub": subject, "body": body, "by": str(created_by) if created_by else None,
          "key": idempotency_key, "ch": channels, "tpl": template_code, "link": link_path, "n": len(recipients), "units": units})
     for name, ctype, data in attachments or []:
         # Files travel with the message (one PDF per recipient's scope); the worker reads them only to send.
         if school_id is None or ctype != "application/pdf" or not data or len(data) > 5 * 1024 * 1024:
             raise ValueError("Pièce jointe refusée (PDF de 5 Mo au plus, message d’une école)")
-        conn.execute(text("""INSERT INTO communication_attachments(school_id, message_id, file_name, content_type, byte_size, data)
-            VALUES (:s, :m, :n, :t, :b, :d)"""), {"s": str(school_id), "m": str(mid), "n": name[:200], "t": ctype, "b": len(data), "d": data})
+        PostgresMessagingDesk(conn).insert_communication_attachments({"s": str(school_id), "m": str(mid), "n": name[:200], "t": ctype, "b": len(data), "d": data})
     if secret_by_ref and sealer is None:
         raise ValueError("Un secret à usage unique doit être chiffré (sealer obligatoire)")
     for r in recipients:
         rid = uuid4()
         sealed = sealer(str(rid), secret_by_ref[r.ref]) if secret_by_ref and r.ref in secret_by_ref else None
-        conn.execute(text("""INSERT INTO communication_recipients(id, school_id, message_id, recipient_kind, recipient_ref, user_id,
-                phone_e164, email, display_name, secret_ciphertext, target_school_id)
-            VALUES (:id, :s, :m, :k, :ref, :u, :p, :e, :n, :sec, :ts) ON CONFLICT (message_id, recipient_kind, recipient_ref) DO NOTHING"""),
-            {"id": str(rid), "s": str(school_id) if school_id else None, "m": str(mid), "k": r.kind, "ref": str(r.ref),
+        PostgresMessagingDesk(conn).insert_communication_recipients({"id": str(rid), "s": str(school_id) if school_id else None, "m": str(mid), "k": r.kind, "ref": str(r.ref),
              "u": str(r.user_id) if r.user_id else None, "p": e164(r.phone), "e": (r.email or "").strip().lower() or None,
              "n": r.display_name, "sec": sealed, "ts": str(r.target_school_id) if r.target_school_id else None})
     if units and reserve_sms:
@@ -206,8 +180,6 @@ def request_message(conn, *, school_id: UUID | None, kind: str, channels: list[s
         from edusync.modules.communications.application.wallet import wallet_apply
         wallet_apply(conn, school_id=school_id, movement="RESERVATION", quantity=units, key=f"reserve:{mid}", actor=created_by,
                      source_type="communication_message", source_id=mid)
-    conn.execute(text("""INSERT INTO outbox_events(school_id, event_type, aggregate_type, aggregate_id, payload, deduplication_key)
-        VALUES (:s, 'COMMUNICATION_REQUESTED', 'communication_message', :m, CAST(:p AS jsonb), :d)"""),
-        {"s": str(school_id) if school_id else None, "m": str(mid), "d": f"communication:{mid}",
+    PostgresMessagingDesk(conn).insert_outbox_events({"s": str(school_id) if school_id else None, "m": str(mid), "d": f"communication:{mid}",
          "p": json.dumps({"message_id": str(mid), "channels": channels})})
     return {"id": str(mid), "replayed": False, "sms_units_reserved": units, "recipients": len(recipients)}

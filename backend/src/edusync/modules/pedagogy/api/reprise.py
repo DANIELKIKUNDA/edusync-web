@@ -16,8 +16,8 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import text
 
+from edusync.adapters.postgres_pedagogy_reprise import PostgresRepriseDesk
 from edusync.bootstrap.dependencies import get_services, require_school_actor
 from edusync.bootstrap.services import AppServices
 from edusync.modules.pedagogy.api.calendar import active_year, period_states
@@ -47,14 +47,7 @@ class CellIn(BaseModel):
 
 def _class(conn, actor: ActorContext, class_id: UUID) -> dict:
     year = active_year(conn, actor)
-    c = conn.execute(text("""SELECT c.id,c.label,s.code AS section_code,rc.structure,
-          (SELECT p.id FROM pedagogy_programmes p WHERE p.school_id=c.school_id AND p.academic_year_id=c.academic_year_id
-             AND p.ref_class_code=l.ref_class_code AND p.status='VALIDATED') AS programme_id,
-          EXISTS (SELECT 1 FROM pedagogy_class_titulars t WHERE t.class_id=c.id AND t.membership_id=:m) AS is_titular
-        FROM school_classes c JOIN school_sections s ON s.id=c.section_id
-        LEFT JOIN pedagogy_class_links l ON l.class_id=c.id LEFT JOIN ref_classes rc ON rc.code=l.ref_class_code
-        WHERE c.id=:c AND c.school_id=:s AND c.academic_year_id=:y"""),
-        {"c": str(class_id), "s": str(actor.school_id), "y": str(year["id"]), "m": str(actor.membership_id)}).mappings().first()
+    c = PostgresRepriseDesk(conn).class_context({"c": str(class_id), "s": str(actor.school_id), "y": str(year["id"]), "m": str(actor.membership_id)})
     if c is None:
         raise HTTPException(404, "Classe introuvable")
     can = (ENTER in actor.permissions and bool(c["is_titular"])) or _direction_of(actor, c["section_code"])
@@ -70,10 +63,7 @@ def _class(conn, actor: ActorContext, class_id: UUID) -> dict:
 
 
 def _lines(conn, programme_id) -> list[dict]:
-    cols = ",".join(f"l.{c}" for c in gd.COLUMN_OF.values())
-    return [dict(r) for r in conn.execute(text(f"""SELECT l.course_code,k.label,l.has_exam,{cols} FROM pedagogy_programme_lines l
-        JOIN ref_courses k ON k.code=l.course_code WHERE l.programme_id=:p AND l.calculable AND l.taught ORDER BY l.sort_order"""),
-        {"p": str(programme_id)}).mappings()]
+    return [dict(r) for r in PostgresRepriseDesk(conn).programme_lines({"p": str(programme_id)})]
 
 
 @router.get("/reprise")
@@ -82,15 +72,9 @@ def reprise_view(class_id: UUID, actor: ActorContext = Depends(require_school_ac
     with _tx(services, actor) as conn:
         ctx = _class(conn, actor, class_id)
         lines = _lines(conn, ctx["class"]["programme_id"])
-        pupils = conn.execute(text("""SELECT st.id,concat_ws(' ',st.last_name,st.middle_name,st.first_name) AS name
-            FROM enrollments e JOIN students st ON st.id=e.student_id
-            WHERE e.school_id=:s AND e.class_id=:c AND e.academic_year_id=:y AND e.status IN ('VALIDATED','COMPLETED')
-              AND coalesce(st.status,'ACTIVE') NOT IN ('TRANSFERRED','ABANDON')
-            ORDER BY st.last_name, st.middle_name NULLS FIRST, st.first_name"""),
-            {"s": str(actor.school_id), "c": str(class_id), "y": str(ctx["year"]["id"])}).mappings().all()
+        pupils = PostgresRepriseDesk(conn).pupils({"s": str(actor.school_id), "c": str(class_id), "y": str(ctx["year"]["id"])})
         marks: dict[str, dict] = {}
-        for g in conn.execute(text("""SELECT student_id,course_code,period_code,status,value,version FROM pedagogy_grades
-                WHERE school_id=:s AND class_id=:c AND academic_year_id=:y"""), {"s": str(actor.school_id), "c": str(class_id), "y": str(ctx["year"]["id"])}).mappings():
+        for g in PostgresRepriseDesk(conn).class_grades({"s": str(actor.school_id), "c": str(class_id), "y": str(ctx["year"]["id"])}):
             marks.setdefault(str(g["student_id"]), {}).setdefault(g["course_code"], {})[g["period_code"]] = {
                 "status": g["status"], "value": g["value"], "version": g["version"]}
     periods = [{"code": p["code"], "label": p["label"], "closed": p["closed"]} for p in ctx["past"]]
@@ -126,10 +110,7 @@ def reprise_cell(body: CellIn, actor: ActorContext = Depends(require_school_acto
         line = next((l for l in _lines(conn, ctx["class"]["programme_id"]) if l["course_code"] == course), None)
         if line is None or not line[gd.COLUMN_OF[period]]:
             raise HTTPException(422, "Ce cours n’a pas de cote pour cette période dans le programme de la classe.")
-        enrolled = conn.execute(text("""SELECT 1 FROM enrollments e JOIN students st ON st.id=e.student_id WHERE e.school_id=:s AND e.class_id=:c
-            AND e.student_id=:st AND e.academic_year_id=:y AND e.status IN ('VALIDATED','COMPLETED')
-            AND coalesce(st.status,'ACTIVE') NOT IN ('TRANSFERRED','ABANDON')"""),
-            {"s": str(actor.school_id), "c": str(body.class_id), "st": str(body.student_id), "y": str(ctx["year"]["id"])}).first()
+        enrolled = PostgresRepriseDesk(conn).is_enrolled({"s": str(actor.school_id), "c": str(body.class_id), "st": str(body.student_id), "y": str(ctx["year"]["id"])})
         if enrolled is None:
             raise HTTPException(404, "Élève absent de cette classe")
         maximum = int(line[gd.COLUMN_OF[period]])
@@ -137,10 +118,8 @@ def reprise_cell(body: CellIn, actor: ActorContext = Depends(require_school_acto
             status, value = gd.parse_cell(body.input, maximum)
         except gd.GradeError as exc:
             raise HTTPException(422, str(exc)) from exc
-        current = conn.execute(text("""SELECT id,status,value,version FROM pedagogy_grades WHERE class_id=:c AND student_id=:st AND course_code=:k
-            AND period_code=:p FOR UPDATE"""), {"c": str(body.class_id), "st": str(body.student_id), "k": course, "p": period}).mappings().first()
-        recopied = current is not None and conn.execute(text("""SELECT source FROM pedagogy_grade_history WHERE grade_id=:g
-            ORDER BY changed_at DESC, id DESC LIMIT 1"""), {"g": str(current["id"])}).scalar() == "REPRISE"
+        current = PostgresRepriseDesk(conn).locked_grade({"c": str(body.class_id), "st": str(body.student_id), "k": course, "p": period})
+        recopied = current is not None and PostgresRepriseDesk(conn).last_grade_source({"g": str(current["id"])}) == "REPRISE"
         if current is not None and current["status"] is not None and not recopied and not (current["status"] == status and current["value"] == value):
             # the owner's rule: a mark already in EduSync is never replaced by the recopy (an offline replay of the same mark passes).
             # 11/12/2026 (robot): a mark RECOPIED by the reprise stays correctable by the reprise (a typo: 7 for 17), traced again.

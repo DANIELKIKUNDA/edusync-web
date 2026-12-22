@@ -5,6 +5,15 @@ from pathlib import Path
 import pytest
 
 from edusync.bootstrap.settings import Settings, worker_url
+from _adapter_calls import with_called_methods
+
+_ADAPTERS = ('postgres_iam_sessions', 'postgres_platform_console')
+
+def _adapters() -> str:
+    """The SQL moved to adapters (architecture of 20/12/2026): the checks look there too."""
+    return "".join((Path(__file__).resolve().parents[1] / "src/edusync/adapters" / f"{n}.py").read_text(encoding="utf-8")
+                   for n in _ADAPTERS)
+
 
 ROOT = Path(__file__).resolve().parents[2]
 FRONT = ROOT / "frontend"
@@ -97,10 +106,10 @@ def test_every_team_mutation_requires_the_reserved_team_capability_and_an_idempo
 
 def test_school_suspension_has_real_effects_everywhere():
     platform = (ROOT / "backend/src/edusync/modules/platform/api/router.py").read_text(encoding="utf-8")
-    assert "revoked_reason=coalesce(revoked_reason,'SCHOOL_SUSPENDED')" in platform
+    assert "revoked_reason=coalesce(revoked_reason,'SCHOOL_SUSPENDED')" in (platform + _adapters())
     iam = (ROOT / "backend/src/edusync/modules/iam/api/router.py").read_text(encoding="utf-8")
-    assert "SELECT status FROM schools WHERE id=:sid" in iam
-    docs = (ROOT / "backend/src/edusync/modules/documents/api/router.py").read_text(encoding="utf-8")
+    assert "SELECT status FROM schools WHERE id=:sid" in (iam + _adapters())
+    docs = (ROOT / "backend/src/edusync/adapters/postgres_documents.py").read_text(encoding="utf-8")
     assert "m.active AND s.status='ACTIVE'" in docs
     worker = (ROOT / "backend/src/edusync/modules/communications/worker.py").read_text(encoding="utf-8")
     assert "sc.status='ACTIVE'" in worker
@@ -120,7 +129,7 @@ def test_notifications_are_unique_per_recipient_with_safe_links_and_no_real_push
     from edusync.bootstrap.settings import Settings
     assert Settings(_env_file=None).push_provider == "disabled"
     router = (ROOT / "backend/src/edusync/modules/notifications_center/api/router.py").read_text(encoding="utf-8")
-    assert "ON CONFLICT DO NOTHING" in router and "token_hash(body.endpoint)" in router and "actor.require(SEND_CAP)" in router
+    assert "ON CONFLICT DO NOTHING" in with_called_methods(router) and "token_hash(body.endpoint)" in router and "actor.require(SEND_CAP)" in router
     assert "cipher(settings, PUSH_TOKEN).encrypt(body.endpoint" in router   # token encrypted at rest, never in clear
 
 

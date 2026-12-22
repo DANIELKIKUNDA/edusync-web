@@ -1,4 +1,5 @@
 from pathlib import Path
+from _adapter_calls import with_called_methods
 ROOT=Path(__file__).resolve().parents[2]
 def read(p): return (ROOT/p).read_text(encoding='utf-8')
 def test_audit_uses_keyset_not_offset():
@@ -8,7 +9,7 @@ def test_audit_uses_keyset_not_offset():
 def test_sync_conflicts_and_outbox_are_keyset_paginated():
  s=read('backend/src/edusync/modules/sync/api/router.py')
  assert "@router.get('/outbox/pending')" in s
- assert "(received_at,id) <" in s and "(created_at,id) <" in s
+ assert "(received_at,id) <" in with_called_methods(s) and "(created_at,id) <" in with_called_methods(s)
  assert s.count("'next_cursor'") >= 2
 def test_keyset_indexes_match_ordering():
  s=read('backend/migrations/0029_keyset_journal_indexes.sql')

@@ -4,6 +4,14 @@ from pathlib import Path
 
 from edusync.shared.infrastructure.security import new_temporary_password
 
+_ADAPTERS = ('postgres_access_admin', 'postgres_iam_sessions')
+
+def _adapters() -> str:
+    """The SQL moved to adapters (architecture of 20/12/2026): the checks look there too."""
+    return "".join((Path(__file__).resolve().parents[1] / "src/edusync/adapters" / f"{n}.py").read_text(encoding="utf-8")
+                   for n in _ADAPTERS)
+
+
 ROOT = Path(__file__).resolve().parents[2]
 ACCESS = (ROOT / "backend/src/edusync/modules/access/api/router.py").read_text(encoding="utf-8")
 IAM = (ROOT / "backend/src/edusync/modules/iam/api/router.py").read_text(encoding="utf-8")
@@ -33,7 +41,7 @@ def test_temporary_password_shown_once_never_stored_nor_replayed():
     assert '"temporary_password": temporary' not in create.split("issued[")[0]  # not in the registered response
     reset = _fn(ACCESS, "reset_member_credentials")
     assert "_idempotent" not in reset  # a lost response is answered by a new reset, never by an old password
-    assert "must_change_password=true" in reset and "must_change_password,password_set_by" in create
+    assert "must_change_password=true" in (reset + _adapters()) and "must_change_password,password_set_by" in (create + _adapters())
 
 
 def test_shared_accounts_are_never_reset_nor_renamed_by_a_school():
@@ -44,7 +52,7 @@ def test_shared_accounts_are_never_reset_nor_renamed_by_a_school():
 
 def test_targets_are_scoped_to_the_school_never_self_never_more_governance():
     target = _fn(ACCESS, "_target")
-    assert "m.school_id=:s" in target and "str(actor.membership_id)" in target and "_governance(_member_caps(" in target
+    assert "m.school_id=:s" in (target + _adapters()) and "str(actor.membership_id)" in target and "_governance(_member_caps(" in target
 
 
 def test_anti_escalation_on_governance_capabilities():
@@ -55,7 +63,7 @@ def test_anti_escalation_on_governance_capabilities():
 
 def test_deactivation_keeps_an_access_manager_and_ends_sessions_of_this_school():
     body = _fn(ACCESS, "_set_member_active")
-    assert "_assert_managers_remain(conn, actor.school_id)" in body and "_revoke_member_sessions(" in body and "version=version+1" in body
+    assert "_assert_managers_remain(conn, actor.school_id)" in body and "_revoke_member_sessions(" in body and "version=version+1" in (body + _adapters())
 
 
 def test_first_sign_in_replaces_the_temporary_password_before_any_session():
@@ -63,7 +71,7 @@ def test_first_sign_in_replaces_the_temporary_password_before_any_session():
     assert login.index("must_change_password") < login.index('if body.scope == "AUTO"')
     first = _fn(IAM, "first_password_change")
     assert 'load_challenge(conn, services.settings, body.change_token, "PASSWORD")' in first
-    assert "must_change_password=false" in first and "verify_password(body.new_password, user.password_hash)" in first
+    assert "must_change_password=false" in (first + _adapters()) and "verify_password(body.new_password, user.password_hash)" in first
     assert "_issue_" not in first  # no session here: the client signs in again
     sql = (ROOT / "backend/migrations/0058_school_user_management.sql").read_text(encoding="utf-8")
     assert "must_change_password boolean NOT NULL DEFAULT false" in sql and "'PASSWORD'" in sql

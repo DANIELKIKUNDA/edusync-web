@@ -2,7 +2,7 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import UUID
 from fastapi import APIRouter,Depends,HTTPException,Query
-from sqlalchemy import text
+from edusync.adapters.postgres_audit_reads import SCOPED_KINDS, PostgresAuditReadDesk
 from edusync.bootstrap.dependencies import get_services,require_school_actor
 from edusync.bootstrap.services import AppServices
 from edusync.shared.application.context import ActorContext
@@ -17,8 +17,7 @@ def _actor_names(services:AppServices,school_id,items:list[dict])->list[dict]:
     names={}
     if ids:
         with services.platform_db.platform_transaction() as pc:
-            names={str(r[0]):r[1] for r in pc.execute(text("""SELECT DISTINCT u.id,u.full_name FROM users u JOIN school_memberships m ON m.user_id=u.id
-                WHERE m.school_id=:sid AND u.id = ANY(CAST(:ids AS uuid[]))"""),{'sid':str(school_id),'ids':ids}).all()}
+            names={str(r[0]):r[1] for r in PostgresAuditReadDesk(pc).select_users({'sid':str(school_id),'ids':ids})}
     return [{**i,'actor_name':names.get(str(i.get('actor_user_id')))} for i in items]
 def need(a:ActorContext,c:str):
     try:a.require(c)
@@ -41,9 +40,8 @@ def events(action:str|None=None,entity_type:str|None=None,entity_types:list[str]
     if cursor_at is not None:
         where.append('(e.occurred_at,e.id) < (:cursor_at,:cursor_id)');p['cursor_at']=cursor_at;p['cursor_id']=str(cursor_id)
     # actor_name (2026-10-28): the school journal screen shows WHO acted, not a bare identifier.
-    sql='SELECT e.id,e.occurred_at,e.actor_user_id,e.membership_id,e.action,e.entity_type,e.entity_id,e.source,e.result,e.reason,e.correlation_id FROM audit_events e WHERE '+' AND '.join(where)+' ORDER BY e.occurred_at DESC,e.id DESC LIMIT :lim'
     with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as c:
-        rows=c.execute(text(sql),p).all();has_more=len(rows)>limit;rows=rows[:limit];items=[dict(r._mapping) for r in rows]
+        rows=PostgresAuditReadDesk(c).events(p, where=where);has_more=len(rows)>limit;rows=rows[:limit];items=[dict(r._mapping) for r in rows]
     items=_actor_names(services,actor.school_id,items)
     last=items[-1] if has_more and items else None
     return {'items':items,'limit':limit,'has_more':has_more,'next_cursor':({'occurred_at':last['occurred_at'],'id':last['id']} if last else None)}
@@ -71,24 +69,6 @@ ENTITY_DOMAINS = {
     'student_import_batch': ('school', ('migration.students.analyze',)), 'staff_import_batch': ('school', ('migration.staff.analyze',)),
     # User / UserSecurity / platform / probe / retention entries are personal or platform security records: never here.
 }
-_SCOPED_SQL = {
-    'student': """SELECT 1 FROM enrollments e JOIN school_classes sc ON sc.id=e.class_id AND sc.school_id=e.school_id
-                  JOIN school_sections ss ON ss.id=sc.section_id AND ss.school_id=sc.school_id
-                  JOIN academic_years y ON y.id=e.academic_year_id AND y.school_id=e.school_id AND y.status='ACTIVE'
-                  WHERE e.school_id=:sid AND e.student_id=:eid AND e.status<>'CANCELLED' AND (upper(ss.code)=ANY(:secs) OR upper(sc.code)=ANY(:cls)) LIMIT 1""",
-    'family': """SELECT 1 FROM students s JOIN enrollments e ON e.student_id=s.id AND e.school_id=s.school_id
-                 JOIN school_classes sc ON sc.id=e.class_id AND sc.school_id=e.school_id JOIN school_sections ss ON ss.id=sc.section_id AND ss.school_id=sc.school_id
-                 JOIN academic_years y ON y.id=e.academic_year_id AND y.school_id=e.school_id AND y.status='ACTIVE'
-                 WHERE s.school_id=:sid AND s.family_id=:eid AND e.status<>'CANCELLED' AND (upper(ss.code)=ANY(:secs) OR upper(sc.code)=ANY(:cls)) LIMIT 1""",
-    'staff': """SELECT 1 FROM staff_assignments a LEFT JOIN school_classes sc ON sc.id=a.class_id AND sc.school_id=a.school_id
-                LEFT JOIN school_sections ss ON ss.id=sc.section_id AND ss.school_id=sc.school_id
-                WHERE a.school_id=:sid AND a.staff_id=:eid AND a.end_date IS NULL
-                  AND ((a.scope_type='SECTION' AND upper(a.scope_value)=ANY(:secs)) OR (a.scope_type='CLASS' AND (upper(a.scope_value)=ANY(:cls) OR upper(ss.code)=ANY(:secs)))) LIMIT 1""",
-    'assignment': """SELECT 1 FROM staff_assignments a LEFT JOIN school_classes sc ON sc.id=a.class_id AND sc.school_id=a.school_id
-                LEFT JOIN school_sections ss ON ss.id=sc.section_id AND ss.school_id=sc.school_id
-                WHERE a.school_id=:sid AND a.id=:eid
-                  AND ((a.scope_type='SECTION' AND upper(a.scope_value)=ANY(:secs)) OR (a.scope_type='CLASS' AND (upper(a.scope_value)=ANY(:cls) OR upper(ss.code)=ANY(:secs)))) LIMIT 1""",
-}
 
 
 def _entity_visible(conn, actor: ActorContext, entity_type: str, entity_id: UUID) -> bool:
@@ -101,13 +81,13 @@ def _entity_visible(conn, actor: ActorContext, entity_type: str, entity_id: UUID
     scopes = actor.scopes_for('audit.entity.history.read')
     if not scopes or any(t == 'SCHOOL' for t, _ in scopes):   # no scope row = whole school (server-wide doctrine)
         return True
-    if kind not in _SCOPED_SQL:
+    if kind not in SCOPED_KINDS:
         return False                                   # school-level records are not section data
     secs = sorted({str(v).upper() for t, v in scopes if t == 'SECTION' and v})
     cls = sorted({str(v).upper() for t, v in scopes if t == 'CLASS' and v})
     if not secs and not cls:
         return False
-    return conn.execute(text(_SCOPED_SQL[kind]), {'sid': str(actor.school_id), 'eid': str(entity_id), 'secs': secs, 'cls': cls}).first() is not None
+    return PostgresAuditReadDesk(conn).run_entity_visible({'sid': str(actor.school_id), 'eid': str(entity_id), 'secs': secs, 'cls': cls}, kind=kind) is not None
 
 
 @router.get('/entities/{entity_type}/{entity_id}')
@@ -116,5 +96,5 @@ def entity_history(entity_type:str,entity_id:UUID,actor:ActorContext=Depends(req
     with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as c:
         if not _entity_visible(c, actor, entity_type, entity_id):
             raise HTTPException(404, 'Historique introuvable pour cet élément')
-        rows=c.execute(text('SELECT e.id,e.occurred_at,e.actor_user_id,e.action,e.source,e.result,e.old_json,e.new_json,e.reason,e.correlation_id FROM audit_events e WHERE e.school_id=:sid AND e.entity_type=:et AND e.entity_id=:eid ORDER BY e.occurred_at DESC LIMIT 300'),{'sid':str(actor.school_id),'et':entity_type,'eid':str(entity_id)}).all()
+        rows=PostgresAuditReadDesk(c).select_audit_events({'sid':str(actor.school_id),'et':entity_type,'eid':str(entity_id)})
     return {'items':_actor_names(services,actor.school_id,[dict(r._mapping) for r in rows])}

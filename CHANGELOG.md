@@ -16,6 +16,91 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.25.28] — 2026-12-22
+
+### Modifié
+- **Plus aucune requête SQL dans les routes ni dans la couche application** : alertes et supervision, audit de l'école,
+  communications (envois, portefeuille SMS, retours des opérateurs), centre d'import, notifications, centre de
+  notifications, journal d'audit et santé de la plateforme, modules de l'école, synchronisation et visibilité passent par
+  des adaptateurs. Le garde-fou d'architecture tombe à 0 requête SQL hors des adaptateurs. Même comportement.
+- Tests de contrat : l'aide `tests/_adapter_calls.py` ajoute aussi les constantes SQL qu'utilise une méthode appelée.
+
+## [1.25.27] — 2026-12-22
+
+### Modifié
+- **Plateforme, équipe plateforme, intendance et abonnements, rangement** : console de la plateforme, tableau de bord,
+  annuaires des écoles et des utilisateurs, équipe et rôles de la plateforme, intendance (stock, biens, inventaires),
+  abonnements, factures, paiements et retours du paiement mobile passent par des adaptateurs. Plus aucune requête SQL
+  dans les routes ni dans la couche application de ces quatre modules. Même comportement.
+- Tests de contrat : une vérification sur une route (« cette route verrouille la ligne ») regarde la route et les seules
+  méthodes d'adaptateur qu'elle appelle (`tests/_adapter_calls.py`), jamais l'adaptateur entier.
+
+## [1.25.26] — 2026-12-22
+
+### Modifié
+- **Accès et identité, rangement** : rôles, membres, affectations, demandes de validation, politiques de l'école,
+  connexion, sessions, mots de passe, liens de compte, double vérification de la plateforme et photos de profil passent
+  par des adaptateurs. Plus aucune requête SQL dans les routes ni dans la couche application de ces deux modules.
+  Même comportement.
+
+## [1.25.25] — 2026-12-22
+
+### Modifié
+- **Pédagogie, rangement terminé** : calendrier, délibérations, proclamations, résultats, reprise des cotes, E13,
+  bulletins, chargement du référentiel, assistant, relances, changement de classe et documents passent par des
+  adaptateurs. Il ne reste plus aucune requête SQL dans les routes ni dans la couche application de la pédagogie.
+  Même comportement.
+
+## [1.25.24] — 2026-12-22
+
+### Modifié
+- **Pédagogie, rangement (référentiel et liens de classes)** : le référentiel national, les liens « classe de l'école →
+  classe officielle » et l'acceptation des suggestions passent par un adaptateur ; la route ne contient plus de SQL.
+  Même comportement.
+
+## [1.25.23] — 2026-12-22
+
+### Modifié
+- **Pédagogie, rangement (enseignants)** : la liste des enseignants, les cours attribués, les titulaires, « mes cours » et le
+  barème de conduite passent par un adaptateur ; la route ne contient plus de SQL. Même comportement.
+
+## [1.25.22] — 2026-12-22
+
+### Modifié
+- **Pédagogie, rangement (conduite)** : le barème, les faits signalés (seul ou en groupe), leur annulation, les ajustements,
+  la semaine du directeur de discipline et l'alerte d'un fait grave passent par un adaptateur ; la route ne contient plus
+  de SQL. Même comportement.
+
+## [1.25.21] — 2026-12-21
+
+### Modifié
+- **Pédagogie, rangement (cotes)** : la saisie des cotes, le collage d'une colonne, le suivi de la direction et la fiche
+  des points passent par un adaptateur ; la route ne contient plus de SQL. Même comportement.
+
+## [1.25.20] — 2026-12-21
+
+### Modifié
+- **Pédagogie, rangement (programmes)** : adoption du programme officiel, brouillons, lignes, ordre, validation et recherche
+  de cours passent par un adaptateur ; la route ne contient plus de SQL. Même comportement.
+
+## [1.25.19] — 2026-12-21
+
+### Modifié
+- **Pédagogie, rangement (nouveau bulletin de l’État)** : brouillon, lignes, conversion des cotes, programme remplacé et
+  bulletins signalés par les autres écoles passent par un adaptateur ; la route ne contient plus de SQL. Même comportement.
+
+## [1.25.18] — 2026-12-21
+
+### Modifié
+- **Documents, rangement** : modèle d’import, logo, archive des documents, historique, liens signés et en-tête des PDF
+  lisent et écrivent par un seul adaptateur ; la route et les services du module n’écrivent plus de SQL. Mêmes réponses, mêmes fichiers, mêmes droits.
+
+## [1.25.17] — 2026-12-21
+
+### Modifié
+- **Première installation, rangement** : la création du premier Manager Système est une commande (verrou d’abord, puis
+  vérifications, puis création) ; les requêtes vivent dans un adaptateur. Mêmes réponses et même verrou contre deux créations simultanées.
+
 ## [1.25.16] — 2026-12-22
 
 ### Sécurité

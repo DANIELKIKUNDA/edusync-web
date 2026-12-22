@@ -11,8 +11,8 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
-from sqlalchemy import text
 
+from edusync.adapters.postgres_pedagogy_bulletins import PostgresBulletinsDesk
 from edusync.adapters.exam_frame_read_model import PostgresExamFrameReader
 from edusync.bootstrap.dependencies import get_services, require_school_actor
 from edusync.bootstrap.services import AppServices
@@ -34,17 +34,12 @@ def _tx(services: AppServices, actor: ActorContext):
 
 def _conduct(conn, school_id, year_id, class_id, periods: list[str]) -> dict[str, dict[str, int]]:
     """Points of the computed conduct (points licence, lot 3a) per pupil and simple period (pupils with a fact or an adjustment)."""
-    s = conn.execute(text("SELECT late_rule_code,late_threshold,late_penalty,alert_below FROM pedagogy_conduct_settings WHERE school_id=:s"),
-                     {"s": str(school_id)}).mappings().first()
+    s = PostgresBulletinsDesk(conn).conduct_settings({"s": str(school_id)})
     settings = dict(s) if s else dict(cd.DEFAULT_SETTINGS)
     facts: dict[tuple[str, str], list[dict]] = {}
-    for f in conn.execute(text("""SELECT f.student_id,f.period_code,f.rule_code,f.points FROM pedagogy_conduct_facts f
-            JOIN enrollments e ON e.student_id=f.student_id AND e.academic_year_id=f.academic_year_id AND e.class_id=:c
-            WHERE f.school_id=:s AND f.academic_year_id=:y AND f.cancelled_at IS NULL AND f.period_code = ANY(:p)"""),
-            {"s": str(school_id), "y": str(year_id), "c": str(class_id), "p": periods}).mappings():
+    for f in PostgresBulletinsDesk(conn).conduct_facts({"s": str(school_id), "y": str(year_id), "c": str(class_id), "p": periods}):
         facts.setdefault((str(f["student_id"]), f["period_code"]), []).append({"code": f["rule_code"], "points": f["points"]})
-    adjust = {(str(r[0]), r[1]): int(r[2]) for r in conn.execute(text("""SELECT student_id,period_code,sum(points) FROM pedagogy_conduct_adjustments
-        WHERE school_id=:s AND academic_year_id=:y AND period_code = ANY(:p) GROUP BY 1,2"""), {"s": str(school_id), "y": str(year_id), "p": periods})}
+    adjust = {(str(r[0]), r[1]): int(r[2]) for r in PostgresBulletinsDesk(conn).conduct_adjustments({"s": str(school_id), "y": str(year_id), "p": periods})}
     out: dict[str, dict[str, str]] = {}
     sids = {k[0] for k in facts} | {k[0] for k in adjust}
     for sid in sids:
@@ -54,12 +49,10 @@ def _conduct(conn, school_id, year_id, class_id, periods: list[str]) -> dict[str
 
 
 def _identity(conn, school_id, class_id, year_id) -> tuple[bp.SchoolHeader, dict[str, dict]]:
-    sch = conn.execute(text("SELECT name,city,commune,educational_province,mineduc_code FROM schools WHERE id=:s"), {"s": str(school_id)}).mappings().first()
+    sch = PostgresBulletinsDesk(conn).school_identity({"s": str(school_id)})
     school = bp.SchoolHeader(name=sch["name"] or "", city=sch["city"] or "", commune=sch["commune"] or "",
                              educational_province=sch["educational_province"] or "", code=sch["mineduc_code"] or "") if sch else bp.SchoolHeader()
-    pupils = {str(r["id"]): dict(r) for r in conn.execute(text("""SELECT st.id,st.birth_place,st.birth_date,st.mineduc_id,st.permanent_number
-        FROM enrollments e JOIN students st ON st.id=e.student_id WHERE e.school_id=:s AND e.class_id=:c AND e.academic_year_id=:y"""),
-        {"s": str(school_id), "c": str(class_id), "y": str(year_id)}).mappings()}
+    pupils = {str(r["id"]): dict(r) for r in PostgresBulletinsDesk(conn).pupil_identities({"s": str(school_id), "c": str(class_id), "y": str(year_id)})}
     return school, pupils
 
 
@@ -68,8 +61,7 @@ def _official(conn, ref: str | None) -> dict[str, tuple[list[int], bool]]:
     from edusync.modules.pedagogy.domain.referential import CURRENT_VERSION
     return {r["course_code"]: ([int(r[k]) for k in ("max_p1", "max_p2", "max_ex1", "max_p3", "max_p4", "max_ex2", "max_p5", "max_p6", "max_ex3")],
                                bool(r["has_exam"]))
-            for r in conn.execute(text("""SELECT course_code,has_exam,max_p1,max_p2,max_ex1,max_p3,max_p4,max_ex2,max_p5,max_p6,max_ex3
-                FROM ref_programme_lines WHERE class_code=:c AND version_code=:v"""), {"c": ref or "", "v": CURRENT_VERSION}).mappings()}
+            for r in PostgresBulletinsDesk(conn).national_lines({"c": ref or "", "v": CURRENT_VERSION})}
 
 
 def _column_conduct(structure: str, printable: tuple[str, ...], points: dict[str, int]) -> dict[str, str]:
@@ -111,7 +103,6 @@ def availability(class_id: UUID, actor: ActorContext = Depends(require_school_ac
 
 
 # the deliberations validated for the class (owner 2026-11-28): the bulletin says passe / double / repêchage en …
-SQL_DELIBERATED = """SELECT round, proposals FROM pedagogy_deliberations WHERE school_id=:s AND class_id=:c AND status='APPLIED'"""
 
 
 @router.get("/bulletins/class.pdf")
@@ -129,7 +120,7 @@ def class_bulletins(class_id: UUID, student_id: UUID | None = Query(default=None
         school, ident = _identity(conn, actor.school_id, class_id, year["id"])
         official = _official(conn, cls["ref_class_code"])
         rounds = {r["round"]: {p["student_id"]: p for p in r["proposals"]}
-                  for r in conn.execute(text(SQL_DELIBERATED), {"s": str(actor.school_id), "c": str(class_id)}).mappings()}
+                  for r in PostgresBulletinsDesk(conn).deliberated_rounds({"s": str(actor.school_id), "c": str(class_id)})}
         exam = read_exam_frame(ExamFrameQuery(actor.school_id, year["id"], class_id), PostgresExamFrameReader(conn))
     results = {col: {r.student_id: r for r in rs.class_results(data["lines"], structure, col, data["pupils"], data["marks"])}
                for col in printable}

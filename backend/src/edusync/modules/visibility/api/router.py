@@ -11,8 +11,8 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
-from sqlalchemy import text
 
+from edusync.adapters.postgres_visibility import PostgresVisibilityDesk
 from edusync.adapters.postgres_repositories import PostgresAuditRepository
 from edusync.bootstrap.dependencies import get_services, require_school_actor
 from edusync.bootstrap.services import AppServices
@@ -66,9 +66,7 @@ def put_policy(body: PolicyIn, actor: ActorContext = Depends(require_school_acto
     with _tx(services, actor) as conn:
         before = vp.chosen_levels(conn, actor.school_id)
         for audience, level in wanted.items():
-            conn.execute(text("""INSERT INTO school_visibility_policies(school_id,audience,level,updated_by_user_id) VALUES(:s,:a,:l,:u)
-                ON CONFLICT (school_id,audience) DO UPDATE SET level=EXCLUDED.level, updated_by_user_id=EXCLUDED.updated_by_user_id, updated_at=now()"""),
-                {"s": str(actor.school_id), "a": audience, "l": level, "u": str(actor.user_id)})
+            PostgresVisibilityDesk(conn).insert_school_visibility_policies({"s": str(actor.school_id), "a": audience, "l": level, "u": str(actor.user_id)})
         PostgresAuditRepository(conn).append(AuditRecord(action="SCHOOL_VISIBILITY_POLICY_CHANGED", entity_type="SchoolVisibilityPolicy",
             entity_id=actor.school_id, actor_user_id=actor.user_id, school_id=actor.school_id, source=actor.source, reason=body.template,
             old_data=before, new_data=wanted, correlation_id=uuid4()))
@@ -84,20 +82,11 @@ def my_classes(actor: ActorContext = Depends(require_school_actor), services: Ap
         ids = vp.titular_classes(conn, actor.school_id, actor.membership_id)
         if not ids:
             return {"items": []}
-        year = conn.execute(text("SELECT id FROM academic_years WHERE school_id=:s AND status='ACTIVE' ORDER BY start_date DESC LIMIT 1"),
-                            {"s": str(actor.school_id)}).scalar()
+        year = PostgresVisibilityDesk(conn).select_academic_years({"s": str(actor.school_id)})
         if year is None:
             return {"items": []}
         repo = PostgresEffectifsRepository(conn)
-        rows = conn.execute(text(repo._base_flags_cte("e.class_id = ANY(CAST(:ids AS uuid[]))") + """
-            SELECT b.class_id, min(b.class_label) label, min(b.section_label) section_label,
-              count(*) FILTER (WHERE NOT abandoned AND NOT transferred)::int active,
-              count(*) FILTER (WHERE NOT abandoned AND NOT transferred AND gender='F')::int active_f,
-              count(*) FILTER (WHERE NOT abandoned AND NOT transferred AND gender='M')::int active_m,
-              count(*) FILTER (WHERE abandoned)::int abandoned, count(*) FILTER (WHERE transferred)::int transferred,
-              count(*) FILTER (WHERE e2.enrolled_on >= date_trunc('month', CURRENT_DATE))::int arrived_this_month
-            FROM base b JOIN enrollments e2 ON e2.id=b.enrollment_id GROUP BY b.class_id ORDER BY min(b.section_label), min(b.class_label)"""),
-            {"sid": str(actor.school_id), "yid": str(year), "ids": ids}).mappings().all()
+        rows = PostgresVisibilityDesk(conn).select_base({"sid": str(actor.school_id), "yid": str(year), "ids": ids}, repo=repo)
     return {"items": [{**dict(r), "class_id": str(r["class_id"])} for r in rows]}
 
 
@@ -107,8 +96,7 @@ def standing_classes(actor: ActorContext = Depends(require_school_actor), servic
         allowed = vp.standing_classes(conn, actor.school_id, actor.user_id, actor.membership_id)
         if not allowed:
             return {"items": []}
-        rows = conn.execute(text("""SELECT c.id,c.label,s.label AS section_label FROM school_classes c JOIN school_sections s ON s.id=c.section_id
-            WHERE c.school_id=:s AND c.id = ANY(:ids) ORDER BY s.label, c.label"""), {"s": str(actor.school_id), "ids": list(allowed)}).mappings().all()
+        rows = PostgresVisibilityDesk(conn).select_school_classes({"s": str(actor.school_id), "ids": list(allowed)})
     return {"items": [{"class_id": str(r["id"]), "label": r["label"], "section_label": r["section_label"], "level": allowed[str(r["id"])]} for r in rows]}
 
 

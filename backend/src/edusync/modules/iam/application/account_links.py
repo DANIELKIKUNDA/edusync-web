@@ -15,14 +15,15 @@ import secrets
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
-from sqlalchemy import text
 
+from edusync.adapters.postgres_account_links import PostgresAccountLinkDesk
 from edusync.modules.communications.application.messaging import Recipient, request_message
 from edusync.shared.messaging.factory import channel_status
 from edusync.shared.messaging.sealing import DELIVERY_SECRET, cipher
 
 INVITATION = "INVITATION"
 PASSWORD_RESET = "PASSWORD_RESET"
+
 NEUTRAL_REFUSAL = "Lien invalide ou expiré : demandez-en un nouveau."
 
 
@@ -46,12 +47,9 @@ def link(cfg, purpose: str, raw: str) -> str:
 def issue(conn, cfg, *, user_id: UUID, purpose: str, school_id: UUID | None = None, membership_id: UUID | None = None,
           created_by: UUID | None = None) -> str:
     """New single-use token (returned once, never stored in clear); previous open links of this purpose are revoked."""
-    conn.execute(text("""UPDATE account_tokens SET revoked_at=now(), revoked_reason='SUPERSEDED'
-        WHERE user_id=:u AND purpose=:p AND used_at IS NULL AND revoked_at IS NULL"""), {"u": str(user_id), "p": purpose})
+    PostgresAccountLinkDesk(conn).revoke_previous_tokens({"u": str(user_id), "p": purpose})
     raw = secrets.token_urlsafe(32)
-    conn.execute(text("""INSERT INTO account_tokens(user_id, purpose, token_hash, school_id, membership_id, created_by, expires_at)
-        VALUES (:u, :p, :h, :s, :m, :by, :exp)"""),
-        {"u": str(user_id), "p": purpose, "h": _hash(raw), "s": str(school_id) if school_id else None,
+    PostgresAccountLinkDesk(conn).create_token({"u": str(user_id), "p": purpose, "h": _hash(raw), "s": str(school_id) if school_id else None,
          "m": str(membership_id) if membership_id else None, "by": str(created_by) if created_by else None,
          "exp": datetime.now(timezone.utc) + _ttl(cfg, purpose)})
     return raw
@@ -60,10 +58,7 @@ def issue(conn, cfg, *, user_id: UUID, purpose: str, school_id: UUID | None = No
 def peek(conn, purpose: str, raw: str) -> dict | None:
     if not raw or len(raw) > 200:
         return None
-    row = conn.execute(text("""SELECT t.id, t.user_id, t.school_id, t.membership_id, u.full_name, u.email, u.active, s.name AS school_name
-        FROM account_tokens t JOIN users u ON u.id=t.user_id LEFT JOIN schools s ON s.id=t.school_id
-        WHERE t.token_hash=:h AND t.purpose=:p AND t.used_at IS NULL AND t.revoked_at IS NULL AND t.expires_at>now()"""),
-        {"h": _hash(raw), "p": purpose}).mappings().first()
+    row = PostgresAccountLinkDesk(conn).token_details({"h": _hash(raw), "p": purpose})
     return dict(row) if row and row["active"] else None
 
 
@@ -71,18 +66,15 @@ def consume(conn, purpose: str, raw: str) -> dict | None:
     """Marks the token used under row lock and returns it, or None (expired, used, revoked, unknown): replay-proof."""
     if not raw or len(raw) > 200:
         return None
-    row = conn.execute(text("""SELECT t.id, t.user_id, t.school_id, t.membership_id FROM account_tokens t JOIN users u ON u.id=t.user_id
-        WHERE t.token_hash=:h AND t.purpose=:p AND t.used_at IS NULL AND t.revoked_at IS NULL AND t.expires_at>now() AND u.active
-        FOR UPDATE OF t"""), {"h": _hash(raw), "p": purpose}).mappings().first()
+    row = PostgresAccountLinkDesk(conn).usable_token({"h": _hash(raw), "p": purpose})
     if not row:
         return None
-    conn.execute(text("UPDATE account_tokens SET used_at=now() WHERE id=:id"), {"id": str(row["id"])})
+    PostgresAccountLinkDesk(conn).use_token({"id": str(row["id"])})
     return dict(row)
 
 
 def revoke_open(conn, user_id: UUID, purpose: str, reason: str) -> int:
-    return conn.execute(text("""UPDATE account_tokens SET revoked_at=now(), revoked_reason=:r
-        WHERE user_id=:u AND purpose=:p AND used_at IS NULL AND revoked_at IS NULL"""), {"u": str(user_id), "p": purpose, "r": reason}).rowcount
+    return PostgresAccountLinkDesk(conn).revoke_tokens({"u": str(user_id), "p": purpose, "r": reason})
 
 
 def send_link_email(conn, cfg, *, user_id: UUID, email: str, full_name: str | None, purpose: str, raw: str,
@@ -101,7 +93,7 @@ def security_alert(conn, cfg, *, user_id: UUID, text_: str, subject: str = "Aler
     """Security e-mail (password changed...) when e-mail is available and the account has an address. Never blocks."""
     if not email_available(cfg):
         return None
-    user = conn.execute(text("SELECT email, full_name FROM users WHERE id=:u AND active"), {"u": str(user_id)}).mappings().first()
+    user = PostgresAccountLinkDesk(conn).active_user_identity({"u": str(user_id)})
     if not user or not user["email"]:
         return None
     out = request_message(conn, school_id=None, kind="ACCOUNT", channels=["EMAIL"], body=text_, subject=subject,

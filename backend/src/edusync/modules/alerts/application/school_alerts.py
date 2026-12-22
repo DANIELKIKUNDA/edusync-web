@@ -16,8 +16,7 @@ import logging
 from decimal import Decimal
 from uuid import NAMESPACE_URL, UUID, uuid5
 
-from sqlalchemy import text
-from edusync.adapters.charge_balance import still_owed
+from edusync.adapters.postgres_school_alerts import PostgresSchoolAlertsDesk
 
 log = logging.getLogger("edusync.alerts")
 
@@ -42,16 +41,7 @@ def money_text(amount, currency: str) -> str:
 
 def recipients(conn, school_id: UUID, audience: str, *, section_code: str | None = None, exclude: tuple = ()) -> list[dict]:
     caps = list(AUDIENCES[audience])
-    rows = conn.execute(text("""
-        SELECT DISTINCT a.user_id
-          FROM rbac_assignments a
-          JOIN rbac_role_capabilities rc ON rc.role_id=a.role_id AND rc.capability_code = ANY(CAST(:caps AS text[]))
-          JOIN school_memberships m ON m.id=a.membership_id AND m.school_id=a.school_id AND m.active
-         WHERE a.school_id=:s AND a.active AND a.valid_from<=now() AND (a.valid_until IS NULL OR a.valid_until>now())
-           AND (CAST(:sec AS text) IS NULL
-                OR NOT EXISTS (SELECT 1 FROM rbac_assignment_scopes x WHERE x.assignment_id=a.id AND x.scope_type='SECTION')
-                OR EXISTS (SELECT 1 FROM rbac_assignment_scopes x WHERE x.assignment_id=a.id AND x.scope_type='SECTION' AND upper(x.scope_value)=upper(:sec)))
-    """), {"caps": caps, "s": str(school_id), "sec": section_code}).mappings().all()
+    rows = PostgresSchoolAlertsDesk(conn).select_rbac_assignments({"caps": caps, "s": str(school_id), "sec": section_code})
     # users is readable by the tenant role only for the caller's own row: names / addresses come from the platform role.
     skip = {str(x) for x in exclude if x}
     return [{"user_id": r["user_id"], "email": None, "name": None} for r in rows if str(r["user_id"]) not in skip]
@@ -60,17 +50,7 @@ def recipients(conn, school_id: UUID, audience: str, *, section_code: str | None
 def capability_recipients(conn, school_id: UUID, capability: str, *, scope_type: str | None = None,
                           scope_value: str | None = None, exclude: tuple = ()) -> list[dict]:
     """Resolve an alert audience from capability and delegated RBAC scope, never from a hard-coded role name."""
-    rows = conn.execute(text("""
-        SELECT DISTINCT a.user_id
-          FROM rbac_assignments a
-          JOIN rbac_role_capabilities rc ON rc.role_id=a.role_id AND rc.capability_code=:cap
-          JOIN school_memberships m ON m.id=a.membership_id AND m.school_id=a.school_id AND m.active
-         WHERE a.school_id=:s AND a.active AND a.valid_from<=now() AND (a.valid_until IS NULL OR a.valid_until>now())
-           AND (CAST(:st AS text) IS NULL OR CAST(:sv AS text) IS NULL
-                OR NOT EXISTS (SELECT 1 FROM rbac_assignment_scopes x WHERE x.assignment_id=a.id AND x.scope_type=:st)
-                OR EXISTS (SELECT 1 FROM rbac_assignment_scopes x WHERE x.assignment_id=a.id AND x.scope_type=:st
-                           AND upper(x.scope_value)=upper(:sv)))
-    """), {"cap": capability, "s": str(school_id), "st": scope_type, "sv": scope_value}).mappings().all()
+    rows = PostgresSchoolAlertsDesk(conn).select_rbac_assignments_2({"cap": capability, "s": str(school_id), "st": scope_type, "sv": scope_value})
     skip = {str(x) for x in exclude if x}
     return [{"user_id": r["user_id"], "email": None, "name": None} for r in rows if str(r["user_id"]) not in skip]
 
@@ -80,8 +60,7 @@ def _identities(services, user_ids: list) -> dict[str, tuple[str | None, str | N
         return {}
     try:
         with services.platform_db.platform_transaction() as pc:
-            return {str(r[0]): (r[1], r[2]) for r in pc.execute(text("""SELECT id, email, nullif(trim(full_name),'') FROM users
-                WHERE id = ANY(CAST(:ids AS uuid[])) AND active"""), {"ids": [str(u) for u in user_ids]}).all()}
+            return {str(r[0]): (r[1], r[2]) for r in PostgresSchoolAlertsDesk(pc).select_users({"ids": [str(u) for u in user_ids]})}
     except Exception:
         log.exception("alert recipients: identities unavailable")
         return {}
@@ -101,12 +80,10 @@ def school_alert(conn, *, school_id: UUID, audience: str, title: str, body: str,
                 return 0
             fresh = []
             for p in people:
-                done = conn.execute(text("""SELECT 1 FROM notifications WHERE school_id=:s AND user_id=:u AND category=:c AND title=:t AND body=:b
-                    AND created_at > now() - interval '1 day' LIMIT 1"""), {"s": str(school_id), "u": str(p["user_id"]), "c": category, "t": title[:180], "b": body[:2000]}).first()
+                done = PostgresSchoolAlertsDesk(conn).select_notifications({"s": str(school_id), "u": str(p["user_id"]), "c": category, "t": title[:180], "b": body[:2000]})
                 if done:
                     continue
-                conn.execute(text("""INSERT INTO notifications(school_id,user_id,category,severity,title,body,link_path)
-                    VALUES(:s,:u,:c,:sev,:t,:b,:l)"""), {"s": str(school_id), "u": str(p["user_id"]), "c": category, "sev": severity,
+                PostgresSchoolAlertsDesk(conn).insert_notifications({"s": str(school_id), "u": str(p["user_id"]), "c": category, "sev": severity,
                                                          "t": title[:180], "b": body[:2000], "l": link_path})
                 fresh.append(p)
             if fresh:
@@ -142,12 +119,9 @@ def capability_alert(conn, *, school_id: UUID, required_capability: str, title: 
                                            scope_value=scope_value, exclude=exclude_user_ids)
             fresh = []
             for p in people:
-                done = conn.execute(text("""SELECT 1 FROM notifications WHERE school_id=:s AND user_id=:u AND category=:c
-                    AND title=:t AND created_at>now()-interval '20 hours' LIMIT 1"""),
-                    {"s": str(school_id), "u": str(p["user_id"]), "c": category, "t": title[:180]}).first()
+                done = PostgresSchoolAlertsDesk(conn).select_notifications_2({"s": str(school_id), "u": str(p["user_id"]), "c": category, "t": title[:180]})
                 if done: continue
-                conn.execute(text("""INSERT INTO notifications(school_id,user_id,category,severity,title,body,link_path)
-                    VALUES(:s,:u,:c,:sev,:t,:b,:l)"""), {"s": str(school_id), "u": str(p["user_id"]), "c": category,
+                PostgresSchoolAlertsDesk(conn).insert_notifications({"s": str(school_id), "u": str(p["user_id"]), "c": category,
                     "sev": severity, "t": title[:180], "b": body[:2000], "l": link_path})
                 fresh.append(p)
             if fresh:
@@ -174,16 +148,10 @@ def cash_session_closed(conn, *, services=None, school_id: UUID, session: dict, 
         v = part.get("variance")
         if v is not None and Decimal(str(v)) != 0:
             variance.append(f"{'manque' if Decimal(str(v)) < 0 else 'excédent'} de {money_text(abs(Decimal(str(v))), cur)}")
-    n = conn.execute(text("SELECT count(*) FROM finance_payments WHERE school_id=:s AND cash_session_id=:cs"),
-                     {"s": str(school_id), "cs": str(session["id"])}).scalar_one()
+    n = PostgresSchoolAlertsDesk(conn).count_finance_payments({"s": str(school_id), "cs": str(session["id"])})
     body = f"{cashier_name} a clôturé sa caisse : {', '.join(lines) or 'aucun encaissement'} · {n} reçu{'s' if n > 1 else ''}."
     # Owner 2026-11-30: the leaders read the split by fee type (minerval, frais de pratique, frais connexes…) in the alert.
-    split = conn.execute(text("""SELECT p.currency, COALESCE(ft.label, fc.label) AS fee, sum(a.amount) AS amount
-          FROM finance_payments p JOIN finance_payment_allocations a ON a.payment_id=p.id JOIN finance_charges fc ON fc.id=a.charge_id
-          LEFT JOIN fee_types ft ON ft.id=fc.fee_type_id
-         WHERE p.school_id=:s AND p.cash_session_id=:cs AND NOT EXISTS (SELECT 1 FROM finance_payment_reversals r WHERE r.payment_id=p.id)
-         GROUP BY p.currency, COALESCE(ft.label, fc.label) ORDER BY p.currency, sum(a.amount) DESC LIMIT 6"""),
-        {"s": str(school_id), "cs": str(session["id"])}).mappings().all()
+    split = PostgresSchoolAlertsDesk(conn).select_finance_payments({"s": str(school_id), "cs": str(session["id"])})
     if split:
         body += " Dont " + ", ".join(f"{r['fee']} {money_text(r['amount'], r['currency'])}" for r in split) + "."
     if variance:
@@ -197,9 +165,7 @@ def cash_day_closed(conn, *, services=None, school_id: UUID, report: dict, actor
     # day_report totals: [{currency, entries, outflows, net}]
     parts = [f"{money_text(t['entries'], t['currency'])} encaissés (net {money_text(t['net'], t['currency'])})"
              for t in (report.get("totals") or []) if Decimal(str(t.get("entries") or 0))]
-    arrears = conn.execute(text(f"""SELECT count(*) FROM (SELECT fc.enrollment_id FROM finance_charges fc JOIN enrollments e ON e.id=fc.enrollment_id
-        WHERE fc.school_id=:s AND fc.status='ACTIVE' AND fc.periodicity='MONTHLY' AND fc.due_date < CURRENT_DATE AND {still_owed('fc')} > 0
-          AND e.status='VALIDATED' GROUP BY fc.enrollment_id HAVING count(*) >= 3) x"""), {"s": str(school_id)}).scalar_one()
+    arrears = PostgresSchoolAlertsDesk(conn).count_finance_charges({"s": str(school_id)})
     body = f"Journée de caisse du {report.get('day')} clôturée : {', '.join(parts) or 'aucun encaissement'}."
     if arrears:
         body += f" {arrears} élève{'s ont' if arrears > 1 else ' a'} au moins 3 mois de retard de paiement (voir Recouvrement)."
@@ -217,11 +183,7 @@ def payment_reversed(conn, *, services=None, school_id: UUID, receipt: str | Non
 
 
 def student_left(conn, *, services=None, school_id: UUID, student_id: UUID, event: str, reason: str | None, actor_user_id: UUID) -> int:
-    s = conn.execute(text("""SELECT trim(concat_ws(' ',s.last_name,s.middle_name,s.first_name)) AS name, c.label AS class_label, sec.code AS section
-          FROM students s LEFT JOIN enrollments e ON e.student_id=s.id AND e.school_id=s.school_id
-          LEFT JOIN academic_years y ON y.id=e.academic_year_id AND y.status='ACTIVE'
-          LEFT JOIN school_classes c ON c.id=e.class_id LEFT JOIN school_sections sec ON sec.id=c.section_id
-         WHERE s.school_id=:s AND s.id=:id ORDER BY (y.id IS NULL), e.created_at DESC LIMIT 1"""), {"s": str(school_id), "id": str(student_id)}).mappings().first()
+    s = PostgresSchoolAlertsDesk(conn).select_students({"s": str(school_id), "id": str(student_id)})
     if not s:
         return 0
     word = {"ABANDON": "Abandon", "TRANSFER": "Transfert vers une autre école", "SUSPEND": "Suspension"}.get(event)

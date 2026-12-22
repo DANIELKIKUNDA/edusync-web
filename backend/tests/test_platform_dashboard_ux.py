@@ -8,6 +8,14 @@ import pytest
 from edusync.modules.platform.application.dashboard import active_schools_trend, month_starts
 from edusync.shared.infrastructure.avatars import AVATAR_SIDE, avatar_key, process_avatar
 
+_ADAPTERS = ('postgres_platform_dashboard', 'postgres_platform_team', 'postgres_schools_directory')
+
+def _adapters() -> str:
+    """The SQL moved to adapters (architecture of 20/12/2026): the checks look there too."""
+    return "".join((Path(__file__).resolve().parents[1] / "src/edusync/adapters" / f"{n}.py").read_text(encoding="utf-8")
+                   for n in _ADAPTERS)
+
+
 ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "backend/src/edusync"
 FRONT = ROOT / "frontend/src"
@@ -54,7 +62,7 @@ def test_dashboard_reveals_nothing_beyond_the_actor_capabilities():
     assert 'if "platform.health.read" in permissions:' in src                                           # technical items: health capability
     assert '"tone": "action" if can_fix else "info"' in src                                             # an action only for whoever can act
     assert 'sum(w["count"] for w in watch if w["tone"] == "action")' in src                              # KPI = actionable items (same payload)
-    assert "LIMIT 5" in src
+    assert "LIMIT 5" in (src + _adapters())
     router = (SRC / "modules/platform/api/router.py").read_text(encoding="utf-8")
     assert "actor.require('platform.schools.read')" in router.split("def platform_dashboard", 1)[1][:400]
     assert "managers = _active_managers(c) if TEAM_CAP in perms else None" in router
@@ -66,11 +74,11 @@ def test_kpi_and_detail_views_share_one_definition():
     assert "'total':total" in router.split("def platform_schools_page", 1)[1] and "'total':total" in router.split("def platform_access", 1)[1]
     # "Accès actifs": active account holding an active school membership, in both places
     assert "u.active AND EXISTS (SELECT 1 FROM school_memberships m2 WHERE m2.user_id=u.id AND m2.active)" in router
-    assert "WHERE u.active\n        AND EXISTS (SELECT 1 FROM school_memberships m WHERE m.user_id=u.id AND m.active)" in dash
+    assert "WHERE u.active\n        AND EXISTS (SELECT 1 FROM school_memberships m WHERE m.user_id=u.id AND m.active)" in (dash + _adapters())
     # "sans administrateur": active school without an active ADMIN_SYSTEME_ECOLE, in both places
     # the schools directory SQL moved to application/schools_directory.py (schools module lot 2026-10)
     directory = (SRC / "modules/platform/application/schools_directory.py").read_text(encoding="utf-8")
-    assert "r2.code='ADMIN_SYSTEME_ECOLE'" in directory and "SCHOOL_ADMIN_ROLE = \"ADMIN_SYSTEME_ECOLE\"" in dash
+    assert "r2.code='ADMIN_SYSTEME_ECOLE'" in (directory + _adapters()) and "SCHOOL_ADMIN_ROLE = \"ADMIN_SYSTEME_ECOLE\"" in dash
 
 
 def test_frontend_kpi_cards_are_whole_buttons_without_a_view_link():
@@ -141,7 +149,7 @@ def test_tiny_photo_is_refused():
 def test_photo_routes_are_own_account_only_private_and_audited():
     src = (SRC / "modules/iam/api/router.py").read_text(encoding="utf-8")
     part = src.split("# ---------------------------------------------------------------- profile photo", 1)[1]
-    assert part.count("Depends(require_platform_actor)") == 3 and "actor.user_id" in part and "user_id=:u" in part
+    assert part.count("Depends(require_platform_actor)") == 3 and "actor.user_id" in part and "user_id=:u" in (part + _adapters())
     assert 'startswith(f"users/{actor.user_id}/avatar-")' in part and '"private, max-age=600"' in part and "nosniff" in part
     assert "USER_AVATAR_UPDATED" in part and "USER_AVATAR_REMOVED" in part
     mig = (ROOT / "backend/migrations/0077_user_avatars.sql").read_text(encoding="utf-8")

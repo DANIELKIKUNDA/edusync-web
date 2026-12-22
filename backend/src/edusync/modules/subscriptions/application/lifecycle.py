@@ -7,8 +7,8 @@ import time
 from datetime import date, timedelta
 from decimal import Decimal
 
-from sqlalchemy import text
 
+from edusync.adapters.postgres_subscription_lifecycle import PostgresSubscriptionLifecycleDesk
 from edusync.modules.subscriptions.domain.subscription import SubscriptionStatus
 
 log = logging.getLogger("edusync.subscriptions")
@@ -42,33 +42,24 @@ def run_once(services, *, today: date | None = None) -> dict:
     today = today or date.today()
     out = {"skipped": False, "subscriptions": 0, "invoices": 0, "payments_expired": 0, "transitions": []}
     with services.platform_db.platform_transaction() as conn:
-        if not conn.execute(text("SELECT pg_try_advisory_xact_lock(:key)"), {"key": LOCK_KEY}).scalar():
+        if not PostgresSubscriptionLifecycleDesk(conn).select_run_once({"key": LOCK_KEY}):
             out["skipped"] = True
             return out
-        invoices = conn.execute(text("""UPDATE saas_invoices SET status='OVERDUE',version=version+1,updated_at=now()
-            WHERE status='ISSUED' AND paid_total=0 AND due_at::date<:today RETURNING id"""), {"today": today}).all()
+        invoices = PostgresSubscriptionLifecycleDesk(conn).update_saas_invoices({"today": today})
         out["invoices"] = len(invoices)
-        expired = conn.execute(text("""UPDATE saas_payments SET status='EXPIRED',failure_code='TIMEOUT',
-            failure_message='Délai de confirmation dépassé',last_provider_update_at=now(),version=version+1,updated_at=now()
-            WHERE status IN ('CREATED','PENDING') AND expires_at IS NOT NULL AND expires_at<now() RETURNING id""")).all()
+        expired = PostgresSubscriptionLifecycleDesk(conn).update_saas_payments()
         out["payments_expired"] = len(expired)
-        rows = conn.execute(text("""SELECT id,school_id,status,current_period_end,grace_days,version
-            FROM saas_subscriptions WHERE status NOT IN ('CANCELLED','EXPIRED','SUSPENDED') FOR UPDATE""")).mappings().all()
+        rows = PostgresSubscriptionLifecycleDesk(conn).select_saas_subscriptions()
         out["subscriptions"] = len(rows)
         for row in rows:
             old = SubscriptionStatus(row["status"])
             target = expected_status(current=old, period_end=row["current_period_end"], grace_days=row["grace_days"], today=today)
             if target == old:
                 continue
-            conn.execute(text("""UPDATE saas_subscriptions SET status=:status,version=version+1,updated_at=now()
-                WHERE id=:id AND version=:version"""), {"status": target.value, "id": row["id"], "version": row["version"]})
+            PostgresSubscriptionLifecycleDesk(conn).update_saas_subscriptions({"status": target.value, "id": row["id"], "version": row["version"]})
             entitlement = "ACTIVE" if target in {SubscriptionStatus.ACTIVE, SubscriptionStatus.GRACE} else "SUSPENDED"
-            conn.execute(text("""UPDATE saas_entitlements SET status=:status,version=version+1,updated_at=now(),
-                reason=:reason WHERE subscription_id=:id AND status IN ('ACTIVE','SUSPENDED')"""),
-                {"status": entitlement, "reason": "Politique automatique d’échéance", "id": row["id"]})
-            conn.execute(text("""INSERT INTO saas_subscription_events(subscription_id,school_id,from_status,to_status,reason)
-                VALUES(:id,:school,:old,:new,'Politique automatique d’échéance')"""),
-                {"id": row["id"], "school": row["school_id"], "old": old.value, "new": target.value})
+            PostgresSubscriptionLifecycleDesk(conn).update_saas_entitlements({"status": entitlement, "reason": "Politique automatique d’échéance", "id": row["id"]})
+            PostgresSubscriptionLifecycleDesk(conn).insert_saas_subscription_events({"id": row["id"], "school": row["school_id"], "old": old.value, "new": target.value})
             out["transitions"].append({"subscription_id": str(row["id"]), "from": old.value, "to": target.value})
     return out
 

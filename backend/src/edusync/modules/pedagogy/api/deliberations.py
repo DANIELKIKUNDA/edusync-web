@@ -23,12 +23,11 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import text
 
-from edusync.adapters.charge_balance import still_owed
+from edusync.adapters.postgres_pedagogy_deliberations import PostgresDeliberationsDesk
 from edusync.bootstrap.dependencies import get_services, require_school_actor
 from edusync.bootstrap.services import AppServices
-from edusync.modules.pedagogy.api.proclamations import SQL_SECTION, _direction_of
+from edusync.modules.pedagogy.api.proclamations import _direction_of
 from edusync.modules.pedagogy.api.calendar import active_year
 from edusync.modules.pedagogy.api.results import class_data, load_class
 from edusync.modules.pedagogy.domain import deliberation as dl
@@ -38,45 +37,7 @@ from edusync.shared.application.context import ActorContext
 router = APIRouter(tags=["Pédagogie (V2) — délibérations"])
 DECISIONS = {"REUSSITE": "Réussite", "REPECHAGE": "Repêchage", "RATTRAPAGE": "Rattrapage", "ECHEC": "Échec", "NON_DELIBERE": "Non délibéré"}
 # pupils of the class with fees overdue (owner 2026-11-28: the financial rule only needs « has debts », no amount is shown)
-SQL_DEBTORS = ("""SELECT DISTINCT e.student_id FROM finance_charges fc JOIN enrollments e ON e.id=fc.enrollment_id
-    WHERE e.school_id=:s AND e.class_id=:c AND e.academic_year_id=:y AND fc.school_id=e.school_id AND fc.status='ACTIVE' AND coalesce(fc.due_date, CURRENT_DATE)<=CURRENT_DATE AND """
-               + still_owed("fc") + " > 0")
-SQL_CRITERIA = """SELECT scope,scope_key,deliberate_from,success,light_margin,max_light,financial_courses,updated_at FROM pedagogy_deliberation_criteria
-    WHERE school_id=:s AND academic_year_id=:y AND ((scope='SCHOOL' AND scope_key='') OR (scope='LEVEL' AND scope_key=:lvl)
-      OR (scope='CLASS' AND scope_key=:c))"""
-SQL_SAVE_CRITERIA = """INSERT INTO pedagogy_deliberation_criteria(school_id,academic_year_id,scope,scope_key,deliberate_from,success,light_margin,max_light,
-      financial_courses,updated_by)
-    VALUES(:s,:y,:scope,:key,:f,:sc,:lm,:ml,:fc,:m)
-    ON CONFLICT (school_id,academic_year_id,scope,scope_key) DO UPDATE SET deliberate_from=EXCLUDED.deliberate_from, success=EXCLUDED.success,
-      light_margin=EXCLUDED.light_margin, max_light=EXCLUDED.max_light, financial_courses=EXCLUDED.financial_courses,
-      updated_by=EXCLUDED.updated_by, updated_at=now()"""
-SQL_ACTIVE = """SELECT * FROM pedagogy_deliberations WHERE school_id=:s AND class_id=:c AND status='APPLIED' ORDER BY round"""
-SQL_ONE = """SELECT * FROM pedagogy_deliberations WHERE school_id=:s AND id=:i"""
-SQL_CELLS = """SELECT student_id,course_code,period_code,status,value,max_value FROM pedagogy_grades
-    WHERE school_id=:s AND class_id=:c AND academic_year_id=:y"""
-SQL_UPSERT = """INSERT INTO pedagogy_grades(school_id,academic_year_id,class_id,student_id,course_code,period_code,status,value,max_value,entered_by)
-    VALUES(:s,:y,:c,:st,:k,:p,:status,:v,:mx,:m)
-    ON CONFLICT (class_id,student_id,course_code,period_code) DO UPDATE
-      SET status=EXCLUDED.status, value=EXCLUDED.value, max_value=EXCLUDED.max_value, entered_by=EXCLUDED.entered_by, entered_at=now(),
-          version=pedagogy_grades.version+1
-    RETURNING id"""
-SQL_HISTORY = """INSERT INTO pedagogy_grade_history(school_id,grade_id,old_status,old_value,new_status,new_value,changed_by,source)
-    VALUES(:s,:g,:os,:ov,:ns,:nv,:m,'DELIBERATION')"""
-SQL_INSERT = """INSERT INTO pedagogy_deliberations(school_id,academic_year_id,class_id,round,criteria,proposals,previous,applied_by,applied_by_name)
-    VALUES(:s,:y,:c,:r,CAST(:crit AS jsonb),CAST(:props AS jsonb),CAST(:prev AS jsonb),:m,:who) RETURNING id,applied_at"""
-SQL_REP_MARKS = """SELECT student_id,course_code,percent,entered_at FROM pedagogy_repechage_marks WHERE school_id=:s AND class_id=:c AND academic_year_id=:y"""
-SQL_REP_SAVE = """INSERT INTO pedagogy_repechage_marks(school_id,academic_year_id,class_id,student_id,course_code,percent,entered_by)
-    VALUES(:s,:y,:c,:st,:k,:pc,:m)
-    ON CONFLICT (class_id,student_id,course_code) DO UPDATE SET percent=EXCLUDED.percent, entered_by=EXCLUDED.entered_by,
-      entered_at=now(), version=pedagogy_repechage_marks.version+1"""
-SQL_MY_COURSES = """SELECT course_code FROM pedagogy_teaching_assignments WHERE school_id=:s AND class_id=:c AND membership_id=:m"""
-SQL_MY_REPECHAGES = """SELECT d.class_id, c.label AS class_label, d.proposals, a.course_code
-    FROM pedagogy_deliberations d JOIN school_classes c ON c.id=d.class_id
-    JOIN pedagogy_teaching_assignments a ON a.class_id=d.class_id AND a.membership_id=:m
-    WHERE d.school_id=:s AND d.academic_year_id=:y AND d.round=1 AND d.status='APPLIED'
-      AND NOT EXISTS (SELECT 1 FROM pedagogy_deliberations d2 WHERE d2.class_id=d.class_id AND d2.round=2 AND d2.status='APPLIED')"""
 ENTER = "pedagogy.grades.enter"
-SQL_CANCEL = """UPDATE pedagogy_deliberations SET status='CANCELLED',cancelled_by=:m,cancelled_at=now() WHERE id=:i AND school_id=:s AND status='APPLIED'"""
 
 
 def _tx(services: AppServices, actor: ActorContext):
@@ -99,7 +60,7 @@ def repechage_allowed(ref_class: str, cycle: str | None) -> bool:
 
 
 def _criteria(conn, actor: ActorContext, year_id, class_id, level: str) -> tuple[dl.Criteria, str, list[dict]]:
-    rows = [dict(r) for r in conn.execute(text(SQL_CRITERIA), {"s": str(actor.school_id), "y": str(year_id), "lvl": level, "c": str(class_id)}).mappings()]
+    rows = [dict(r) for r in PostgresDeliberationsDesk(conn).criteria({"s": str(actor.school_id), "y": str(year_id), "lvl": level, "c": str(class_id)})]
     chosen = next((r for scope in ("CLASS", "LEVEL", "SCHOOL") for r in rows if r["scope"] == scope), None)
     if chosen is None:
         return dl.Criteria(), "DEFAULT", rows
@@ -116,8 +77,8 @@ def _context(conn, actor: ActorContext, class_id) -> dict:
     crit, source, rows = _criteria(conn, actor, data["year"]["id"], class_id, level)
     crit = dl.Criteria(crit.deliberate_from, crit.success, crit.light_margin, crit.max_light, repechage_allowed(cls["ref_class_code"] or "", cls["cycle"]),
                        crit.financial_courses)
-    debtors = {str(r[0]) for r in conn.execute(text(SQL_DEBTORS), {"s": str(actor.school_id), "c": str(class_id), "y": str(data["year"]["id"])})}
-    section = conn.execute(text(SQL_SECTION), {"c": str(class_id)}).scalar_one_or_none()
+    debtors = {str(r[0]) for r in PostgresDeliberationsDesk(conn).debtors({"s": str(actor.school_id), "c": str(class_id), "y": str(data["year"]["id"])})}
+    section = PostgresDeliberationsDesk(conn).section_code({"c": str(class_id)})
     return {"data": data, "level": level, "level_label": label, "criteria": crit, "source": source, "rows": rows, "section": section,
             "can_apply": bool(cls["is_titular"]) or _direction_of(actor, section), "direction": _direction_of(actor, section), "debtors": debtors}
 
@@ -177,7 +138,7 @@ def put_criteria(body: CriteriaIn, actor: ActorContext = Depends(require_school_
         if body.scope == "CLASS" and not ctx["can_apply"] or body.scope != "CLASS" and not ctx["direction"]:
             raise HTTPException(403, "Les critères de l’école ou d’un niveau sont encodés par la direction ; ceux d’une classe aussi par son titulaire.")
         key = {"SCHOOL": "", "LEVEL": ctx["level"], "CLASS": str(body.class_id)}[body.scope]
-        conn.execute(text(SQL_SAVE_CRITERIA), {"s": str(actor.school_id), "y": str(ctx["data"]["year"]["id"]), "scope": body.scope, "key": key,
+        PostgresDeliberationsDesk(conn).save_criteria({"s": str(actor.school_id), "y": str(ctx["data"]["year"]["id"]), "scope": body.scope, "key": key,
                                                "f": body.deliberate_from, "sc": body.success, "lm": body.light_margin, "ml": body.max_light,
                                                "fc": body.financial_courses,
                                                "m": str(actor.membership_id)})
@@ -191,7 +152,7 @@ def preview(class_id: UUID, actor: ActorContext = Depends(require_school_actor),
     """Side-effect free (owner: « on décide ensemble »): what the first deliberation would change."""
     with _tx(services, actor) as conn:
         ctx = _context(conn, actor, class_id)
-        active = [dict(r) for r in conn.execute(text(SQL_ACTIVE), {"s": str(actor.school_id), "c": str(class_id)}).mappings()]
+        active = [dict(r) for r in PostgresDeliberationsDesk(conn).applied_rounds({"s": str(actor.school_id), "c": str(class_id)})]
     labels = {line.course_code: line.label for line in ctx["data"]["lines"]}
     courses = [line.label for line in ctx["data"]["lines"] if line.calculable]      # for a repêchage chosen by the conseil
     applied = next((a for a in active if a["round"] == 1), None)
@@ -227,7 +188,7 @@ def apply(body: ApplyIn, actor: ActorContext = Depends(require_school_actor), se
         ctx = _context(conn, actor, body.class_id)
         if not ctx["can_apply"]:
             raise HTTPException(403, "Le titulaire de la classe (ou la direction de la section) encode la délibération.")
-        if any(a["round"] == 1 for a in conn.execute(text(SQL_ACTIVE), {"s": str(actor.school_id), "c": str(body.class_id)}).mappings()):
+        if any(a["round"] == 1 for a in PostgresDeliberationsDesk(conn).applied_rounds({"s": str(actor.school_id), "c": str(body.class_id)})):
             raise HTTPException(409, "La première délibération de cette classe est déjà validée : annulez-la d’abord pour la refaire.")
         d = ctx["data"]
         labels = {line.course_code: line.label for line in d["lines"]}
@@ -257,7 +218,7 @@ def apply(body: ApplyIn, actor: ActorContext = Depends(require_school_actor), se
                                     else "Choisissez au moins un cours de repêchage pour " + row["name"] + ".")
             row.update({"decision": o.decision, "decision_label": DECISIONS[o.decision], "motive": " ".join(o.motive.split()), "repechage": courses})
         params = {"s": str(actor.school_id), "c": str(body.class_id), "y": str(d["year"]["id"])}
-        now = {(str(r["student_id"]), r["course_code"], r["period_code"]): dict(r) for r in conn.execute(text(SQL_CELLS), params).mappings()}
+        now = {(str(r["student_id"]), r["course_code"], r["period_code"]): dict(r) for r in PostgresDeliberationsDesk(conn).grade_cells(params)}
         maxima = {line.course_code: line.maxima for line in d["lines"]}
         previous = []
         for p in props:
@@ -268,14 +229,14 @@ def apply(body: ApplyIn, actor: ActorContext = Depends(require_school_actor), se
                 previous.append({"student_id": p.student_id, "course_code": code, "period_code": period,
                                  "status": old["status"] if old else None, "value": old["value"] if old else None,
                                  "max_value": old["max_value"] if old else maxima[code][period]})
-                gid = conn.execute(text(SQL_UPSERT), {**params, "st": p.student_id, "k": code, "p": period, "status": "NOTE", "v": value,
-                                                      "mx": maxima[code][period], "m": str(actor.membership_id)}).scalar_one()
-                conn.execute(text(SQL_HISTORY), {"s": str(actor.school_id), "g": str(gid), "os": old["status"] if old else None,
+                gid = PostgresDeliberationsDesk(conn).upsert_grade({**params, "st": p.student_id, "k": code, "p": period, "status": "NOTE", "v": value,
+                                                      "mx": maxima[code][period], "m": str(actor.membership_id)})
+                PostgresDeliberationsDesk(conn).trace_grade({"s": str(actor.school_id), "g": str(gid), "os": old["status"] if old else None,
                                                  "ov": old["value"] if old else None, "ns": "NOTE", "nv": value, "m": str(actor.membership_id)})
         who = _user_cards(services, {str(actor.user_id)}).get(str(actor.user_id), {}).get("full_name", "")
         rows = list(out.values())
-        row = conn.execute(text(SQL_INSERT), {**params, "r": 1, "crit": json.dumps(_criteria_out(ctx)), "props": json.dumps(rows, ensure_ascii=False),
-                                              "prev": json.dumps(previous), "m": str(actor.membership_id), "who": who or None}).mappings().one()
+        row = PostgresDeliberationsDesk(conn).record_deliberation({**params, "r": 1, "crit": json.dumps(_criteria_out(ctx)), "props": json.dumps(rows, ensure_ascii=False),
+                                              "prev": json.dumps(previous), "m": str(actor.membership_id), "who": who or None})
     return {"id": str(row["id"]), "applied_at": row["applied_at"].isoformat(), "summary": _summary(rows), "pupils": rows}
 
 
@@ -284,26 +245,26 @@ def cancel(deliberation_id: UUID, actor: ActorContext = Depends(require_school_a
            _module: ActorContext = Depends(require_pedagogy)):
     """The first deliberation undone: every mark it moved comes back (a mark that did not exist is emptied, never deleted)."""
     with _tx(services, actor) as conn:
-        row = conn.execute(text(SQL_ONE), {"s": str(actor.school_id), "i": str(deliberation_id)}).mappings().first()
+        row = PostgresDeliberationsDesk(conn).deliberation({"s": str(actor.school_id), "i": str(deliberation_id)})
         if row is None:
             raise HTTPException(404, "Délibération introuvable")
         ctx = _context(conn, actor, row["class_id"])
         if not ctx["can_apply"]:
             raise HTTPException(403, "Le titulaire de la classe (ou la direction de la section) annule la délibération.")
-        if row["round"] == 1 and any(a["round"] == 2 for a in conn.execute(text(SQL_ACTIVE), {"s": str(actor.school_id), "c": str(row["class_id"])}).mappings()):
+        if row["round"] == 1 and any(a["round"] == 2 for a in PostgresDeliberationsDesk(conn).applied_rounds({"s": str(actor.school_id), "c": str(row["class_id"])})):
             raise HTTPException(409, "Annulez d’abord la deuxième délibération.")
         params = {"s": str(actor.school_id), "c": str(row["class_id"]), "y": str(row["academic_year_id"])}
-        now = {(str(r["student_id"]), r["course_code"], r["period_code"]): dict(r) for r in conn.execute(text(SQL_CELLS), params).mappings()}
+        now = {(str(r["student_id"]), r["course_code"], r["period_code"]): dict(r) for r in PostgresDeliberationsDesk(conn).grade_cells(params)}
         for back in row["previous"]:
             cur = now.get((back["student_id"], back["course_code"], back["period_code"]))
             if cur and (cur["status"], cur["value"]) == (back["status"], back["value"]):
                 continue
-            gid = conn.execute(text(SQL_UPSERT), {**params, "st": back["student_id"], "k": back["course_code"], "p": back["period_code"],
+            gid = PostgresDeliberationsDesk(conn).upsert_grade({**params, "st": back["student_id"], "k": back["course_code"], "p": back["period_code"],
                                                   "status": back["status"], "v": back["value"], "mx": back["max_value"],
-                                                  "m": str(actor.membership_id)}).scalar_one()
-            conn.execute(text(SQL_HISTORY), {"s": str(actor.school_id), "g": str(gid), "os": cur["status"] if cur else None,
+                                                  "m": str(actor.membership_id)})
+            PostgresDeliberationsDesk(conn).trace_grade({"s": str(actor.school_id), "g": str(gid), "os": cur["status"] if cur else None,
                                              "ov": cur["value"] if cur else None, "ns": back["status"], "nv": back["value"], "m": str(actor.membership_id)})
-        if conn.execute(text(SQL_CANCEL), {"m": str(actor.membership_id), "i": str(deliberation_id), "s": str(actor.school_id)}).rowcount != 1:
+        if PostgresDeliberationsDesk(conn).cancel_deliberation({"m": str(actor.membership_id), "i": str(deliberation_id), "s": str(actor.school_id)}) != 1:
             raise HTTPException(409, "Cette délibération est déjà annulée.")
     return {"id": str(deliberation_id), "status": "CANCELLED"}
 
@@ -316,16 +277,16 @@ def _rep_context(conn, actor: ActorContext, class_id) -> dict:
     course; a teacher sees and gives only the courses he teaches in the class."""
     year = active_year(conn, actor)
     data = load_class(conn, actor.school_id, year, class_id, actor.membership_id)
-    section = conn.execute(text(SQL_SECTION), {"c": str(class_id)}).scalar_one_or_none()
+    section = PostgresDeliberationsDesk(conn).section_code({"c": str(class_id)})
     full = bool(data["class"]["is_titular"]) or _direction_of(actor, section)
     mine = set()
     if ENTER in actor.permissions:
-        mine = {r[0] for r in conn.execute(text(SQL_MY_COURSES), {"s": str(actor.school_id), "c": str(class_id), "m": str(actor.membership_id)})}
+        mine = {r[0] for r in PostgresDeliberationsDesk(conn).my_courses({"s": str(actor.school_id), "c": str(class_id), "m": str(actor.membership_id)})}
     if not (full or mine):
         raise HTTPException(403, "Seuls l’enseignant du cours, le titulaire et la direction encodent le repêchage")
-    active = {a["round"]: dict(a) for a in conn.execute(text(SQL_ACTIVE), {"s": str(actor.school_id), "c": str(class_id)}).mappings()}
+    active = {a["round"]: dict(a) for a in PostgresDeliberationsDesk(conn).applied_rounds({"s": str(actor.school_id), "c": str(class_id)})}
     params = {"s": str(actor.school_id), "c": str(class_id), "y": str(year["id"])}
-    percents = {(str(r["student_id"]), r["course_code"]): r["percent"] for r in conn.execute(text(SQL_REP_MARKS), params).mappings()}
+    percents = {(str(r["student_id"]), r["course_code"]): r["percent"] for r in PostgresDeliberationsDesk(conn).repechage_marks(params)}
     code_of = {line.label: line.course_code for line in data["lines"]}
     return {"year": year, "data": data, "full": full, "mine": mine, "first": active.get(1), "second": active.get(2), "percents": percents,
             "code_of": code_of, "params": params}
@@ -389,7 +350,7 @@ def put_repechage(body: RepechageIn, actor: ActorContext = Depends(require_schoo
         sent = next((p for p in rc["first"]["proposals"] if p["student_id"] == str(body.student_id) and p.get("decision") == "REPECHAGE"), None)
         if sent is None or body.course_code not in {rc["code_of"].get(label, label) for label in sent.get("repechage", [])}:
             raise HTTPException(422, "Cet élève n’a pas de repêchage dans ce cours")
-        conn.execute(text(SQL_REP_SAVE), {**rc["params"], "st": str(body.student_id), "k": body.course_code, "pc": body.percent,
+        PostgresDeliberationsDesk(conn).save_repechage_mark({**rc["params"], "st": str(body.student_id), "k": body.course_code, "pc": body.percent,
                                            "m": str(actor.membership_id)})
         rc = _rep_context(conn, actor, body.class_id)
     return _second_out(rc)
@@ -401,8 +362,8 @@ def my_repechages(actor: ActorContext = Depends(require_school_actor), services:
     """The teacher's to-do: his courses with pupils at the repêchage, and how many % are still to give."""
     with _tx(services, actor) as conn:
         year = active_year(conn, actor)
-        rows = [dict(r) for r in conn.execute(text(SQL_MY_REPECHAGES), {"s": str(actor.school_id), "y": str(year["id"]),
-                                                                         "m": str(actor.membership_id)}).mappings()]
+        rows = [dict(r) for r in PostgresDeliberationsDesk(conn).my_repechages({"s": str(actor.school_id), "y": str(year["id"]),
+                                                                         "m": str(actor.membership_id)})]
         out = []
         for r in rows:
             data = load_class(conn, actor.school_id, year, r["class_id"], actor.membership_id)
@@ -410,7 +371,7 @@ def my_repechages(actor: ActorContext = Depends(require_school_actor), services:
             pupils = [p["student_id"] for p in r["proposals"] if p.get("decision") == "REPECHAGE" and label in p.get("repechage", [])]
             if not pupils:
                 continue
-            marks = conn.execute(text(SQL_REP_MARKS), {"s": str(actor.school_id), "c": str(r["class_id"]), "y": str(year["id"])}).mappings()
+            marks = PostgresDeliberationsDesk(conn).repechage_marks({"s": str(actor.school_id), "c": str(r["class_id"]), "y": str(year["id"])})
             given = {str(x["student_id"]) for x in marks if x["course_code"] == r["course_code"] and x["percent"] is not None}
             out.append({"class_id": str(r["class_id"]), "class_label": r["class_label"], "course_code": r["course_code"], "course_label": label,
                         "pupils": len(pupils), "missing": sum(1 for s in pupils if s not in given)})
@@ -466,7 +427,7 @@ def second_apply(body: SecondIn, actor: ActorContext = Depends(require_school_ac
             if p.get("motive"):
                 item["motive"] = p["motive"]
             kept.append(item)
-        conn.execute(text(SQL_INSERT), {**rc["params"], "r": 2, "crit": json.dumps({"repechage_pass": dl.REPECHAGE_PASS}),
+        PostgresDeliberationsDesk(conn).record_deliberation_plain({**rc["params"], "r": 2, "crit": json.dumps({"repechage_pass": dl.REPECHAGE_PASS}),
                                          "props": json.dumps(kept, ensure_ascii=False), "prev": "[]", "m": str(actor.membership_id), "who": who or None})
         rc = _rep_context(conn, actor, body.class_id)
     return _second_out(rc)

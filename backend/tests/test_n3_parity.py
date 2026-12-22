@@ -1,5 +1,6 @@
 """N3 — Desktop → Web parity contracts (golden master: EduSync École Offline 0.11.0-rc.1). Live: certification/n3-20261015/."""
 from pathlib import Path
+from _adapter_calls import with_called_methods
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -83,7 +84,7 @@ def test_n3c_one_definition_of_decided_amount():
     assert "v_obligation := v_net - finance_charge_decision_amount(NEW.charge_id)" in sql
     for f in ("backend/src/edusync/adapters/postgres_finance_checkout.py", "backend/src/edusync/modules/migration_import/api/router.py"):
         src = read(f)
-        assert "finance_charge_decision_amount(" in src and "sum(d.amount) FROM finance_decisions" not in src, f
+        assert "finance_charge_decision_amount(" in with_called_methods(src) and "sum(d.amount) FROM finance_decisions" not in src, f
     assert "recalculate(school_id, enrollment_id)" in read("backend/src/edusync/adapters/postgres_fee_schedules.py")
 
 

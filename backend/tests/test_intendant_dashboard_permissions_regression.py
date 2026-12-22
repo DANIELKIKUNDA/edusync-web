@@ -23,7 +23,7 @@ def test_dashboard_authorizes_queries_before_execution():
         ("inventory.stock.low_alerts.read", "low"),
         ("inventory.stock.read", "sales"),
     ):
-        query_line = next(line for line in DASHBOARD.splitlines() if line.strip().startswith(dataset + "=rows("))
+        query_line = next(line for line in DASHBOARD.splitlines() if line.strip().startswith(dataset + "=PostgresStewardshipDesk(c)."))
         assert "if '" + permission + "' in permissions else []" in query_line
 
 

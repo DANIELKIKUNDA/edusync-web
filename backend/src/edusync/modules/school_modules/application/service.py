@@ -8,25 +8,22 @@ from __future__ import annotations
 import json
 from uuid import UUID
 
-from sqlalchemy import text
 
+from edusync.adapters.postgres_school_modules import PostgresSchoolModulesDesk
 from edusync.modules.school_modules.domain.catalog import V1_MODULES, V1_REASON_AT_CREATION
 
 
 def active_codes(conn, school_id: UUID) -> set[str]:
-    rows = conn.execute(text("""SELECT module_code FROM saas_entitlements
-        WHERE school_id=:s AND status='ACTIVE' AND starts_at<=now() AND (ends_at IS NULL OR ends_at>now())"""),
-        {"s": str(school_id)})
+    rows = PostgresSchoolModulesDesk(conn).select_saas_entitlements({"s": str(school_id)})
     return {r[0] for r in rows}
 
 
 def has_module(conn, school_id: UUID, code: str) -> bool:
-    return conn.execute(text("""SELECT 1 FROM saas_entitlements WHERE school_id=:s AND module_code=:m AND status='ACTIVE'
-        AND starts_at<=now() AND (ends_at IS NULL OR ends_at>now()) LIMIT 1"""), {"s": str(school_id), "m": code}).first() is not None
+    return PostgresSchoolModulesDesk(conn).select_saas_entitlements_2({"s": str(school_id), "m": code}) is not None
 
 
 def catalogue(conn) -> dict[str, dict]:
-    rows = conn.execute(text("SELECT code,label,description,status,dependencies FROM saas_modules ORDER BY code")).mappings()
+    rows = PostgresSchoolModulesDesk(conn).select_saas_modules()
     out = {}
     for r in rows:
         deps = r["dependencies"]
@@ -39,19 +36,14 @@ def grant_v1_modules(conn, school_id: UUID, *, reason: str = V1_REASON_AT_CREATI
     added = 0
     for code in V1_MODULES:
         # explicit types: the same parameter feeds the SELECT list and the WHERE (else « types incohérents » for $2)
-        added += conn.execute(text("""INSERT INTO saas_entitlements(school_id,module_code,source,status,reason)
-            SELECT CAST(:s AS uuid),CAST(:m AS varchar),'MANUAL','ACTIVE',CAST(:r AS text) WHERE NOT EXISTS
-              (SELECT 1 FROM saas_entitlements WHERE school_id=CAST(:s AS uuid) AND module_code=CAST(:m AS varchar) AND status='ACTIVE')"""),
-            {"s": str(school_id), "m": code, "r": reason}).rowcount
+        added += PostgresSchoolModulesDesk(conn).insert_saas_entitlements({"s": str(school_id), "m": code, "r": reason})
     return added
 
 
 def school_modules(conn, school_id: UUID) -> list[dict]:
     """Every catalogue module with its state for this school (current row first, then the latest history)."""
     cat = catalogue(conn)
-    rows = conn.execute(text("""SELECT DISTINCT ON (module_code) id,module_code,source,status,starts_at,ends_at,reason,subscription_id,updated_at
-        FROM saas_entitlements WHERE school_id=:s
-        ORDER BY module_code,(status='ACTIVE') DESC,updated_at DESC"""), {"s": str(school_id)}).mappings().all()
+    rows = PostgresSchoolModulesDesk(conn).select_saas_entitlements_3({"s": str(school_id)})
     current = {r["module_code"]: r for r in rows}
     out = []
     for code, m in cat.items():
@@ -69,18 +61,12 @@ def school_modules(conn, school_id: UUID) -> list[dict]:
 
 
 def activate(conn, school_id: UUID, code: str, reason: str) -> dict:
-    row = conn.execute(text("""INSERT INTO saas_entitlements(school_id,module_code,source,status,reason)
-        VALUES(:s,:m,'MANUAL','ACTIVE',:r) RETURNING id,module_code,source,status,starts_at"""),
-        {"s": str(school_id), "m": code, "r": reason}).mappings().one()
+    row = PostgresSchoolModulesDesk(conn).insert_saas_entitlements_2({"s": str(school_id), "m": code, "r": reason})
     return {k: (v.isoformat() if hasattr(v, "isoformat") else str(v) if isinstance(v, UUID) else v) for k, v in dict(row).items()}
 
 
 def withdraw(conn, school_id: UUID, code: str, reason: str) -> dict:
-    row = conn.execute(text("""UPDATE saas_entitlements SET status='REVOKED',
-            ends_at=greatest(clock_timestamp(), starts_at + interval '1 millisecond'),
-            reason=:r, version=version+1, updated_at=now()
-        WHERE school_id=:s AND module_code=:m AND status='ACTIVE' RETURNING id,module_code,status,ends_at"""),
-        {"s": str(school_id), "m": code, "r": reason}).mappings().first()
+    row = PostgresSchoolModulesDesk(conn).update_saas_entitlements({"s": str(school_id), "m": code, "r": reason})
     if row is None:
         raise LookupError("Module non actif")
     return {k: (v.isoformat() if hasattr(v, "isoformat") else str(v) if isinstance(v, UUID) else v) for k, v in dict(row).items()}
