@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from sqlalchemy import text
+from edusync.adapters.postgres_pedagogy_documents import PostgresPedagogyDocumentsDesk
 
 
 def school_identity(conn, school_id) -> dict[str, Any]:
@@ -13,6 +13,6 @@ def school_identity(conn, school_id) -> dict[str, Any]:
     school = PostgresSchoolRepository(conn).get(school_id)
     if not school:
         return {"name": "École"}
-    logo = conn.execute(text("SELECT logo_object_key FROM school_branding WHERE school_id=:s"), {"s": str(school_id)}).scalar_one_or_none()
+    logo = PostgresPedagogyDocumentsDesk(conn).logo_key({"s": str(school_id)})
     return apply_document_preferences(conn, {"id": str(school_id), "name": school.name, "logo_object_key": logo, "email": school.email,
                                               "phone": school.phone, "address": school.address, "city": school.city, "province": school.province})

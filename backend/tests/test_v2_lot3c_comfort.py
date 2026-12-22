@@ -43,7 +43,7 @@ def test_reminders_and_offline_sheets_wiring():
     sup = (ROOT / "backend/src/edusync/modules/alerts/application/supervision.py").read_text(encoding="utf-8")
     assert "automatic_reminders(conn, sid)" in sup and "module_code='ACADEMIC'" in sup        # only schools with the module
     followup = (ROOT / "backend/src/edusync/modules/pedagogy/application/followup.py").read_text(encoding="utf-8")
-    assert "created_at > now() - interval '1 day'" in followup                               # never twice the same day
+    assert "created_at > now() - interval '1 day'" in (ROOT / "backend/src/edusync/adapters/postgres_pedagogy_followup.py").read_text(encoding="utf-8")                               # never twice the same day
     cache = (ROOT / "frontend/src/pedagogy_cache.ts").read_text(encoding="utf-8")
     assert "s.scope === outboxScope()" in cache and "token" not in cache.split("type Store")[1].split("}")[0]
     outbox = (ROOT / "frontend/src/offline/outbox.ts").read_text(encoding="utf-8")

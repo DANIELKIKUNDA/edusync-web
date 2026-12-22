@@ -13,8 +13,8 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import text
 
+from edusync.adapters.postgres_pedagogy_calendar import PostgresCalendarDesk
 from edusync.adapters.postgres_repositories import PostgresAuditRepository
 from edusync.bootstrap.dependencies import get_services, require_school_actor
 from edusync.bootstrap.services import AppServices
@@ -67,8 +67,7 @@ def _audit(conn, actor: ActorContext, action: str, entity_id: UUID, reason: str 
 
 
 def active_year(conn, actor: ActorContext) -> dict:
-    row = conn.execute(text("""SELECT id,label,start_date,end_date FROM academic_years WHERE school_id=:s AND status='ACTIVE'"""),
-                       {"s": str(actor.school_id)}).mappings().first()
+    row = PostgresCalendarDesk(conn).active_year_row({"s": str(actor.school_id)})
     if row is None:
         raise HTTPException(409, "Aucune année scolaire active : activez d’abord l’année dans Paramètres › Années scolaires.")
     return dict(row)
@@ -76,22 +75,19 @@ def active_year(conn, actor: ActorContext) -> dict:
 
 def _needed_structures(conn, actor: ActorContext) -> list[str]:
     """The calendars the school needs, from its linked classes (both when nothing is linked yet)."""
-    rows = {r[0] for r in conn.execute(text("""SELECT DISTINCT rc.structure FROM pedagogy_class_links l JOIN ref_classes rc ON rc.code=l.ref_class_code
-        WHERE l.school_id=:s"""), {"s": str(actor.school_id)})}
+    rows = {r[0] for r in PostgresCalendarDesk(conn).linked_structures({"s": str(actor.school_id)})}
     return [s for s in ("TRIMESTRIEL", "SEMESTRIEL") if s in rows] or ["TRIMESTRIEL", "SEMESTRIEL"]
 
 
 def _calendar(conn, actor: ActorContext, year: dict, structure: str) -> dict:
-    row = conn.execute(text("""SELECT id,status,validated_at,version,updated_at FROM pedagogy_calendars
-        WHERE school_id=:s AND academic_year_id=:y AND structure=:t"""), {"s": str(actor.school_id), "y": str(year["id"]), "t": structure}).mappings().first()
+    row = PostgresCalendarDesk(conn).calendar_row({"s": str(actor.school_id), "y": str(year["id"]), "t": structure})
     today = date.today()
     if row is None:
         periods = cal.propose(structure, year["start_date"], year["end_date"])
         closed: dict = {}
         status, saved = "DRAFT", False
     else:
-        stored = conn.execute(text("""SELECT code,starts_on,ends_on,entry_closed_at FROM pedagogy_calendar_periods WHERE calendar_id=:c ORDER BY sort_order"""),
-                              {"c": str(row["id"])}).mappings().all()
+        stored = PostgresCalendarDesk(conn).stored_periods({"c": str(row["id"])})
         periods = [cal.Period(p["code"], p["starts_on"], p["ends_on"]) for p in stored]
         closed = {p["code"]: p["entry_closed_at"] for p in stored}
         status, saved = row["status"], True
@@ -134,34 +130,27 @@ def save_calendar(structure: str, body: CalendarIn, actor: ActorContext = Depend
             cal.validate(structure, periods, year["start_date"], year["end_date"])
         except cal.CalendarError as exc:
             raise HTTPException(422, str(exc)) from exc
-        row = conn.execute(text("""SELECT id,status FROM pedagogy_calendars WHERE school_id=:s AND academic_year_id=:y AND structure=:t FOR UPDATE"""),
-                           {"s": str(actor.school_id), "y": str(year["id"]), "t": structure}).mappings().first()
+        row = PostgresCalendarDesk(conn).locked_calendar({"s": str(actor.school_id), "y": str(year["id"]), "t": structure})
         reason = " ".join((body.reason or "").split())
         if row and row["status"] == "VALIDATED" and len(reason) < 5:
             raise HTTPException(409, "Calendrier déjà validé : indiquez le motif de la modification.")
         if row is None:
-            cid = conn.execute(text("""INSERT INTO pedagogy_calendars(school_id,academic_year_id,structure,updated_by)
-                VALUES(:s,:y,:t,:u) RETURNING id"""), {"s": str(actor.school_id), "y": str(year["id"]), "t": structure, "u": str(actor.user_id)}).scalar()
+            cid = PostgresCalendarDesk(conn).create_calendar({"s": str(actor.school_id), "y": str(year["id"]), "t": structure, "u": str(actor.user_id)})
             old = None
         else:
             cid = row["id"]
-            old = [dict(r) for r in conn.execute(text("SELECT code,starts_on::text,ends_on::text FROM pedagogy_calendar_periods WHERE calendar_id=:c ORDER BY sort_order"),
-                                                  {"c": str(cid)}).mappings()]
-            conn.execute(text("UPDATE pedagogy_calendars SET updated_by=:u, updated_at=now(), version=version+1 WHERE id=:c"),
-                         {"u": str(actor.user_id), "c": str(cid)})
+            old = [dict(r) for r in PostgresCalendarDesk(conn).period_dates_text({"c": str(cid)})]
+            PostgresCalendarDesk(conn).touch_calendar({"u": str(actor.user_id), "c": str(cid)})
         order = cal.CODES[structure]
         for p in periods:
-            conn.execute(text("""INSERT INTO pedagogy_calendar_periods(calendar_id,school_id,code,sort_order,starts_on,ends_on)
-                VALUES(:c,:s,:code,:o,:a,:b) ON CONFLICT (calendar_id,code) DO UPDATE SET starts_on=EXCLUDED.starts_on, ends_on=EXCLUDED.ends_on"""),
-                {"c": str(cid), "s": str(actor.school_id), "code": p.code, "o": order.index(p.code) + 1, "a": p.starts_on, "b": p.ends_on})
+            PostgresCalendarDesk(conn).save_period({"c": str(cid), "s": str(actor.school_id), "code": p.code, "o": order.index(p.code) + 1, "a": p.starts_on, "b": p.ends_on})
         _audit(conn, actor, "PEDAGOGY_CALENDAR_SAVED", cid, reason or None, old=old,
                new=[{"code": p.code, "starts_on": p.starts_on.isoformat(), "ends_on": p.ends_on.isoformat()} for p in periods])
         return _calendar(conn, actor, year, structure)
 
 
 def _existing(conn, actor: ActorContext, year: dict, structure: str) -> dict:
-    row = conn.execute(text("""SELECT id,status FROM pedagogy_calendars WHERE school_id=:s AND academic_year_id=:y AND structure=:t FOR UPDATE"""),
-                       {"s": str(actor.school_id), "y": str(year["id"]), "t": structure}).mappings().first()
+    row = PostgresCalendarDesk(conn).locked_calendar({"s": str(actor.school_id), "y": str(year["id"]), "t": structure})
     if row is None:
         raise HTTPException(409, "Enregistrez d’abord les dates du calendrier.")
     return dict(row)
@@ -176,8 +165,7 @@ def validate_calendar(structure: str, actor: ActorContext = Depends(require_scho
         year = active_year(conn, actor)
         row = _existing(conn, actor, year, structure)
         if row["status"] != "VALIDATED":
-            conn.execute(text("""UPDATE pedagogy_calendars SET status='VALIDATED', validated_by=:u, validated_at=now(), version=version+1 WHERE id=:c"""),
-                         {"u": str(actor.user_id), "c": str(row["id"])})
+            PostgresCalendarDesk(conn).validate_calendar({"u": str(actor.user_id), "c": str(row["id"])})
             _audit(conn, actor, "PEDAGOGY_CALENDAR_VALIDATED", row["id"], new={"structure": structure})
         return _calendar(conn, actor, year, structure)
 
@@ -194,10 +182,7 @@ def _entry(structure: str, code: str, reason: str | None, close: bool, actor: Ac
         row = _existing(conn, actor, year, structure)
         if row["status"] != "VALIDATED":
             raise HTTPException(409, "Validez d’abord le calendrier.")
-        n = conn.execute(text("""UPDATE pedagogy_calendar_periods
-                SET entry_closed_at=CASE WHEN :close THEN now() END, entry_closed_by=CASE WHEN :close THEN CAST(:u AS uuid) END
-                WHERE calendar_id=:c AND code=:code"""),
-            {"c": str(row["id"]), "code": code, "close": close, "u": str(actor.user_id)}).rowcount
+        n = PostgresCalendarDesk(conn).set_entry_closed({"c": str(row["id"]), "code": code, "close": close, "u": str(actor.user_id)})
         if not n:
             raise HTTPException(404, "Période inconnue")
         _audit(conn, actor, "PEDAGOGY_ENTRY_CLOSED" if close else "PEDAGOGY_ENTRY_REOPENED", row["id"], clean or None,
@@ -220,14 +205,12 @@ def reopen_entry(structure: str, code: str, body: ReasonIn, actor: ActorContext 
 def period_states(conn, actor: ActorContext, year: dict, structure: str) -> dict[str, dict]:
     """Entry state of every period of a SAVED calendar (lot 3b: grades and conduct follow it). Empty when the school
     has not saved this calendar yet — nothing may then be entered."""
-    row = conn.execute(text("""SELECT id,status FROM pedagogy_calendars WHERE school_id=:s AND academic_year_id=:y AND structure=:t"""),
-                       {"s": str(actor.school_id), "y": str(year["id"]), "t": structure}).mappings().first()
+    row = PostgresCalendarDesk(conn).calendar_status({"s": str(actor.school_id), "y": str(year["id"]), "t": structure})
     if row is None:
         return {}
     today = date.today()
     out = {}
-    for p in conn.execute(text("""SELECT code,sort_order,starts_on,ends_on,entry_closed_at FROM pedagogy_calendar_periods
-            WHERE calendar_id=:c ORDER BY sort_order"""), {"c": str(row["id"])}).mappings():
+    for p in PostgresCalendarDesk(conn).period_rows({"c": str(row["id"])}):
         period = cal.Period(p["code"], p["starts_on"], p["ends_on"])
         state = cal.entry_state(period, validated=row["status"] == "VALIDATED", closed=p["entry_closed_at"] is not None, today=today)
         out[p["code"]] = {"code": p["code"], "label": cal.label(structure, p["code"]), "sort_order": p["sort_order"], "starts_on": p["starts_on"],

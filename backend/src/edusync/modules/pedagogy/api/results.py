@@ -9,8 +9,8 @@ from __future__ import annotations
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import text
 
+from edusync.adapters.postgres_pedagogy_results import PostgresResultsDesk
 from edusync.bootstrap.dependencies import get_services, require_school_actor
 from edusync.bootstrap.services import AppServices
 from edusync.modules.pedagogy.api.calendar import active_year
@@ -45,30 +45,14 @@ def class_data(conn, actor: ActorContext, class_id: UUID) -> dict:
 
 def load_class(conn, school_id, year: dict, class_id, membership_id=None, *, need_programme: bool = True) -> dict:
     """The class, its programme lines, pupils and marks — no permission check (the assistant's periodic pass, lot 4g)."""
-    c = conn.execute(text("""SELECT c.id,c.label,s.code AS section_code,s.label AS section_label,rc.structure,rc.section_code AS ref_section,
-          rc.code AS ref_class_code,rc.label AS ref_class_label,rc.cycle,
-          (SELECT p.id FROM pedagogy_programmes p WHERE p.school_id=c.school_id AND p.academic_year_id=c.academic_year_id
-             AND p.ref_class_code=l.ref_class_code AND p.status='VALIDATED') AS programme_id,
-          EXISTS (SELECT 1 FROM pedagogy_class_titulars t WHERE t.class_id=c.id AND t.membership_id=:m) AS is_titular
-        FROM school_classes c JOIN school_sections s ON s.id=c.section_id
-        LEFT JOIN pedagogy_class_links l ON l.class_id=c.id LEFT JOIN ref_classes rc ON rc.code=l.ref_class_code
-        WHERE c.id=:c AND c.school_id=:s AND c.academic_year_id=:y"""),
-        {"c": str(class_id), "s": str(school_id), "y": str(year["id"]), "m": str(membership_id) if membership_id else None}).mappings().first()
+    c = PostgresResultsDesk(conn).class_context({"c": str(class_id), "s": str(school_id), "y": str(year["id"]), "m": str(membership_id) if membership_id else None})
     if c is None:
         raise HTTPException(404, "Classe introuvable")
     if not c["programme_id"]:
         return {"year": year, "class": dict(c), "lines": [], "line_meta": {}, "pupils": [], "marks": {}, "absent": {}}
-    lines = conn.execute(text("""SELECT l.course_code,k.label,l.sort_order,l.calculable,l.has_exam,l.domain,l.subdomain,
-          l.max_p1,l.max_p2,l.max_ex1,l.max_p3,l.max_p4,l.max_ex2,l.max_p5,l.max_p6,l.max_ex3
-        FROM pedagogy_programme_lines l JOIN ref_courses k ON k.code=l.course_code WHERE l.programme_id=:p ORDER BY l.sort_order"""),
-        {"p": str(c["programme_id"])}).mappings().all()
-    pupils = conn.execute(text("""SELECT st.id,st.last_name,st.middle_name,st.first_name,st.gender,st.status
-        FROM enrollments e JOIN students st ON st.id=e.student_id
-        WHERE e.school_id=:s AND e.class_id=:c AND e.academic_year_id=:y AND e.status IN ('VALIDATED','COMPLETED')
-        ORDER BY st.last_name, st.middle_name NULLS FIRST, st.first_name"""),
-        {"s": str(school_id), "c": str(class_id), "y": str(year["id"])}).mappings().all()
-    grades = conn.execute(text("""SELECT student_id,course_code,period_code,status,value FROM pedagogy_grades
-        WHERE school_id=:s AND class_id=:c AND academic_year_id=:y"""), {"s": str(school_id), "c": str(class_id), "y": str(year["id"])}).mappings()
+    lines = PostgresResultsDesk(conn).programme_lines({"p": str(c["programme_id"])})
+    pupils = PostgresResultsDesk(conn).pupils({"s": str(school_id), "c": str(class_id), "y": str(year["id"])})
+    grades = PostgresResultsDesk(conn).class_grades({"s": str(school_id), "c": str(class_id), "y": str(year["id"])})
     marks: dict[str, dict[str, dict[str, int]]] = {}
     absent: dict[str, dict[str, set[str]]] = {}
     for g in grades:
@@ -116,14 +100,6 @@ def class_results(class_id: UUID, column: str = "P1", actor: ActorContext = Depe
             "results": [_result_out(r, column) for r in results], "statistics": stats}
 
 
-SQL_ARRIVALS = """SELECT student_id,enrolled_on FROM enrollments WHERE school_id=:s AND class_id=:c AND academic_year_id=:y
-    AND status IN ('VALIDATED','COMPLETED')"""
-SQL_CATCH_UP = """SELECT DISTINCT g.student_id,g.course_code,g.period_code FROM pedagogy_grades g
-    JOIN pedagogy_grade_history h ON h.grade_id=g.id AND h.source='RATTRAPAGE' WHERE g.school_id=:s AND g.class_id=:c AND g.academic_year_id=:y"""
-SQL_TEACHERS = """SELECT a.course_code,a.membership_id,m.user_id FROM pedagogy_teaching_assignments a
-    JOIN school_memberships m ON m.id=a.membership_id WHERE a.class_id=:c"""
-
-
 @router.get("/results/missing")
 def missing_marks(class_id: UUID, actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services),
                   _module: ActorContext = Depends(require_pedagogy)):
@@ -137,9 +113,9 @@ def missing_marks(class_id: UUID, actor: ActorContext = Depends(require_school_a
         structure = data["class"]["structure"] or "SEMESTRIEL"
         states = period_states(conn, actor, data["year"], structure)
         params = {"s": str(actor.school_id), "c": str(class_id), "y": str(data["year"]["id"])}
-        arrivals = {str(r[0]): r[1] for r in conn.execute(text(SQL_ARRIVALS), params)}
-        teachers = conn.execute(text(SQL_TEACHERS), {"c": str(class_id)}).mappings().all()
-        caught = {(str(r[0]), r[1], r[2]) for r in conn.execute(text(SQL_CATCH_UP), params)}
+        arrivals = {str(r[0]): r[1] for r in PostgresResultsDesk(conn).arrivals(params)}
+        teachers = PostgresResultsDesk(conn).course_teachers({"c": str(class_id)})
+        caught = {(str(r[0]), r[1], r[2]) for r in PostgresResultsDesk(conn).caught_up_marks(params)}
     done = [code for code in gd.COLUMN_OF if states.get(code, {}).get("state") in ("OPEN", "CLOSED")]
     ends = {code: s["ends_on"] for code, s in states.items() if s.get("ends_on")}
     entries = ms.analyse(data["lines"], structure, data["pupils"], data["marks"], data["absent"], done, arrivals, ends, caught)

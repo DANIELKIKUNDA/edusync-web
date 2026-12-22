@@ -17,14 +17,14 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
-from sqlalchemy import text
 
+from edusync.adapters.postgres_pedagogy_e13 import PostgresE13Desk
 from edusync.adapters.exam_frame_read_model import PostgresExamFrameReader
 from edusync.adapters.postgres_exam_centre import PostgresExamCentres
 from edusync.bootstrap.dependencies import get_services, require_school_actor
 from edusync.bootstrap.services import AppServices
 from edusync.modules.pedagogy.api.bulletins import ascii_name
-from edusync.modules.pedagogy.api.proclamations import SQL_SECTION, _direction_of, _letterhead
+from edusync.modules.pedagogy.api.proclamations import _direction_of, _letterhead
 from edusync.modules.pedagogy.api.results import class_data
 from edusync.modules.pedagogy.application import bulletin_pdf as bp
 from edusync.modules.pedagogy.application.exam_centre import ExamFrameQuery, SaveExamCentreCommand, read_centre_code, save_exam_centre
@@ -34,21 +34,6 @@ from edusync.modules.school_modules.api.guard import require_pedagogy
 from edusync.shared.application.context import ActorContext
 
 router = APIRouter(tags=["Pédagogie (V2) — E13 (4e des humanités)"])
-SQL_ACTIVE = """SELECT * FROM pedagogy_e13 WHERE school_id=:s AND class_id=:c AND status='APPLIED'"""
-SQL_ONE = """SELECT * FROM pedagogy_e13 WHERE school_id=:s AND id=:i"""
-SQL_GRADES = """SELECT student_id,course_code,period_code,status,value,max_value FROM pedagogy_grades
-    WHERE school_id=:s AND class_id=:c AND academic_year_id=:y AND student_id = ANY(CAST(:ids AS uuid[]))"""
-SQL_UPSERT = """INSERT INTO pedagogy_grades(school_id,academic_year_id,class_id,student_id,course_code,period_code,status,value,max_value,entered_by)
-    VALUES(:s,:y,:c,:st,:k,:p,:status,:v,:mx,:m)
-    ON CONFLICT (class_id,student_id,course_code,period_code) DO UPDATE
-      SET status=EXCLUDED.status, value=EXCLUDED.value, max_value=EXCLUDED.max_value, entered_by=EXCLUDED.entered_by, entered_at=now(),
-          version=pedagogy_grades.version+1
-    RETURNING id"""
-SQL_HISTORY = """INSERT INTO pedagogy_grade_history(school_id,grade_id,old_status,old_value,new_status,new_value,changed_by,source)
-    VALUES(:s,:g,:os,:ov,:ns,:nv,:m,'E13')"""
-SQL_INSERT = """INSERT INTO pedagogy_e13(school_id,academic_year_id,class_id,maximum,items,previous,applied_by,applied_by_name)
-    VALUES(:s,:y,:c,:mx,CAST(:items AS jsonb),CAST(:prev AS jsonb),:m,:who) RETURNING id,applied_at"""
-SQL_CANCEL = """UPDATE pedagogy_e13 SET status='CANCELLED',cancelled_by=:m,cancelled_at=now() WHERE id=:i AND school_id=:s AND status='APPLIED'"""
 
 
 def _tx(services: AppServices, actor: ActorContext):
@@ -82,7 +67,7 @@ def _context(conn, actor: ActorContext, class_id) -> tuple[dict, str, int]:
 
 
 def _can(conn, actor: ActorContext, data: dict, class_id) -> bool:
-    section = conn.execute(text(SQL_SECTION), {"c": str(class_id)}).scalar_one_or_none()
+    section = PostgresE13Desk(conn).section_code({"c": str(class_id)})
     return bool(data["class"]["is_titular"]) or _direction_of(actor, section)
 
 
@@ -91,7 +76,7 @@ def e13_view(class_id: UUID, actor: ActorContext = Depends(require_school_actor)
              _module: ActorContext = Depends(require_pedagogy)):
     with _tx(services, actor) as conn:
         data, structure, maximum = _context(conn, actor, class_id)
-        active = conn.execute(text(SQL_ACTIVE), {"s": str(actor.school_id), "c": str(class_id)}).mappings().first()
+        active = PostgresE13Desk(conn).active_e13({"s": str(actor.school_id), "c": str(class_id)})
         can = _can(conn, actor, data, class_id)
         centre = read_centre_code(ExamFrameQuery(actor.school_id, data["year"]["id"], class_id), PostgresExamFrameReader(conn))
     results = {r.student_id: r for r in rs.class_results(data["lines"], structure, "TG", data["pupils"], data["marks"])}
@@ -116,7 +101,7 @@ def e13_apply(body: ApplyIn, actor: ActorContext = Depends(require_school_actor)
         data, structure, maximum = _context(conn, actor, body.class_id)
         if not _can(conn, actor, data, body.class_id):
             raise HTTPException(403, "Le titulaire de la classe (ou la direction de la section) fixe les points E13.")
-        if conn.execute(text(SQL_ACTIVE), {"s": str(actor.school_id), "c": str(body.class_id)}).first():
+        if PostgresE13Desk(conn).active_e13_exists({"s": str(actor.school_id), "c": str(body.class_id)}):
             raise HTTPException(409, "Des points E13 sont déjà appliqués à cette classe : annulez-les d’abord pour en fixer d’autres.")
         present = {p["student_id"]: p for p in data["pupils"] if not p.get("left")}
         given = {str(i.student_id): i.percent for i in body.items}
@@ -126,7 +111,7 @@ def e13_apply(body: ApplyIn, actor: ActorContext = Depends(require_school_actor)
         if missing:
             raise HTTPException(422, f"Pourcentage manquant pour : {', '.join(missing[:6])}{' …' if len(missing) > 6 else ''}")
         params = {"s": str(actor.school_id), "c": str(body.class_id), "y": str(data["year"]["id"])}
-        before = [dict(r) for r in conn.execute(text(SQL_GRADES), {**params, "ids": list(given)}).mappings()]
+        before = [dict(r) for r in PostgresE13Desk(conn).grade_cells({**params, "ids": list(given)})]
         old = {(str(r["student_id"]), r["course_code"], r["period_code"]): r for r in before}
         items = []
         try:
@@ -136,9 +121,9 @@ def e13_apply(body: ApplyIn, actor: ActorContext = Depends(require_school_actor)
                     for period, value in periods.items():
                         o = old.get((sid, code, period))
                         line = next(line for line in data["lines"] if line.course_code == code)
-                        gid = conn.execute(text(SQL_UPSERT), {**params, "st": sid, "k": code, "p": period, "status": "NOTE", "v": value,
-                                                              "mx": line.maxima[period], "m": str(actor.membership_id)}).scalar_one()
-                        conn.execute(text(SQL_HISTORY), {"s": str(actor.school_id), "g": str(gid), "os": o["status"] if o else None,
+                        gid = PostgresE13Desk(conn).upsert_grade({**params, "st": sid, "k": code, "p": period, "status": "NOTE", "v": value,
+                                                              "mx": line.maxima[period], "m": str(actor.membership_id)})
+                        PostgresE13Desk(conn).trace_grade({"s": str(actor.school_id), "g": str(gid), "os": o["status"] if o else None,
                                                          "ov": o["value"] if o else None, "ns": "NOTE", "nv": value, "m": str(actor.membership_id)})
                 total = sum(v for periods in new.values() for v in periods.values())
                 items.append({"student_id": sid, "name": present[sid]["name"], "percent": pct, "total": total})
@@ -147,8 +132,8 @@ def e13_apply(body: ApplyIn, actor: ActorContext = Depends(require_school_actor)
         items.sort(key=lambda i: (-i["total"], i["name"]))
         who = _user_cards(services, {str(actor.user_id)}).get(str(actor.user_id), {}).get("full_name", "")
         prev = [{k: (str(v) if k == "student_id" else v) for k, v in r.items()} for r in before]
-        row = conn.execute(text(SQL_INSERT), {**params, "mx": maximum, "items": json.dumps(items, ensure_ascii=False), "prev": json.dumps(prev),
-                                              "m": str(actor.membership_id), "who": who or None}).mappings().one()
+        row = PostgresE13Desk(conn).record_e13({**params, "mx": maximum, "items": json.dumps(items, ensure_ascii=False), "prev": json.dumps(prev),
+                                              "m": str(actor.membership_id), "who": who or None})
     return {"id": str(row["id"]), "applied_at": row["applied_at"].isoformat(), "maximum": maximum, "items": items}
 
 
@@ -173,7 +158,7 @@ def e13_cancel(e13_id: UUID, actor: ActorContext = Depends(require_school_actor)
                _module: ActorContext = Depends(require_pedagogy)):
     """The marks before the decision come back; a mark that did not exist before is emptied (never deleted)."""
     with _tx(services, actor) as conn:
-        row = conn.execute(text(SQL_ONE), {"s": str(actor.school_id), "i": str(e13_id)}).mappings().first()
+        row = PostgresE13Desk(conn).e13({"s": str(actor.school_id), "i": str(e13_id)})
         if row is None:
             raise HTTPException(404, "Décision E13 introuvable")
         data, _, _ = _context(conn, actor, row["class_id"])
@@ -181,7 +166,7 @@ def e13_cancel(e13_id: UUID, actor: ActorContext = Depends(require_school_actor)
             raise HTTPException(403, "Le titulaire de la classe (ou la direction de la section) annule les points E13.")
         params = {"s": str(actor.school_id), "c": str(row["class_id"]), "y": str(row["academic_year_id"])}
         before = {(p["student_id"], p["course_code"], p["period_code"]): p for p in row["previous"]}
-        now = [dict(r) for r in conn.execute(text(SQL_GRADES), {**params, "ids": [i["student_id"] for i in row["items"]]}).mappings()]
+        now = [dict(r) for r in PostgresE13Desk(conn).grade_cells({**params, "ids": [i["student_id"] for i in row["items"]]})]
         for cur in now:
             key = (str(cur["student_id"]), cur["course_code"], cur["period_code"])
             back = before.get(key)
@@ -189,11 +174,11 @@ def e13_cancel(e13_id: UUID, actor: ActorContext = Depends(require_school_actor)
             mx = back["max_value"] if back else cur["max_value"]
             if (status, value) == (cur["status"], cur["value"]):
                 continue
-            gid = conn.execute(text(SQL_UPSERT), {**params, "st": key[0], "k": key[1], "p": key[2], "status": status, "v": value, "mx": mx,
-                                                  "m": str(actor.membership_id)}).scalar_one()
-            conn.execute(text(SQL_HISTORY), {"s": str(actor.school_id), "g": str(gid), "os": cur["status"], "ov": cur["value"], "ns": status,
+            gid = PostgresE13Desk(conn).upsert_grade({**params, "st": key[0], "k": key[1], "p": key[2], "status": status, "v": value, "mx": mx,
+                                                  "m": str(actor.membership_id)})
+            PostgresE13Desk(conn).trace_grade({"s": str(actor.school_id), "g": str(gid), "os": cur["status"], "ov": cur["value"], "ns": status,
                                              "nv": value, "m": str(actor.membership_id)})
-        if conn.execute(text(SQL_CANCEL), {"m": str(actor.membership_id), "i": str(e13_id), "s": str(actor.school_id)}).rowcount != 1:
+        if PostgresE13Desk(conn).cancel_e13({"m": str(actor.membership_id), "i": str(e13_id), "s": str(actor.school_id)}) != 1:
             raise HTTPException(409, "Cette décision E13 est déjà annulée.")
     return {"id": str(e13_id), "status": "CANCELLED"}
 
@@ -204,7 +189,7 @@ def e13_sheet(class_id: UUID, actor: ActorContext = Depends(require_school_actor
     from edusync.modules.pedagogy.application.e13_pdf import e13_pdf
     with _tx(services, actor) as conn:
         data, _, _ = _context(conn, actor, class_id)
-        active = conn.execute(text(SQL_ACTIVE), {"s": str(actor.school_id), "c": str(class_id)}).mappings().first()
+        active = PostgresE13Desk(conn).active_e13_row({"s": str(actor.school_id), "c": str(class_id)})
         if active is None:
             raise HTTPException(409, "Fixez d’abord les points E13 de la classe.")
         head = _letterhead(conn, actor)
