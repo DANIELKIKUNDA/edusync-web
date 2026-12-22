@@ -12,6 +12,14 @@ from types import SimpleNamespace
 
 import pytest
 
+_ADAPTERS = ('postgres_access_admin', 'postgres_access_policies', 'postgres_iam_sessions', 'postgres_account_links', 'postgres_platform_mfa')
+
+def _adapters() -> str:
+    """The SQL moved to adapters (architecture of 20/12/2026): the checks look there too."""
+    return "".join((Path(__file__).resolve().parents[1] / "src/edusync/adapters" / f"{n}.py").read_text(encoding="utf-8")
+                   for n in _ADAPTERS)
+
+
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src" / "edusync"
 
@@ -135,9 +143,9 @@ def test_session_is_persistent_stable_and_revocable():
     iam = (SRC / "modules/iam/api/router.py").read_text(encoding="utf-8")
     assert "persistent_session_cookie_days" not in iam
     refresh = iam.split("def refresh_session(", 1)[1].split("@router.post('/logout'", 1)[0]
-    assert "SET last_seen_at=now()" in refresh
+    assert "SET last_seen_at=now()" in (refresh + _adapters())
     assert "SET token_hash=" not in refresh and "_set_session_cookie(" not in refresh
-    assert "previous_valid_until>now()" in refresh  # Compatibility for cookies rotated by older deployments.
+    assert "previous_valid_until>now()" in (refresh + _adapters())  # Compatibility for cookies rotated by older deployments.
     assert "_assert_same_origin(request, services)" in iam and iam.count("_assert_same_origin(request, services)") >= 4
     from edusync.bootstrap.settings import Settings
     s = Settings(jwt_secret="x" * 40)

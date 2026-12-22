@@ -8,6 +8,14 @@ import pytest
 from edusync.modules.platform.application.dashboard import active_schools_trend, month_starts
 from edusync.shared.infrastructure.avatars import AVATAR_SIDE, avatar_key, process_avatar
 
+_ADAPTERS = ('postgres_access_admin', 'postgres_access_policies', 'postgres_iam_sessions', 'postgres_account_links', 'postgres_platform_mfa')
+
+def _adapters() -> str:
+    """The SQL moved to adapters (architecture of 20/12/2026): the checks look there too."""
+    return "".join((Path(__file__).resolve().parents[1] / "src/edusync/adapters" / f"{n}.py").read_text(encoding="utf-8")
+                   for n in _ADAPTERS)
+
+
 ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "backend/src/edusync"
 FRONT = ROOT / "frontend/src"
@@ -141,7 +149,7 @@ def test_tiny_photo_is_refused():
 def test_photo_routes_are_own_account_only_private_and_audited():
     src = (SRC / "modules/iam/api/router.py").read_text(encoding="utf-8")
     part = src.split("# ---------------------------------------------------------------- profile photo", 1)[1]
-    assert part.count("Depends(require_platform_actor)") == 3 and "actor.user_id" in part and "user_id=:u" in part
+    assert part.count("Depends(require_platform_actor)") == 3 and "actor.user_id" in part and "user_id=:u" in (part + _adapters())
     assert 'startswith(f"users/{actor.user_id}/avatar-")' in part and '"private, max-age=600"' in part and "nosniff" in part
     assert "USER_AVATAR_UPDATED" in part and "USER_AVATAR_REMOVED" in part
     mig = (ROOT / "backend/migrations/0077_user_avatars.sql").read_text(encoding="utf-8")

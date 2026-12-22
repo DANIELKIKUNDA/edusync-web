@@ -16,6 +16,14 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.25.26] — 2026-12-22
+
+### Modifié
+- **Accès et identité, rangement** : rôles, membres, affectations, demandes de validation, politiques de l'école,
+  connexion, sessions, mots de passe, liens de compte, double vérification de la plateforme et photos de profil passent
+  par des adaptateurs. Plus aucune requête SQL dans les routes ni dans la couche application de ces deux modules.
+  Même comportement.
+
 ## [1.25.25] — 2026-12-22
 
 ### Modifié

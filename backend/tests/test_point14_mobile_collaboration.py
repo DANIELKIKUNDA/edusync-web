@@ -1,4 +1,12 @@
 from pathlib import Path
+
+_ADAPTERS = ('postgres_access_admin', 'postgres_access_policies', 'postgres_iam_sessions', 'postgres_account_links', 'postgres_platform_mfa')
+
+def _adapters() -> str:
+    """The SQL moved to adapters (architecture of 20/12/2026): the checks look there too."""
+    return "".join((Path(__file__).resolve().parents[1] / "src/edusync/adapters" / f"{n}.py").read_text(encoding="utf-8")
+                   for n in _ADAPTERS)
+
 ROOT=Path(__file__).resolve().parents[2]
 
 def read(p): return (ROOT/p).read_text(encoding='utf-8')
@@ -23,7 +31,7 @@ def test_platform_collaboration_is_audited_and_revokes_sessions():
 def test_platform_login_uses_active_rbac_role_and_refresh_uses_canonical_membership_table():
     iam=read('backend/src/edusync/modules/iam/api/router.py')
     assert "effective_role_assignments(user.id, None)" in iam
-    assert 'FROM school_memberships WHERE id=:id' in iam
+    assert 'FROM school_memberships WHERE id=:id' in (iam + _adapters())
     assert 'FROM memberships WHERE id=:id' not in iam
 
 def test_mobile_metrics_are_compact_two_by_two():

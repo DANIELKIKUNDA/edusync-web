@@ -1,7 +1,6 @@
 {
  "sql": {
-  "modules/access/api/router.py": 79,
-  "modules/access/application/policies.py": 10,
+  "modules/access/api/router.py": 2,
   "modules/alerts/api/router.py": 6,
   "modules/alerts/application/school_alerts.py": 11,
   "modules/alerts/application/supervision.py": 18,
@@ -11,9 +10,6 @@
   "modules/communications/api/webhooks.py": 1,
   "modules/communications/application/messaging.py": 10,
   "modules/communications/application/wallet.py": 1,
-  "modules/iam/api/router.py": 45,
-  "modules/iam/application/account_links.py": 7,
-  "modules/iam/application/platform_mfa.py": 25,
   "modules/migration_import/api/router.py": 57,
   "modules/notifications/api/router.py": 4,
   "modules/notifications_center/api/router.py": 29,

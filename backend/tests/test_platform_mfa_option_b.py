@@ -13,6 +13,14 @@ import pytest
 from edusync.bootstrap.settings import Settings
 from edusync.shared.infrastructure import mfa
 
+_ADAPTERS = ('postgres_access_admin', 'postgres_access_policies', 'postgres_iam_sessions', 'postgres_account_links', 'postgres_platform_mfa')
+
+def _adapters() -> str:
+    """The SQL moved to adapters (architecture of 20/12/2026): the checks look there too."""
+    return "".join((Path(__file__).resolve().parents[1] / "src/edusync/adapters" / f"{n}.py").read_text(encoding="utf-8")
+                   for n in _ADAPTERS)
+
+
 ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "backend/src/edusync"
 RFC_SECRET = base64.b32encode(b"12345678901234567890").decode().rstrip("=")
@@ -239,7 +247,7 @@ def test_decision1_sensitive_actions_require_a_recent_code_confirmation():
         assert "require_recent_mfa(services, actor)" in body, fn
     # a fresh sign-in through the code counts as a confirmation; the step-up route records the next ones
     iam = _source("modules/iam/api/router.py")
-    assert "mfa_stepup_at,mfa_required)" in iam and "platform_mfa.mark_step_up(conn, actor.session_id)" in iam
+    assert "mfa_stepup_at,mfa_required)" in (iam + _adapters()) and "platform_mfa.mark_step_up(conn, actor.session_id)" in iam
     conn = (ROOT / "frontend/src/platform/connectivity.ts").read_text(encoding="utf-8")
     assert "MFA_STEP_UP_REQUIRED" in conn and "setStepUpHandler" in conn and "stepUpPending" in conn
 

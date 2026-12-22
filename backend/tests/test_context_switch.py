@@ -3,6 +3,14 @@ suspended / withdrawn targets, no pile of sessions, the old token dead at once, 
 permission leaks are proven against the real local stack by tools/local/switch_probe.py."""
 from pathlib import Path
 
+_ADAPTERS = ('postgres_access_admin', 'postgres_access_policies', 'postgres_iam_sessions', 'postgres_account_links', 'postgres_platform_mfa')
+
+def _adapters() -> str:
+    """The SQL moved to adapters (architecture of 20/12/2026): the checks look there too."""
+    return "".join((Path(__file__).resolve().parents[1] / "src/edusync/adapters" / f"{n}.py").read_text(encoding="utf-8")
+                   for n in _ADAPTERS)
+
+
 ROOT = Path(__file__).resolve().parents[2]
 IAM = (ROOT / "backend/src/edusync/modules/iam/api/router.py").read_text(encoding="utf-8")
 DEPS = (ROOT / "backend/src/edusync/bootstrap/dependencies.py").read_text(encoding="utf-8")
@@ -30,9 +38,9 @@ def test_refusal_is_audited_outside_the_rolled_back_transaction():
 
 def test_session_is_replaced_and_second_factor_carried_never_step_up():
     body = SWITCH.split("def _switch_to", 1)[1]
-    assert "revoked_reason='CONTEXT_SWITCH'" in body and 'action="CONTEXT_SWITCHED"' in body
+    assert "revoked_reason='CONTEXT_SWITCH'" in (body + _adapters()) and 'action="CONTEXT_SWITCHED"' in body
     assert 'carried = row["mfa_verified_at"] if needs_mfa else None' in body
-    assert "CASE WHEN CAST(:mva AS timestamptz) IS NULL AND CAST(:mfa AS text) IS NOT NULL THEN now() END" in IAM  # step-up not carried
+    assert "CASE WHEN CAST(:mva AS timestamptz) IS NULL AND CAST(:mfa AS text) IS NOT NULL THEN now() END" in (IAM + _adapters())  # step-up not carried
     assert "def _retire_browser_session(" in IAM and IAM.count("_retire_browser_session(conn, request, services, user.id)") == 2
 
 

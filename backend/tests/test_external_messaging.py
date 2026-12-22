@@ -13,6 +13,14 @@ import pytest
 from edusync.shared.messaging import ports
 from edusync.shared.messaging.ports import SendResult
 
+_ADAPTERS = ('postgres_access_admin', 'postgres_access_policies', 'postgres_iam_sessions', 'postgres_account_links', 'postgres_platform_mfa')
+
+def _adapters() -> str:
+    """The SQL moved to adapters (architecture of 20/12/2026): the checks look there too."""
+    return "".join((Path(__file__).resolve().parents[1] / "src/edusync/adapters" / f"{n}.py").read_text(encoding="utf-8")
+                   for n in _ADAPTERS)
+
+
 ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "backend/src/edusync"
 
@@ -250,7 +258,7 @@ def test_email_templates_escape_and_never_carry_a_password():
 
 def test_account_links_are_hashed_single_use_and_in_fragment():
     src = (SRC / "modules/iam/application/account_links.py").read_text(encoding="utf-8")
-    assert "secrets.token_urlsafe(32)" in src and "token_hash" in src and "FOR UPDATE OF t" in src and "used_at IS NULL" in src
+    assert "secrets.token_urlsafe(32)" in src and "token_hash" in (src + _adapters()) and "FOR UPDATE OF t" in (src + _adapters()) and "used_at IS NULL" in (src + _adapters())
     from edusync.modules.iam.application.account_links import INVITATION, PASSWORD_RESET, link
     cfg = SimpleNamespace(public_app_url="https://app.edusync.test/")
     assert link(cfg, PASSWORD_RESET, "T") == "https://app.edusync.test/#reset=T" and link(cfg, INVITATION, "T").endswith("/#invitation=T")

@@ -1,4 +1,12 @@
 from pathlib import Path
+
+_ADAPTERS = ('postgres_access_admin', 'postgres_access_policies', 'postgres_iam_sessions', 'postgres_account_links', 'postgres_platform_mfa')
+
+def _adapters() -> str:
+    """The SQL moved to adapters (architecture of 20/12/2026): the checks look there too."""
+    return "".join((Path(__file__).resolve().parents[1] / "src/edusync/adapters" / f"{n}.py").read_text(encoding="utf-8")
+                   for n in _ADAPTERS)
+
 ROOT=Path(__file__).resolve().parents[2]
 APP=(ROOT/'frontend/src/App.tsx').read_text(encoding='utf-8')
 LOGIN=(ROOT/'frontend/src/login.tsx').read_text(encoding='utf-8')
@@ -27,7 +35,7 @@ def test_refresh_restores_authoritative_school_context():
     assert "'user':dict(user_row)" in IAM
     assert "'school':{**dict(school_row),'currency':" in IAM   # école du serveur, avec sa devise (2026-12-15)
     assert "'permissions':sorted(permissions)" in IAM
-    assert 'user_device_sessions' in IAM
+    assert 'user_device_sessions' in (IAM + _adapters())
 
 def test_chrome_wake_refresh_is_serialised_and_retried_without_revocation():
     assert "navigator.locks" in CONNECTIVITY

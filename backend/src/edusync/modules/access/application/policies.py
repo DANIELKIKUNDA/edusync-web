@@ -16,9 +16,8 @@ from __future__ import annotations
 from uuid import UUID
 
 from fastapi import HTTPException
-from sqlalchemy import text
 
-from edusync.adapters.rbac_effective import ALIAS_EXPANSION, ASSIGNMENT_CAPABILITIES
+from edusync.adapters.postgres_access_policies import PostgresAccessPolicyDesk
 
 SEVERITY = ["ALLOW", "WARN", "REQUIRE_APPROVAL", "BLOCK"]
 MANAGER_CAPABILITY = "access.roles.manage"
@@ -29,23 +28,19 @@ def worst(effects) -> str:
 
 
 def baseline(conn, role_id) -> set[str]:
-    return {r[0] for r in conn.execute(text("SELECT capability_code FROM rbac_role_capabilities WHERE role_id=:r"), {"r": str(role_id)})}
+    return {r[0] for r in PostgresAccessPolicyDesk(conn).role_capability_codes({"r": str(role_id)})}
 
 
 def catalog(conn) -> dict[str, dict]:
-    return {r["code"]: dict(r) for r in conn.execute(text(
-        """SELECT code,domain_name,group_name,label,risk,lifecycle,alias_of,school_adjustable,scope_types
-           FROM capability_catalog WHERE code NOT LIKE 'platform.%'""")).mappings()}
+    return {r["code"]: dict(r) for r in PostgresAccessPolicyDesk(conn).adjustable_catalog()}
 
 
 def locked(conn, role_id) -> set[str]:
-    return {r[0] for r in conn.execute(text("SELECT capability_code FROM rbac_role_constraints WHERE role_id=:r AND kind='LOCKED'"), {"r": str(role_id)})}
+    return {r[0] for r in PostgresAccessPolicyDesk(conn).locked_capabilities({"r": str(role_id)})}
 
 
 def active_policies(conn, school_id, role_id) -> list[dict]:
-    return [dict(r) for r in conn.execute(text("""SELECT id,capability_code,effect,reason,created_at,created_by_user_id,request_id
-        FROM rbac_school_role_policies WHERE active AND school_id=:s AND role_id=:r ORDER BY capability_code"""),
-        {"s": str(school_id), "r": str(role_id)}).mappings()]
+    return [dict(r) for r in PostgresAccessPolicyDesk(conn).active_policies({"s": str(school_id), "r": str(role_id)})]
 
 
 def role_effective(conn, school_id, role_id) -> set[str]:
@@ -62,30 +57,16 @@ def role_effective(conn, school_id, role_id) -> set[str]:
 
 def member_effective(conn, school_id, membership_id) -> set[str]:
     """Effective capabilities of one member (all active roles, policies, exceptions, aliases) — same SQL as login."""
-    return {r[0] for r in conn.execute(text(f"""
-        WITH held(code) AS (
-            SELECT ac.capability_code FROM rbac_assignments a
-              JOIN rbac_roles r ON r.id=a.role_id AND r.status='ACTIVE'
-              CROSS JOIN LATERAL ({ASSIGNMENT_CAPABILITIES}) ac
-             WHERE a.school_id=:s AND a.membership_id=:m AND a.active AND a.valid_from<=now() AND (a.valid_until IS NULL OR a.valid_until>now())
-            UNION SELECT eg.capability_code FROM rbac_exception_grants eg
-             WHERE eg.school_id=:s AND eg.membership_id=:m AND eg.active AND eg.valid_from<=now() AND eg.valid_until>now()
-        ){ALIAS_EXPANSION}"""), {"s": str(school_id), "m": str(membership_id)})}
+    return {r[0] for r in PostgresAccessPolicyDesk(conn).held_capabilities({"s": str(school_id), "m": str(membership_id)})}
 
 
 def holders(conn, school_id, role_id) -> list[str]:
-    return [str(r[0]) for r in conn.execute(text("""SELECT DISTINCT a.membership_id FROM rbac_assignments a
-        JOIN school_memberships m ON m.id=a.membership_id AND m.active
-        WHERE a.school_id=:s AND a.role_id=:r AND a.active AND a.valid_from<=now() AND (a.valid_until IS NULL OR a.valid_until>now())"""),
-        {"s": str(school_id), "r": str(role_id)})]
+    return [str(r[0]) for r in PostgresAccessPolicyDesk(conn).holders({"s": str(school_id), "r": str(role_id)})]
 
 
 def rules(conn, school_id) -> list[dict]:
     out = []
-    for r in conn.execute(text("""SELECT r.code,r.kind,r.effect default_effect,r.school_overridable,r.label,r.description,r.capabilities,r.match_prefix,
-            o.effect override_effect,o.reason override_reason,o.updated_at,o.version
-          FROM rbac_sod_rules r LEFT JOIN rbac_school_sod_overrides o ON o.rule_code=r.code AND o.school_id=:s ORDER BY r.code"""),
-            {"s": str(school_id)}).mappings():
+    for r in PostgresAccessPolicyDesk(conn).sod_rules({"s": str(school_id)}):
         item = dict(r)
         item["effect"] = item["override_effect"] if (item["school_overridable"] and item["override_effect"]) else item["default_effect"]
         out.append(item)
@@ -149,22 +130,15 @@ def plan_role_policy(conn, *, school_id, role: dict, desired: set[str]) -> dict:
 
 def apply_role_policy(conn, *, school_id, role_id, plan: dict, reason: str, user_id, request_id=None) -> None:
     for p in plan["withdraw"]:
-        conn.execute(text("""UPDATE rbac_school_role_policies SET active=false, revoked_at=now(), revoked_by_user_id=:u, revoke_reason=:r
-            WHERE id=:id AND active"""), {"id": str(p["id"]), "u": str(user_id), "r": reason})
+        PostgresAccessPolicyDesk(conn).revoke_policy({"id": str(p["id"]), "u": str(user_id), "r": reason})
     for code, effect in plan["create"]:
-        conn.execute(text("""INSERT INTO rbac_school_role_policies(school_id,role_id,capability_code,effect,reason,created_by_user_id,request_id)
-            VALUES(:s,:r,:c,:e,:reason,:u,:req)"""), {"s": str(school_id), "r": str(role_id), "c": code, "e": effect, "reason": reason,
+        PostgresAccessPolicyDesk(conn).add_policy({"s": str(school_id), "r": str(role_id), "c": code, "e": effect, "reason": reason,
                                                       "u": str(user_id), "req": str(request_id) if request_id else None})
 
 
 def assert_managers_remain(conn, school_id: UUID) -> None:
     """The school always keeps at least one active member holding the access manager capability (policies included)."""
-    left = conn.execute(text(f"""SELECT count(DISTINCT a.membership_id) FROM rbac_assignments a
-          JOIN rbac_roles r ON r.id=a.role_id AND r.status='ACTIVE'
-          JOIN school_memberships m ON m.id=a.membership_id AND m.active=true
-          CROSS JOIN LATERAL ({ASSIGNMENT_CAPABILITIES}) ac
-          WHERE a.school_id=:sid AND a.active=true AND a.valid_from<=now() AND (a.valid_until IS NULL OR a.valid_until>now())
-            AND ac.capability_code=:cap"""), {"cap": MANAGER_CAPABILITY, "sid": str(school_id)}).scalar_one()
+    left = PostgresAccessPolicyDesk(conn).remaining_holders({"cap": MANAGER_CAPABILITY, "sid": str(school_id)})
     if left == 0:
         raise HTTPException(409, "Refusé : l'école doit garder au moins un gestionnaire des accès")
 
