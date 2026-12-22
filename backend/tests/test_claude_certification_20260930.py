@@ -246,7 +246,8 @@ def test_d11_database_guard_blocks_receiving_more_than_the_obligation():
 
 def test_d9_d10_imports_revalidate_under_lock_at_execution():
     r = (SRC / "modules/migration_import/api/router.py").read_text(encoding="utf-8")
-    assert r.count("raise HTTPException(409,STALE_ANALYSIS") >= 4
+    app = (SRC / "modules/migration_import/application/commands.py").read_text(encoding="utf-8")
+    assert app.count("raise Refused(STALE_ANALYSIS") >= 4
     assert "FOR UPDATE OF fc" in with_called_methods(r) and "_same_file_duplicates" in r
 
 
@@ -401,7 +402,16 @@ def test_d19_count_validation_applies_variance_to_current_stock():
 def test_d20_validated_count_is_immutable():
     s = (SRC / "modules/stewardship/api/router.py").read_text(encoding="utf-8")
     block = s.split("def count_line", 1)[1].split("def count_validate", 1)[0]
-    assert "status FROM inventory_counts" in (block + _adapters()) and "state!='DRAFT'" in block
+    assert "status FROM inventory_counts" in (block + _adapters()) and "rules.open_count(state)" in with_called_methods(block)
+    from edusync.modules.stewardship.domain.rules import open_count
+    from edusync.shared.domain.errors import RuleViolation
+    open_count("DRAFT")
+    try:
+        open_count("VALIDATED")
+    except RuleViolation as e:
+        assert e.status == 409
+    else:
+        raise AssertionError("a validated count must refuse changes")
 
 
 # --- Owner decision 2026-10-02: personnel mutations for standard roles -----------------------------

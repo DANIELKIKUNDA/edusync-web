@@ -4,7 +4,7 @@ These tests intentionally do not grant new privileges to the two roles.
 """
 from pathlib import Path
 import re
-from _adapter_calls import index_of, with_called_methods
+from _adapter_calls import with_called_methods
 
 ROOT = Path(__file__).resolve().parents[1]
 MIGRATION = (ROOT / "migrations/0009_secondary_leadership_roles.sql").read_text(encoding="utf-8")
@@ -279,7 +279,10 @@ def test_audit_entity_history_has_school_and_capability_guard():
     assert "need(actor,'audit.entity.history.read')" in AUDIT
     assert "WHERE e.school_id=:sid AND e.entity_type=:et AND e.entity_id=:eid" in with_called_methods(AUDIT)
     # domain and section scope are checked before old/new values are read (certification 2026-10-30)
-    assert AUDIT.index("if not _entity_visible(c, actor, entity_type, entity_id):") < index_of(AUDIT, "old_json,e.new_json")
+    queries = (ROOT / "src/edusync/modules/audit/application/queries.py").read_text(encoding="utf-8")
+    history = queries[queries.index("def entity_history("):]
+    assert "queries.entity_history(" in AUDIT
+    assert history.index("if not entity_visible(conn, actor, entity_type, entity_id):") < history.index("select_audit_events(")
 
 
 def test_communication_history_aggregates_deliveries_in_same_school():

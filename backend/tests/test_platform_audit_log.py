@@ -5,7 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from edusync.modules.platform_audit.api.router import CATEGORIES, _filters, _uuid_or_none, redact
+from edusync.modules.platform_audit.application.queries import CATEGORIES, _uuid_or_none, redact
+from edusync.modules.platform_audit.application.queries import filters as _filters
 from _adapter_calls import with_called_methods
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -43,13 +44,14 @@ def test_read_only_capabilities_and_bounded_streamed_export():
     assert '@router.put' not in ROUTER and '@router.patch' not in ROUTER and '@router.delete' not in ROUTER and '@router.post' not in ROUTER
     assert ROUTER.count('actor_ctx.require("platform.audit.read")') >= 2 and 'actor_ctx.require("platform.audit.export")' in ROUTER
     export = ROUTER[ROUTER.index("def audit_export("):ROUTER.index('@router.get("/{event_id}")')]
-    assert "StreamingResponse(stream()" in export and "PLATFORM_AUDIT_EXPORTED" in export and "EXPORT_MAX_ROWS" in export
+    runs = with_called_methods(ROUTER[:ROUTER.index("router = ")] + export)      # the export route and the command it runs
+    assert "StreamingResponse(stream()" in export and "PLATFORM_AUDIT_EXPORTED" in runs and "EXPORT_MAX_ROWS" in runs
     assert "category" in export and "_filters(action, school, scope, actor, result, date_from, date_to, correlation_id, entity_id, q, category)" in export
     assert "('=', '+', '-', '@', '\\t', '\\r')" in export or '("=", "+", "-", "@", "\\t", "\\r")' in export
 
 
 def test_detail_redacts_and_describes_existing_resources():
-    detail = ROUTER[ROUTER.index("def audit_event("):]
+    detail = with_called_methods(ROUTER[:ROUTER.index("router = ")] + ROUTER[ROUTER.index("def audit_event("):])
     assert 'redact(out["old_json"])' in detail and 'out.pop("idempotency_key", None)' in detail
     assert "entity_is_campaign" in with_called_methods(detail) and "actor_is_member" in with_called_methods(detail) and "school_exists" in with_called_methods(detail)
 

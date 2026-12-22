@@ -1,8 +1,12 @@
 """Guard granular permissions for Intendance dashboard queries."""
 from pathlib import Path
+from _adapter_calls import with_called_methods
 
 ROUTER = (Path(__file__).resolve().parents[1] / "src/edusync/modules/stewardship/api/router.py").read_text(encoding="utf-8")
-DASHBOARD = ROUTER.split("@router.get('/dashboard')", 1)[1].split("@router.get('/stock')", 1)[0]
+QUERIES = (Path(__file__).resolve().parents[1] / "src/edusync/modules/stewardship/application/queries.py").read_text(encoding="utf-8")
+# the route (permission gate) and the dashboard query it runs (each dataset gated before its SQL)
+DASHBOARD = (ROUTER.split("@router.get('/dashboard')", 1)[1].split("@router.get('/stock')", 1)[0]
+             + QUERIES[QUERIES.index("def dashboard("):].split("\ndef ", 1)[0])
 
 
 def test_dashboard_requires_inventory_permission():
@@ -13,7 +17,7 @@ def test_low_alert_permission_can_access_dashboard_without_stock_read():
     # The dashboard guard must admit the dedicated alert capability;
     # each SQL dataset remains protected by its own permission.
     assert "'inventory.stock.low_alerts.read'} & set(actor.permissions)" in DASHBOARD
-    assert "if 'inventory.stock.read' in permissions else []" in DASHBOARD
+    assert "if 'inventory.stock.read' in permissions else []" in with_called_methods(DASHBOARD)
 
 
 def test_dashboard_authorizes_queries_before_execution():
@@ -28,4 +32,4 @@ def test_dashboard_authorizes_queries_before_execution():
 
 
 def test_dashboard_keeps_response_contract():
-    assert "return {'locations':locations,'assets':assets,'low_stock':low,'sale_stock':sales}" in DASHBOARD
+    assert "return {'locations':locations,'assets':assets,'low_stock':low,'sale_stock':sales}" in with_called_methods(DASHBOARD)

@@ -1,14 +1,4 @@
 {
  "sql": {},
- "without_application": [
-  "audit",
-  "migration_import",
-  "notifications",
-  "notifications_center",
-  "platform_audit",
-  "platform_team",
-  "stewardship",
-  "sync",
-  "visibility"
- ]
+ "without_application": []
 }

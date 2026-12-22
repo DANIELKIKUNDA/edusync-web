@@ -16,6 +16,33 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.25.30] — 2026-12-22
+
+### Modifié
+- **Plus aucun module sans couche application** (garde-fou : 0 requête SQL dans les routes, 0 dans `application`,
+  0 module sans couche application). Journal de la plateforme, intendance, équipe plateforme, imports et centre de
+  notifications : chaque route ne fait plus que vérifier le droit, ouvrir la transaction et traduire les refus ; le travail
+  vit dans `application/commands.py` (écritures, avec audit) et `application/queries.py` (lectures). Même comportement.
+- **Première couche domaine pure** (intendance) : `stewardship/domain/rules.py` porte les règles du métier sans base de
+  données ni HTTP (stock jamais négatif, sens d'une correction, bien sorti du patrimoine figé, réparation ouverte/clôturée,
+  inventaire validé immuable, écart toujours justifié) ; elles lèvent `shared/domain/errors.RuleViolation`, et les tests
+  appellent ces règles au lieu de lire du texte.
+- **Filet de l'interface** : tout refus du domaine (`RuleViolation`) ou d'un cas d'usage (`NotFound`) qu'une route ne
+  traduit pas elle-même devient sa réponse métier (404 / 409 / 422, en français), jamais une erreur 500 (trouvé par le
+  parcours réel « trois rôles » : sortie de stock supérieure au stock).
+- Tests de contrat : `tests/_adapter_calls.py` suit aussi les règles du domaine et les fonctions d'un même fichier
+  d'application ; lecture des fichiers mise en cache.
+
+## [1.25.29] — 2026-12-22
+
+### Modifié
+- **Couche application (commandes et lectures séparées)** pour les notifications internes, la synchronisation, « qui voit
+  quoi » et l'audit de l'école : les routes ne font plus que vérifier le droit, ouvrir la transaction et traduire les refus ;
+  les règles (destinataire membre actif, conflit arbitré une seule fois, niveaux permis, historique visible selon le domaine
+  et le périmètre) vivent dans `application/commands.py` et `application/queries.py`. Même comportement.
+- `shared/application/errors.py` : `NotFound` (404) et `Refused` (409, 422, 403) levés par les cas d'usage.
+- Tests de contrat : `tests/_adapter_calls.py` suit aussi route → cas d'usage → méthodes d'adaptateur qu'il appelle.
+
 ## [1.25.28] — 2026-12-22
 
 ### Modifié

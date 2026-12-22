@@ -2,6 +2,7 @@
 from pathlib import Path
 
 from _adapter_calls import index_of
+from _adapter_calls import with_called_methods
 
 _ADAPTERS = ('postgres_stewardship',)
 
@@ -46,7 +47,7 @@ def test_stock_card_update_checks_school_location():
 
 def test_count_line_rejects_unexplained_variance():
     section = _section("@router.post('/counts/{count_id}/lines')")
-    assert "Justification requise pour chaque écart" in section
+    assert "Justification requise pour chaque écart" in with_called_methods(section)
 
 
 def test_workbook_escapes_formula_like_user_values():
@@ -62,8 +63,18 @@ def test_workbook_escapes_formula_like_user_values():
 
 def test_repair_completion_requires_repairable_status():
     section = _section("@router.post('/assets/{asset_id}/repairs')")
-    assert "b.completed and old['status'] not in ('IN_REPAIR','TO_REPAIR')" in section
-    assert "Aucune réparation en cours à clôturer" in section
+    assert "rules.repair_target(old['status'], completed=b.completed)" in with_called_methods(section)
+    from edusync.modules.stewardship.domain.rules import repair_target
+    from edusync.shared.domain.errors import RuleViolation
+    assert repair_target("IN_REPAIR", completed=True) == "GOOD" and repair_target("GOOD", completed=False) == "IN_REPAIR"
+    for status, completed, message in (("GOOD", True, "Aucune réparation en cours à clôturer"),
+                                       ("DISPOSED", False, "Réparation impossible pour un bien perdu ou sorti du patrimoine")):
+        try:
+            repair_target(status, completed=completed)
+        except RuleViolation as e:
+            assert str(e) == message
+        else:
+            raise AssertionError((status, completed))
 
 
 def test_asset_edit_uses_distinct_audit_event():
@@ -111,17 +122,30 @@ def test_pdf_renderer_escapes_user_content():
 
 def test_disposed_asset_cannot_be_reactivated():
     section = _section("@router.post('/assets/{asset_id}/status')")
-    assert "if old['status']=='DISPOSED':raise HTTPException(409" in section
+    assert "rules.editable_asset(old['status']," in with_called_methods(section)
+    from edusync.modules.stewardship.domain.rules import editable_asset
+    from edusync.shared.domain.errors import RuleViolation
+    editable_asset("GOOD")
+    try:
+        editable_asset("DISPOSED")
+    except RuleViolation:
+        pass
+    else:
+        raise AssertionError("a disposed asset must stay frozen")
 
 
 def test_asset_status_noop_does_not_append_event():
     section = _section("@router.post('/assets/{asset_id}/status')")
-    assert "return {'ok':True,'unchanged':True}" in section
-    assert section.index("unchanged") < index_of(section, "UPDATE inventory_assets")
+    assert "return {'ok':True,'unchanged':True}" in with_called_methods(section)
+    commands = (ROOT.parent / "application/commands.py").read_text(encoding="utf-8")
+    run = commands[commands.index("def asset_status_run("):]
+    run = run[:run.find("\ndef ", 1) if "\ndef " in run[1:] else len(run)]
+    assert run.index("unchanged") < index_of(run, "UPDATE inventory_assets")    # no event when nothing changes
 
 
 def test_stock_movement_rejects_disabled_items():
-    section = ROUTER.split("def _apply_movement(", 1)[1].split(chr(10) + "@router.", 1)[0]
+    commands = (ROOT.parent / "application/commands.py").read_text(encoding="utf-8")
+    section = commands.split("def apply_movement(", 1)[1].split(chr(10) + "def ", 1)[0]
     assert "AND enabled FOR UPDATE" in (section + _adapters())
 
 
@@ -129,7 +153,7 @@ def test_inventory_validation_handles_disabled_items_without_server_error():
     section = _section("@router.post('/counts/{count_id}/validate')")
     assert "AND enabled FOR UPDATE" in (section + _adapters())
     assert "scalar_one_or_none()" in (section + _adapters())
-    assert "Article désactivé ou introuvable" in section
+    assert "Article désactivé ou introuvable" in with_called_methods(section)
 
 
 def test_inventory_validation_uses_deterministic_item_lock_order():

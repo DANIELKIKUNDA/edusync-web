@@ -119,6 +119,17 @@ def create_app(*, settings: Settings | None = None, services: AppServices | None
             exc = _StarletteHTTPException(status_code=exc.status_code, detail=french, headers=getattr(exc, "headers", None))
         return await _default_http_handler(request, exc)
 
+    # Architecture 2026-12-22: a refusal raised by the domain (RuleViolation) or a use case (NotFound) that a route does not
+    # translate itself still reaches the school as its business answer (404 / 409 / 422, in French), never as a 500.
+    from edusync.shared.application.errors import NotFound as _NotFound
+    from edusync.shared.domain.errors import RuleViolation as _RuleViolation
+
+    @app.exception_handler(_NotFound)
+    @app.exception_handler(_RuleViolation)
+    async def business_refusal_handler(request, exc):
+        status = 404 if isinstance(exc, _NotFound) else exc.status
+        return await french_http_exception_handler(request, _StarletteHTTPException(status_code=status, detail=str(exc)))
+
     @app.exception_handler(CapabilityDenied)
     async def capability_denied_handler(request, exc):
         return JSONResponse(status_code=403, content={"detail": str(exc)})

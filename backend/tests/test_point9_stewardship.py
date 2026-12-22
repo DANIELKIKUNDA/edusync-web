@@ -8,7 +8,7 @@ def test_point9_schema_is_tenant_auditable_and_separates_sale_stock():
 def test_point9_permissions_fail_closed_and_reason_required():
  s=read('backend/src/edusync/modules/stewardship/api/router.py')
  for x in ['inventory.stock.read','inventory.stock.receive','inventory.stock.issue','inventory.stock.adjust','inventory.assets.read']: assert x in s
- assert "reason:str=Field(min_length=3" in s and 'Stock insuffisant' in s
+ assert "reason:str=Field(min_length=3" in s and 'Stock insuffisant' in read('backend/src/edusync/modules/stewardship/domain/rules.py')
 def test_point9_ui_is_permission_driven():
  a=read('frontend/src/App.tsx'); h=read('frontend/src/home.tsx'); u=read('frontend/src/stewardship.tsx')
  pj=read('backend/src/edusync/modules/access/application/projection.py')

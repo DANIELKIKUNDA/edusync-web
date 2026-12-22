@@ -7,7 +7,7 @@ def test_financial_history_import_is_explicitly_outside_cash():
  assert "finance_charge_regularizations" in s
  section=s.split('# Point 12C')[1]
  assert "INSERT INTO finance_payments" not in section
- assert "cash_created':False" in section and 'confirm_outside_cash' in section
+ assert "cash_created':False" in with_called_methods(section) and 'confirm_outside_cash' in section
  assert 'FOR UPDATE' in with_called_methods(section) and 'Idempotency-Key obligatoire' in section
 def test_financial_history_schema_is_rls_and_audited():
  s=(ROOT/'backend/migrations/0035_financial_history_import.sql').read_text()

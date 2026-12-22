@@ -8,6 +8,6 @@ def test_limits_and_registry():
  assert "@router.get('/contracts')" in r and 'OFFICIAL_TEMPLATE_ONLY' in r
 def test_cancel_is_fail_closed_and_audited():
  assert "@router.post('/batches/{kind}/{batch_id}/cancel')" in r
- assert "Un lot exécuté ne peut pas être annulé" in r
- assert 'IMPORT_BATCH_CANCELLED' in r and 'FOR UPDATE' in with_called_methods(r)
+ assert "Un lot exécuté ne peut pas être annulé" in with_called_methods(r[:r.index("router=")] + r[r.index("def cancel_import_batch("):])
+ assert 'IMPORT_BATCH_CANCELLED' in with_called_methods(r[:r.index("router=")] + r[r.index("def cancel_import_batch("):]) and 'FOR UPDATE' in with_called_methods(r)
 def test_release_version(): assert f'"version": "{(ROOT/"VERSION").read_text().strip()}"' in p
