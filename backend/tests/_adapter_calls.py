@@ -51,15 +51,69 @@ def _calls(route: str):
         name = re.match(r"\.(\w+)\(", route[i:])
         if name:
             yield m.start(), _methods(m.group(1))[name.group(1)]
+            continue
+        # the adapter is handed to a use case: `use_case(PostgresXxxDesk(conn), ...)`
+        caller = re.search(r"(?:(\w+)\.)?(\w+)\(\s*$", route[:m.start()])
+        if caller:
+            methods = _methods(m.group(1))
+            case = _use_case(caller.group(1) or "", caller.group(2), tuple(methods))
+            used = [methods[n] for n in methods if re.search(rf"\.{n}\b", case)]
+            yield m.start(), "\n".join([case, *used])
 
 
-def with_called_methods(route: str) -> str:
-    """The route source followed by the source of every adapter method it calls."""
-    seen, parts = set(), [route]
+@lru_cache(maxsize=None)
+def _use_case(module: str, name: str, methods: tuple[str, ...]) -> str:
+    """Source of the application function (modules/*/application/*.py) called `module.name(` or `name(` that works
+    with the adapter whose methods are given."""
+    found = []
+    for path in sorted((ADAPTERS.parent / "modules").glob(f"*/application/{module or '*'}.py")):
+        src = path.read_text(encoding="utf-8")
+        for node in ast.parse(src).body:
+            if isinstance(node, ast.FunctionDef) and node.name == name:
+                case = ast.get_source_segment(src, node)
+                if any(re.search(rf"\.{m}\b", case) for m in methods):
+                    found.append(case)
+    if len(found) != 1:
+        raise LookupError(f"use case {name}: {len(found)} definitions")
+    return found[0]
+
+
+MODULES = ADAPTERS.parent / "modules"
+
+
+def _application_calls(route: str):
+    """Source of each application function the source calls, resolved through its own imports
+    (`from edusync.modules.X.application import queries` then `queries.f(`, or `from ….application.Y import f` then `f(`)."""
+    files: dict[str, Path] = {}
+    for mod, names in re.findall(r"from edusync\.modules\.(\w+)\.application import ([\w, ]+)", route):
+        for n in (x.strip() for x in names.split(",")):
+            files[n] = MODULES / mod / "application" / f"{n}.py"
+    for mod, sub, names in re.findall(r"from edusync\.modules\.(\w+)\.application\.(\w+) import ([\w, ]+)", route):
+        for n in (x.strip() for x in names.split(",")):
+            files["." + n] = MODULES / mod / "application" / f"{sub}.py"
+    for m in re.finditer(r"(?<![\w.])(?:(\w+)\.)?(\w+)\(", route):
+        path = files.get(m.group(1)) if m.group(1) else files.get("." + m.group(2))
+        if path is None or not path.exists():
+            continue
+        src = path.read_text(encoding="utf-8")
+        for node in ast.parse(src).body:
+            if isinstance(node, ast.FunctionDef) and node.name == m.group(2):
+                yield ast.get_source_segment(src, node)
+
+
+def with_called_methods(route: str, _seen: set | None = None) -> str:
+    """The route source, then what it runs: the adapter methods it calls, and the application functions it calls with
+    what those run in turn (never a whole adapter or module)."""
+    seen = set() if _seen is None else _seen
+    parts = [route] if _seen is None else []
     for _, method in _calls(route):
         if method not in seen:
             seen.add(method); parts.append(method)
-    return "\n".join(parts)
+    for case in _application_calls(route):
+        if case not in seen:
+            seen.add(case); parts.append(case)
+            parts.append(with_called_methods(case, seen))
+    return "\n".join(p for p in parts if p)
 
 
 def index_of(route: str, token: str) -> int:

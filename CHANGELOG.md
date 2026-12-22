@@ -16,6 +16,16 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.25.29] — 2026-12-22
+
+### Modifié
+- **Couche application (commandes et lectures séparées)** pour les notifications internes, la synchronisation, « qui voit
+  quoi » et l'audit de l'école : les routes ne font plus que vérifier le droit, ouvrir la transaction et traduire les refus ;
+  les règles (destinataire membre actif, conflit arbitré une seule fois, niveaux permis, historique visible selon le domaine
+  et le périmètre) vivent dans `application/commands.py` et `application/queries.py`. Même comportement.
+- `shared/application/errors.py` : `NotFound` (404) et `Refused` (409, 422, 403) levés par les cas d'usage.
+- Tests de contrat : `tests/_adapter_calls.py` suit aussi route → cas d'usage → méthodes d'adaptateur qu'il appelle.
+
 ## [1.25.28] — 2026-12-22
 
 ### Modifié
