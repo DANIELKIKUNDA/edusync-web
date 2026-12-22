@@ -155,7 +155,8 @@ def test_first_manager_setup_is_locked_and_token_gated():
     assert setup._token_required(dev, req("10.0.0.7")) is True
     assert setup._token_required(prod, req("127.0.0.1")) is True
     src = (SRC / "modules/setup/api/router.py").read_text(encoding="utf-8")
-    assert "pg_advisory_xact_lock" in src and "hmac.compare_digest" in src and "platform_setup_completion" in src
+    desk = (SRC / "adapters/postgres_first_setup.py").read_text(encoding="utf-8")   # the SQL lives in the adapter (20/12/2026)
+    assert "hmac.compare_digest" in src and "pg_advisory_xact_lock" in desk and "platform_setup_completion" in desk
     mig = (ROOT / "migrations/0047_platform_first_manager_setup.sql").read_text(encoding="utf-8")
     assert "singleton boolean PRIMARY KEY" in mig and "REVOKE UPDATE, DELETE ON platform_setup_completion" in mig
     script = (ROOT / "scripts/bootstrap_platform_admin.py").read_text(encoding="utf-8")

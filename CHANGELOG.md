@@ -16,6 +16,12 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.25.17] — 2026-12-21
+
+### Modifié
+- **Première installation, rangement** : la création du premier Manager Système est une commande (verrou d’abord, puis
+  vérifications, puis création) ; les requêtes vivent dans un adaptateur. Mêmes réponses et même verrou contre deux créations simultanées.
+
 ## [1.25.16] — 2026-12-22
 
 ### Sécurité
