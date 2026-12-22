@@ -16,6 +16,13 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.25.24] — 2026-12-22
+
+### Modifié
+- **Pédagogie, rangement (référentiel et liens de classes)** : le référentiel national, les liens « classe de l'école →
+  classe officielle » et l'acceptation des suggestions passent par un adaptateur ; la route ne contient plus de SQL.
+  Même comportement.
+
 ## [1.25.23] — 2026-12-22
 
 ### Modifié
