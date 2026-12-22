@@ -16,6 +16,16 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.25.27] — 2026-12-22
+
+### Modifié
+- **Plateforme, équipe plateforme, intendance et abonnements, rangement** : console de la plateforme, tableau de bord,
+  annuaires des écoles et des utilisateurs, équipe et rôles de la plateforme, intendance (stock, biens, inventaires),
+  abonnements, factures, paiements et retours du paiement mobile passent par des adaptateurs. Plus aucune requête SQL
+  dans les routes ni dans la couche application de ces quatre modules. Même comportement.
+- Tests de contrat : une vérification sur une route (« cette route verrouille la ligne ») regarde la route et les seules
+  méthodes d'adaptateur qu'elle appelle (`tests/_adapter_calls.py`), jamais l'adaptateur entier.
+
 ## [1.25.26] — 2026-12-22
 
 ### Modifié

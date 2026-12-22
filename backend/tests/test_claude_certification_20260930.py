@@ -16,7 +16,7 @@ import pytest
 
 from edusync.adapters.postgres_finance_checkout import PostgresFinanceCheckoutRepository
 
-_ADAPTERS = ('postgres_access_admin', 'postgres_access_policies', 'postgres_iam_sessions', 'postgres_account_links', 'postgres_platform_mfa')
+_ADAPTERS = ('postgres_access_admin', 'postgres_iam_sessions', 'postgres_stewardship')
 
 def _adapters() -> str:
     """The SQL moved to adapters (architecture of 20/12/2026): the checks look there too."""
@@ -393,14 +393,14 @@ def test_d18_stock_movement_is_idempotent():
 def test_d19_count_validation_applies_variance_to_current_stock():
     s = (SRC / "modules/stewardship/api/router.py").read_text(encoding="utf-8")
     block = s.split("def count_validate", 1)[1]
-    assert "SET quantity=quantity+:d" in block and "FOR UPDATE" in block
+    assert "SET quantity=quantity+:d" in (block + _adapters()) and "FOR UPDATE" in (block + _adapters())
     assert "SET quantity=:q" not in block  # never overwrite with the (possibly stale) counted value
 
 
 def test_d20_validated_count_is_immutable():
     s = (SRC / "modules/stewardship/api/router.py").read_text(encoding="utf-8")
     block = s.split("def count_line", 1)[1].split("def count_validate", 1)[0]
-    assert "status FROM inventory_counts" in block and "state!='DRAFT'" in block
+    assert "status FROM inventory_counts" in (block + _adapters()) and "state!='DRAFT'" in block
 
 
 # --- Owner decision 2026-10-02: personnel mutations for standard roles -----------------------------

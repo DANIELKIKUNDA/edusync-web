@@ -1,4 +1,5 @@
 from pathlib import Path
+from _adapter_calls import with_called_methods
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -16,7 +17,7 @@ def test_school_account_and_payment_are_bound_to_the_token_school():
     assert 'actor.require("subscription.account.read")' in ROUTER
     assert "school_id = actor.school_id" in ROUTER
     assert "school_id:" not in ROUTER.split("def school_subscription_account(", 1)[1].split("):", 1)[0]
-    assert ROUTER.count("school_id=:school") >= 3
+    assert with_called_methods(ROUTER).count("school_id=:school") >= 3
 
 
 def test_school_never_receives_platform_commercial_capabilities():

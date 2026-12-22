@@ -12,7 +12,7 @@ from types import SimpleNamespace
 
 import pytest
 
-_ADAPTERS = ('postgres_access_admin', 'postgres_access_policies', 'postgres_iam_sessions', 'postgres_account_links', 'postgres_platform_mfa')
+_ADAPTERS = ('postgres_iam_sessions',)
 
 def _adapters() -> str:
     """The SQL moved to adapters (architecture of 20/12/2026): the checks look there too."""

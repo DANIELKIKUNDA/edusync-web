@@ -1,4 +1,5 @@
 from pathlib import Path
+from _adapter_calls import with_called_methods
 ROOT=Path(__file__).resolve().parents[2]
 def read(x): return (ROOT/x).read_text(encoding="utf-8")
 def test_audit_is_server_paginated():
@@ -8,4 +9,4 @@ def test_personnel_history_is_paginated():
 def test_stewardship_heavy_lists_are_paginated():
  s=read("backend/src/edusync/modules/stewardship/api/router.py");
  for fn in ["stock","movement_list","assets","locations","count_list"]: assert f"def {fn}(limit:int=Query" in s
- assert s.count("OFFSET :offset") >= 4
+ s=with_called_methods(s); assert s.count("OFFSET :offset") >= 4

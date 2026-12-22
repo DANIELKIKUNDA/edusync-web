@@ -9,9 +9,9 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
+from edusync.adapters.postgres_subscriptions_admin import PostgresSubscriptionsAdminDesk
 from edusync.adapters.postgres_idempotency import PostgresIdempotencyRepository
 from edusync.adapters.postgres_repositories import PostgresAuditRepository
 from edusync.bootstrap.dependencies import get_services, require_platform_actor, require_recent_mfa
@@ -118,10 +118,8 @@ class ManualPaymentCreate(BaseModel):
 def catalog(actor: ActorContext = Depends(require_platform_actor), services: AppServices = Depends(get_services)):
     _need(actor, "platform.billing.read")
     with services.platform_db.platform_transaction() as conn:
-        modules = conn.execute(text("SELECT code,label,description,status,dependencies,version FROM saas_modules ORDER BY status,code")).mappings()
-        plans = conn.execute(text("""SELECT p.id,p.code,p.name,p.description,p.status,p.public_offer,p.version,
-          count(v.id) AS version_count FROM saas_plans p LEFT JOIN saas_plan_versions v ON v.plan_id=p.id
-          GROUP BY p.id ORDER BY lower(p.name),p.code""")).mappings()
+        modules = PostgresSubscriptionsAdminDesk(conn).select_saas_modules()
+        plans = PostgresSubscriptionsAdminDesk(conn).select_saas_plans()
         return {"modules": [_json(r) for r in modules], "plans": [_json(r) for r in plans]}
 
 
@@ -130,12 +128,9 @@ def list_plan_versions(plan_id: UUID, actor: ActorContext = Depends(require_plat
                        services: AppServices = Depends(get_services)):
     _need(actor, "platform.billing.read")
     with services.platform_db.platform_transaction() as conn:
-        if not conn.execute(text("SELECT 1 FROM saas_plans WHERE id=:id"), {"id": plan_id}).first():
+        if not PostgresSubscriptionsAdminDesk(conn).select_saas_plans_2({"id": plan_id}):
             raise HTTPException(404, "Plan introuvable")
-        rows = conn.execute(text("""SELECT v.*,coalesce(array_agg(m.module_code ORDER BY m.module_code)
-            FILTER (WHERE m.module_code IS NOT NULL),'{}') AS module_codes FROM saas_plan_versions v
-            LEFT JOIN saas_plan_modules m ON m.plan_version_id=v.id WHERE v.plan_id=:id
-            GROUP BY v.id ORDER BY v.version DESC,v.billing_cycle,v.currency"""), {"id": plan_id}).mappings()
+        rows = PostgresSubscriptionsAdminDesk(conn).select_saas_plan_versions({"id": plan_id})
         return [_json(row) for row in rows]
 
 
@@ -149,9 +144,7 @@ def create_plan(body: PlanCreate, response: Response, idempotency_key: str | Non
     try:
         with services.platform_db.platform_transaction() as conn:
             def action():
-                row = conn.execute(text("""INSERT INTO saas_plans(id,code,name,description,public_offer)
-                    VALUES(:id,:code,:name,:description,:public) RETURNING id,code,name,description,status,public_offer,version,created_at"""),
-                    {"id": plan_id, "code": body.code, "name": body.name.strip(), "description": body.description.strip(), "public": body.public_offer}).mappings().one()
+                row = PostgresSubscriptionsAdminDesk(conn).insert_saas_plans({"id": plan_id, "code": body.code, "name": body.name.strip(), "description": body.description.strip(), "public": body.public_offer})
                 result = _json(row)
                 _audit(conn, actor, action="SAAS_PLAN_CREATED", entity_type="SaaSPlan", entity_id=plan_id, new=result, key=key)
                 return 201, result
@@ -174,20 +167,18 @@ def create_plan_version(plan_id: UUID, body: PlanVersionCreate,
     require_recent_mfa(services, actor, "platform.billing.plans.manage")
     key = _key(idempotency_key)
     with services.platform_db.platform_transaction() as conn:
-        if not conn.execute(text("SELECT 1 FROM saas_plans WHERE id=:id AND status<>'RETIRED'"), {"id": plan_id}).first():
+        if not PostgresSubscriptionsAdminDesk(conn).select_saas_plans_3({"id": plan_id}):
             raise HTTPException(404, "Plan introuvable ou retiré")
-        active = set(conn.execute(text("SELECT code FROM saas_modules WHERE code=ANY(:codes) AND status='ACTIVE'"), {"codes": body.module_codes}).scalars())
+        active = set(PostgresSubscriptionsAdminDesk(conn).select_saas_modules_2({"codes": body.module_codes}))
         missing = sorted(set(body.module_codes) - active)
         if missing:
             raise HTTPException(409, {"message": "Modules indisponibles dans une offre commerciale", "modules": missing})
-        version = int(conn.execute(text("SELECT coalesce(max(version),0)+1 FROM saas_plan_versions WHERE plan_id=:id"), {"id": plan_id}).scalar_one())
+        version = int(PostgresSubscriptionsAdminDesk(conn).select_saas_plan_versions_2({"id": plan_id}))
         version_id = uuid4()
-        row = conn.execute(text("""INSERT INTO saas_plan_versions(id,plan_id,version,billing_cycle,currency,amount,trial_days,grace_days,effective_from)
-          VALUES(:id,:plan,:version,:cycle,:currency,:amount,:trial,:grace,:effective) RETURNING *"""),
-          {"id": version_id, "plan": plan_id, "version": version, "cycle": body.billing_cycle.value, "currency": body.currency,
-           "amount": body.amount, "trial": body.trial_days, "grace": body.grace_days, "effective": body.effective_from}).mappings().one()
+        row = PostgresSubscriptionsAdminDesk(conn).insert_saas_plan_versions({"id": version_id, "plan": plan_id, "version": version, "cycle": body.billing_cycle.value, "currency": body.currency,
+           "amount": body.amount, "trial": body.trial_days, "grace": body.grace_days, "effective": body.effective_from})
         for code in body.module_codes:
-            conn.execute(text("INSERT INTO saas_plan_modules(plan_version_id,module_code) VALUES(:id,:code)"), {"id": version_id, "code": code})
+            PostgresSubscriptionsAdminDesk(conn).insert_saas_plan_modules({"id": version_id, "code": code})
         result = {**_json(row), "module_codes": body.module_codes}
         _audit(conn, actor, action="SAAS_PLAN_VERSION_CREATED", entity_type="SaaSPlanVersion", entity_id=version_id,
                new=result, key=key)
@@ -200,11 +191,10 @@ def publish_plan_version(version_id: UUID, body: ReasonInput,
     _need(actor, "platform.billing.plans.manage")
     require_recent_mfa(services, actor, "platform.billing.plans.manage")
     with services.platform_db.platform_transaction() as conn:
-        row = conn.execute(text("""UPDATE saas_plan_versions SET status='PUBLISHED' WHERE id=:id AND status='DRAFT'
-          RETURNING plan_id,version,billing_cycle,currency,amount"""), {"id": version_id}).mappings().first()
+        row = PostgresSubscriptionsAdminDesk(conn).update_saas_plan_versions({"id": version_id})
         if not row:
             raise HTTPException(409, "Version introuvable ou déjà publiée")
-        conn.execute(text("UPDATE saas_plans SET status='ACTIVE',version=version+1,updated_at=now() WHERE id=:id"), {"id": row["plan_id"]})
+        PostgresSubscriptionsAdminDesk(conn).update_saas_plans({"id": row["plan_id"]})
         _audit(conn, actor, action="SAAS_PLAN_VERSION_PUBLISHED", entity_type="SaaSPlanVersion", entity_id=version_id,
                reason=body.reason, new=_json(row))
         return {"id": str(version_id), "status": "PUBLISHED"}
@@ -221,9 +211,7 @@ def list_subscriptions(school_id: UUID | None = None, status: SubscriptionStatus
     if status:
         where.append("s.status=:status"); params["status"] = status.value
     with services.platform_db.platform_transaction() as conn:
-        rows = conn.execute(text(f"""SELECT s.*,sc.name AS school_name,p.name AS plan_name,v.amount,v.currency
-          FROM saas_subscriptions s JOIN schools sc ON sc.id=s.school_id JOIN saas_plan_versions v ON v.id=s.plan_version_id
-          JOIN saas_plans p ON p.id=v.plan_id WHERE {' AND '.join(where)} ORDER BY s.updated_at DESC,s.id LIMIT :limit"""), params).mappings()
+        rows = PostgresSubscriptionsAdminDesk(conn).select_saas_subscriptions(params, where=where)
         return [_json(r) for r in rows]
 
 
@@ -235,24 +223,17 @@ def create_subscription(body: SubscriptionCreate, idempotency_key: str | None = 
     key = _key(idempotency_key)
     subscription_id = uuid4()
     with services.platform_db.platform_transaction() as conn:
-        version = conn.execute(text("""SELECT billing_cycle,grace_days,status FROM saas_plan_versions
-          WHERE id=:id"""), {"id": body.plan_version_id}).mappings().first()
+        version = PostgresSubscriptionsAdminDesk(conn).select_saas_plan_versions_3({"id": body.plan_version_id})
         if not version or version["status"] != "PUBLISHED":
             raise HTTPException(409, "Seule une version de plan publiée peut être attribuée")
-        if not conn.execute(text("SELECT 1 FROM schools WHERE id=:id"), {"id": body.school_id}).first():
+        if not PostgresSubscriptionsAdminDesk(conn).select_schools({"id": body.school_id}):
             raise HTTPException(404, "École introuvable")
         end = period_end(body.starts_on, BillingCycle(version["billing_cycle"]))
-        row = conn.execute(text("""INSERT INTO saas_subscriptions(id,school_id,plan_version_id,billing_cycle,status,current_period_start,current_period_end,next_billing_on,grace_days,auto_renew)
-          VALUES(:id,:school,:plan,:cycle,:status,:start,:end,:next,:grace,:renew) RETURNING *"""),
-          {"id": subscription_id, "school": body.school_id, "plan": body.plan_version_id, "cycle": version["billing_cycle"],
-           "status": body.initial_status.value, "start": body.starts_on, "end": end, "next": end, "grace": version["grace_days"], "renew": body.auto_renew}).mappings().one()
-        conn.execute(text("""INSERT INTO saas_subscription_events(subscription_id,school_id,actor_user_id,to_status,reason,correlation_id,idempotency_key)
-          VALUES(:id,:school,:actor,:status,:reason,:correlation,:key)"""), {"id": subscription_id, "school": body.school_id,
+        row = PostgresSubscriptionsAdminDesk(conn).insert_saas_subscriptions({"id": subscription_id, "school": body.school_id, "plan": body.plan_version_id, "cycle": version["billing_cycle"],
+           "status": body.initial_status.value, "start": body.starts_on, "end": end, "next": end, "grace": version["grace_days"], "renew": body.auto_renew})
+        PostgresSubscriptionsAdminDesk(conn).insert_saas_subscription_events({"id": subscription_id, "school": body.school_id,
           "actor": actor.user_id, "status": body.initial_status.value, "reason": body.reason.strip(), "correlation": actor.correlation_id, "key": key})
-        conn.execute(text("""INSERT INTO saas_entitlements(school_id,subscription_id,module_code,source,status,ends_at,limits,reason)
-          SELECT :school,:subscription,module_code,'PLAN','ACTIVE',:ends,limits,:reason FROM saas_plan_modules WHERE plan_version_id=:plan
-          ON CONFLICT (school_id,module_code) WHERE status='ACTIVE' DO NOTHING"""),   # a module already in service is kept (lot 0)
-          {"school": body.school_id, "subscription": subscription_id, "ends": end + timedelta(days=int(version["grace_days"])),
+        PostgresSubscriptionsAdminDesk(conn).insert_saas_entitlements({"school": body.school_id, "subscription": subscription_id, "ends": end + timedelta(days=int(version["grace_days"])),
            "reason": body.reason.strip(), "plan": body.plan_version_id})
         result = _json(row)
         _audit(conn, actor, action="SAAS_SUBSCRIPTION_CREATED", entity_type="SaaSSubscription", entity_id=subscription_id,
@@ -272,7 +253,7 @@ def transition_subscription(subscription_id: UUID, target: SubscriptionStatus, b
     require_recent_mfa(services, actor, "platform.billing.subscriptions.manage")
     key = _key(idempotency_key)
     with services.platform_db.platform_transaction() as conn:
-        current = conn.execute(text("SELECT * FROM saas_subscriptions WHERE id=:id FOR UPDATE"), {"id": subscription_id}).mappings().first()
+        current = PostgresSubscriptionsAdminDesk(conn).select_saas_subscriptions_2({"id": subscription_id})
         if not current:
             raise HTTPException(404, "Abonnement introuvable")
         if int(current["version"]) != body.version:
@@ -286,15 +267,11 @@ def transition_subscription(subscription_id: UUID, target: SubscriptionStatus, b
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from exc
         cancelled = target == SubscriptionStatus.CANCELLED
-        conn.execute(text("""UPDATE saas_subscriptions SET status=:status,version=:new_version,updated_at=now(),
-          cancelled_at=CASE WHEN :cancelled THEN now() ELSE NULL END,cancellation_reason=CASE WHEN :cancelled THEN :reason ELSE NULL END
-          WHERE id=:id AND version=:expected"""), {"status": target.value, "new_version": changed.version, "cancelled": cancelled,
+        PostgresSubscriptionsAdminDesk(conn).update_saas_subscriptions({"status": target.value, "new_version": changed.version, "cancelled": cancelled,
           "reason": body.reason.strip(), "id": subscription_id, "expected": body.version})
         entitlement_status = "ACTIVE" if changed.commercially_usable else "SUSPENDED"
-        conn.execute(text("UPDATE saas_entitlements SET status=:status,version=version+1,updated_at=now(),reason=:reason WHERE subscription_id=:id AND status IN ('ACTIVE','SUSPENDED')"),
-                     {"status": entitlement_status, "reason": body.reason.strip(), "id": subscription_id})
-        conn.execute(text("""INSERT INTO saas_subscription_events(subscription_id,school_id,actor_user_id,from_status,to_status,reason,correlation_id,idempotency_key)
-          VALUES(:id,:school,:actor,:old,:new,:reason,:correlation,:key)"""), {"id": subscription_id, "school": current["school_id"], "actor": actor.user_id,
+        PostgresSubscriptionsAdminDesk(conn).update_saas_entitlements({"status": entitlement_status, "reason": body.reason.strip(), "id": subscription_id})
+        PostgresSubscriptionsAdminDesk(conn).insert_saas_subscription_events_2({"id": subscription_id, "school": current["school_id"], "actor": actor.user_id,
           "old": current["status"], "new": target.value, "reason": body.reason.strip(), "correlation": actor.correlation_id, "key": key})
         _audit(conn, actor, action="SAAS_SUBSCRIPTION_TRANSITIONED", entity_type="SaaSSubscription", entity_id=subscription_id,
                school_id=current["school_id"], reason=body.reason, old={"status": current["status"], "version": body.version},
@@ -313,9 +290,7 @@ def list_invoices(school_id: UUID | None = None, status: str | None = Query(None
     if status:
         where.append("i.status=:status"); params["status"] = status
     with services.platform_db.platform_transaction() as conn:
-        rows = conn.execute(text(f"""SELECT i.*,s.name AS school_name FROM saas_invoices i
-            JOIN schools s ON s.id=i.school_id WHERE {' AND '.join(where)}
-            ORDER BY i.created_at DESC,i.id LIMIT :limit"""), params).mappings()
+        rows = PostgresSubscriptionsAdminDesk(conn).select_saas_invoices(params, where=where)
         return [_json(row) for row in rows]
 
 
@@ -330,9 +305,7 @@ def list_payments(school_id: UUID | None = None, invoice_id: UUID | None = None,
     if invoice_id:
         where.append("p.invoice_id=:invoice"); params["invoice"] = invoice_id
     with services.platform_db.platform_transaction() as conn:
-        rows = conn.execute(text(f"""SELECT p.*,i.invoice_number,s.name AS school_name FROM saas_payments p
-            JOIN saas_invoices i ON i.id=p.invoice_id JOIN schools s ON s.id=p.school_id
-            WHERE {' AND '.join(where)} ORDER BY p.created_at DESC,p.id LIMIT :limit"""), params).mappings()
+        rows = PostgresSubscriptionsAdminDesk(conn).select_saas_payments(params, where=where)
         return [_json(row) for row in rows]
 
 
@@ -340,14 +313,7 @@ def list_payments(school_id: UUID | None = None, invoice_id: UUID | None = None,
 def export_billing_csv(actor: ActorContext = Depends(require_platform_actor), services: AppServices = Depends(get_services)):
     _need(actor, "platform.billing.export")
     with services.platform_db.platform_transaction() as conn:
-        rows = conn.execute(text("""SELECT sc.code AS school_code,sc.name AS school_name,s.status AS subscription_status,
-            p.name AS plan_name,s.billing_cycle,s.current_period_start,s.current_period_end,
-            coalesce(sum(i.total),0) AS invoiced,coalesce(sum(i.paid_total),0) AS paid,v.currency
-            FROM saas_subscriptions s JOIN schools sc ON sc.id=s.school_id
-            JOIN saas_plan_versions v ON v.id=s.plan_version_id JOIN saas_plans p ON p.id=v.plan_id
-            LEFT JOIN saas_invoices i ON i.subscription_id=s.id
-            GROUP BY sc.code,sc.name,s.status,p.name,s.billing_cycle,s.current_period_start,s.current_period_end,v.currency
-            ORDER BY lower(sc.name),sc.code LIMIT 10000""")).mappings().all()
+        rows = PostgresSubscriptionsAdminDesk(conn).select_saas_subscriptions_3()
         stream = io.StringIO()
         fields = ["school_code", "school_name", "subscription_status", "plan_name", "billing_cycle",
                   "current_period_start", "current_period_end", "invoiced", "paid", "currency"]
@@ -373,11 +339,7 @@ def issue_invoice(subscription_id: UUID, body: InvoiceCreate, response: Response
     try:
         with services.platform_db.platform_transaction() as conn:
             def action():
-                subscription = conn.execute(text("""SELECT s.*,v.amount,v.currency,p.name AS plan_name,sc.name AS school_name,
-                    sc.email,sc.phone,sc.address,sc.city,sc.province FROM saas_subscriptions s
-                    JOIN saas_plan_versions v ON v.id=s.plan_version_id JOIN saas_plans p ON p.id=v.plan_id
-                    JOIN schools sc ON sc.id=s.school_id WHERE s.id=:id AND s.status NOT IN ('CANCELLED','EXPIRED') FOR UPDATE"""),
-                    {"id": subscription_id}).mappings().first()
+                subscription = PostgresSubscriptionsAdminDesk(conn).select_saas_subscriptions_4({"id": subscription_id})
                 if not subscription:
                     raise HTTPException(404, "Abonnement facturable introuvable")
                 period_finish = period_end(body.period_start, BillingCycle(subscription["billing_cycle"]))
@@ -385,21 +347,15 @@ def issue_invoice(subscription_id: UUID, body: InvoiceCreate, response: Response
                 total = subtotal - body.discount_total + body.fee_total
                 if total < 0:
                     raise HTTPException(409, "La remise ne peut pas dépasser le montant facturé augmenté des frais")
-                number = conn.execute(text("SELECT 'EDS-'||to_char(CURRENT_DATE,'YYYY')||'-'||lpad(nextval('saas_invoice_number_seq')::text,8,'0')")).scalar_one()
+                number = PostgresSubscriptionsAdminDesk(conn).select_action()
                 bill_to = {"school_id": str(subscription["school_id"]), "name": subscription["school_name"],
                            "email": subscription["email"], "phone": subscription["phone"], "address": subscription["address"],
                            "city": subscription["city"], "province": subscription["province"]}
-                row = conn.execute(text("""INSERT INTO saas_invoices(id,invoice_number,school_id,subscription_id,status,currency,
-                    period_start,period_end,issued_at,due_at,subtotal,discount_total,fee_total,total,bill_to_snapshot)
-                    VALUES(:id,:number,:school,:subscription,'ISSUED',:currency,:start,:end,now(),now()+(:days||' days')::interval,
-                    :subtotal,:discount,:fee,:total,CAST(:bill_to AS jsonb)) RETURNING *"""),
-                    {"id": invoice_id, "number": number, "school": subscription["school_id"], "subscription": subscription_id,
+                row = PostgresSubscriptionsAdminDesk(conn).insert_saas_invoices({"id": invoice_id, "number": number, "school": subscription["school_id"], "subscription": subscription_id,
                      "currency": subscription["currency"], "start": body.period_start, "end": period_finish, "days": body.due_days,
                      "subtotal": subtotal, "discount": body.discount_total, "fee": body.fee_total, "total": total,
-                     "bill_to": json.dumps(bill_to, ensure_ascii=False)}).mappings().one()
-                conn.execute(text("""INSERT INTO saas_invoice_lines(invoice_id,description,quantity,unit_price,line_total,metadata)
-                    VALUES(:invoice,:description,1,:amount,:amount,CAST(:metadata AS jsonb))"""),
-                    {"invoice": invoice_id, "description": f"Abonnement EduSync — {subscription['plan_name']}", "amount": subtotal,
+                     "bill_to": json.dumps(bill_to, ensure_ascii=False)})
+                PostgresSubscriptionsAdminDesk(conn).insert_saas_invoice_lines({"invoice": invoice_id, "description": f"Abonnement EduSync — {subscription['plan_name']}", "amount": subtotal,
                      "metadata": json.dumps({"plan_version_id": str(subscription["plan_version_id"])})})
                 result = _json(row)
                 _audit(conn, actor, action="SAAS_INVOICE_ISSUED", entity_type="SaaSInvoice", entity_id=invoice_id,
@@ -427,7 +383,7 @@ def record_manual_payment(invoice_id: UUID, body: ManualPaymentCreate, response:
     try:
         with services.platform_db.platform_transaction() as conn:
             def action():
-                invoice = conn.execute(text("SELECT * FROM saas_invoices WHERE id=:id FOR UPDATE"), {"id": invoice_id}).mappings().first()
+                invoice = PostgresSubscriptionsAdminDesk(conn).select_saas_invoices_2({"id": invoice_id})
                 if not invoice or invoice["status"] in {"VOID", "REFUNDED"}:
                     raise HTTPException(404, "Facture payable introuvable")
                 if body.currency != invoice["currency"]:
@@ -438,35 +394,24 @@ def record_manual_payment(invoice_id: UUID, body: ManualPaymentCreate, response:
                 if body.amount > remaining:
                     raise HTTPException(409, f"Le paiement dépasse le solde restant de {remaining} {invoice['currency']}")
                 reference = f"PAY-{date.today():%Y%m%d}-{str(payment_id)[:8].upper()}"
-                row = conn.execute(text("""INSERT INTO saas_payments(id,payment_reference,invoice_id,school_id,provider,
-                    provider_reference,channel,status,currency,amount,confirmed_at)
-                    VALUES(:id,:reference,:invoice,:school,:provider,:provider_reference,'MANUAL','SUCCEEDED',:currency,:amount,now()) RETURNING *"""),
-                    {"id": payment_id, "reference": reference, "invoice": invoice_id, "school": invoice["school_id"],
+                row = PostgresSubscriptionsAdminDesk(conn).insert_saas_payments({"id": payment_id, "reference": reference, "invoice": invoice_id, "school": invoice["school_id"],
                      "provider": body.provider.strip().upper(), "provider_reference": body.provider_reference.strip(),
-                     "currency": body.currency, "amount": body.amount}).mappings().one()
+                     "currency": body.currency, "amount": body.amount})
                 paid = Decimal(invoice["paid_total"]) + body.amount
                 invoice_state = "PAID" if paid == Decimal(invoice["total"]) else "PARTIALLY_PAID"
-                conn.execute(text("""UPDATE saas_invoices SET paid_total=:paid,status=:status,version=version+1,updated_at=now()
-                    WHERE id=:id"""), {"paid": paid, "status": invoice_state, "id": invoice_id})
+                PostgresSubscriptionsAdminDesk(conn).update_saas_invoices({"paid": paid, "status": invoice_state, "id": invoice_id})
                 subscription_version = None
                 if invoice_state == "PAID" and invoice["subscription_id"]:
-                    subscription = conn.execute(text("SELECT * FROM saas_subscriptions WHERE id=:id FOR UPDATE"),
-                                                {"id": invoice["subscription_id"]}).mappings().first()
+                    subscription = PostgresSubscriptionsAdminDesk(conn).select_saas_subscriptions_2({"id": invoice["subscription_id"]})
                     if subscription and subscription["status"] != "CANCELLED":
                         new_start = max(subscription["current_period_start"], invoice["period_start"])
                         new_end = max(subscription["current_period_end"], invoice["period_end"])
-                        updated = conn.execute(text("""UPDATE saas_subscriptions SET status='ACTIVE',current_period_start=:start,
-                            current_period_end=:end,next_billing_on=:end,version=version+1,updated_at=now()
-                            WHERE id=:id RETURNING version"""), {"start": new_start, "end": new_end, "id": subscription["id"]}).scalar_one()
+                        updated = PostgresSubscriptionsAdminDesk(conn).update_saas_subscriptions_2({"start": new_start, "end": new_end, "id": subscription["id"]})
                         subscription_version = int(updated)
                         entitlement_end = new_end + timedelta(days=int(subscription["grace_days"]))
-                        conn.execute(text("""UPDATE saas_entitlements SET status='ACTIVE',ends_at=:ends,version=version+1,
-                            updated_at=now(),reason='Paiement intégral confirmé' WHERE subscription_id=:id AND status IN ('ACTIVE','SUSPENDED')"""),
-                            {"ends": entitlement_end, "id": subscription["id"]})
+                        PostgresSubscriptionsAdminDesk(conn).update_saas_entitlements_2({"ends": entitlement_end, "id": subscription["id"]})
                         if subscription["status"] != "ACTIVE":
-                            conn.execute(text("""INSERT INTO saas_subscription_events(subscription_id,school_id,actor_user_id,
-                                from_status,to_status,reason,correlation_id,idempotency_key) VALUES(:id,:school,:actor,:old,'ACTIVE',
-                                :reason,:correlation,:key)"""), {"id": subscription["id"], "school": subscription["school_id"],
+                            PostgresSubscriptionsAdminDesk(conn).insert_saas_subscription_events_3({"id": subscription["id"], "school": subscription["school_id"],
                                 "actor": actor.user_id, "old": subscription["status"], "reason": body.reason.strip(),
                                 "correlation": actor.correlation_id, "key": key})
                 result = {**_json(row), "invoice_status": invoice_state, "invoice_paid_total": format(paid, "f"),

@@ -6,8 +6,8 @@ import logging
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
-from sqlalchemy import text
 
+from edusync.adapters.postgres_payment_webhooks import PostgresPaymentWebhookDesk
 from edusync.bootstrap.dependencies import get_services
 from edusync.bootstrap.services import AppServices
 from edusync.modules.subscriptions.application.payment_provider import verify_signature
@@ -45,16 +45,11 @@ async def receive_payment_webhook(provider: str, request: Request,
 
 
 def _reject(conn, *, provider: str, event_id: str, code: str) -> None:
-    conn.execute(text("""UPDATE saas_payment_webhooks SET processing_status='REJECTED',error_code=:code,
-        processed_at=now() WHERE provider=:provider AND provider_event_id=:event"""),
-        {"provider": provider, "event": event_id, "code": code})
+    PostgresPaymentWebhookDesk(conn).update_saas_payment_webhooks({"provider": provider, "event": event_id, "code": code})
 
 
 def _process(conn, *, provider: str, event_id: str, digest: str, raw: bytes) -> tuple[int, object]:
-    inserted = conn.execute(text("""INSERT INTO saas_payment_webhooks(provider,provider_event_id,signature_verified,body_sha256,
-            processing_status,error_code) VALUES(:provider,:event,true,:hash,'RECEIVED',NULL)
-            ON CONFLICT(provider,provider_event_id) DO NOTHING RETURNING id"""),
-            {"provider": provider, "event": event_id, "hash": digest}).scalar()
+    inserted = PostgresPaymentWebhookDesk(conn).insert_saas_payment_webhooks({"provider": provider, "event": event_id, "hash": digest})
     if inserted is None:
         return 200, {"replayed": True}
     try:
@@ -66,9 +61,7 @@ def _process(conn, *, provider: str, event_id: str, digest: str, raw: bytes) -> 
     except (KeyError, TypeError, ValueError, AttributeError, ArithmeticError, json.JSONDecodeError):
         _reject(conn, provider=provider, event_id=event_id, code="INVALID_PAYLOAD")
         return 400, "Événement de paiement invalide"
-    payment = conn.execute(text("""SELECT id,amount,currency,status FROM saas_payments
-        WHERE provider=:provider AND provider_reference=:reference FOR UPDATE"""),
-        {"provider": provider, "reference": provider_reference}).mappings().first()
+    payment = PostgresPaymentWebhookDesk(conn).select_saas_payments({"provider": provider, "reference": provider_reference})
     if not payment or Decimal(payment["amount"]) != amount or payment["currency"] != currency:
         _reject(conn, provider=provider, event_id=event_id, code="PAYMENT_MISMATCH")
         return 409, "Le paiement ne correspond pas à la demande enregistrée"
@@ -76,13 +69,10 @@ def _process(conn, *, provider: str, event_id: str, digest: str, raw: bytes) -> 
         settled = settle_payment(conn, payment_id=payment["id"])
     elif status in {"FAILED", "CANCELLED", "EXPIRED"}:
         if payment["status"] != "SUCCEEDED":
-            conn.execute(text("""UPDATE saas_payments SET status=:status,failure_code=:code,
-                failure_message=:message,last_provider_update_at=now(),version=version+1,updated_at=now() WHERE id=:id"""),
-                {"status": status, "code": str(data.get("failure_code") or status)[:80],
+            PostgresPaymentWebhookDesk(conn).update_saas_payments({"status": status, "code": str(data.get("failure_code") or status)[:80],
                  "message": str(data.get("message") or "Paiement non abouti")[:240], "id": payment["id"]})
         settled = {"replayed": payment["status"] == "SUCCEEDED"}
     else:
         settled = {"replayed": payment["status"] == "PENDING"}
-    conn.execute(text("""UPDATE saas_payment_webhooks SET processing_status='PROCESSED',processed_at=now()
-        WHERE provider=:provider AND provider_event_id=:event"""), {"provider": provider, "event": event_id})
+    PostgresPaymentWebhookDesk(conn).update_saas_payment_webhooks_2({"provider": provider, "event": event_id})
     return 200, settled

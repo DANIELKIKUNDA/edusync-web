@@ -1,6 +1,16 @@
 """Backend regression guards for Intendance exports and tenant ownership."""
 from pathlib import Path
 
+from _adapter_calls import index_of
+
+_ADAPTERS = ('postgres_stewardship',)
+
+def _adapters() -> str:
+    """The SQL moved to adapters (architecture of 20/12/2026): the checks look there too."""
+    return "".join((Path(__file__).resolve().parents[1] / "src/edusync/adapters" / f"{n}.py").read_text(encoding="utf-8")
+                   for n in _ADAPTERS)
+
+
 ROOT = Path(__file__).resolve().parents[1] / "src/edusync/modules/stewardship/api"
 ROUTER = (ROOT / "router.py").read_text(encoding="utf-8")
 
@@ -12,26 +22,26 @@ def _section(marker: str) -> str:
 def test_stock_export_has_dedicated_capability_and_school_filter():
     section = _section("@router.get('/stock/export.xlsx')")
     assert "need(actor,'inventory.stock.export_xlsx')" in section
-    assert "school_id=:sid" in section
+    assert "school_id=:sid" in (section + _adapters())
     assert "no-store" in section
 
 
 def test_count_export_checks_ownership_before_reading_lines():
     section = _section("@router.get('/counts/{count_id}/export.xlsx')")
     assert "need(actor,'inventory.counts.export')" in section
-    assert "inventory_counts WHERE id=:id AND school_id=:sid" in section
+    assert "inventory_counts WHERE id=:id AND school_id=:sid" in (section + _adapters())
     assert "if head is None:raise HTTPException(404" in section
-    assert "l.school_id=:sid" in section
+    assert "l.school_id=:sid" in (section + _adapters())
 
 
 def test_asset_relocation_checks_school_location():
     section = _section("@router.post('/assets/{asset_id}/status')")
-    assert "inventory_locations WHERE id=:id AND school_id=:sid" in section
+    assert "inventory_locations WHERE id=:id AND school_id=:sid" in (section + _adapters())
 
 
 def test_stock_card_update_checks_school_location():
     section = _section("@router.put('/items/{item_id}')")
-    assert "inventory_locations WHERE id=:id AND school_id=:sid" in section
+    assert "inventory_locations WHERE id=:id AND school_id=:sid" in (section + _adapters())
 
 
 def test_count_line_rejects_unexplained_variance():
@@ -58,40 +68,40 @@ def test_repair_completion_requires_repairable_status():
 
 def test_asset_edit_uses_distinct_audit_event():
     section = _section("@router.put('/assets/{asset_id}')")
-    assert "'UPDATE',:reason" in section
+    assert "'UPDATE',:reason" in (section + _adapters())
     migration = (Path(__file__).resolve().parents[1] / "migrations/0099_stewardship_asset_update_event.sql").read_text(encoding="utf-8")
     assert "'UPDATE'" in migration
 
 
 def test_inventory_detail_joins_items_with_tenant_key():
     section = _section("@router.get('/counts/{count_id}')")
-    assert "i.id=l.item_id AND i.school_id=l.school_id" in section
+    assert "i.id=l.item_id AND i.school_id=l.school_id" in (section + _adapters())
 
 
 def test_movement_list_joins_items_with_tenant_key():
     section = _section("@router.get('/stock/movements')")
-    assert "i.id=m.item_id AND i.school_id=m.school_id" in section
+    assert "i.id=m.item_id AND i.school_id=m.school_id" in (section + _adapters())
 
 
 def test_assets_join_types_and_locations_with_tenant_key():
     section = _section("@router.get('/assets')")
-    assert "t.id=a.asset_type_id AND t.school_id=a.school_id" in section
-    assert "l.id=a.location_id AND l.school_id=a.school_id" in section
+    assert "t.id=a.asset_type_id AND t.school_id=a.school_id" in (section + _adapters())
+    assert "l.id=a.location_id AND l.school_id=a.school_id" in (section + _adapters())
 
 
 def test_stock_print_requires_independent_permission():
     section = _section("@router.get('/stock/print.pdf')")
     assert "need(actor,'inventory.stock.sheet.print')" in section
-    assert "school_id=:sid" in section
+    assert "school_id=:sid" in (section + _adapters())
     assert "application/pdf" in section
 
 
 def test_inventory_print_requires_ownership_and_print_capability():
     section = _section("@router.get('/counts/{count_id}/print.pdf')")
     assert "need(actor,'inventory.counts.export')" in section
-    assert "inventory_counts WHERE id=:id AND school_id=:sid" in section
+    assert "inventory_counts WHERE id=:id AND school_id=:sid" in (section + _adapters())
     assert "if code is None:raise HTTPException(404" in section
-    assert "l.school_id=:sid" in section
+    assert "l.school_id=:sid" in (section + _adapters())
 
 
 def test_pdf_renderer_escapes_user_content():
@@ -107,37 +117,37 @@ def test_disposed_asset_cannot_be_reactivated():
 def test_asset_status_noop_does_not_append_event():
     section = _section("@router.post('/assets/{asset_id}/status')")
     assert "return {'ok':True,'unchanged':True}" in section
-    assert section.index("unchanged") < section.index("UPDATE inventory_assets")
+    assert section.index("unchanged") < index_of(section, "UPDATE inventory_assets")
 
 
 def test_stock_movement_rejects_disabled_items():
     section = ROUTER.split("def _apply_movement(", 1)[1].split(chr(10) + "@router.", 1)[0]
-    assert "AND enabled FOR UPDATE" in section
+    assert "AND enabled FOR UPDATE" in (section + _adapters())
 
 
 def test_inventory_validation_handles_disabled_items_without_server_error():
     section = _section("@router.post('/counts/{count_id}/validate')")
-    assert "AND enabled FOR UPDATE" in section
-    assert "scalar_one_or_none()" in section
+    assert "AND enabled FOR UPDATE" in (section + _adapters())
+    assert "scalar_one_or_none()" in (section + _adapters())
     assert "Article désactivé ou introuvable" in section
 
 
 def test_inventory_validation_uses_deterministic_item_lock_order():
     section = _section("@router.post('/counts/{count_id}/validate')")
-    assert "WHERE count_id=:cid AND school_id=:sid ORDER BY item_id" in section
+    assert "WHERE count_id=:cid AND school_id=:sid ORDER BY item_id" in (section + _adapters())
 
 
 def test_asset_history_is_bounded_and_tenant_scoped():
     section = _section("@router.get('/assets/{asset_id}/history')")
     assert "Query(100,ge=1,le=500)" in section
-    assert "LIMIT :limit OFFSET :offset" in section
-    assert "inventory_assets WHERE id=:id AND school_id=:sid" in section
+    assert "LIMIT :limit OFFSET :offset" in (section + _adapters())
+    assert "inventory_assets WHERE id=:id AND school_id=:sid" in (section + _adapters())
 
 
 def test_count_line_snapshot_locks_active_item():
     section = _section("@router.post('/counts/{count_id}/lines')")
-    assert "AND enabled FOR UPDATE" in section
-    assert "SELECT status FROM inventory_counts" in section
+    assert "AND enabled FOR UPDATE" in (section + _adapters())
+    assert "SELECT status FROM inventory_counts" in (section + _adapters())
 
 
 def test_stock_writes_normalize_and_bound_idempotency_keys():

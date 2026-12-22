@@ -4,7 +4,7 @@ from pathlib import Path
 
 from edusync.shared.infrastructure.security import new_temporary_password
 
-_ADAPTERS = ('postgres_access_admin', 'postgres_access_policies', 'postgres_iam_sessions', 'postgres_account_links', 'postgres_platform_mfa')
+_ADAPTERS = ('postgres_access_admin', 'postgres_iam_sessions')
 
 def _adapters() -> str:
     """The SQL moved to adapters (architecture of 20/12/2026): the checks look there too."""

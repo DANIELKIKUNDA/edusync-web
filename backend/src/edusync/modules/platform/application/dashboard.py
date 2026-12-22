@@ -11,8 +11,8 @@ items need platform.health.read, team items need platform.collaborators.manage. 
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from edusync.adapters.postgres_platform_dashboard import PostgresPlatformDashboardDesk
 
-from sqlalchemy import text
 
 SCHOOL_ADMIN_ROLE = "ADMIN_SYSTEME_ECOLE"
 TEAM_CAP = "platform.collaborators.manage"
@@ -69,15 +69,10 @@ def active_schools_trend(schools: list[dict], events: list[dict], now: datetime,
 
 def build_dashboard(c, permissions: set[str], *, backup: dict | None, active_managers: int | None, now: datetime | None = None) -> dict:
     now = now or datetime.now(timezone.utc)
-    schools = c.execute(text("""SELECT count(*) total, count(*) FILTER(WHERE status='ACTIVE') active,
-        count(*) FILTER(WHERE status='SUSPENDED') suspended FROM schools""")).mappings().one()
-    accesses = int(c.execute(text("""SELECT count(*) FROM users u WHERE u.active
-        AND EXISTS (SELECT 1 FROM school_memberships m WHERE m.user_id=u.id AND m.active)""")).scalar_one())
-    without_admin = int(c.execute(text("""SELECT count(*) FROM schools s WHERE s.status='ACTIVE' AND NOT EXISTS (
-        SELECT 1 FROM school_memberships m JOIN rbac_assignments a ON a.membership_id=m.id AND a.active
-        JOIN rbac_roles r ON r.id=a.role_id AND r.code=:admin WHERE m.school_id=s.id)"""), {"admin": SCHOOL_ADMIN_ROLE}).scalar_one())
-    invitations = int(c.execute(text("""SELECT count(*) FROM account_tokens WHERE purpose='INVITATION' AND used_at IS NULL
-        AND revoked_at IS NULL AND expires_at>now()""")).scalar_one())
+    schools = PostgresPlatformDashboardDesk(c).count_schools()
+    accesses = int(PostgresPlatformDashboardDesk(c).count_users())
+    without_admin = int(PostgresPlatformDashboardDesk(c).count_schools_2({"admin": SCHOOL_ADMIN_ROLE}))
+    invitations = int(PostgresPlatformDashboardDesk(c).count_account_tokens())
 
     watch: list[dict] = []
     if without_admin:
@@ -91,9 +86,7 @@ def build_dashboard(c, permissions: set[str], *, backup: dict | None, active_man
         watch.append({"key": "single_manager", "tone": "action", "count": 1, "title": "Un seul Manager Système actif",
                       "detail": "Ajoutez un second Manager pour pouvoir rétablir un accès perdu.", "target": {"tab": "team"}})
     if "platform.health.read" in permissions:
-        q = c.execute(text("""SELECT count(*) FILTER(WHERE dead_lettered_at IS NULL AND created_at<now()-make_interval(secs=>:s)) stuck,
-            count(*) FILTER(WHERE dead_lettered_at IS NOT NULL) dead FROM outbox_events WHERE published_at IS NULL"""),
-            {"s": OUTBOX_STUCK_SECONDS}).mappings().one()
+        q = PostgresPlatformDashboardDesk(c).count_outbox_events({"s": OUTBOX_STUCK_SECONDS})
         if int(q["stuck"] or 0) or int(q["dead"] or 0):
             n = int(q["stuck"] or 0) + int(q["dead"] or 0)
             watch.append({"key": "outbox_stuck", "tone": "action", "count": n, "title": f"{n} événement(s) bloqué(s) dans la file de diffusion",
@@ -112,16 +105,13 @@ def build_dashboard(c, permissions: set[str], *, backup: dict | None, active_man
         watch.append({"key": "pending_invitations", "tone": "info", "count": invitations, "title": f"{invitations} invitation(s) en attente",
                       "detail": "Comptes invités qui n’ont pas encore choisi leur mot de passe.", "target": {"tab": "access"}})
 
-    school_rows = [dict(r) for r in c.execute(text("SELECT id, created_at, status FROM schools")).mappings()]
-    events = [dict(r) for r in c.execute(text("""SELECT entity_id AS school_id, occurred_at, action FROM audit_events
-        WHERE entity_type='School' AND action IN ('SCHOOL_SUSPENDED','SCHOOL_REACTIVATED')""")).mappings()]
+    school_rows = [dict(r) for r in PostgresPlatformDashboardDesk(c).select_schools()]
+    events = [dict(r) for r in PostgresPlatformDashboardDesk(c).select_audit_events()]
     trend = active_schools_trend(school_rows, events, now)
 
     recent = None
     if "platform.audit.read" in permissions:
-        recent = [dict(r) for r in c.execute(text("""SELECT a.id, a.occurred_at, a.action, a.entity_type, a.result, s.code school_code,
-            s.name school_name, u.full_name actor FROM audit_events a LEFT JOIN schools s ON s.id=a.school_id
-            LEFT JOIN users u ON u.id=a.actor_user_id ORDER BY a.occurred_at DESC, a.id DESC LIMIT 5""")).mappings()]
+        recent = [dict(r) for r in PostgresPlatformDashboardDesk(c).select_audit_events_2()]
 
     return {
         "kpis": {"schools": int(schools["total"]), "active_schools": int(schools["active"]), "active_accesses": accesses,

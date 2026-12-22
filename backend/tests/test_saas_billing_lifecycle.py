@@ -1,8 +1,17 @@
 from datetime import date
+from pathlib import Path
 from decimal import Decimal
 
 from edusync.modules.subscriptions.application.lifecycle import expected_status, invoice_status
 from edusync.modules.subscriptions.domain.subscription import SubscriptionStatus
+
+_ADAPTERS = ('postgres_subscription_lifecycle',)
+
+def _adapters() -> str:
+    """The SQL moved to adapters (architecture of 20/12/2026): the checks look there too."""
+    return "".join((Path(__file__).resolve().parents[1] / "src/edusync/adapters" / f"{n}.py").read_text(encoding="utf-8")
+                   for n in _ADAPTERS)
+
 
 
 def test_subscription_stays_usable_through_the_paid_period():
@@ -37,6 +46,6 @@ def test_lifecycle_is_single_runner_and_started_with_the_api():
     root = Path(__file__).resolve().parents[2]
     src = (root / "backend/src/edusync/modules/subscriptions/application/lifecycle.py").read_text(encoding="utf-8")
     app = (root / "backend/src/edusync/bootstrap/app.py").read_text(encoding="utf-8")
-    assert "pg_try_advisory_xact_lock" in src
+    assert "pg_try_advisory_xact_lock" in (src + _adapters())
     assert "start_billing_loop(app.state.services)" in app
     assert "time.sleep(900)" in src

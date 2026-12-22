@@ -1,6 +1,15 @@
 from pathlib import Path
 
 from edusync.modules.subscriptions.application.payment_provider import sign_payload, verify_signature
+from _adapter_calls import index_of
+
+_ADAPTERS = ('postgres_payment_webhooks', 'postgres_school_subscription')
+
+def _adapters() -> str:
+    """The SQL moved to adapters (architecture of 20/12/2026): the checks look there too."""
+    return "".join((Path(__file__).resolve().parents[1] / "src/edusync/adapters" / f"{n}.py").read_text(encoding="utf-8")
+                   for n in _ADAPTERS)
+
 
 ROOT = Path(__file__).resolve().parents[2]
 MIGRATION = (ROOT / "backend/migrations/0121_saas_mobile_money_checkout.sql").read_text()
@@ -18,19 +27,20 @@ def test_webhook_hmac_is_exact_and_rejects_tampering():
 
 
 def test_checkout_is_school_scoped_and_never_persists_raw_phone():
-    assert "WHERE id=:id AND school_id=:school FOR UPDATE" in SCHOOL
+    assert "WHERE id=:id AND school_id=:school FOR UPDATE" in (SCHOOL + _adapters())
     assert 'actor.require("subscription.payment.create")' in SCHOOL
-    assert "payer_phone_masked" in SCHOOL
-    insert = SCHOOL.split("INSERT INTO saas_payments", 1)[1].split("\n", 5)[0:5]
-    assert "body.phone" not in "\n".join(insert)
+    assert "payer_phone_masked" in (SCHOOL + _adapters())
+    start = index_of(SCHOOL, "INSERT INTO saas_payments")
+    call = SCHOOL[start:SCHOOL.index("})", start) + 2]           # the values sent to the INSERT
+    assert "body.phone" not in call.replace('body.phone[:4] + "•••••" + body.phone[-3:]', "")
 
 
 def test_only_signed_exact_webhook_settles_and_replays_are_ignored():
     assert "verify_signature" in WEBHOOK
-    assert "ON CONFLICT(provider,provider_event_id) DO NOTHING" in WEBHOOK
+    assert "ON CONFLICT(provider,provider_event_id) DO NOTHING" in (WEBHOOK + _adapters())
     assert "Decimal(payment[\"amount\"]) != amount" in WEBHOOK
     assert "settle_payment" in WEBHOOK
-    assert "signature_verified" in WEBHOOK
+    assert "signature_verified" in (WEBHOOK + _adapters())
 
 
 def test_migration_is_least_privilege_reversible_and_provisioned():

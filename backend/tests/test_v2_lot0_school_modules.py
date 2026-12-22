@@ -11,6 +11,14 @@ import pytest
 from edusync.modules.school_modules.domain.catalog import (ENFORCED, PEDAGOGY, SWITCHABLE, V1_MODULES, ModuleRuleError,
                                                            check_activation, check_withdrawal, clean_reason)
 
+_ADAPTERS = ('postgres_subscriptions_admin',)
+
+def _adapters() -> str:
+    """The SQL moved to adapters (architecture of 20/12/2026): the checks look there too."""
+    return "".join((Path(__file__).resolve().parents[1] / "src/edusync/adapters" / f"{n}.py").read_text(encoding="utf-8")
+                   for n in _ADAPTERS)
+
+
 ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "backend/src/edusync"
 KNOWN = set(V1_MODULES) | {PEDAGOGY, "GRADES", "REPORT_CARDS"}
@@ -70,7 +78,7 @@ def test_new_school_gets_v1_modules_and_subscription_keeps_a_module_in_service()
     platform = (SRC / "modules/platform/api/router.py").read_text(encoding="utf-8")
     assert "grant_v1_modules(conn, school.id)" in platform
     billing = (SRC / "modules/subscriptions/api/router.py").read_text(encoding="utf-8")
-    assert "ON CONFLICT (school_id,module_code) WHERE status='ACTIVE' DO NOTHING" in billing
+    assert "ON CONFLICT (school_id,module_code) WHERE status='ACTIVE' DO NOTHING" in (billing + _adapters())
 
 
 def test_platform_routes_are_guarded_audited_and_step_up():

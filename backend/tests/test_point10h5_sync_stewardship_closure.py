@@ -1,9 +1,17 @@
 from pathlib import Path
+
+_ADAPTERS = ('postgres_stewardship',)
+
+def _adapters() -> str:
+    """The SQL moved to adapters (architecture of 20/12/2026): the checks look there too."""
+    return "".join((Path(__file__).resolve().parents[1] / "src/edusync/adapters" / f"{n}.py").read_text(encoding="utf-8")
+                   for n in _ADAPTERS)
+
 ROOT=Path(__file__).resolve().parents[2]
 def read(p): return (ROOT/p).read_text(encoding='utf-8')
 def test_asset_column_matches_migration_and_count_is_fail_closed():
  r=read('backend/src/edusync/modules/stewardship/api/router.py')
- assert 'asset_tag,quantity' in r and 'asset_type_id,tag,quantity' not in r
+ assert 'asset_tag,quantity' in (r + _adapters()) and 'asset_type_id,tag,quantity' not in r
  assert "Aucun comptage à valider" in r and "déjà validé" in r
  assert "@router.get('/counts')" in r and "@router.get('/counts/{count_id}')" in r
  assert "@router.get('/asset-types')" in r

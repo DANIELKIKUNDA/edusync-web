@@ -12,6 +12,14 @@ from edusync.modules.platform.application.schools_directory import (
     CONFIG_STATES, PROVINCE_CAPITALS, RDC_PROVINCES, SORTS, _search_sql, decode_cursor, encode_cursor, format_phone,
     normalize_phone, normalize_province)
 
+_ADAPTERS = ('postgres_schools_directory',)
+
+def _adapters() -> str:
+    """The SQL moved to adapters (architecture of 20/12/2026): the checks look there too."""
+    return "".join((Path(__file__).resolve().parents[1] / "src/edusync/adapters" / f"{n}.py").read_text(encoding="utf-8")
+                   for n in _ADAPTERS)
+
+
 ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "backend/src/edusync/modules/platform"
 FRONT = ROOT / "frontend/src/platform"
@@ -96,8 +104,8 @@ def test_cursor_of_another_sort_is_refused():
 def test_directory_states_and_definitions():
     assert CONFIG_STATES == ("COMPLETE", "INCOMPLETE", "ADMIN_PENDING", "ADMIN_MISSING")
     # same "sans administrateur" definition as the dashboard item; counts in one query (no N+1)
-    assert "r2.code='ADMIN_SYSTEME_ECOLE'" in DIRECTORY and "CROSS JOIN LATERAL platform_school_setup(b.id)" in DIRECTORY
-    assert "ORDER BY {order} LIMIT :lim" in DIRECTORY
+    assert "r2.code='ADMIN_SYSTEME_ECOLE'" in (DIRECTORY + _adapters()) and "CROSS JOIN LATERAL platform_school_setup(b.id)" in (DIRECTORY + _adapters())
+    assert "ORDER BY {order} LIMIT :lim" in (DIRECTORY + _adapters())
 
 
 # ------------------------------------------------------------------ migration

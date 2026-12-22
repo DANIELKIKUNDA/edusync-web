@@ -1,6 +1,7 @@
 from pathlib import Path
+from _adapter_calls import with_called_methods
 
-_ADAPTERS = ('postgres_access_admin', 'postgres_access_policies', 'postgres_iam_sessions', 'postgres_account_links', 'postgres_platform_mfa')
+_ADAPTERS = ('postgres_platform_console',)
 
 def _adapters() -> str:
     """The SQL moved to adapters (architecture of 20/12/2026): the checks look there too."""
@@ -25,8 +26,8 @@ def test_platform_collaboration_is_audited_and_revokes_sessions():
     assert "actor.require('platform.collaborators.manage')" in api
     assert 'PLATFORM_COLLABORATOR_GRANTED' in api
     assert 'PLATFORM_COLLABORATOR_REVOKED' in api
-    assert 'PLATFORM_ROLE_REVOKED' in api
-    assert 'FOR UPDATE' in api
+    assert 'PLATFORM_ROLE_REVOKED' in (api + _adapters())
+    assert 'FOR UPDATE' in with_called_methods(api)
 
 def test_platform_login_uses_active_rbac_role_and_refresh_uses_canonical_membership_table():
     iam=read('backend/src/edusync/modules/iam/api/router.py')

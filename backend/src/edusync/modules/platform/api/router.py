@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.exc import IntegrityError
 
+from edusync.adapters.postgres_platform_console import PostgresPlatformConsoleDesk
 from edusync.adapters.postgres_idempotency import PostgresIdempotencyRepository
 from edusync.adapters.postgres_repositories import (
     PostgresAuditRepository,
@@ -213,9 +214,7 @@ def suspend_school(
             def action():
                 school = ChangeSchoolStatus(schools, audit, outbox).suspend(request_actor, school_id, body.reason)
                 # Real effect: every open session of this school ends now (API calls already refuse a suspended school).
-                from sqlalchemy import text as _text
-                conn.execute(_text("""UPDATE user_device_sessions SET revoked_at=coalesce(revoked_at,now()),
-                    revoked_reason=coalesce(revoked_reason,'SCHOOL_SUSPENDED') WHERE school_id=:s AND revoked_at IS NULL"""), {"s": str(school_id)})
+                PostgresPlatformConsoleDesk(conn).end_school_sessions({"s": str(school_id)})
                 return 200, _school_json(school)
 
             result = idem.execute(
@@ -276,7 +275,6 @@ def bootstrap_admin(
     request_actor = replace(actor, correlation_id=uuid4(), idempotency_key=key)
     from edusync.modules.iam.application import account_links
     from edusync.shared.infrastructure.security import new_temporary_password
-    from sqlalchemy import text as _text
     invite = body.delivery == "INVITATION"
     if invite and not account_links.email_available(services.settings):
         raise HTTPException(409, "L’envoi d’e-mails n’est pas disponible : utilisez un mot de passe provisoire.")
@@ -302,7 +300,7 @@ def bootstrap_admin(
                        "role": "ADMIN_SYSTEME_ECOLE", "account": "EXISTING_ACCOUNT_ATTACHED" if existed else "CREATED", "delivery": body.delivery}
                 if not existed and invite:
                     # The person chooses the password through the link; the random bootstrap secret is never shown.
-                    conn.execute(_text("UPDATE users SET must_change_password=false WHERE id=:u"), {"u": str(user.id)})
+                    PostgresPlatformConsoleDesk(conn).invitation_sets_password({"u": str(user.id)})
                     raw = account_links.issue(conn, services.settings, user_id=user.id, purpose=account_links.INVITATION,
                                               school_id=school_id, membership_id=membership.id, created_by=actor.user_id)
                     account_links.send_link_email(conn, services.settings, user_id=user.id, email=payload["email"], full_name=payload["full_name"],
@@ -331,10 +329,9 @@ def audit_count(
     services: AppServices = Depends(get_services),
 ):
     actor.require("platform.audit.read")
-    from sqlalchemy import text
     with services.platform_db.platform_transaction() as conn:
-        audit = int(conn.execute(text("SELECT count(*) FROM audit_events")).scalar_one())
-        outbox = int(conn.execute(text("SELECT count(*) FROM outbox_events WHERE published_at IS NULL")).scalar_one())
+        audit = int(PostgresPlatformConsoleDesk(conn).count_audit_events())
+        outbox = int(PostgresPlatformConsoleDesk(conn).count_outbox_events())
         return {"count": audit, "outbox_pending": outbox}
 
 @router.get('/dashboard')
@@ -417,16 +414,14 @@ def platform_update_school(school_id: UUID, body: SchoolUpdate, actor: ActorCont
     A disabled school is not edited from the platform (only the actions the business allows)."""
     actor.require('platform.schools.update')
     clean = _clean_identity(body)
-    from sqlalchemy import text
     from edusync.modules.audit.domain.audit import AuditRecord
     cols = ('name', 'province', 'city', 'address', 'email', 'phone', 'contact_name', 'contact_function', 'contact_phone', 'contact_email')
     with services.platform_db.platform_transaction() as c:
-        old = c.execute(text("SELECT status, version, " + ", ".join(cols) + " FROM schools WHERE id=:id FOR UPDATE"), {'id': school_id}).mappings().first()
+        old = PostgresPlatformConsoleDesk(c).select_schools({'id': school_id}, cols=cols)
         if not old: raise HTTPException(404, 'École introuvable')
         if old['status'] == 'DISABLED': raise HTTPException(409, 'Une école désactivée ne se modifie pas depuis la plateforme.')
         if int(old['version']) != body.version: raise HTTPException(409, 'Cette école a été modifiée entre-temps : rechargez la fiche.')
-        row = c.execute(text("UPDATE schools SET " + ", ".join(f"{k}=:{k}" for k in cols) + ", updated_at=now(), version=version+1 WHERE id=:id AND version=:v RETURNING version"),
-                        {**clean, 'id': school_id, 'v': body.version}).first()
+        row = PostgresPlatformConsoleDesk(c).update_schools({**clean, 'id': school_id, 'v': body.version}, cols=cols)
         changed = {k: {'avant': old[k], 'après': clean[k]} for k in cols if old[k] != clean[k]}
         PostgresAuditRepository(c).append(AuditRecord(action='PLATFORM_SCHOOL_UPDATED', entity_type='School', entity_id=school_id, actor_user_id=actor.user_id,
             school_id=school_id, source=actor.source, old_data={k: v['avant'] for k, v in changed.items()}, new_data={k: v['après'] for k, v in changed.items()}))
@@ -441,7 +436,6 @@ def platform_reset_admin_access(school_id: UUID, membership_id: UUID, body: Acce
     Only for an active school administrator of this school; step-up code required; audited."""
     actor.require('platform.school_admin.bootstrap')
     require_recent_mfa(services, actor, 'platform.school_admin.bootstrap')
-    from sqlalchemy import text
     from edusync.modules.audit.domain.audit import AuditRecord
     from edusync.modules.iam.application import account_links
     from edusync.shared.infrastructure.security import hash_password, new_temporary_password
@@ -450,16 +444,13 @@ def platform_reset_admin_access(school_id: UUID, membership_id: UUID, body: Acce
         raise HTTPException(409, 'L’envoi d’e-mails n’est pas disponible : utilisez un mot de passe provisoire.')
     temporary = None
     with services.platform_db.platform_transaction() as c:
-        target = c.execute(text("""SELECT u.id, u.email, u.full_name, u.active FROM school_memberships m JOIN users u ON u.id=m.user_id
-            JOIN rbac_assignments a ON a.membership_id=m.id AND a.active JOIN rbac_roles r ON r.id=a.role_id AND r.code=:admin
-            WHERE m.id=:mid AND m.school_id=:sid AND m.active FOR UPDATE OF u"""), {'mid': membership_id, 'sid': school_id, 'admin': SCHOOL_ADMIN_ROLE}).mappings().first()
+        target = PostgresPlatformConsoleDesk(c).select_school_memberships({'mid': membership_id, 'sid': school_id, 'admin': SCHOOL_ADMIN_ROLE})
         if not target or not target['active']: raise HTTPException(404, 'Administrateur actif de cette école introuvable')
-        other_schools = c.execute(text("SELECT count(*) FROM school_memberships WHERE user_id=:u AND active AND school_id<>:sid"), {'u': target['id'], 'sid': school_id}).scalar_one()
-        if other_schools or c.execute(text("SELECT 1 FROM rbac_assignments WHERE user_id=:u AND school_id IS NULL AND active"), {'u': target['id']}).first():
+        other_schools = PostgresPlatformConsoleDesk(c).count_school_memberships({'u': target['id'], 'sid': school_id})
+        if other_schools or PostgresPlatformConsoleDesk(c).select_rbac_assignments({'u': target['id']}):
             raise HTTPException(409, 'Ce compte donne accès à d’autres espaces : son mot de passe ne peut pas être réinitialisé depuis cette école.')
         if invite:
-            c.execute(text("UPDATE users SET password_hash=:p, must_change_password=false, version=version+1 WHERE id=:u"),
-                      {'p': hash_password(new_temporary_password() + new_temporary_password()), 'u': target['id']})
+            PostgresPlatformConsoleDesk(c).update_users({'p': hash_password(new_temporary_password() + new_temporary_password()), 'u': target['id']})
             account_links.revoke_open(c, target['id'], account_links.INVITATION, 'ACCESS_RESET')
             raw = account_links.issue(c, services.settings, user_id=target['id'], purpose=account_links.INVITATION, school_id=school_id,
                                       membership_id=membership_id, created_by=actor.user_id)
@@ -467,10 +458,8 @@ def platform_reset_admin_access(school_id: UUID, membership_id: UUID, body: Acce
                                           purpose=account_links.INVITATION, raw=raw, school_id=school_id, created_by=actor.user_id)
         else:
             temporary = new_temporary_password()
-            c.execute(text("UPDATE users SET password_hash=:p, must_change_password=true, password_set_by='PLATFORM', version=version+1 WHERE id=:u"),
-                      {'p': hash_password(temporary), 'u': target['id']})
-        closed = c.execute(text("""UPDATE user_device_sessions SET revoked_at=coalesce(revoked_at,now()), revoked_reason=coalesce(revoked_reason,'ACCESS_RESET')
-            WHERE user_id=:u AND revoked_at IS NULL"""), {'u': target['id']}).rowcount
+            PostgresPlatformConsoleDesk(c).update_users_2({'p': hash_password(temporary), 'u': target['id']})
+        closed = PostgresPlatformConsoleDesk(c).update_user_device_sessions({'u': target['id']})
         PostgresAuditRepository(c).append(AuditRecord(action='PLATFORM_SCHOOL_ADMIN_ACCESS_RESET', entity_type='SchoolMembership', entity_id=membership_id,
             actor_user_id=actor.user_id, school_id=school_id, source=actor.source, reason=body.reason,
             new_data={'user_id': str(target['id']), 'delivery': body.delivery, 'sessions_closed': closed}))
@@ -482,21 +471,13 @@ def platform_reset_admin_access(school_id: UUID, membership_id: UUID, body: Acce
 @router.get('/access')
 def platform_access(q:str|None=None,active_only:bool=False,limit:int=50,offset:int=0,actor: ActorContext = Depends(require_platform_actor), services: AppServices = Depends(get_services)):
     actor.require('platform.schools.read'); limit=max(1,min(limit,100)); offset=max(0,offset)
-    from sqlalchemy import text
     # active_only: same definition as the dashboard KPI "Accès actifs" (active account with an active school membership).
     filters="""(CAST(:q AS text) IS NULL OR u.full_name ILIKE '%'||:q||'%' OR u.email::text ILIKE '%'||:q||'%')
           AND (NOT :ao OR (u.active AND EXISTS (SELECT 1 FROM school_memberships m2 WHERE m2.user_id=u.id AND m2.active)))"""
     args={'q':q.strip() if q else None,'ao':bool(active_only)}
     with services.platform_db.platform_transaction() as c:
-        total=int(c.execute(text("SELECT count(*) FROM users u WHERE "+filters),args).scalar_one())
-        rows=c.execute(text("""SELECT u.id,u.full_name,u.email,u.active,u.is_platform_admin,u.created_at,
-          count(DISTINCT m.id) FILTER(WHERE m.active=true) school_memberships,
-          bool_or(pr.code='COLLABORATEUR_PLATEFORME' AND pa.active=true) collaborator_platform,
-          string_agg(DISTINCT s.code,', ' ORDER BY s.code) FILTER(WHERE m.active=true) schools
-          FROM users u LEFT JOIN school_memberships m ON m.user_id=u.id LEFT JOIN schools s ON s.id=m.school_id
-          LEFT JOIN rbac_assignments pa ON pa.user_id=u.id AND pa.school_id IS NULL LEFT JOIN rbac_roles pr ON pr.id=pa.role_id
-          WHERE """+filters+"""
-          GROUP BY u.id ORDER BY lower(u.full_name),u.id LIMIT :lim OFFSET :off"""),{**args,'lim':limit+1,'off':offset}).mappings().all()
+        total=int(PostgresPlatformConsoleDesk(c).count_users(args, filters=filters))
+        rows=PostgresPlatformConsoleDesk(c).select_users({**args,'lim':limit+1,'off':offset}, filters=filters)
     more=len(rows)>limit
     return {'items':[dict(x) for x in rows[:limit]],'limit':limit,'offset':offset,'has_more':more,'total':total,'can_manage_collaborators':'platform.collaborators.manage' in actor.permissions}
 
@@ -543,40 +524,32 @@ def platform_identity_detail(user_id: UUID, actor: ActorContext = Depends(requir
 def platform_audit(limit:int=50,cursor_at:str|None=None,cursor_id:UUID|None=None,actor: ActorContext = Depends(require_platform_actor), services: AppServices = Depends(get_services)):
     actor.require('platform.audit.read'); limit=max(1,min(limit,100))
     if (cursor_at is None)!=(cursor_id is None): raise HTTPException(422,'Curseur incomplet')
-    from sqlalchemy import text
     from datetime import datetime
     ca=None
     if cursor_at:
         try: ca=datetime.fromisoformat(cursor_at.replace('Z','+00:00'))
         except ValueError as e: raise HTTPException(422,'Curseur invalide') from e
     with services.platform_db.platform_transaction() as c:
-        rows=c.execute(text("""SELECT a.id,a.occurred_at,a.school_id,s.code school_code,a.actor_user_id,u.full_name actor,a.action,a.entity_type,a.entity_id,a.source,a.result,a.reason
-        FROM audit_events a LEFT JOIN schools s ON s.id=a.school_id LEFT JOIN users u ON u.id=a.actor_user_id
-        WHERE (CAST(:ca AS timestamptz) IS NULL OR (a.occurred_at,a.id)<(:ca,:cid)) ORDER BY a.occurred_at DESC,a.id DESC LIMIT :lim"""),{'ca':ca,'cid':cursor_id,'lim':limit+1}).mappings().all()
+        rows=PostgresPlatformConsoleDesk(c).select_audit_events({'ca':ca,'cid':cursor_id,'lim':limit+1})
     more=len(rows)>limit; items=[dict(x) for x in rows[:limit]]; last=items[-1] if items else None
     return {'items':items,'has_more':more,'next_cursor':({'at':last['occurred_at'].isoformat(),'id':str(last['id'])} if more and last else None)}
 
 @router.get('/diagnostics')
 def platform_diagnostics(actor: ActorContext = Depends(require_platform_actor), services: AppServices = Depends(get_services)):
     actor.require('platform.health.read')
-    from sqlalchemy import text
     with services.platform_db.platform_transaction() as c:
-        db=int(c.execute(text('SELECT 1')).scalar_one()); pending=int(c.execute(text('SELECT count(*) FROM outbox_events WHERE published_at IS NULL')).scalar_one()); conflicts=int(c.execute(text("SELECT count(*) FROM sync_conflicts WHERE status IN ('CONFLICT','REJECTED')")).scalar_one())
-        schools=int(c.execute(text("SELECT count(*) FROM schools WHERE status='ACTIVE'")).scalar_one())
-        sessions=int(c.execute(text("SELECT count(*) FROM user_device_sessions WHERE revoked_at IS NULL")).scalar_one())
-        dead=int(c.execute(text("SELECT count(*) FROM communication_deliveries WHERE status='FAILED' AND attempts>=5")).scalar_one())
+        db=int(PostgresPlatformConsoleDesk(c).select_platform_diagnostics()); pending=int(PostgresPlatformConsoleDesk(c).count_outbox_events_2()); conflicts=int(PostgresPlatformConsoleDesk(c).count_sync_conflicts())
+        schools=int(PostgresPlatformConsoleDesk(c).count_schools())
+        sessions=int(PostgresPlatformConsoleDesk(c).count_user_device_sessions())
+        dead=int(PostgresPlatformConsoleDesk(c).count_communication_deliveries())
     return {'database':'READY' if db==1 else 'DEGRADED','outbox_pending':pending,'sync_conflicts':conflicts,'active_schools':schools,'active_device_sessions':sessions,'dead_letter_deliveries':dead,'global_lock':False}
 
 
 @router.get('/system-notifications')
 def platform_system_notifications(limit:int=50, offset:int=0, actor:ActorContext=Depends(require_platform_actor), services:AppServices=Depends(get_services)):
     actor.require('platform.notifications.system.send'); limit=max(1,min(limit,100)); offset=max(0,offset)
-    from sqlalchemy import text
     with services.platform_db.platform_transaction() as c:
-        rows=c.execute(text("""SELECT n.id,n.title,n.body,n.severity,n.target_scope,n.target_school_id,s.code target_school_code,
-          n.recipient_count,n.created_at,u.full_name created_by
-          FROM platform_system_notifications n LEFT JOIN schools s ON s.id=n.target_school_id LEFT JOIN users u ON u.id=n.created_by
-          ORDER BY n.created_at DESC,n.id DESC LIMIT :lim OFFSET :off"""),{'lim':limit+1,'off':offset}).mappings().all()
+        rows=PostgresPlatformConsoleDesk(c).select_platform_system_notifications({'lim':limit+1,'off':offset})
     more=len(rows)>limit
     return {'items':[dict(x) for x in rows[:limit]],'limit':limit,'offset':offset,'has_more':more}
 
@@ -589,23 +562,19 @@ def send_platform_system_notification(body:SystemNotificationInput,response:Resp
     request_actor=replace(actor,correlation_id=uuid4(),idempotency_key=key)
     payload=body.model_dump(mode='json')
     try:
-      from sqlalchemy import text
       from edusync.modules.audit.domain.audit import AuditRecord
       with services.platform_db.platform_transaction() as c:
         idem=IdempotentExecutor(PostgresIdempotencyRepository(c)); audit=PostgresAuditRepository(c)
         def action():
           campaign_id=uuid4()
           if body.target_scope=='SCHOOL':
-            school=c.execute(text("SELECT id,status FROM schools WHERE id=:sid"),{'sid':body.target_school_id}).mappings().first()
+            school=PostgresPlatformConsoleDesk(c).select_schools_2({'sid':body.target_school_id})
             if school is None: raise LookupError('École introuvable')
             if school['status']!='ACTIVE': raise ValueError("La notification système ne peut cibler qu'une école active")
-          recipients=c.execute(text("""SELECT DISTINCT m.school_id,m.user_id FROM school_memberships m JOIN schools s ON s.id=m.school_id JOIN users u ON u.id=m.user_id
-             WHERE m.active=true AND u.active=true AND s.status='ACTIVE'
-             AND (:scope='ALL_ACTIVE_SCHOOLS' OR m.school_id=:sid)"""),{'scope':body.target_scope,'sid':body.target_school_id}).mappings().all()
-          c.execute(text("""INSERT INTO platform_system_notifications(id,title,body,severity,target_scope,target_school_id,created_by,recipient_count)
-             VALUES(:id,:title,:body,:sev,:scope,:sid,:uid,:count)"""),{'id':campaign_id,'title':body.title.strip(),'body':body.body.strip(),'sev':body.severity,'scope':body.target_scope,'sid':body.target_school_id,'uid':actor.user_id,'count':len(recipients)})
+          recipients=PostgresPlatformConsoleDesk(c).select_school_memberships_2({'scope':body.target_scope,'sid':body.target_school_id})
+          PostgresPlatformConsoleDesk(c).insert_platform_system_notifications({'id':campaign_id,'title':body.title.strip(),'body':body.body.strip(),'sev':body.severity,'scope':body.target_scope,'sid':body.target_school_id,'uid':actor.user_id,'count':len(recipients)})
           for r in recipients:
-            c.execute(text("""INSERT INTO notifications(school_id,user_id,category,title,body) VALUES(:sid,:uid,:cat,:title,:body)"""),{'sid':r['school_id'],'uid':r['user_id'],'cat':f'SYSTEM_{body.severity}','title':body.title.strip(),'body':body.body.strip()})
+            PostgresPlatformConsoleDesk(c).insert_notifications({'sid':r['school_id'],'uid':r['user_id'],'cat':f'SYSTEM_{body.severity}','title':body.title.strip(),'body':body.body.strip()})
           audit.append(AuditRecord(action='PLATFORM_SYSTEM_NOTIFICATION_SENT',entity_type='PlatformSystemNotification',entity_id=campaign_id,actor_user_id=actor.user_id,school_id=body.target_school_id,source=actor.source,new_data={'severity':body.severity,'target_scope':body.target_scope,'target_school_id':str(body.target_school_id) if body.target_school_id else None,'recipient_count':len(recipients),'title':body.title.strip()},correlation_id=request_actor.correlation_id,idempotency_key=key))
           return 201,{'id':str(campaign_id),'recipient_count':len(recipients),'target_scope':body.target_scope,'severity':body.severity}
         result=idem.execute(scope_key='platform',idempotency_key=key,operation='PLATFORM_SYSTEM_NOTIFICATION_SEND',payload=payload,school_id=None,actor_user_id=str(actor.user_id),action=action)
@@ -635,65 +604,56 @@ def platform_school_detail(school_id:UUID, actor:ActorContext=Depends(require_pl
 @router.get('/rbac/roles')
 def platform_rbac_roles(actor:ActorContext=Depends(require_platform_actor), services:AppServices=Depends(get_services)):
     actor.require('platform.schools.read')
-    from sqlalchemy import text
     with services.platform_db.platform_transaction() as c:
-        rows=c.execute(text("""SELECT r.id,r.code,r.label,r.description,r.status,count(rc.capability_code) capability_count
-          FROM rbac_roles r LEFT JOIN rbac_role_capabilities rc ON rc.role_id=r.id
-          WHERE r.level='SCHOOL' AND r.kind='SCHOOL_STANDARD' AND r.status='ACTIVE'
-          GROUP BY r.id ORDER BY r.label""")).mappings().all()
+        rows=PostgresPlatformConsoleDesk(c).select_rbac_roles()
     return [dict(x) for x in rows]
 
 @router.post('/memberships/{membership_id}/deactivate')
 def platform_deactivate_membership(membership_id:UUID,body:AccessMutationInput,actor:ActorContext=Depends(require_platform_actor),services:AppServices=Depends(get_services)):
     actor.require('platform.access.manage')
-    from sqlalchemy import text
     from edusync.modules.audit.domain.audit import AuditRecord
     with services.platform_db.platform_transaction() as c:
-        row=c.execute(text("SELECT id,school_id,user_id,active FROM school_memberships WHERE id=:id FOR UPDATE"),{'id':membership_id}).mappings().first()
+        row=PostgresPlatformConsoleDesk(c).select_school_memberships_3({'id':membership_id})
         if not row: raise HTTPException(404,'Appartenance introuvable')
         if row['active']:
-            c.execute(text("UPDATE school_memberships SET active=false,version=version+1 WHERE id=:id"),{'id':membership_id})
-            c.execute(text("UPDATE rbac_assignments SET active=false,version=version+1,updated_at=now() WHERE membership_id=:id AND active=true"),{'id':membership_id})
-            c.execute(text("UPDATE user_device_sessions SET revoked_at=coalesce(revoked_at,now()) WHERE user_id=:uid AND school_id=:sid AND revoked_at IS NULL"),{'uid':row['user_id'],'sid':row['school_id']})
+            PostgresPlatformConsoleDesk(c).update_school_memberships({'id':membership_id})
+            PostgresPlatformConsoleDesk(c).update_rbac_assignments({'id':membership_id})
+            PostgresPlatformConsoleDesk(c).update_user_device_sessions_2({'uid':row['user_id'],'sid':row['school_id']})
             PostgresAuditRepository(c).append(AuditRecord(action='PLATFORM_MEMBERSHIP_DEACTIVATED',entity_type='SchoolMembership',entity_id=membership_id,actor_user_id=actor.user_id,school_id=row['school_id'],source=actor.source,reason=body.reason,new_data={'user_id':str(row['user_id'])}))
     return {'membership_id':str(membership_id),'active':False}
 
 @router.post('/memberships/{membership_id}/activate')
 def platform_activate_membership(membership_id:UUID,body:AccessMutationInput,actor:ActorContext=Depends(require_platform_actor),services:AppServices=Depends(get_services)):
     actor.require('platform.access.manage')
-    from sqlalchemy import text
     from edusync.modules.audit.domain.audit import AuditRecord
     with services.platform_db.platform_transaction() as c:
-        row=c.execute(text("SELECT m.id,m.school_id,m.user_id,m.active,s.status school_status,u.active user_active FROM school_memberships m JOIN schools s ON s.id=m.school_id JOIN users u ON u.id=m.user_id WHERE m.id=:id FOR UPDATE"),{'id':membership_id}).mappings().first()
+        row=PostgresPlatformConsoleDesk(c).select_school_memberships_4({'id':membership_id})
         if not row: raise HTTPException(404,'Appartenance introuvable')
         if row['school_status']!='ACTIVE' or not row['user_active']: raise HTTPException(409,"L’école et le compte utilisateur doivent être actifs")
         if not row['active']:
-            c.execute(text("UPDATE school_memberships SET active=true,version=version+1 WHERE id=:id"),{'id':membership_id})
+            PostgresPlatformConsoleDesk(c).update_school_memberships_2({'id':membership_id})
             PostgresAuditRepository(c).append(AuditRecord(action='PLATFORM_MEMBERSHIP_ACTIVATED',entity_type='SchoolMembership',entity_id=membership_id,actor_user_id=actor.user_id,school_id=row['school_id'],source=actor.source,reason=body.reason,new_data={'user_id':str(row['user_id'])}))
     return {'membership_id':str(membership_id),'active':True}
 
 @router.post('/memberships/{membership_id}/roles')
 def platform_assign_standard_role(membership_id:UUID,body:RoleAssignmentInput,actor:ActorContext=Depends(require_platform_actor),services:AppServices=Depends(get_services)):
     actor.require('platform.access.manage')
-    from sqlalchemy import text
     from edusync.modules.audit.domain.audit import AuditRecord
     with services.platform_db.platform_transaction() as c:
-        m=c.execute(text("SELECT id,school_id,user_id,active FROM school_memberships WHERE id=:id FOR UPDATE"),{'id':membership_id}).mappings().first()
+        m=PostgresPlatformConsoleDesk(c).select_school_memberships_3({'id':membership_id})
         if not m or not m['active']: raise HTTPException(409,'Appartenance active obligatoire')
         if body.role_code!=SCHOOL_ADMIN_ROLE: raise HTTPException(403,"La plateforme gère uniquement l’administrateur de l’école ; les autres rôles se gèrent dans l’espace école.")
-        role=c.execute(text("SELECT id,code FROM rbac_roles WHERE code=:code AND level='SCHOOL' AND kind='SCHOOL_STANDARD' AND status='ACTIVE'"),{'code':body.role_code}).mappings().first()
+        role=PostgresPlatformConsoleDesk(c).select_rbac_roles_2({'code':body.role_code})
         if not role: raise HTTPException(404,'Rôle standard actif introuvable')
-        existing=c.execute(text("SELECT id,active FROM rbac_assignments WHERE membership_id=:mid AND role_id=:rid ORDER BY created_at DESC LIMIT 1 FOR UPDATE"),{'mid':membership_id,'rid':role['id']}).mappings().first()
+        existing=PostgresPlatformConsoleDesk(c).select_rbac_assignments_2({'mid':membership_id,'rid':role['id']})
         if existing:
             assignment_id=existing['id']
-            c.execute(text("UPDATE rbac_assignments SET active=true,reason=:reason,valid_until=NULL,version=version+1,updated_at=now() WHERE id=:id"),{'reason':body.reason,'id':existing['id']})
+            PostgresPlatformConsoleDesk(c).update_rbac_assignments_2({'reason':body.reason,'id':existing['id']})
         else:
-            assignment_id=c.execute(text("INSERT INTO rbac_assignments(user_id,role_id,school_id,membership_id,active,granted_by_user_id,reason) VALUES(:uid,:rid,:sid,:mid,true,:by,:reason) RETURNING id"),{'uid':m['user_id'],'rid':role['id'],'sid':m['school_id'],'mid':membership_id,'by':actor.user_id,'reason':body.reason}).scalar_one()
+            assignment_id=PostgresPlatformConsoleDesk(c).insert_rbac_assignments({'uid':m['user_id'],'rid':role['id'],'sid':m['school_id'],'mid':membership_id,'by':actor.user_id,'reason':body.reason})
         # This endpoint assigns a school-wide standard role. Preserve any existing
         # explicit narrower scopes; repair only assignments with no scope at all.
-        c.execute(text("""INSERT INTO rbac_assignment_scopes(assignment_id,scope_type,scope_value)
-          SELECT :id,'SCHOOL',NULL WHERE NOT EXISTS
-          (SELECT 1 FROM rbac_assignment_scopes WHERE assignment_id=:id)"""),{'id':assignment_id})
+        PostgresPlatformConsoleDesk(c).insert_rbac_assignment_scopes({'id':assignment_id})
         PostgresAuditRepository(c).append(AuditRecord(action='PLATFORM_STANDARD_ROLE_ASSIGNED',entity_type='SchoolMembership',entity_id=membership_id,actor_user_id=actor.user_id,school_id=m['school_id'],source=actor.source,reason=body.reason,new_data={'role_code':body.role_code,'user_id':str(m['user_id'])}))
     return {'membership_id':str(membership_id),'role_code':body.role_code,'active':True}
 
@@ -702,15 +662,13 @@ def platform_assign_standard_role(membership_id:UUID,body:RoleAssignmentInput,ac
 def platform_revoke_standard_role(membership_id:UUID, role_code:str, body:AccessMutationInput, actor:ActorContext=Depends(require_platform_actor), services:AppServices=Depends(get_services)):
     actor.require('platform.access.manage')
     if role_code!=SCHOOL_ADMIN_ROLE: raise HTTPException(403,"La plateforme gère uniquement l’administrateur de l’école ; les autres rôles se gèrent dans l’espace école.")
-    from sqlalchemy import text
     from edusync.modules.audit.domain.audit import AuditRecord
     with services.platform_db.platform_transaction() as c:
-        m=c.execute(text("SELECT id,school_id,user_id,active FROM school_memberships WHERE id=:id FOR UPDATE"),{'id':membership_id}).mappings().first()
+        m=PostgresPlatformConsoleDesk(c).select_school_memberships_3({'id':membership_id})
         if not m: raise HTTPException(404,'Appartenance introuvable')
-        a=c.execute(text("""SELECT a.id,a.active FROM rbac_assignments a JOIN rbac_roles r ON r.id=a.role_id
-          WHERE a.membership_id=:mid AND r.code=:code AND r.level='SCHOOL' AND r.kind='SCHOOL_STANDARD' ORDER BY a.created_at DESC LIMIT 1 FOR UPDATE"""),{'mid':membership_id,'code':role_code}).mappings().first()
+        a=PostgresPlatformConsoleDesk(c).select_rbac_assignments_3({'mid':membership_id,'code':role_code})
         if not a or not a['active']: raise HTTPException(404,'Attribution de rôle active introuvable')
-        c.execute(text("UPDATE rbac_assignments SET active=false,version=version+1,updated_at=now(),reason=:reason WHERE id=:id"),{'id':a['id'],'reason':body.reason})
+        PostgresPlatformConsoleDesk(c).update_rbac_assignments_3({'id':a['id'],'reason':body.reason})
         PostgresAuditRepository(c).append(AuditRecord(action='PLATFORM_STANDARD_ROLE_REVOKED',entity_type='SchoolMembership',entity_id=membership_id,actor_user_id=actor.user_id,school_id=m['school_id'],source=actor.source,reason=body.reason,new_data={'role_code':role_code,'user_id':str(m['user_id'])}))
     return {'membership_id':str(membership_id),'role_code':role_code,'active':False}
 
@@ -721,20 +679,19 @@ class PlatformCollaboratorMutation(BaseModel):
 def platform_grant_collaborator(user_id:UUID, body:PlatformCollaboratorMutation, actor:ActorContext=Depends(require_platform_actor), services:AppServices=Depends(get_services)):
     from edusync.modules.audit.domain.audit import AuditRecord
     actor.require('platform.collaborators.manage'); require_recent_mfa(services, actor)
-    from sqlalchemy import text
     with services.platform_db.platform_transaction() as c:
-        user=c.execute(text("SELECT id,active FROM users WHERE id=:uid FOR UPDATE"),{'uid':user_id}).mappings().first()
+        user=PostgresPlatformConsoleDesk(c).select_users_2({'uid':user_id})
         if not user or not user['active']: raise HTTPException(404,'Compte actif introuvable')
-        role=c.execute(text("SELECT id FROM rbac_roles WHERE code='COLLABORATEUR_PLATEFORME' AND kind='PLATFORM_STANDARD' AND status='ACTIVE'")).scalar_one_or_none()
+        role=PostgresPlatformConsoleDesk(c).select_rbac_roles_3()
         if role is None: raise HTTPException(409,'Rôle Collaborateur plateforme indisponible')
-        existing=c.execute(text("SELECT id,active FROM rbac_assignments WHERE user_id=:uid AND role_id=:rid AND school_id IS NULL ORDER BY created_at DESC LIMIT 1 FOR UPDATE"),{'uid':user_id,'rid':role}).mappings().first()
+        existing=PostgresPlatformConsoleDesk(c).select_rbac_assignments_4({'uid':user_id,'rid':role})
         if existing and existing['active']: return {'status':'already_granted'}
         if existing:
-            aid=existing['id']; c.execute(text("UPDATE rbac_assignments SET active=true,valid_from=now(),valid_until=NULL,granted_by_user_id=:by,reason=:reason,version=version+1,updated_at=now() WHERE id=:id"),{'id':aid,'by':actor.user_id,'reason':body.reason})
+            aid=existing['id']; PostgresPlatformConsoleDesk(c).update_rbac_assignments_4({'id':aid,'by':actor.user_id,'reason':body.reason})
         else:
-            aid=c.execute(text("INSERT INTO rbac_assignments(user_id,role_id,granted_by_user_id,reason) VALUES(:uid,:rid,:by,:reason) RETURNING id"),{'uid':user_id,'rid':role,'by':actor.user_id,'reason':body.reason}).scalar_one()
-            c.execute(text("INSERT INTO rbac_assignment_scopes(assignment_id,scope_type,scope_value) VALUES(:id,'PLATFORM',NULL)"),{'id':aid})
-        c.execute(text("UPDATE users SET is_platform_admin=true,version=version+1 WHERE id=:uid"),{'uid':user_id})
+            aid=PostgresPlatformConsoleDesk(c).insert_rbac_assignments_2({'uid':user_id,'rid':role,'by':actor.user_id,'reason':body.reason})
+            PostgresPlatformConsoleDesk(c).insert_rbac_assignment_scopes_2({'id':aid})
+        PostgresPlatformConsoleDesk(c).update_users_3({'uid':user_id})
         PostgresAuditRepository(c).append(AuditRecord(action='PLATFORM_COLLABORATOR_GRANTED',entity_type='User',entity_id=user_id,actor_user_id=actor.user_id,school_id=None,source=actor.source,reason=body.reason,new_data={'role_code':'COLLABORATEUR_PLATEFORME'}))
     return {'status':'granted','role_code':'COLLABORATEUR_PLATEFORME'}
 
@@ -742,13 +699,12 @@ def platform_grant_collaborator(user_id:UUID, body:PlatformCollaboratorMutation,
 def platform_revoke_collaborator(user_id:UUID, body:PlatformCollaboratorMutation, actor:ActorContext=Depends(require_platform_actor), services:AppServices=Depends(get_services)):
     from edusync.modules.audit.domain.audit import AuditRecord
     actor.require('platform.collaborators.manage')
-    from sqlalchemy import text
     with services.platform_db.platform_transaction() as c:
-        row=c.execute(text("SELECT a.id FROM rbac_assignments a JOIN rbac_roles r ON r.id=a.role_id WHERE a.user_id=:uid AND a.school_id IS NULL AND a.active=true AND r.code='COLLABORATEUR_PLATEFORME' FOR UPDATE"),{'uid':user_id}).mappings().first()
+        row=PostgresPlatformConsoleDesk(c).select_rbac_assignments_5({'uid':user_id})
         if not row: raise HTTPException(404,'Collaboration active introuvable')
-        c.execute(text("UPDATE rbac_assignments SET active=false,reason=:reason,version=version+1,updated_at=now() WHERE id=:id"),{'id':row['id'],'reason':body.reason})
-        has_other=c.execute(text("SELECT 1 FROM rbac_assignments a JOIN rbac_roles r ON r.id=a.role_id WHERE a.user_id=:uid AND a.school_id IS NULL AND a.active=true AND r.level='PLATFORM' AND r.status='ACTIVE' LIMIT 1"),{'uid':user_id}).first()
-        if not has_other: c.execute(text("UPDATE users SET is_platform_admin=false,version=version+1 WHERE id=:uid"),{'uid':user_id})
-        c.execute(text("UPDATE user_device_sessions SET revoked_at=coalesce(revoked_at,now()),revoked_reason=coalesce(revoked_reason,'PLATFORM_ROLE_REVOKED') WHERE user_id=:uid AND school_id IS NULL AND revoked_at IS NULL"),{'uid':user_id})
+        PostgresPlatformConsoleDesk(c).update_rbac_assignments_5({'id':row['id'],'reason':body.reason})
+        has_other=PostgresPlatformConsoleDesk(c).select_rbac_assignments_6({'uid':user_id})
+        if not has_other: PostgresPlatformConsoleDesk(c).update_users_4({'uid':user_id})
+        PostgresPlatformConsoleDesk(c).update_user_device_sessions_3({'uid':user_id})
         PostgresAuditRepository(c).append(AuditRecord(action='PLATFORM_COLLABORATOR_REVOKED',entity_type='User',entity_id=user_id,actor_user_id=actor.user_id,school_id=None,source=actor.source,reason=body.reason,new_data={'role_code':'COLLABORATEUR_PLATEFORME'}))
     return {'status':'revoked'}

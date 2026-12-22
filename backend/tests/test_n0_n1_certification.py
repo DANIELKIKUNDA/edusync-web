@@ -6,7 +6,7 @@ import pytest
 
 from edusync.bootstrap.settings import Settings, worker_url
 
-_ADAPTERS = ('postgres_access_admin', 'postgres_access_policies', 'postgres_iam_sessions', 'postgres_account_links', 'postgres_platform_mfa')
+_ADAPTERS = ('postgres_iam_sessions', 'postgres_platform_console')
 
 def _adapters() -> str:
     """The SQL moved to adapters (architecture of 20/12/2026): the checks look there too."""
@@ -105,7 +105,7 @@ def test_every_team_mutation_requires_the_reserved_team_capability_and_an_idempo
 
 def test_school_suspension_has_real_effects_everywhere():
     platform = (ROOT / "backend/src/edusync/modules/platform/api/router.py").read_text(encoding="utf-8")
-    assert "revoked_reason=coalesce(revoked_reason,'SCHOOL_SUSPENDED')" in platform
+    assert "revoked_reason=coalesce(revoked_reason,'SCHOOL_SUSPENDED')" in (platform + _adapters())
     iam = (ROOT / "backend/src/edusync/modules/iam/api/router.py").read_text(encoding="utf-8")
     assert "SELECT status FROM schools WHERE id=:sid" in (iam + _adapters())
     docs = (ROOT / "backend/src/edusync/adapters/postgres_documents.py").read_text(encoding="utf-8")

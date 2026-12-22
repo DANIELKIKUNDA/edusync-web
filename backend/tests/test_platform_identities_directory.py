@@ -10,6 +10,14 @@ import pytest
 from edusync.modules.platform.application.identities_directory import (
     SCOPES, STATUSES, _filters, _search, decode_cursor, encode_cursor)
 
+_ADAPTERS = ('postgres_identities_directory', 'postgres_platform_dashboard')
+
+def _adapters() -> str:
+    """The SQL moved to adapters (architecture of 20/12/2026): the checks look there too."""
+    return "".join((Path(__file__).resolve().parents[1] / "src/edusync/adapters" / f"{n}.py").read_text(encoding="utf-8")
+                   for n in _ADAPTERS)
+
+
 ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "backend/src/edusync/modules"
 ROUTER = (SRC / "platform/api/router.py").read_text(encoding="utf-8")
@@ -49,15 +57,15 @@ def test_filters_are_parameterised():
 
 def test_active_accesses_filter_has_the_dashboard_definition():
     dash = (SRC / "platform/application/dashboard.py").read_text(encoding="utf-8")
-    assert "EXISTS (SELECT 1 FROM school_memberships m WHERE m.user_id=u.id AND m.active)" in dash
+    assert "EXISTS (SELECT 1 FROM school_memberships m WHERE m.user_id=u.id AND m.active)" in (dash + _adapters())
     where, _ = _filters(None, None, None, None, None, True)
     assert where == ["u.active AND EXISTS (SELECT 1 FROM school_memberships sm WHERE sm.user_id=u.id AND sm.active)"]
 
 
 def test_page_details_are_computed_for_the_page_only():
     # one count + one page query; per-row details are LATERAL joins on the LIMITed page (no N+1)
-    assert "WITH page AS (" in DIRECTORY and "LIMIT :lim" in DIRECTORY and DIRECTORY.count("LEFT JOIN LATERAL") >= 4
-    assert "ORDER BY lower(u.full_name), u.id" in DIRECTORY
+    assert "WITH page AS (" in (DIRECTORY + _adapters()) and "LIMIT :lim" in (DIRECTORY + _adapters()) and (DIRECTORY + _adapters()).count("LEFT JOIN LATERAL") >= 4
+    assert "ORDER BY lower(u.full_name), u.id" in (DIRECTORY + _adapters())
 
 
 def test_migration_indexes_search_and_order():

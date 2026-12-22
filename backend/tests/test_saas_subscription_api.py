@@ -1,5 +1,14 @@
 """S2 contracts for the platform subscription workshop API."""
 from pathlib import Path
+from _adapter_calls import with_called_methods
+
+_ADAPTERS = ('postgres_subscriptions_admin',)
+
+def _adapters() -> str:
+    """The SQL moved to adapters (architecture of 20/12/2026): the checks look there too."""
+    return "".join((Path(__file__).resolve().parents[1] / "src/edusync/adapters" / f"{n}.py").read_text(encoding="utf-8")
+                   for n in _ADAPTERS)
+
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -46,38 +55,38 @@ def test_plan_creation_is_persistently_idempotent():
 def test_only_active_modules_can_be_sold_and_only_published_plans_assigned():
     version = section("def create_plan_version(")
     subscription = section("def create_subscription(")
-    assert "status='ACTIVE'" in version and "Modules indisponibles" in version
+    assert "status='ACTIVE'" in (version + _adapters()) and "Modules indisponibles" in version
     assert 'version["status"] != "PUBLISHED"' in subscription
 
 
 def test_subscription_transition_uses_domain_rules_and_optimistic_locking():
     route = section("def transition_subscription(")
     for token in ("FOR UPDATE", 'current["version"]', "aggregate.transition", "saas_subscription_events", "saas_entitlements"):
-        assert token in route
+        assert token in with_called_methods(route)
 
 
 def test_list_is_filtered_and_hard_bounded():
     route = section("def list_subscriptions(")
-    assert "le=200" in route and "school_id" in route and "status" in route and "LIMIT :limit" in route
+    assert "le=200" in route and "school_id" in (route + _adapters()) and "status" in (route + _adapters()) and "LIMIT :limit" in (route + _adapters())
 
 
 def test_invoice_and_payment_reads_are_bounded_and_permissioned():
     route = section("def list_invoices(")
-    assert "platform.billing.read" in route and "le=200" in route and "LIMIT :limit" in route
+    assert "platform.billing.read" in route and "le=200" in route and "LIMIT :limit" in (route + _adapters())
 
 
 def test_invoice_issue_is_idempotent_mfa_protected_and_audited():
     route = section("def issue_invoice(")
     for token in ("platform.billing.invoices.manage", "require_recent_mfa", "IdempotentExecutor",
                   "SAAS_INVOICE_ISSUED", "saas_invoice_number_seq", "bill_to_snapshot"):
-        assert token in route
+        assert token in with_called_methods(route)
 
 
 def test_manual_payment_is_exact_locked_and_reactivates_subscription():
     route = section("def record_manual_payment(")
     for token in ("platform.billing.payments.reconcile", "require_recent_mfa", "FOR UPDATE", "body.amount > remaining",
                   "PARTIALLY_PAID", "SAAS_PAYMENT_RECONCILED", "status='ACTIVE'", "Paiement intégral confirmé"):
-        assert token in route
+        assert token in with_called_methods(route)
 
 
 def test_payment_never_accepts_a_currency_mismatch_or_overpayment():
