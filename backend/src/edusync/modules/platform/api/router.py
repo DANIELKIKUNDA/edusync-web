@@ -340,7 +340,7 @@ def platform_dashboard(actor: ActorContext = Depends(require_platform_actor), se
     actor.require('platform.schools.read')
     from edusync.modules.platform.application.dashboard import TEAM_CAP, build_dashboard
     from edusync.modules.platform_health.api.router import backup_component
-    from edusync.modules.platform_team.api.router import _active_managers
+    from edusync.modules.platform_team.application.commands import _active_managers
     perms = set(actor.permissions)
     backup = backup_component(services) if 'platform.health.read' in perms else None
     with services.platform_db.platform_transaction() as c:
