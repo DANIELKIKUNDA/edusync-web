@@ -16,6 +16,20 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.25.30] — 2026-12-22
+
+### Modifié
+- **Plus aucun module sans couche application** (garde-fou : 0 requête SQL dans les routes, 0 dans `application`,
+  0 module sans couche application). Journal de la plateforme, intendance, équipe plateforme, imports et centre de
+  notifications : chaque route ne fait plus que vérifier le droit, ouvrir la transaction et traduire les refus ; le travail
+  vit dans `application/commands.py` (écritures, avec audit) et `application/queries.py` (lectures). Même comportement.
+- **Première couche domaine pure** (intendance) : `stewardship/domain/rules.py` porte les règles du métier sans base de
+  données ni HTTP (stock jamais négatif, sens d'une correction, bien sorti du patrimoine figé, réparation ouverte/clôturée,
+  inventaire validé immuable, écart toujours justifié) ; elles lèvent `shared/domain/errors.RuleViolation`, et les tests
+  appellent ces règles au lieu de lire du texte.
+- Tests de contrat : `tests/_adapter_calls.py` suit aussi les règles du domaine et les fonctions d'un même fichier
+  d'application ; lecture des fichiers mise en cache.
+
 ## [1.25.29] — 2026-12-22
 
 ### Modifié

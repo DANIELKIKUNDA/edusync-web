@@ -100,8 +100,9 @@ def test_every_team_mutation_requires_the_reserved_team_capability_and_an_idempo
         body = ast.get_source_segment(source, node) or ""
         if any(v in {"post", "put", "patch", "delete"} for v in verbs):
             assert "actor.require(TEAM_CAP)" in body and "_key(idempotency_key)" in body, node.name
-    assert 'TEAM_CAP = "platform.collaborators.manage"' in source
-    assert "_guard_target(c, actor, user_id)" in source and "_active_managers" in source
+    app = (path.parent.parent / "application/commands.py").read_text(encoding="utf-8")
+    assert 'TEAM_CAP = "platform.collaborators.manage"' in app
+    assert "_guard_target(c, actor, user_id)" in app and "_active_managers" in app
 
 
 def test_school_suspension_has_real_effects_everywhere():
@@ -130,7 +131,7 @@ def test_notifications_are_unique_per_recipient_with_safe_links_and_no_real_push
     assert Settings(_env_file=None).push_provider == "disabled"
     router = (ROOT / "backend/src/edusync/modules/notifications_center/api/router.py").read_text(encoding="utf-8")
     assert "ON CONFLICT DO NOTHING" in with_called_methods(router) and "token_hash(body.endpoint)" in router and "actor.require(SEND_CAP)" in router
-    assert "cipher(settings, PUSH_TOKEN).encrypt(body.endpoint" in router   # token encrypted at rest, never in clear
+    assert "cipher(settings, PUSH_TOKEN).encrypt(body.endpoint" in with_called_methods(router)   # token encrypted at rest, never in clear
 
 
 def test_sensitive_operations_are_rate_limited_and_web_app_sends_security_headers():

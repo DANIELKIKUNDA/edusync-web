@@ -82,23 +82,48 @@ MODULES = ADAPTERS.parent / "modules"
 
 
 def _application_calls(route: str):
-    """Source of each application function the source calls, resolved through its own imports
+    """Source of each application (or domain rule) function the source calls, resolved through its own imports
     (`from edusync.modules.X.application import queries` then `queries.f(`, or `from ….application.Y import f` then `f(`)."""
     files: dict[str, Path] = {}
-    for mod, names in re.findall(r"from edusync\.modules\.(\w+)\.application import ([\w, ]+)", route):
+    for mod, layer, names in re.findall(r"from edusync\.modules\.(\w+)\.(application|domain) import ([\w, ]+)", route):
         for n in (x.strip() for x in names.split(",")):
-            files[n] = MODULES / mod / "application" / f"{n}.py"
-    for mod, sub, names in re.findall(r"from edusync\.modules\.(\w+)\.application\.(\w+) import ([\w, ]+)", route):
+            files[n] = MODULES / mod / layer / f"{n}.py"
+    for mod, layer, sub, names in re.findall(r"from edusync\.modules\.(\w+)\.(application|domain)\.(\w+) import ([\w, ]+)", route):
         for n in (x.strip() for x in names.split(",")):
-            files["." + n] = MODULES / mod / "application" / f"{sub}.py"
+            files["." + n] = MODULES / mod / layer / f"{sub}.py"
     for m in re.finditer(r"(?<![\w.])(?:(\w+)\.)?(\w+)\(", route):
         path = files.get(m.group(1)) if m.group(1) else files.get("." + m.group(2))
+        if path is None and m.group(1) in ("commands", "queries", "rules"):
+            # a slice of a route (no import lines): the one application / domain function of that name
+            layer = "domain" if m.group(1) == "rules" else "application"
+            hits = [q for q in sorted(MODULES.glob(f"*/{layer}/{m.group(1)}.py"))
+                    if re.search(rf"^def {m.group(2)}\(", q.read_text(encoding="utf-8"), re.M)]
+            path = hits[0] if len(hits) == 1 else None
         if path is None or not path.exists():
             continue
-        src = path.read_text(encoding="utf-8")
-        for node in ast.parse(src).body:
-            if isinstance(node, ast.FunctionDef) and node.name == m.group(2):
-                yield ast.get_source_segment(src, node)
+        yield from _function_and_its_helpers(path, m.group(2))
+
+
+@lru_cache(maxsize=None)
+def _file_functions(path: Path) -> dict[str, str]:
+    src = path.read_text(encoding="utf-8")
+    return {n.name: ast.get_source_segment(src, n) for n in ast.parse(src).body if isinstance(n, ast.FunctionDef)}
+
+
+def _function_and_its_helpers(path: Path, name: str, _seen: set | None = None):
+    """The function `name` of that application / domain file, then the functions of the same file it calls by name."""
+    seen = set() if _seen is None else _seen
+    if name in seen:
+        return
+    seen.add(name)
+    defs = _file_functions(path)
+    if name not in defs:
+        return
+    text = defs[name]
+    yield text
+    for other in re.findall(r"(?<![\w.])(\w+)\(", text):
+        if other in defs and other != name:
+            yield from _function_and_its_helpers(path, other, seen)
 
 
 def with_called_methods(route: str, _seen: set | None = None) -> str:

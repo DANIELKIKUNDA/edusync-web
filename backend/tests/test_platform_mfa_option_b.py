@@ -240,7 +240,8 @@ def test_decision1_sensitive_actions_require_a_recent_code_confirmation():
     for marker in ('require_recent_mfa(services, actor, "platform.schools.suspend")', 'require_recent_mfa(services, actor, "platform.school_admin.bootstrap")',
                    "if body.target_scope=='ALL_ACTIVE_SCHOOLS': require_recent_mfa(services,actor)", "actor.require('platform.collaborators.manage'); require_recent_mfa(services, actor)"):
         assert marker in platform, marker
-    assert 'if t.type == "ALL_ACTIVE_SCHOOLS":\n        require_recent_mfa(services, actor)' in _source("modules/notifications_center/api/router.py")
+    import re
+    assert re.search(r'if t\.type == "ALL_ACTIVE_SCHOOLS":\n\s+require_recent_mfa\(services, actor\)', _source("modules/notifications_center/api/router.py"))
     team = _source("modules/platform_team/api/router.py")
     for fn in ("team_create_user", "team_assign_role", "team_revoke_role", "team_suspend_user", "team_reset_password", "team_reset_mfa"):
         body = team[team.index(f"def {fn}("):]
