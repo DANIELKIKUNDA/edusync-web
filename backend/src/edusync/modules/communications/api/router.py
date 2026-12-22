@@ -11,9 +11,9 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
+from edusync.adapters.postgres_communications_school import PostgresCommunicationsSchoolDesk
 from edusync.bootstrap.dependencies import get_services, require_school_actor
 from edusync.bootstrap.services import AppServices
 from edusync.modules.communications.application.messaging import (MAX_SMS_CHARS, preview as compute_preview, request_message,
@@ -38,20 +38,18 @@ def need(a, p):
 
 def _audit(c, actor, action, entity_type, entity_id, detail: dict | None = None):
     import json
-    c.execute(text("""INSERT INTO audit_events(school_id,actor_user_id,membership_id,action,entity_type,entity_id,source,new_json)
-        VALUES(:sid,:uid,:mid,:a,:t,:id,'WEB',CAST(:j AS jsonb))"""),
-        {'sid': str(actor.school_id), 'uid': str(actor.user_id), 'mid': str(actor.membership_id), 'a': action, 't': entity_type,
+    PostgresCommunicationsSchoolDesk(c).insert_audit_events({'sid': str(actor.school_id), 'uid': str(actor.user_id), 'mid': str(actor.membership_id), 'a': action, 't': entity_type,
          'id': str(entity_id) if entity_id else None, 'j': json.dumps(detail or {})})
 
 
 def _settings(c, school_id) -> dict:
-    row = c.execute(text('SELECT * FROM communication_settings WHERE school_id=:sid'), {'sid': str(school_id)}).mappings().first()
+    row = PostgresCommunicationsSchoolDesk(c).select_communication_settings({'sid': str(school_id)})
     return dict(row) if row else {'enabled': False, 'in_app_enabled': True, 'sms_enabled': False, 'email_enabled': False,
                                   'push_enabled': True, 'sms_low_balance_threshold': 50, 'version': 0}
 
 
 def _wallet(c, school_id) -> dict:
-    w = c.execute(text('SELECT balance, reserved FROM school_sms_wallets WHERE school_id=:s'), {'s': str(school_id)}).mappings().first()
+    w = PostgresCommunicationsSchoolDesk(c).select_school_sms_wallets({'s': str(school_id)})
     return {'balance': w['balance'] if w else 0, 'reserved': w['reserved'] if w else 0}
 
 
@@ -91,14 +89,8 @@ def save_settings(b: SettingsBody, actor: ActorContext = Depends(require_school_
     """School switch per channel. A disabled channel never blocks finance, schooling or cash: messages just skip it."""
     need(actor, 'notifications.internal.configure')
     with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as c:
-        row = c.execute(text("""INSERT INTO communication_settings(school_id, enabled, sms_enabled, email_enabled, push_enabled, sms_low_balance_threshold)
-            VALUES (:s, :e, :sms, :mail, :push, :th)
-            ON CONFLICT (school_id) DO UPDATE SET enabled=EXCLUDED.enabled, sms_enabled=EXCLUDED.sms_enabled, email_enabled=EXCLUDED.email_enabled,
-              push_enabled=EXCLUDED.push_enabled, sms_low_balance_threshold=EXCLUDED.sms_low_balance_threshold, updated_at=now(),
-              version=communication_settings.version+1
-            WHERE communication_settings.version=:v RETURNING version"""),
-            {'s': str(actor.school_id), 'e': b.enabled, 'sms': b.sms_enabled, 'mail': b.email_enabled, 'push': b.push_enabled,
-             'th': b.sms_low_balance_threshold, 'v': b.expected_version}).first()
+        row = PostgresCommunicationsSchoolDesk(c).insert_communication_settings({'s': str(actor.school_id), 'e': b.enabled, 'sms': b.sms_enabled, 'mail': b.email_enabled, 'push': b.push_enabled,
+             'th': b.sms_low_balance_threshold, 'v': b.expected_version})
         if not row:
             raise HTTPException(409, 'Réglages modifiés entre-temps : rechargez la page')
         _audit(c, actor, 'COMMUNICATION_SETTINGS_UPDATED', 'CommunicationSettings', actor.school_id, b.model_dump(exclude={'expected_version'}))
@@ -112,8 +104,7 @@ def wallet(actor: ActorContext = Depends(require_school_actor), services: AppSer
     with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as c:
         w = _wallet(c, actor.school_id)
         s = _settings(c, actor.school_id)
-        used = c.execute(text("""SELECT coalesce(sum(quantity),0) FROM school_sms_ledger WHERE school_id=:s AND movement_type='CONSUMPTION'
-            AND created_at >= date_trunc('month', now())"""), {'s': str(actor.school_id)}).scalar_one()
+        used = PostgresCommunicationsSchoolDesk(c).select_school_sms_ledger({'s': str(actor.school_id)})
     available = w['balance'] - w['reserved']
     return {**w, 'available': available, 'threshold': s.get('sms_low_balance_threshold', 50),
             'low': available <= int(s.get('sms_low_balance_threshold', 50) or 0), 'consumed_this_month': int(used), 'unit': 'SMS_SEGMENT'}
@@ -123,9 +114,7 @@ def wallet(actor: ActorContext = Depends(require_school_actor), services: AppSer
 def wallet_ledger(limit: int = 50, actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services)):
     need(actor, 'communications.read')
     with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as c:
-        rows = c.execute(text("""SELECT id, movement_type, direction, quantity, balance_after, reserved_after, source_type, reference, reason, created_at
-            FROM school_sms_ledger WHERE school_id=:s ORDER BY created_at DESC, id DESC LIMIT :n"""),
-            {'s': str(actor.school_id), 'n': max(1, min(limit, 200))}).mappings().all()
+        rows = PostgresCommunicationsSchoolDesk(c).select_school_sms_ledger_2({'s': str(actor.school_id), 'n': max(1, min(limit, 200))})
     return {'items': [dict(r) for r in rows]}
 
 
@@ -253,18 +242,7 @@ def history(limit: int = 50, actor: ActorContext = Depends(require_school_actor)
     need(actor, 'communications.history.read')
     scope_sql, scope_params = _history_scope(actor)
     with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as c:
-        rows = c.execute(text("""SELECT m.id, m.kind, m.subject, m.audience_type, m.channels, m.recipient_count, m.sms_segments_reserved,
-                m.created_at, m.dispatched_at, u.full_name AS author,
-                coalesce(jsonb_object_agg(x.channel || ':' || x.status, x.n) FILTER (WHERE x.channel IS NOT NULL), '{}'::jsonb) AS counts,
-                coalesce(sum(x.billed),0)::int AS sms_units_billed,
-                (array_agg(x.err) FILTER (WHERE x.err IS NOT NULL))[1:3] AS errors
-            FROM communication_messages m
-            LEFT JOIN users u ON u.id=m.created_by
-            LEFT JOIN LATERAL (SELECT d.channel, d.status, count(*) n, sum(d.segments_billed) billed,
-                    max(d.last_error_code) FILTER (WHERE d.status IN ('FAILED_PERMANENT','FAILED_RETRYABLE')) err
-                FROM communication_deliveries d WHERE d.message_id=m.id AND d.school_id=m.school_id GROUP BY d.channel, d.status) x ON true
-            WHERE m.school_id=:sid AND """ + scope_sql + """ GROUP BY m.id, u.full_name ORDER BY m.created_at DESC LIMIT :n"""),
-            {'sid': str(actor.school_id), 'n': max(1, min(limit, 200)), **scope_params}).mappings().all()
+        rows = PostgresCommunicationsSchoolDesk(c).select_communication_messages({'sid': str(actor.school_id), 'n': max(1, min(limit, 200)), **scope_params}, scope_sql=scope_sql)
     return {'items': [dict(r) for r in rows]}
 
 
@@ -273,17 +251,9 @@ def deliveries(message_id: UUID, actor: ActorContext = Depends(require_school_ac
     need(actor, 'communications.history.read')
     scope_sql, scope_params = _history_scope(actor)
     with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as c:
-        if not c.execute(text("SELECT 1 FROM communication_messages m WHERE m.id=:m AND m.school_id=:s AND " + scope_sql),
-                         {'m': str(message_id), 's': str(actor.school_id), **scope_params}).first():
+        if not PostgresCommunicationsSchoolDesk(c).select_communication_messages_2({'m': str(message_id), 's': str(actor.school_id), **scope_params}, scope_sql=scope_sql):
             raise HTTPException(404, 'Message introuvable')
-        rows = c.execute(text("""SELECT d.id, d.channel, d.status, d.attempts, d.last_error_code, d.estimated_segments, d.segments_billed,
-                d.sent_at, d.delivered_at, d.failed_at, d.cancelled_at, r.display_name,
-                CASE WHEN d.channel='PUSH' THEN 'appareil' ELSE d.destination END AS destination
-            FROM communication_deliveries d
-            JOIN communication_messages m ON m.id=d.message_id AND m.school_id=d.school_id
-            LEFT JOIN communication_recipients r ON r.id=d.recipient_id AND r.school_id=d.school_id AND r.message_id=d.message_id
-            WHERE d.message_id=:m AND d.school_id=:s ORDER BY r.display_name NULLS LAST, d.channel LIMIT 2000"""),
-            {'m': str(message_id), 's': str(actor.school_id)}).mappings().all()
+        rows = PostgresCommunicationsSchoolDesk(c).select_communication_deliveries({'m': str(message_id), 's': str(actor.school_id)})
     return {'items': [{**dict(r), 'destination': None if str(r['destination'] or '').startswith('skip:') else r['destination']} for r in rows]}
 
 
@@ -294,20 +264,17 @@ def retry_delivery(delivery_id: UUID, actor: ActorContext = Depends(require_scho
     need(actor, 'communications.delivery.retry')
     try:
         with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as c:
-            cur = c.execute(text('SELECT status, channel, estimated_segments, attempts FROM communication_deliveries WHERE id=:id AND school_id=:sid FOR UPDATE'),
-                            {'id': str(delivery_id), 'sid': str(actor.school_id)}).mappings().first()
+            cur = PostgresCommunicationsSchoolDesk(c).select_communication_deliveries_2({'id': str(delivery_id), 'sid': str(actor.school_id)})
             if cur is None:
                 raise HTTPException(404, 'Envoi introuvable')
             if cur['status'] != 'FAILED_PERMANENT':
                 return {'status': cur['status'], 'requeued': False}
             if cur['channel'] == 'SMS' and cur['estimated_segments']:
-                n = c.execute(text("SELECT count(*) FROM audit_events WHERE entity_id=:id AND action='COMMUNICATION_DELIVERY_RETRIED'"), {'id': str(delivery_id)}).scalar_one()
+                n = PostgresCommunicationsSchoolDesk(c).count_audit_events({'id': str(delivery_id)})
                 wallet_apply(c, school_id=actor.school_id, movement='RESERVATION', quantity=cur['estimated_segments'],
                              key=f'reserve-retry:{delivery_id}:{n + 1}', actor=actor.user_id, source_type='communication_delivery',
                              source_id=delivery_id, reason='Nouvel essai manuel')
-            c.execute(text("""UPDATE communication_deliveries SET status='QUEUED', attempts=0, next_attempt_at=NULL, last_error_code=NULL, failed_at=NULL,
-                wallet_state=CASE WHEN channel='SMS' AND estimated_segments IS NOT NULL THEN 'RESERVED' ELSE wallet_state END
-                WHERE id=:id AND school_id=:sid AND status='FAILED_PERMANENT'"""), {'id': str(delivery_id), 'sid': str(actor.school_id)})
+            PostgresCommunicationsSchoolDesk(c).update_communication_deliveries({'id': str(delivery_id), 'sid': str(actor.school_id)})
             _audit(c, actor, 'COMMUNICATION_DELIVERY_RETRIED', 'CommunicationDelivery', delivery_id)
     except DBAPIError as e:
         if 'SMS_INSUFFICIENT_CREDIT' in str(e.orig):
@@ -328,8 +295,7 @@ class TemplateBody(BaseModel):
 def list_templates(actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services)):
     need(actor, 'communications.read')
     with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as c:
-        rows = c.execute(text('SELECT id,code,label,channel,body,enabled,version,updated_at FROM communication_templates WHERE school_id=:sid ORDER BY label'),
-                         {'sid': str(actor.school_id)}).mappings().all()
+        rows = PostgresCommunicationsSchoolDesk(c).select_communication_templates({'sid': str(actor.school_id)})
     return {'items': [dict(r) for r in rows], 'variables': sorted(TEMPLATE_VARIABLES)}
 
 
@@ -341,9 +307,7 @@ def save_template(b: TemplateBody, actor: ActorContext = Depends(require_school_
     except ValueError as e:
         raise HTTPException(422, str(e)) from e
     with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as c:
-        row = c.execute(text('''INSERT INTO communication_templates(school_id,code,label,channel,body) VALUES(:sid,:code,:label,:ch,:body)
-            ON CONFLICT(school_id,code,channel) DO UPDATE SET label=EXCLUDED.label,body=EXCLUDED.body,updated_at=now(),version=communication_templates.version+1 RETURNING id,version'''),
-            {'sid': str(actor.school_id), 'code': b.code, 'label': b.label, 'ch': b.channel, 'body': b.body}).mappings().one()
+        row = PostgresCommunicationsSchoolDesk(c).insert_communication_templates({'sid': str(actor.school_id), 'code': b.code, 'label': b.label, 'ch': b.channel, 'body': b.body})
         _audit(c, actor, 'COMMUNICATION_TEMPLATE_SAVED', 'CommunicationTemplate', row['id'], {'code': b.code, 'version': row['version']})
     return {'id': str(row['id']), 'version': row['version']}
 

@@ -1,26 +1,5 @@
 {
- "sql": {
-  "modules/access/api/router.py": 2,
-  "modules/alerts/api/router.py": 6,
-  "modules/alerts/application/school_alerts.py": 11,
-  "modules/alerts/application/supervision.py": 18,
-  "modules/audit/api/router.py": 7,
-  "modules/communications/api/platform_router.py": 26,
-  "modules/communications/api/router.py": 14,
-  "modules/communications/api/webhooks.py": 1,
-  "modules/communications/application/messaging.py": 10,
-  "modules/communications/application/wallet.py": 1,
-  "modules/migration_import/api/router.py": 57,
-  "modules/notifications/api/router.py": 4,
-  "modules/notifications_center/api/router.py": 29,
-  "modules/platform_audit/api/router.py": 6,
-  "modules/platform_health/api/router.py": 10,
-  "modules/platform_health/application/alerts.py": 9,
-  "modules/school_modules/api/platform_router.py": 1,
-  "modules/school_modules/application/service.py": 7,
-  "modules/sync/api/router.py": 12,
-  "modules/visibility/api/router.py": 4
- },
+ "sql": {},
  "without_application": [
   "audit",
   "migration_import",

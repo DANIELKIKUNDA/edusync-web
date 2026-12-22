@@ -9,6 +9,7 @@ from edusync.modules.communications.api.platform_router import channel_state, ma
 from edusync.modules.communications.domain.email_templates import render
 from edusync.shared.messaging.email_smtp import SmtpEmailProvider
 from edusync.shared.messaging.health import _timed
+from _adapter_calls import with_called_methods
 
 ROOT = Path(__file__).resolve().parents[2]
 ROUTER = (ROOT / "backend/src/edusync/modules/communications/api/platform_router.py").read_text(encoding="utf-8")
@@ -120,7 +121,7 @@ def test_rbac_capabilities_and_retry_rules():
     assert "_need(actor, ADJUST)" in ROUTER and "_need(actor, CREDIT)" in ROUTER
     assert "class RetryBody" in ROUTER and "reason: str = Field(min_length=5" in ROUTER
     assert "paid_on: date\n" in ROUTER and "commercial_price: float = Field(gt=0)" in ROUTER
-    assert "LEFT JOIN communication_messages m" in ROUTER and "'SCHOOL_MESSAGE'" in ROUTER   # school messages stay private
+    assert "LEFT JOIN communication_messages m" in with_called_methods(ROUTER) and "'SCHOOL_MESSAGE'" in ROUTER   # school messages stay private
 
 
 def test_email_templates_have_text_html_and_signature():

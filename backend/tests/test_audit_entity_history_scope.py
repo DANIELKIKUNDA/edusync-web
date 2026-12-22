@@ -86,7 +86,7 @@ def test_history_right_still_required():
 
 
 def test_scope_queries_are_tenant_bound():
-    from edusync.modules.audit.api.router import _SCOPED_SQL
+    from edusync.adapters.postgres_audit_reads import _SCOPED_SQL
     for kind, sql in _SCOPED_SQL.items():
         assert ":sid" in sql and "school_id" in sql, kind
     assert "y.status='ACTIVE'" in _SCOPED_SQL["student"]

@@ -4,6 +4,7 @@ tools/ci/e2e_staging.py (run locally and after each staging deploy), tools/local
 from pathlib import Path
 
 from edusync.modules.communications.domain.email_templates import render
+from _adapter_calls import with_called_methods
 
 ROOT = Path(__file__).resolve().parents[2]
 WF = ROOT / ".github/workflows"
@@ -13,7 +14,7 @@ PROVISION = (ROOT / "backend/scripts/provision_database.py").read_text(encoding=
 
 
 def test_alerts_once_after_delay_to_managers_and_extra_recipients():
-    assert "r.code='MANAGER_SYSTEME'" in ALERTS and "platform_alert_recipients WHERE active" in ALERTS
+    assert "r.code='MANAGER_SYSTEME'" in with_called_methods(ALERTS) and "platform_alert_recipients WHERE active" in with_called_methods(ALERTS)
     assert "pg_try_advisory_xact_lock" in ALERTS and 'inc["notified_at"] is None' in ALERTS
     assert "cfg.platform_alert_delay_seconds" in ALERTS and 'idempotency_key=f"platform-incident:{incident[\'id\']}:{kind}"' in ALERTS
     assert '("0083_platform_alerts", "0083_platform_alerts.sql")' in PROVISION

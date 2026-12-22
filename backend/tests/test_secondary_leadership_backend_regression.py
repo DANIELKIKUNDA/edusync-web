@@ -4,6 +4,7 @@ These tests intentionally do not grant new privileges to the two roles.
 """
 from pathlib import Path
 import re
+from _adapter_calls import index_of, with_called_methods
 
 ROOT = Path(__file__).resolve().parents[1]
 MIGRATION = (ROOT / "migrations/0009_secondary_leadership_roles.sql").read_text(encoding="utf-8")
@@ -154,17 +155,17 @@ def test_parent_audience_does_not_expose_other_section():
 
 def test_parent_audience_uses_tenant_classes_and_active_guardians():
     messaging = (ROOT / "src/edusync/modules/communications/application/messaging.py").read_text(encoding="utf-8")
-    assert "c.id=e.class_id AND c.school_id=e.school_id" in messaging
-    assert "fg.school_id=s.school_id AND fg.is_primary AND fg.active" in messaging
-    assert "array_agg(DISTINCT sec.code) AS section_codes" in messaging and "GROUP BY g.id" in messaging
+    assert "c.id=e.class_id AND c.school_id=e.school_id" in with_called_methods(messaging)
+    assert "fg.school_id=s.school_id AND fg.is_primary AND fg.active" in with_called_methods(messaging)
+    assert "array_agg(DISTINCT sec.code) AS section_codes" in with_called_methods(messaging) and "GROUP BY g.id" in with_called_methods(messaging)
     assert "if not all(_scope_ok(actor, cap, section) for section in sections):" in messaging
 
 
 def test_parent_audience_joins_academic_year_section_and_guardian_with_tenant():
     messaging = (ROOT / "src/edusync/modules/communications/application/messaging.py").read_text(encoding="utf-8")
-    assert "y.id=e.academic_year_id AND y.school_id=e.school_id" in messaging
-    assert "sec.id=c.section_id AND sec.school_id=c.school_id" in messaging
-    assert "g.id=fg.guardian_id AND g.school_id=fg.school_id" in messaging
+    assert "y.id=e.academic_year_id AND y.school_id=e.school_id" in with_called_methods(messaging)
+    assert "sec.id=c.section_id AND sec.school_id=c.school_id" in with_called_methods(messaging)
+    assert "g.id=fg.guardian_id AND g.school_id=fg.school_id" in with_called_methods(messaging)
 
 
 def test_communications_preview_rejects_in_app_only_draft():
@@ -252,9 +253,9 @@ def test_staff_scope_options_joins_belong_to_same_school():
 
 def test_communication_delivery_history_joins_tenant_message_and_recipient():
     endpoint = COMMUNICATIONS.split("def deliveries(", 1)[1].split("\n@router.", 1)[0]
-    assert "m.id=d.message_id AND m.school_id=d.school_id" in endpoint
-    assert "r.id=d.recipient_id AND r.school_id=d.school_id AND r.message_id=d.message_id" in endpoint
-    assert "WHERE d.message_id=:m AND d.school_id=:s" in endpoint
+    assert "m.id=d.message_id AND m.school_id=d.school_id" in with_called_methods(endpoint)
+    assert "r.id=d.recipient_id AND r.school_id=d.school_id AND r.message_id=d.message_id" in with_called_methods(endpoint)
+    assert "WHERE d.message_id=:m AND d.school_id=:s" in with_called_methods(endpoint)
 
 
 DOCUMENTS = (ROOT / "src/edusync/modules/documents/api/router.py").read_text(encoding="utf-8")
@@ -270,18 +271,18 @@ def test_current_documents_history_joins_generations_in_same_tenant():
 
 
 def test_notifications_are_scoped_to_actor_and_school():
-    assert "WHERE school_id=:sid AND user_id=:uid" in NOTIFICATIONS
-    assert "WHERE id=:id AND school_id=:sid AND user_id=:uid" in NOTIFICATIONS
+    assert "WHERE school_id=:sid AND user_id=:uid" in with_called_methods(NOTIFICATIONS)
+    assert "WHERE id=:id AND school_id=:sid AND user_id=:uid" in with_called_methods(NOTIFICATIONS)
 
 
 def test_audit_entity_history_has_school_and_capability_guard():
     assert "need(actor,'audit.entity.history.read')" in AUDIT
-    assert "WHERE e.school_id=:sid AND e.entity_type=:et AND e.entity_id=:eid" in AUDIT
+    assert "WHERE e.school_id=:sid AND e.entity_type=:et AND e.entity_id=:eid" in with_called_methods(AUDIT)
     # domain and section scope are checked before old/new values are read (certification 2026-10-30)
-    assert AUDIT.index("if not _entity_visible(c, actor, entity_type, entity_id):") < AUDIT.index("old_json,e.new_json")
+    assert AUDIT.index("if not _entity_visible(c, actor, entity_type, entity_id):") < index_of(AUDIT, "old_json,e.new_json")
 
 
 def test_communication_history_aggregates_deliveries_in_same_school():
     endpoint = COMMUNICATIONS.split("def history(", 1)[1].split("\n@router.", 1)[0]
-    assert "d.message_id=m.id AND d.school_id=m.school_id" in endpoint
-    assert "WHERE m.school_id=:sid" in endpoint
+    assert "d.message_id=m.id AND d.school_id=m.school_id" in with_called_methods(endpoint)
+    assert "WHERE m.school_id=:sid" in with_called_methods(endpoint)

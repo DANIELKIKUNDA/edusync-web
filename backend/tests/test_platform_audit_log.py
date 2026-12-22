@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from edusync.modules.platform_audit.api.router import CATEGORIES, _filters, _uuid_or_none, redact
+from _adapter_calls import with_called_methods
 
 ROOT = Path(__file__).resolve().parents[2]
 ROUTER = (ROOT / "backend/src/edusync/modules/platform_audit/api/router.py").read_text(encoding="utf-8")
@@ -24,7 +25,7 @@ def test_categories_are_derived_from_stored_data_only():
     assert CATEGORIES == ("FAILURES", "SECURITY", "PLATFORM", "SCHOOLS")
     for x in ("(:cat='FAILURES' AND a.result<>'SUCCESS')", "(:cat='SECURITY' AND a.entity_type='UserSecurity')",
               "(:cat='PLATFORM' AND a.school_id IS NULL)", "(:cat='SCHOOLS' AND a.school_id IS NOT NULL)"):
-        assert x in ROUTER
+        assert x in with_called_methods(ROUTER)
     with pytest.raises(Exception):
         _filters(None, None, None, None, None, None, None, None, None, None, "INVENTED")
 
@@ -32,7 +33,7 @@ def test_categories_are_derived_from_stored_data_only():
 def test_identifier_search_is_exact_and_text_search_is_indexed():
     assert _uuid_or_none("5cbf447b-6e21-4cc7-b7f9-27336e0c4972") == "5cbf447b-6e21-4cc7-b7f9-27336e0c4972"
     assert _uuid_or_none("code refusé") is None
-    assert "edusync_search_key(a.action || ' ' || a.entity_type || ' ' || coalesce(a.reason, ''))" in ROUTER
+    assert "edusync_search_key(a.action || ' ' || a.entity_type || ' ' || coalesce(a.reason, ''))" in with_called_methods(ROUTER)
     mig = (ROOT / "backend/migrations/0082_audit_log_search.sql").read_text(encoding="utf-8")
     assert "idx_audit_search_trgm" in mig and "gin_trgm_ops" in mig and "trg_audit_no_update" in mig
     assert "0082_audit_log_search.sql" in (ROOT / "backend/scripts/provision_database.py").read_text(encoding="utf-8")
@@ -50,7 +51,7 @@ def test_read_only_capabilities_and_bounded_streamed_export():
 def test_detail_redacts_and_describes_existing_resources():
     detail = ROUTER[ROUTER.index("def audit_event("):]
     assert 'redact(out["old_json"])' in detail and 'out.pop("idempotency_key", None)' in detail
-    assert "entity_is_campaign" in detail and "actor_is_member" in detail and "school_exists" in detail
+    assert "entity_is_campaign" in with_called_methods(detail) and "actor_is_member" in with_called_methods(detail) and "school_exists" in with_called_methods(detail)
 
 
 def test_frontend_mobile_first_read_only_audit():

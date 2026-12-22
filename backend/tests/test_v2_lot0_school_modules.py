@@ -10,6 +10,7 @@ import pytest
 
 from edusync.modules.school_modules.domain.catalog import (ENFORCED, PEDAGOGY, SWITCHABLE, V1_MODULES, ModuleRuleError,
                                                            check_activation, check_withdrawal, clean_reason)
+from _adapter_calls import with_called_methods
 
 _ADAPTERS = ('postgres_subscriptions_admin',)
 
@@ -86,7 +87,7 @@ def test_platform_routes_are_guarded_audited_and_step_up():
     assert 'actor.require(READ)' in api and 'actor.require(MANAGE)' in api and "require_recent_mfa(services, actor, MANAGE)" in api
     assert "SCHOOL_MODULE_ACTIVATED" in api and "SCHOOL_MODULE_WITHDRAWN" in api and "Idempotency-Key" in api
     service = (SRC / "modules/school_modules/application/service.py").read_text(encoding="utf-8")
-    assert "DELETE FROM" not in service.upper() and "status='REVOKED'" in service   # a withdrawal keeps the history
+    assert "DELETE FROM" not in service.upper() and "status='REVOKED'" in with_called_methods(service)   # a withdrawal keeps the history
     guard = (SRC / "modules/school_modules/api/guard.py").read_text(encoding="utf-8")
     assert "MODULE_NOT_ACTIVE" in guard and "platform_transaction" in guard
 

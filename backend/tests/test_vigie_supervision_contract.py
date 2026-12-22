@@ -1,4 +1,5 @@
 from pathlib import Path
+from _adapter_calls import with_called_methods
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -15,8 +16,8 @@ def test_vigie_routes_by_capability_not_role_name():
     src = (ROOT / "src/edusync/modules/alerts/application/supervision.py").read_text()
     alerts = (ROOT / "src/edusync/modules/alerts/application/school_alerts.py").read_text()
     assert "capability_alert" in src
-    assert "rc.capability_code=:cap" in alerts
-    assert "rbac_assignment_scopes" in alerts
+    assert "rc.capability_code=:cap" in with_called_methods(alerts)
+    assert "rbac_assignment_scopes" in with_called_methods(alerts)
     for role in ("PROMOTEUR", "GESTIONNAIRE", "CAISSIER", "PREFET_ETUDES"):
         assert role not in src
 
@@ -40,7 +41,7 @@ def test_vigie_operational_rules_cover_daily_backlogs_without_notification_flood
         "PAYMENT_REVERSAL_SPIKE",
     ):
         assert rule in src
-    assert "count(*)::int" in src
+    assert "count(*)::int" in with_called_methods(src)
     assert "remind every 12 h" in src
     assert 'response_status"] == "NEW"' in src
 

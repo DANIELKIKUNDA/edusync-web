@@ -7,6 +7,7 @@ import pytest
 from pydantic import ValidationError
 
 from edusync.modules.notifications_center.api.router import CampaignInput, _audience
+from _adapter_calls import with_called_methods
 
 ROOT = Path(__file__).resolve().parents[2]
 ROUTER = (ROOT / "backend/src/edusync/modules/notifications_center/api/router.py").read_text(encoding="utf-8")
@@ -41,7 +42,7 @@ def test_send_recomputes_the_audience_and_never_exceeds_the_confirmed_figure():
     create = fn("create_campaign")
     assert "recipients = _recipients(c, t)" in create and 'aud["deliveries"] > body.confirmed_recipients' in create
     assert "AUDIENCE_CHANGED" in create and "Aperçu obligatoire avant une diffusion" in create
-    assert "INSERT INTO notifications" in create and "ON CONFLICT DO NOTHING" in create        # one per (campaign, account, space)
+    assert "INSERT INTO notifications" in with_called_methods(create) and "ON CONFLICT DO NOTHING" in with_called_methods(create)        # one per (campaign, account, space)
     assert "IdempotentExecutor" in ROUTER and "idem.execute(" in create                         # double click / lost response
     assert "PLATFORM_NOTIFICATION_CAMPAIGN_SENT" in create and "people_count" in create
 
@@ -56,18 +57,18 @@ def test_internal_links_and_expiry():
     create = fn("create_campaign")
     assert "LINK_RE.match(body.link_path)" in create and 'startswith("//")' in create
     assert "body.expires_at <= datetime.now(timezone.utc)" in create
-    assert "(expires_at IS NULL OR expires_at>now())" in fn("_inbox")                           # expired: gone from bells
+    assert "(expires_at IS NULL OR expires_at>now())" in with_called_methods(fn("_inbox"))                           # expired: gone from bells
 
 
 def test_history_is_paginated_searchable_and_read_only():
     lst = fn("list_campaigns")
     assert "actor.require(SEND_CAP)" in lst and "(p.created_at, p.id) < (CAST(:ca AS timestamptz), CAST(:cid AS uuid))" in lst
-    assert "ORDER BY p.created_at DESC, p.id DESC" in lst and "Curseur de pagination invalide" in lst
-    assert "edusync_search_key(p.title)" in ROUTER and "'EXPIRED'" in ROUTER
+    assert "ORDER BY p.created_at DESC, p.id DESC" in with_called_methods(lst) and "Curseur de pagination invalide" in lst
+    assert "edusync_search_key(p.title)" in with_called_methods(ROUTER) and "'EXPIRED'" in with_called_methods(ROUTER)
     for verb in ("put", "patch", "delete"):
         assert f'@router.{verb}("/platform/notification-campaigns' not in ROUTER                 # immutable once sent
     detail = fn("campaign_detail")
-    assert "actor.require(SEND_CAP)" in detail and "audit_event_id" in detail and "LIMIT 50" in detail
+    assert "actor.require(SEND_CAP)" in detail and "audit_event_id" in with_called_methods(detail) and "LIMIT 50" in with_called_methods(detail)
     mig = (ROOT / "backend/migrations/0081_notification_campaigns_history.sql").read_text(encoding="utf-8")
     assert "people_count" in mig and "gin_trgm_ops" in mig
     assert "0081_notification_campaigns_history.sql" in (ROOT / "backend/scripts/provision_database.py").read_text(encoding="utf-8")

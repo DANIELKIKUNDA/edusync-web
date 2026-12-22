@@ -16,6 +16,15 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.25.28] — 2026-12-22
+
+### Modifié
+- **Plus aucune requête SQL dans les routes ni dans la couche application** : alertes et supervision, audit de l'école,
+  communications (envois, portefeuille SMS, retours des opérateurs), centre d'import, notifications, centre de
+  notifications, journal d'audit et santé de la plateforme, modules de l'école, synchronisation et visibilité passent par
+  des adaptateurs. Le garde-fou d'architecture tombe à 0 requête SQL hors des adaptateurs. Même comportement.
+- Tests de contrat : l'aide `tests/_adapter_calls.py` ajoute aussi les constantes SQL qu'utilise une méthode appelée.
+
 ## [1.25.27] — 2026-12-22
 
 ### Modifié

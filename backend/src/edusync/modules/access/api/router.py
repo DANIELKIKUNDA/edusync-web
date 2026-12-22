@@ -23,7 +23,6 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
 from edusync.adapters.postgres_access_admin import PostgresAccessAdminDesk
@@ -42,8 +41,6 @@ from edusync.modules.school_modules.api.guard import school_module_codes
 
 router = APIRouter(tags=["Accès & rôles de l'école"])
 MANAGER_CAPABILITY = "access.roles.manage"
-SECTION_EXISTS = text("SELECT 1 FROM school_sections WHERE school_id=:s AND upper(code)=:v LIMIT 1")
-CLASS_EXISTS = text("SELECT 1 FROM school_classes WHERE school_id=:s AND upper(code)=:v LIMIT 1")
 
 
 def _need(actor: ActorContext, capability: str) -> None:
@@ -388,9 +385,7 @@ def _assign_core(conn, actor: ActorContext, membership_id: UUID, b: AssignInput,
             scopes.append(("SCHOOL", None))
             continue
         value = (s.value or "").strip().upper()
-        lookup = SECTION_EXISTS if s.type == "SECTION" else CLASS_EXISTS
-        if not value or not conn.execute(lookup,
-                                         {"s": str(actor.school_id), "v": value}).first():
+        if not value or not PostgresAccessAdminDesk(conn).scope_value_exists({"s": str(actor.school_id), "v": value}, kind=s.type):
             raise HTTPException(422, f"Périmètre inconnu dans cette école : {s.type} {s.value}")
         scopes.append((s.type, value))
     dup = PostgresAccessAdminDesk(conn).has_active_assignment({"m": str(membership_id), "r": str(b.role_id)})
@@ -549,8 +544,8 @@ def create_member(b: MemberCreate, idempotency_key: str | None = Header(None, al
         with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as tconn:
             for s in b.scopes:
                 value = (s.value or "").strip().upper() if s.type != "SCHOOL" else None
-                if s.type != "SCHOOL" and (not value or not tconn.execute(SECTION_EXISTS if s.type == "SECTION" else CLASS_EXISTS,
-                                                                         {"s": str(actor.school_id), "v": value}).first()):
+                if s.type != "SCHOOL" and (not value or not PostgresAccessAdminDesk(tconn).scope_value_exists(
+                        {"s": str(actor.school_id), "v": value}, kind=s.type)):
                     raise HTTPException(422, f"Périmètre inconnu dans cette école : {s.type} {s.value}")
                 first_scopes.append((s.type, value))
     email = b.email.strip().lower()

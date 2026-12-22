@@ -284,3 +284,8 @@ class PostgresAccessAdminDesk:
     def recent_access_events(self, params):
         return self.connection.execute(text("""SELECT occurred_at,action,actor_user_id FROM audit_events WHERE school_id=:s
                   AND (action LIKE 'ACCESS_%' OR action LIKE 'SETTINGS_%' OR action LIKE 'ACADEMIC_YEAR_%') ORDER BY occurred_at DESC LIMIT 8"""), params).mappings().all()
+
+    def scope_value_exists(self, params, *, kind):
+        """A SECTION or CLASS code of this school (scopes of an assignment)."""
+        table = "school_sections" if kind == "SECTION" else "school_classes"
+        return self.connection.execute(text(f"SELECT 1 FROM {table} WHERE school_id=:s AND upper(code)=:v LIMIT 1"), params).first()

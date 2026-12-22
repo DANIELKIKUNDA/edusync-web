@@ -19,10 +19,24 @@ def _methods(cls: str) -> dict[str, str]:
         src = path.read_text(encoding="utf-8")
         if f"class {cls}" not in src:
             continue
-        for node in ast.parse(src).body:
+        tree = ast.parse(src)
+        consts = {t.id: ast.get_source_segment(src, node) for node in tree.body if isinstance(node, ast.Assign)
+                  for t in node.targets if isinstance(t, ast.Name)}
+        for node in tree.body:
             if isinstance(node, ast.ClassDef) and node.name == cls:
-                return {m.name: ast.get_source_segment(src, m) for m in node.body if isinstance(m, ast.FunctionDef)}
+                return {m.name: _with_constants(ast.get_source_segment(src, m), consts) for m in node.body if isinstance(m, ast.FunctionDef)}
     raise LookupError(cls)
+
+
+def _with_constants(method: str, consts: dict[str, str]) -> str:
+    """A method plus the module-level SQL constants it uses (they are part of what the method runs)."""
+    parts, todo, seen = [method], [method], set()
+    while todo:
+        piece = todo.pop()
+        for name, source in consts.items():
+            if name not in seen and re.search(rf"(?<![\w.]){re.escape(name)}(?!\w)", piece):
+                seen.add(name); parts.append(source); todo.append(source)
+    return "\n".join(parts)
 
 
 def _calls(route: str):

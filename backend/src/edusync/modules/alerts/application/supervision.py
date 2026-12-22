@@ -13,10 +13,9 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from uuid import UUID
 
-from sqlalchemy import text
 
+from edusync.adapters.postgres_alert_supervision import PostgresAlertSupervisionDesk
 from edusync.modules.alerts.application.school_alerts import capability_alert
-from edusync.adapters.charge_balance import still_owed
 
 log = logging.getLogger("edusync.supervision")
 LOCK_KEY = 7_202_611_009
@@ -43,24 +42,7 @@ class Finding:
 def measure(conn, school_id: UUID) -> list[Finding]:
     findings: list[Finding] = []
     # A class is unusual when at least 3 pupils and 35% of its validated enrolments have >=2 overdue monthly charges.
-    rows = conn.execute(text(f"""
-      WITH enrolled AS (
-        SELECT e.class_id, count(*)::int total
-          FROM enrollments e WHERE e.school_id=:s AND e.status='VALIDATED' GROUP BY e.class_id
-      ), late AS (
-        SELECT e.class_id, fc.enrollment_id
-          FROM finance_charges fc JOIN enrollments e ON e.id=fc.enrollment_id
-         WHERE fc.school_id=:s AND e.status='VALIDATED' AND fc.status='ACTIVE'
-           AND fc.periodicity='MONTHLY' AND fc.due_date<CURRENT_DATE AND {still_owed('fc')}>0
-         GROUP BY e.class_id, fc.enrollment_id HAVING count(*)>=2
-      )
-      SELECT c.id, c.label, sec.code section_code, en.total, count(l.enrollment_id)::int late,
-             round(100.0*count(l.enrollment_id)/greatest(en.total,1),1) rate
-        FROM enrolled en JOIN school_classes c ON c.id=en.class_id
-        LEFT JOIN school_sections sec ON sec.id=c.section_id LEFT JOIN late l ON l.class_id=en.class_id
-       GROUP BY c.id,c.label,sec.code,en.total
-      HAVING count(l.enrollment_id)>=3 AND 100.0*count(l.enrollment_id)/greatest(en.total,1)>=35
-    """), {"s": str(school_id)}).mappings()
+    rows = PostgresAlertSupervisionDesk(conn).select_enrollments({"s": str(school_id)})
     for r in rows:
         findings.append(Finding("FINANCE_CLASS_INSOLVENCY", str(r["id"]), "FINANCE",
             "CRITICAL" if float(r["rate"]) >= 60 else "WARNING", f"Risque financier élevé — {r['label']}",
@@ -70,10 +52,7 @@ def measure(conn, school_id: UUID) -> list[Finding]:
             "finance.recovery.monthly.read", f"/finance?view=recovery&class={r['id']}",
             {"late": r["late"], "total": r["total"], "rate": str(r["rate"])}, "SECTION", r["section_code"]))
 
-    rows = conn.execute(text("""SELECT cs.id,cs.opened_at,m.user_id,coalesce(nullif(trim(u.full_name),''),'Caissier') cashier
-      FROM finance_cash_sessions cs JOIN school_memberships m ON m.id=cs.membership_id
-      LEFT JOIN users u ON u.id=m.user_id
-      WHERE cs.school_id=:s AND cs.status='OPEN' AND cs.opened_at < date_trunc('day',now())"""), {"s": str(school_id)}).mappings()
+    rows = PostgresAlertSupervisionDesk(conn).select_finance_cash_sessions({"s": str(school_id)})
     for r in rows:
         hours = max(1, int((datetime.now(timezone.utc) - r["opened_at"]).total_seconds() // 3600))
         findings.append(Finding("CASH_SESSION_NOT_CLOSED", str(r["id"]), "CASH", "CRITICAL",
@@ -82,9 +61,7 @@ def measure(conn, school_id: UUID) -> list[Finding]:
             "Demandez la clôture et vérifiez le journal avant toute réouverture.", "finance.cash.other.read",
             f"/finance?view=cash&session={r['id']}", {"hours_open": hours, "cashier": r["cashier"]}))
 
-    row = conn.execute(text("""SELECT count(*)::int n FROM enrollments e WHERE e.school_id=:s AND e.status='VALIDATED'
-      AND NOT EXISTS (SELECT 1 FROM finance_charges fc WHERE fc.school_id=e.school_id AND fc.enrollment_id=e.id AND fc.status='ACTIVE')"""),
-      {"s": str(school_id)}).mappings().one()
+    row = PostgresAlertSupervisionDesk(conn).count_enrollments({"s": str(school_id)})
     if row["n"]:
         findings.append(Finding("ENROLLMENTS_WITHOUT_CHARGES", "school", "CONFIGURATION", "CRITICAL",
             "Obligations financières manquantes", f"{row['n']} inscription(s) validée(s) n'ont aucune obligation financière active.",
@@ -93,9 +70,7 @@ def measure(conn, school_id: UUID) -> list[Finding]:
             "settings.tariffs.read", "/settings?view=tariffs", {"enrollments": row["n"]}))
 
     # Operational backlogs are aggregated: the Vigie opens one actionable incident instead of flooding managers.
-    row = conn.execute(text("""SELECT count(*)::int n, min(created_at) oldest
-      FROM enrollment_dossiers WHERE school_id=:s AND status='PENDING' AND created_at < now()-interval '48 hours'"""),
-      {"s": str(school_id)}).mappings().one()
+    row = PostgresAlertSupervisionDesk(conn).count_enrollment_dossiers({"s": str(school_id)})
     if row["n"]:
         age = max(2, (datetime.now(timezone.utc) - row["oldest"]).days)
         findings.append(Finding("STALE_ENROLLMENT_DOSSIERS", "school", "SCHOOLING",
@@ -105,12 +80,7 @@ def measure(conn, school_id: UUID) -> list[Finding]:
             "Ouvrez les dossiers, attribuez chaque blocage et clôturez ou relancez les familles concernées.",
             "students.read", "/enrollments?view=pending", {"pending": row["n"], "oldest_days": age}))
 
-    row = conn.execute(text("""SELECT count(*)::int n,
-        count(*) FILTER (WHERE status='FAILED')::int failed,
-        min(queued_at) FILTER (WHERE status='PENDING') oldest
-      FROM finance_receipt_print_jobs WHERE school_id=:s AND
-        (status='FAILED' OR (status='PENDING' AND queued_at < now()-interval '24 hours'))"""),
-      {"s": str(school_id)}).mappings().one()
+    row = PostgresAlertSupervisionDesk(conn).count_finance_receipt_print_jobs({"s": str(school_id)})
     if row["n"]:
         findings.append(Finding("RECEIPT_PRINT_BACKLOG", "school", "FINANCE", "WARNING",
             "Reçus à imprimer ou en échec", f"{row['n']} reçu(s) demandent une intervention, dont {row['failed']} en échec.",
@@ -118,9 +88,7 @@ def measure(conn, school_id: UUID) -> list[Finding]:
             "Relancez l'impression, vérifiez l'imprimante puis confirmez la remise des reçus.",
             "finance.receipts.read", "/finance?view=receipts", {"backlog": row["n"], "failed": row["failed"]}))
 
-    row = conn.execute(text("""SELECT count(*)::int n, coalesce(sum(attempts),0)::int attempts
-      FROM communication_deliveries WHERE school_id=:s AND status='FAILED' AND failed_at >= now()-interval '24 hours'"""),
-      {"s": str(school_id)}).mappings().one()
+    row = PostgresAlertSupervisionDesk(conn).count_communication_deliveries({"s": str(school_id)})
     if row["n"] >= 3:
         findings.append(Finding("COMMUNICATION_DELIVERY_FAILURES", "school", "TECHNICAL", "CRITICAL",
             "Messages non remis", f"{row['n']} envoi(s) ont échoué pendant les dernières 24 heures.",
@@ -128,9 +96,7 @@ def measure(conn, school_id: UUID) -> list[Finding]:
             "Vérifiez le fournisseur, le solde et les erreurs, puis relancez uniquement les envois corrigés.",
             "communications.read", "/communications?view=deliveries", {"failed": row["n"], "attempts": row["attempts"]}))
 
-    row = conn.execute(text("""SELECT count(*)::int n FROM sync_inbox
-      WHERE school_id=:s AND status IN ('CONFLICT','REJECTED') AND received_at >= now()-interval '7 days'"""),
-      {"s": str(school_id)}).mappings().one()
+    row = PostgresAlertSupervisionDesk(conn).count_sync_inbox({"s": str(school_id)})
     if row["n"] >= 3:
         findings.append(Finding("SYNC_CONFLICT_BACKLOG", "school", "TECHNICAL", "CRITICAL",
             "Conflits de synchronisation à traiter", f"{row['n']} opération(s) hors ligne ont été rejetées ou mises en conflit cette semaine.",
@@ -138,9 +104,7 @@ def measure(conn, school_id: UUID) -> list[Finding]:
             "Ouvrez les conflits, comparez les versions et réconciliez prioritairement les opérations financières.",
             "sync.conflicts.read", "/settings?view=sync-conflicts", {"conflicts": row["n"]}))
 
-    row = conn.execute(text("""SELECT count(*)::int n, coalesce(sum(amount),0) amount
-      FROM finance_payment_reversals WHERE school_id=:s AND performed_at >= now()-interval '24 hours'"""),
-      {"s": str(school_id)}).mappings().one()
+    row = PostgresAlertSupervisionDesk(conn).count_finance_payment_reversals({"s": str(school_id)})
     if row["n"] >= 3:
         findings.append(Finding("PAYMENT_REVERSAL_SPIKE", "school", "FINANCE", "CRITICAL",
             "Volume inhabituel d'annulations", f"{row['n']} annulation(s) ou remboursement(s) ont été enregistrés en 24 heures.",
@@ -155,14 +119,11 @@ def evaluate_school(conn, school_id: UUID, *, services=None, now: datetime | Non
     findings = measure(conn, school_id)
     keys = {(f.rule, f.fingerprint) for f in findings}
     opened = notified = resolved = 0
-    existing = {(r["rule_code"], r["fingerprint"]): dict(r) for r in conn.execute(text(
-        "SELECT * FROM supervision_incidents WHERE school_id=:s AND condition_status='OPEN' FOR UPDATE"), {"s": str(school_id)}).mappings()}
+    existing = {(r["rule_code"], r["fingerprint"]): dict(r) for r in PostgresAlertSupervisionDesk(conn).select_supervision_incidents({"s": str(school_id)})}
     for f in findings:
         old = existing.get((f.rule, f.fingerprint))
         if old:
-            conn.execute(text("""UPDATE supervision_incidents SET last_seen_at=:now,severity=:sev,title=:title,summary=:summary,
-              explanation=:ex,recommendation=:rec,metric_json=CAST(:metric AS jsonb),target_path=:target WHERE id=:id"""),
-              {"now": now, "sev": f.severity, "title": f.title, "summary": f.summary, "ex": f.explanation,
+            PostgresAlertSupervisionDesk(conn).update_supervision_incidents({"now": now, "sev": f.severity, "title": f.title, "summary": f.summary, "ex": f.explanation,
                "rec": f.recommendation, "metric": __import__('json').dumps(f.metric), "target": f.target, "id": old["id"]})
             # Unacknowledged incidents escalate after 48 h and remind every 12 h; owned work remains on a daily cadence.
             unowned = old["response_status"] == "NEW"
@@ -170,29 +131,23 @@ def evaluate_school(conn, school_id: UUID, *, services=None, now: datetime | Non
             reminder_delay = 43200 if overdue else 86400
             should_notify = old["last_notified_at"] is None or (now-old["last_notified_at"]).total_seconds() >= reminder_delay
             if overdue and f.severity != "CRITICAL":
-                conn.execute(text("UPDATE supervision_incidents SET severity='CRITICAL' WHERE id=:id"), {"id": old["id"]})
+                PostgresAlertSupervisionDesk(conn).update_supervision_incidents_2({"id": old["id"]})
             incident_id = old["id"]
         else:
-            incident_id = conn.execute(text("""INSERT INTO supervision_incidents(school_id,rule_code,fingerprint,domain,severity,title,summary,
-              explanation,recommendation,metric_json,target_path,required_capability,scope_type,scope_value,opened_at,last_seen_at)
-              VALUES(:s,:rule,:fp,:domain,:sev,:title,:summary,:ex,:rec,CAST(:metric AS jsonb),:target,:cap,:st,:sv,:now,:now) RETURNING id"""),
-              {"s": str(school_id), "rule": f.rule, "fp": f.fingerprint, "domain": f.domain, "sev": f.severity,
+            incident_id = PostgresAlertSupervisionDesk(conn).insert_supervision_incidents({"s": str(school_id), "rule": f.rule, "fp": f.fingerprint, "domain": f.domain, "sev": f.severity,
                "title": f.title, "summary": f.summary, "ex": f.explanation, "rec": f.recommendation,
                "metric": __import__('json').dumps(f.metric), "target": f.target, "cap": f.capability,
-               "st": f.scope_type, "sv": f.scope_value, "now": now}).scalar_one()
+               "st": f.scope_type, "sv": f.scope_value, "now": now})
             opened += 1; should_notify = True
         if should_notify:
             count = capability_alert(conn, services=services, school_id=school_id, required_capability=f.capability,
                 title=f.title, body=f"{f.summary}\n{f.recommendation}", link_path=f.target, severity=f.severity,
                 scope_type=f.scope_type, scope_value=f.scope_value, dedupe_key=f"vigie:{incident_id}:{now.date()}")
-            conn.execute(text("UPDATE supervision_incidents SET last_notified_at=:now,reminder_count=reminder_count+1 WHERE id=:id"),
-                         {"now": now, "id": incident_id})
+            PostgresAlertSupervisionDesk(conn).update_supervision_incidents_3({"now": now, "id": incident_id})
             notified += count
     for key, old in existing.items():
         if key not in keys:
-            conn.execute(text("""UPDATE supervision_incidents SET condition_status='RESOLVED',resolved_at=:now,
-              response_status=CASE WHEN response_status='NEW' THEN 'CLOSED' ELSE response_status END,
-              closed_at=CASE WHEN response_status='NEW' THEN :now ELSE closed_at END WHERE id=:id"""), {"now": now, "id": old["id"]})
+            PostgresAlertSupervisionDesk(conn).update_supervision_incidents_4({"now": now, "id": old["id"]})
             resolved += 1
     return {"findings": len(findings), "opened": opened, "notified": notified, "resolved": resolved}
 
@@ -200,10 +155,10 @@ def evaluate_school(conn, school_id: UUID, *, services=None, now: datetime | Non
 def evaluate_all(services) -> dict:
     # Session-level advisory lock stays held for the complete cross-school pass; multiple API replicas cannot race.
     with services.platform_db.engine.connect() as pc:
-        if not pc.execute(text("SELECT pg_try_advisory_lock(:k)"), {"k": LOCK_KEY}).scalar():
+        if not PostgresAlertSupervisionDesk(pc).select_evaluate_all({"k": LOCK_KEY}):
             return {"skipped": True, "schools": 0}
         try:
-            schools = [r[0] for r in pc.execute(text("SELECT id FROM schools WHERE status='ACTIVE' ORDER BY id"))]
+            schools = [r[0] for r in PostgresAlertSupervisionDesk(pc).select_schools()]
             out = {"skipped": False, "schools": 0, "opened": 0, "notified": 0, "resolved": 0}
             for sid in schools:
                 try:
@@ -215,8 +170,7 @@ def evaluate_all(services) -> dict:
                     log.exception("Vigie evaluation failed school=%s", sid)
                 # V2 lot 3c: grade-entry reminders 3 days before a period ends — only for schools with the pedagogy module
                 try:
-                    if pc.execute(text("""SELECT 1 FROM saas_entitlements WHERE school_id=:s AND module_code='ACADEMIC' AND status='ACTIVE'
-                            AND starts_at<=now() AND (ends_at IS NULL OR ends_at>now())"""), {"s": str(sid)}).first():
+                    if PostgresAlertSupervisionDesk(pc).select_saas_entitlements({"s": str(sid)}):
                         from edusync.modules.pedagogy.application.followup import automatic_reminders
                         with services.tenant_db.tenant_transaction(school_id=sid) as conn:
                             out["pedagogy_reminders"] = out.get("pedagogy_reminders", 0) + automatic_reminders(conn, sid)
@@ -228,7 +182,7 @@ def evaluate_all(services) -> dict:
                     log.exception("Pedagogy reminders failed school=%s", sid)
             return out
         finally:
-            pc.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": LOCK_KEY})
+            PostgresAlertSupervisionDesk(pc).select_evaluate_all_2({"k": LOCK_KEY})
 
 
 def start_supervision_loop(services) -> None:

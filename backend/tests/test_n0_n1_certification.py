@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from edusync.bootstrap.settings import Settings, worker_url
+from _adapter_calls import with_called_methods
 
 _ADAPTERS = ('postgres_iam_sessions', 'postgres_platform_console')
 
@@ -128,7 +129,7 @@ def test_notifications_are_unique_per_recipient_with_safe_links_and_no_real_push
     from edusync.bootstrap.settings import Settings
     assert Settings(_env_file=None).push_provider == "disabled"
     router = (ROOT / "backend/src/edusync/modules/notifications_center/api/router.py").read_text(encoding="utf-8")
-    assert "ON CONFLICT DO NOTHING" in router and "token_hash(body.endpoint)" in router and "actor.require(SEND_CAP)" in router
+    assert "ON CONFLICT DO NOTHING" in with_called_methods(router) and "token_hash(body.endpoint)" in router and "actor.require(SEND_CAP)" in router
     assert "cipher(settings, PUSH_TOKEN).encrypt(body.endpoint" in router   # token encrypted at rest, never in clear
 
 

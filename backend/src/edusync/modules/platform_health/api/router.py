@@ -23,12 +23,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import text
 
 import uuid
 
 from pydantic import BaseModel, Field
 
+from edusync.adapters.postgres_platform_health import PostgresPlatformHealthDesk
 from edusync.bootstrap.dependencies import get_services, require_platform_actor, require_recent_mfa
 from edusync.bootstrap.services import AppServices
 from edusync.shared.application.context import ActorContext
@@ -144,16 +144,9 @@ def measure(services: AppServices) -> dict:
     try:
         t0 = time.perf_counter()
         with services.platform_db.platform_transaction() as c:
-            c.execute(text("SELECT 1")).scalar_one()
+            PostgresPlatformHealthDesk(c).select_measure()
             latency = _ms(t0)
-            queue = dict(c.execute(text("""SELECT
-                (SELECT count(*) FROM outbox_events WHERE published_at IS NULL AND dead_lettered_at IS NULL) AS outbox_pending,
-                (SELECT extract(epoch FROM now()-min(created_at))::int FROM outbox_events WHERE published_at IS NULL AND dead_lettered_at IS NULL) AS outbox_oldest_s,
-                (SELECT count(*) FROM outbox_events WHERE published_at IS NULL AND dead_lettered_at IS NOT NULL) AS outbox_dead,
-                (SELECT count(*) FROM communication_deliveries WHERE status IN ('PENDING','QUEUED')) AS sms_pending,
-                (SELECT count(*) FROM communication_deliveries WHERE status='FAILED' AND attempts>=5) AS sms_dead,
-                (SELECT count(*) FROM schools WHERE status='ACTIVE') AS schools_active,
-                (SELECT count(*) FROM user_device_sessions WHERE revoked_at IS NULL) AS sessions_open""")).mappings().one())
+            queue = dict(PostgresPlatformHealthDesk(c).count_outbox_events())
         state = "OK" if latency < 250 else "DEGRADED"
         components.append({"key": "database", "label": "Base de données", "state": state,
                            "detail": f"Répond en {latency} ms" + (" (lente)" if state == "DEGRADED" else ""), "measured_ms": latency})
@@ -282,13 +275,7 @@ def messaging_component(services: AppServices) -> dict:
     comp = {"key": "messaging", "label": "Fournisseurs de messagerie", "measured_ms": None, "providers": []}
     try:
         with services.platform_db.platform_transaction() as c:
-            rows = {r["channel"]: dict(r) for r in c.execute(text("""SELECT channel,
-                    max(coalesce(delivered_at, sent_at)) FILTER (WHERE status IN ('SENT','DELIVERED')) AS last_success,
-                    max(failed_at) FILTER (WHERE status LIKE 'FAILED%') AS last_failure,
-                    count(*) FILTER (WHERE status LIKE 'FAILED%' AND failed_at > now()-interval '15 minutes') AS failed_15m,
-                    count(*) FILTER (WHERE status IN ('SENT','DELIVERED') AND coalesce(delivered_at, sent_at) > now()-interval '15 minutes') AS ok_15m,
-                    (array_agg(last_error_code ORDER BY failed_at DESC) FILTER (WHERE status LIKE 'FAILED%'))[1] AS last_error_code
-                FROM communication_deliveries WHERE created_at > now()-interval '7 days' GROUP BY channel""")).mappings()}
+            rows = {r["channel"]: dict(r) for r in PostgresPlatformHealthDesk(c).select_communication_deliveries()}
     except Exception:  # noqa: BLE001
         rows = None
     states = []
@@ -360,11 +347,9 @@ def health_incidents(actor: ActorContext = Depends(require_platform_actor), serv
     """Incidents (components « Hors service »), open first, then the 50 latest; and who receives the alerts."""
     actor.require("platform.health.read")
     with services.platform_db.platform_transaction() as conn:
-        rows = conn.execute(text("""SELECT id, component_key, component_label, explain, opened_at, notified_at, resolved_at, resolution_notified_at
-            FROM platform_incidents ORDER BY (resolved_at IS NULL) DESC, opened_at DESC LIMIT 50""")).mappings().all()
-        extra = conn.execute(text("SELECT id, email, label, created_at FROM platform_alert_recipients WHERE active ORDER BY created_at")).mappings().all()
-        managers = conn.execute(text("""SELECT count(DISTINCT u.id) FROM users u JOIN rbac_assignments a ON a.user_id=u.id AND a.school_id IS NULL AND a.active
-            JOIN rbac_roles r ON r.id=a.role_id AND r.code='MANAGER_SYSTEME' AND r.status='ACTIVE' WHERE u.active AND u.email IS NOT NULL""")).scalar()
+        rows = PostgresPlatformHealthDesk(conn).select_platform_incidents()
+        extra = PostgresPlatformHealthDesk(conn).select_platform_alert_recipients()
+        managers = PostgresPlatformHealthDesk(conn).count_users()
     can_manage = "platform.collaborators.manage" in actor.permissions
     iso = lambda v: v.isoformat() if v else None  # noqa: E731
     return {"incidents": [{**{k: str(r[k]) if k == "id" else r[k] for k in ("id", "component_key", "component_label", "explain")},
@@ -389,10 +374,9 @@ def add_alert_recipient(body: RecipientInput, actor: ActorContext = Depends(requ
     require_recent_mfa(services, actor, "platform.collaborators.manage")
     email = body.email.strip().lower()
     with services.platform_db.platform_transaction() as conn:
-        if conn.execute(text("SELECT count(*) FROM platform_alert_recipients WHERE active")).scalar() >= 10:
+        if PostgresPlatformHealthDesk(conn).count_platform_alert_recipients() >= 10:
             raise HTTPException(status_code=409, detail="10 adresses au maximum.")
-        row = conn.execute(text("""INSERT INTO platform_alert_recipients(email, label, added_by_user_id) VALUES (:e, :l, :u)
-            ON CONFLICT (lower(email)) WHERE active DO NOTHING RETURNING id"""), {"e": email, "l": (body.label or "").strip() or None, "u": str(actor.user_id)}).first()
+        row = PostgresPlatformHealthDesk(conn).insert_platform_alert_recipients({"e": email, "l": (body.label or "").strip() or None, "u": str(actor.user_id)})
         if row is None:
             raise HTTPException(status_code=409, detail="Cette adresse reçoit déjà les alertes.")
         _audit(conn, actor, "PLATFORM_ALERT_RECIPIENT_ADDED", row[0], {"email": _mask(email)})
@@ -408,8 +392,7 @@ def remove_alert_recipient(recipient_id: str, actor: ActorContext = Depends(requ
     except ValueError:
         raise HTTPException(status_code=404, detail="Adresse introuvable")
     with services.platform_db.platform_transaction() as conn:
-        row = conn.execute(text("""UPDATE platform_alert_recipients SET active=false, removed_at=now(), removed_by_user_id=:u
-            WHERE id=:id AND active RETURNING email"""), {"id": rid, "u": str(actor.user_id)}).first()
+        row = PostgresPlatformHealthDesk(conn).update_platform_alert_recipients({"id": rid, "u": str(actor.user_id)})
         if row is None:
             raise HTTPException(status_code=404, detail="Adresse introuvable")
         _audit(conn, actor, "PLATFORM_ALERT_RECIPIENT_REMOVED", rid, {"email": _mask(row[0])})
@@ -437,9 +420,7 @@ def test_alert(actor: ActorContext = Depends(require_platform_actor), services: 
 
 
 def _audit(conn, actor, action: str, entity_id, detail: dict) -> None:
-    conn.execute(text("""INSERT INTO audit_events(school_id, actor_user_id, action, entity_type, entity_id, source, result, new_json)
-        VALUES (NULL, :a, :act, 'PlatformAlerts', :e, 'WEB', 'SUCCESS', CAST(:d AS jsonb))"""),
-        {"a": str(actor.user_id), "act": action, "e": str(entity_id), "d": json.dumps(detail)})
+    PostgresPlatformHealthDesk(conn).insert_audit_events({"a": str(actor.user_id), "act": action, "e": str(entity_id), "d": json.dumps(detail)})
 
 
 @router.get("/health/history")

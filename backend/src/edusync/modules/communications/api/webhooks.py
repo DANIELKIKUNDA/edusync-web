@@ -11,8 +11,8 @@ from __future__ import annotations
 import hmac
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from sqlalchemy import text
 
+from edusync.adapters.postgres_communications_webhooks import PostgresCommunicationsWebhookDesk
 from edusync.bootstrap.dependencies import get_services
 from edusync.bootstrap.services import AppServices
 from edusync.shared.messaging.sms_orange import parse_delivery_receipt
@@ -38,7 +38,5 @@ async def orange_delivery_receipt(secret: str, request: Request, services: AppSe
     if receipt is None:
         raise HTTPException(400, 'Invalid delivery receipt')
     with services.platform_db.platform_transaction() as c:
-        c.execute(text("""INSERT INTO provider_receipts(provider_code, provider_message_id, provider_status, status)
-            VALUES ('sms', :m, :ps, :st) ON CONFLICT (provider_code, provider_message_id, provider_status) DO NOTHING"""),
-                  {'m': receipt.provider_message_id, 'ps': receipt.provider_status[:64], 'st': receipt.status})
+        PostgresCommunicationsWebhookDesk(c).insert_provider_receipts({'m': receipt.provider_message_id, 'ps': receipt.provider_status[:64], 'st': receipt.status})
     return {'status': 'accepted'}

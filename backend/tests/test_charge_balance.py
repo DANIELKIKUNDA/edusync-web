@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from edusync.adapters.charge_balance import still_owed
+from _adapter_calls import with_called_methods
 
 SRC = Path(__file__).resolve().parents[1] / "src" / "edusync"
 
@@ -19,7 +20,7 @@ def test_alerts_and_old_debts_never_compare_net_with_cash_paid_only():
     for rel in ("modules/alerts/application/supervision.py", "modules/alerts/application/school_alerts.py", "adapters/postgres_pupil_accounts.py"):
         s = (SRC / rel).read_text(encoding="utf-8")
         assert "net_amount>fc.paid_amount" not in s.replace(" ", ""), rel
-        assert "still_owed('fc')" in s, rel
+        assert "still_owed('fc')" in with_called_methods(s), rel
 
 
 def test_every_paid_figure_includes_what_was_settled_outside_the_cash_desk():
