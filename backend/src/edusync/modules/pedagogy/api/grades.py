@@ -14,8 +14,8 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import text
 
+from edusync.adapters.postgres_grades import PostgresGradeDesk
 from edusync.adapters.postgres_repositories import PostgresAuditRepository
 from edusync.bootstrap.dependencies import get_services, require_school_actor
 from edusync.bootstrap.services import AppServices
@@ -30,7 +30,6 @@ ENTER, READ = "pedagogy.grades.enter", "pedagogy.grades.read"
 ENROLLED = ("VALIDATED", "COMPLETED")
 DEPARTED = ("ABANDON", "TRANSFERRED")
 LEFT_WORD = {"ABANDON": "Abandon", "TRANSFERRED": "Transféré"}
-PERIOD_COLUMNS = "l.max_p1,l.max_p2,l.max_ex1,l.max_p3,l.max_p4,l.max_ex2,l.max_p5,l.max_p6,l.max_ex3"
 
 
 class CellIn(BaseModel):
@@ -64,26 +63,18 @@ def _sections(actor: ActorContext, capability: str) -> set[str] | None:
 def _context(conn, actor: ActorContext, class_id: UUID, course: str) -> dict:
     """Class of the active year + its programme line for the course + who may enter / read."""
     year = active_year(conn, actor)
-    c = conn.execute(text("""SELECT c.id,c.label,s.code AS section_code,rc.structure,l.ref_class_code,
-          (SELECT p.id FROM pedagogy_programmes p WHERE p.school_id=c.school_id AND p.academic_year_id=c.academic_year_id
-             AND p.ref_class_code=l.ref_class_code AND p.status='VALIDATED') AS programme_id
-        FROM school_classes c JOIN school_sections s ON s.id=c.section_id
-        LEFT JOIN pedagogy_class_links l ON l.class_id=c.id LEFT JOIN ref_classes rc ON rc.code=l.ref_class_code
-        WHERE c.id=:c AND c.school_id=:s AND c.academic_year_id=:y"""), {"c": str(class_id), "s": str(actor.school_id), "y": str(year["id"])}).mappings().first()
+    desk = PostgresGradeDesk(conn)
+    c = desk.class_of_year(actor.school_id, class_id, year["id"])
     if c is None:
         raise HTTPException(404, "Classe introuvable")
     if not c["programme_id"]:
         raise HTTPException(409, "Le programme de cette classe n’est pas encore en service.")
-    line = conn.execute(text("SELECT l.course_code,k.label,l.has_exam," + PERIOD_COLUMNS + """ FROM pedagogy_programme_lines l
-        JOIN ref_courses k ON k.code=l.course_code WHERE l.programme_id=:p AND l.course_code=:k AND l.taught"""),
-        {"p": str(c["programme_id"]), "k": course}).mappings().first()
+    line = desk.taught_line(c["programme_id"], course)
     if line is None:
         raise HTTPException(404, "Ce cours n’est pas au programme de cette classe")
-    teaches = conn.execute(text("SELECT 1 FROM pedagogy_teaching_assignments WHERE class_id=:c AND course_code=:k AND membership_id=:m"),
-                           {"c": str(class_id), "k": course, "m": str(actor.membership_id)}).first() is not None
+    teaches = desk.teaches(class_id, course, actor.membership_id)
     can_enter = ENTER in actor.permissions and teaches
-    titular = ENTER in actor.permissions and conn.execute(text("SELECT 1 FROM pedagogy_class_titulars WHERE class_id=:c AND membership_id=:m"),
-                                                          {"c": str(class_id), "m": str(actor.membership_id)}).first() is not None
+    titular = ENTER in actor.permissions and desk.is_titular(class_id, actor.membership_id)
     secs = _sections(actor, READ)
     can_read = can_enter or titular or (READ in actor.permissions and (secs is None or str(c["section_code"]).upper() in secs))
     if not can_read:
@@ -95,18 +86,11 @@ def _context(conn, actor: ActorContext, class_id: UUID, course: str) -> dict:
 
 def _arrivals(conn, actor: ActorContext, ctx: dict) -> dict[str, object]:
     """When each pupil of the class was enrolled (a late pupil owes the marks of the periods ended before)."""
-    return {str(r[0]): r[1] for r in conn.execute(text("""SELECT student_id,enrolled_on FROM enrollments
-        WHERE school_id=:s AND class_id=:c AND academic_year_id=:y AND status IN ('VALIDATED','COMPLETED')"""),
-        {"s": str(actor.school_id), "c": str(ctx["class"]["id"]), "y": str(ctx["year"]["id"])})}
-
-
-SQL_MARKED = """SELECT DISTINCT g.student_id FROM pedagogy_grades g WHERE g.school_id=:s AND g.class_id=:c AND g.period_code=:p
-    AND g.status='NOTE' AND NOT EXISTS (SELECT 1 FROM pedagogy_grade_history h WHERE h.grade_id=g.id AND h.source='RATTRAPAGE')"""
-
+    return PostgresGradeDesk(conn).arrivals(actor.school_id, ctx["class"]["id"], ctx["year"]["id"])
 
 def _marked(conn, actor: ActorContext, ctx: dict, period: str) -> set[str]:
     """Pupils with at least one mark of this period in the class (whatever the course) — a catch-up mark proves nothing."""
-    return {str(r[0]) for r in conn.execute(text(SQL_MARKED), {"s": str(actor.school_id), "c": str(ctx["class"]["id"]), "p": period})}
+    return PostgresGradeDesk(conn).marked(actor.school_id, ctx["class"]["id"], period)
 
 
 def _late(ctx: dict, period: str, enrolled_on, marked: bool) -> bool:
@@ -128,22 +112,14 @@ def _pupils(conn, actor: ActorContext, ctx: dict) -> list[dict]:
     """Pupils of the class in register order. A pupil who left (abandon, transfer) stays at the END, read-only with his
     departure date and his marks kept — he is no longer marked, counted nor in the pasted order; a suspended pupil is
     still in the class (flagged)."""
-    rows = conn.execute(text("""SELECT st.id,st.last_name,st.middle_name,st.first_name,st.status,
-          (SELECT max(ev.effective_date) FROM student_status_events ev WHERE ev.school_id=st.school_id AND ev.student_id=st.id
-             AND ev.event_type IN ('ABANDON','TRANSFER')) AS left_on
-        FROM enrollments e JOIN students st ON st.id=e.student_id
-        WHERE e.school_id=:s AND e.class_id=:c AND e.academic_year_id=:y AND e.status IN ('VALIDATED','COMPLETED')
-        ORDER BY (st.status IN ('ABANDON','TRANSFERRED')), st.last_name, st.middle_name NULLS FIRST, st.first_name"""),
-        {"s": str(actor.school_id), "c": str(ctx["class"]["id"]), "y": str(ctx["year"]["id"])}).mappings()
+    rows = PostgresGradeDesk(conn).pupils(actor.school_id, ctx["class"]["id"], ctx["year"]["id"])     # who left: at the end
     return [{"student_id": str(r["id"]), "name": " ".join(x for x in (r["last_name"], r["middle_name"], r["first_name"]) if x),
              "pupil_status": r["status"], "departed": r["status"] in DEPARTED,
              "left_on": r["left_on"].isoformat() if r["left_on"] and r["status"] in DEPARTED else None} for r in rows]
 
 
 def _marks(conn, actor: ActorContext, ctx: dict, period: str) -> dict[str, dict]:
-    rows = conn.execute(text("""SELECT id,student_id,status,value,version FROM pedagogy_grades
-        WHERE school_id=:s AND class_id=:c AND course_code=:k AND period_code=:p"""),
-        {"s": str(actor.school_id), "c": str(ctx["class"]["id"]), "k": ctx["line"]["course_code"], "p": period}).mappings()
+    rows = PostgresGradeDesk(conn).marks(actor.school_id, ctx["class"]["id"], ctx["line"]["course_code"], period)
     return {str(r["student_id"]): dict(r) for r in rows}
 
 
@@ -235,17 +211,14 @@ def _write(conn, actor: ActorContext, ctx: dict, period: str, student_id: str, s
                                   "current": {"status": current["status"], "value": current["value"], "version": current["version"]}})
     if current is None and status is None:
         return {"status": None, "value": None, "version": None}
+    desk = PostgresGradeDesk(conn)
     if current is None:
-        row = conn.execute(text("""INSERT INTO pedagogy_grades(school_id,academic_year_id,class_id,student_id,course_code,period_code,status,value,max_value,entered_by)
-            VALUES(:s,:y,:c,:st,:k,:p,:status,:v,:mx,:m) RETURNING id,status,value,version"""),
-            {"s": str(actor.school_id), "y": str(ctx["year"]["id"]), "c": str(ctx["class"]["id"]), "st": student_id, "k": ctx["line"]["course_code"],
-             "p": period, "status": status, "v": value, "mx": maximum, "m": str(actor.membership_id)}).mappings().one()
+        row = desk.insert_mark(school_id=actor.school_id, year_id=ctx["year"]["id"], class_id=ctx["class"]["id"], student_id=student_id,
+                               course=ctx["line"]["course_code"], period=period, status=status, value=value, maximum=maximum, membership_id=actor.membership_id)
     else:
-        row = conn.execute(text("""UPDATE pedagogy_grades SET status=:status, value=:v, max_value=:mx, entered_by=:m, entered_at=now(), version=version+1
-            WHERE id=:id RETURNING id,status,value,version"""), {"status": status, "v": value, "mx": maximum, "m": str(actor.membership_id), "id": str(current["id"])}).mappings().one()
-    conn.execute(text("""INSERT INTO pedagogy_grade_history(school_id,grade_id,old_status,old_value,new_status,new_value,changed_by,source)
-        VALUES(:s,:g,:os,:ov,:ns,:nv,:m,:src)"""), {"s": str(actor.school_id), "g": str(row["id"]), "os": current["status"] if current else None,
-        "ov": current["value"] if current else None, "ns": status, "nv": value, "m": str(actor.membership_id), "src": source})
+        row = desk.update_mark(current["id"], status=status, value=value, maximum=maximum, membership_id=actor.membership_id)
+    desk.trace(school_id=actor.school_id, grade_id=row["id"], old_status=current["status"] if current else None,
+               old_value=current["value"] if current else None, new_status=status, new_value=value, membership_id=actor.membership_id, source=source)
     return dict(row)
 
 
@@ -266,8 +239,7 @@ def put_cell(body: CellIn, actor: ActorContext = Depends(require_school_actor), 
             status, value = gd.parse_cell(body.input, maximum)
         except gd.GradeError as exc:
             raise HTTPException(422, str(exc)) from exc
-        current = conn.execute(text("""SELECT id,status,value,version FROM pedagogy_grades WHERE class_id=:c AND student_id=:st AND course_code=:k
-            AND period_code=:p FOR UPDATE"""), {"c": str(body.class_id), "st": str(body.student_id), "k": ctx["line"]["course_code"], "p": period}).mappings().first()
+        current = PostgresGradeDesk(conn).locked_mark(body.class_id, body.student_id, ctx["line"]["course_code"], period)
         source = body.source
         if mode == "RATTRAPAGE":
             late = _late(ctx, period, _arrivals(conn, actor, ctx).get(str(body.student_id)), str(body.student_id) in _marked(conn, actor, ctx, period))
@@ -330,20 +302,9 @@ def progress(actor: ActorContext = Depends(require_school_actor), services: AppS
         current = {s: next((c for c, p in v.items() if p["state"] == "ONGOING" and not c.startswith("EX")), None)
                    or next((c for c, p in sorted(v.items(), key=lambda kv: -kv[1]["sort_order"]) if p["allowed"] and not c.startswith("EX")), None)
                    for s, v in states.items()}
-        rows = conn.execute(text("""SELECT c.id,c.label,s.code AS section_code,s.label AS section_label,rc.structure,
-              l.course_code,k.label AS course_label,
-              (SELECT count(*) FROM enrollments e JOIN students st ON st.id=e.student_id WHERE e.school_id=c.school_id AND e.class_id=c.id
-                 AND e.academic_year_id=c.academic_year_id AND e.status IN ('VALIDATED','COMPLETED') AND st.status NOT IN ('ABANDON','TRANSFERRED')) AS pupils
-            FROM school_classes c JOIN school_sections s ON s.id=c.section_id
-            JOIN pedagogy_class_links lk ON lk.class_id=c.id JOIN ref_classes rc ON rc.code=lk.ref_class_code
-            JOIN pedagogy_programmes p ON p.school_id=c.school_id AND p.academic_year_id=c.academic_year_id AND p.ref_class_code=lk.ref_class_code AND p.status='VALIDATED'
-            JOIN pedagogy_programme_lines l ON l.programme_id=p.id AND l.taught JOIN ref_courses k ON k.code=l.course_code
-            WHERE c.school_id=:s AND c.academic_year_id=:y AND c.enabled
-            ORDER BY s.code, c.label, l.sort_order"""), {"s": str(actor.school_id), "y": str(year["id"])}).mappings().all()
-        counts = {(str(r[0]), r[1], r[2]): r[3] for r in conn.execute(text("""SELECT g.class_id,g.course_code,g.period_code,count(*) FROM pedagogy_grades g
-            JOIN students st ON st.id=g.student_id
-            WHERE g.school_id=:s AND g.academic_year_id=:y AND g.status IS NOT NULL AND st.status NOT IN ('ABANDON','TRANSFERRED')
-            GROUP BY 1,2,3"""), {"s": str(actor.school_id), "y": str(year["id"])})}
+        desk = PostgresGradeDesk(conn)
+        rows = desk.progress_rows(actor.school_id, year["id"])          # pupils still present only
+        counts = desk.progress_counts(actor.school_id, year["id"])
     classes: dict[str, dict] = {}
     for r in rows:
         if secs is not None and str(r["section_code"]).upper() not in secs:
@@ -378,14 +339,10 @@ def sheet_pdf(class_id: UUID, course_code: str, period: str | None = Query(defau
     with _tx(services, actor) as conn:
         ctx = _context(conn, actor, class_id, course_code.strip().upper())
         pupils = [p for p in _pupils(conn, actor, ctx) if not p["departed"]]
-        rows = conn.execute(text("""SELECT student_id,period_code,status,value FROM pedagogy_grades
-            WHERE school_id=:s AND class_id=:c AND course_code=:k"""),
-            {"s": str(actor.school_id), "c": str(class_id), "k": ctx["line"]["course_code"]}).mappings().all()
-        people = conn.execute(text("""SELECT 'PROF' AS role, m.user_id FROM pedagogy_teaching_assignments a JOIN school_memberships m ON m.id=a.membership_id
-              WHERE a.class_id=:c AND a.course_code=:k
-            UNION ALL SELECT 'TITULAIRE', m.user_id FROM pedagogy_class_titulars t JOIN school_memberships m ON m.id=t.membership_id
-              WHERE t.class_id=:c"""), {"c": str(class_id), "k": ctx["line"]["course_code"]}).mappings().all()
-        section = conn.execute(text("SELECT section_code FROM ref_classes WHERE code=:r"), {"r": ctx["class"]["ref_class_code"]}).scalar_one_or_none()
+        desk = PostgresGradeDesk(conn)
+        rows = desk.course_marks(actor.school_id, class_id, ctx["line"]["course_code"])
+        people = desk.sheet_people(class_id, ctx["line"]["course_code"])
+        section = desk.ref_section(ctx["class"]["ref_class_code"])
         school = school_identity(conn, actor.school_id)
     cards = _user_cards(services, {str(p["user_id"]) for p in people})
     who = {r: ", ".join(sorted({cards.get(str(p["user_id"]), {}).get("full_name", "") for p in people if p["role"] == r} - {""})) for r in ("PROF", "TITULAIRE")}
@@ -431,8 +388,7 @@ def _missing(conn, actor: ActorContext, services: AppServices) -> tuple[dict, li
             item["items"] += t["items"]
     secs = _sections(actor, READ)
     if secs is not None:                                       # a section director follows the classes of his section only
-        allowed = {str(r[0]) for r in conn.execute(text("""SELECT c.id FROM school_classes c JOIN school_sections s ON s.id=c.section_id
-            WHERE c.school_id=:s AND upper(s.code) = ANY(:secs)"""), {"s": str(actor.school_id), "secs": sorted(secs)})}
+        allowed = PostgresGradeDesk(conn).classes_of_sections(actor.school_id, sorted(secs))
         for t in teachers.values():
             t["items"] = [i for i in t["items"] if i["class_id"] in allowed]
     out = [t for t in teachers.values() if t["items"]]
@@ -466,8 +422,7 @@ def my_grades_todo(actor: ActorContext = Depends(require_school_actor), services
         return {"teaches": False, "items": []}
     with _tx(services, actor) as conn:
         year = active_year(conn, actor)
-        teaches = conn.execute(text("SELECT 1 FROM pedagogy_teaching_assignments WHERE school_id=:s AND membership_id=:m LIMIT 1"),
-                               {"s": str(actor.school_id), "m": str(actor.membership_id)}).first() is not None
+        teaches = PostgresGradeDesk(conn).teaches_anything(actor.school_id, actor.membership_id)
         items = []
         for structure, period in _current_periods(conn, actor, year).items():
             for t in missing(conn, actor.school_id, year["id"], structure, period):

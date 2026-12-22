@@ -22,7 +22,6 @@
   "modules/pedagogy/api/conduct_facts.py": 16,
   "modules/pedagogy/api/deliberations.py": 14,
   "modules/pedagogy/api/e13.py": 7,
-  "modules/pedagogy/api/grades.py": 19,
   "modules/pedagogy/api/proclamations.py": 10,
   "modules/pedagogy/api/reprise.py": 7,
   "modules/pedagogy/api/results.py": 7,

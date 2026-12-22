@@ -63,5 +63,5 @@ def test_flow_is_guarded_traced_and_shared_without_naming_the_school():
     mig = (ROOT / "backend/migrations/0130_pedagogy_model_changes.sql").read_text(encoding="utf-8")
     assert "SECURITY DEFINER" in mig and "count(DISTINCT r.school_id)" in mig and "r.school_id <> p_school" in mig
     assert "RETURNS TABLE(signature text, lines jsonb, schools bigint, first_reported timestamptz)" in mig   # never a school id
-    for f in ("api/teaching.py", "api/grades.py", "application/followup.py"):
-        assert "l.taught" in (ROOT / "backend/src/edusync/modules/pedagogy" / f).read_text(encoding="utf-8"), f
+    for f in ("modules/pedagogy/api/teaching.py", "adapters/postgres_grades.py", "modules/pedagogy/application/followup.py"):
+        assert "l.taught" in (ROOT / "backend/src/edusync" / f).read_text(encoding="utf-8"), f

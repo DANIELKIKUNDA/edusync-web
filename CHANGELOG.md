@@ -16,6 +16,12 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.25.21] — 2026-12-21
+
+### Modifié
+- **Pédagogie, rangement (cotes)** : la saisie des cotes, le collage d'une colonne, le suivi de la direction et la fiche
+  des points passent par un adaptateur ; la route ne contient plus de SQL. Même comportement.
+
 ## [1.25.20] — 2026-12-21
 
 ### Modifié
