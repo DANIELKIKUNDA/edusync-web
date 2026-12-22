@@ -58,7 +58,8 @@ def test_same_bulletin_same_signature_whatever_the_school_teaches():
 def test_flow_is_guarded_traced_and_shared_without_naming_the_school():
     api = (ROOT / "backend/src/edusync/modules/pedagogy/api/model_changes.py").read_text(encoding="utf-8")
     assert api.count("Depends(require_school_actor)") >= 9 and api.count("Depends(require_pedagogy)") >= 9 and 'text(f"' not in api
-    assert "_need(actor, MANAGE)" in api and "'CONVERSION'" in api and "pedagogy_grade_conversions" in api
+    desk = (ROOT / "backend/src/edusync/adapters/postgres_model_changes.py").read_text(encoding="utf-8")   # SQL in the adapter (1.25.18)
+    assert "_need(actor, MANAGE)" in api and "'CONVERSION'" in desk and "pedagogy_grade_conversions" in desk and 'text(f"' not in desk
     mig = (ROOT / "backend/migrations/0130_pedagogy_model_changes.sql").read_text(encoding="utf-8")
     assert "SECURITY DEFINER" in mig and "count(DISTINCT r.school_id)" in mig and "r.school_id <> p_school" in mig
     assert "RETURNS TABLE(signature text, lines jsonb, schools bigint, first_reported timestamptz)" in mig   # never a school id
