@@ -25,7 +25,6 @@
   "modules/pedagogy/api/reprise.py": 7,
   "modules/pedagogy/api/results.py": 7,
   "modules/pedagogy/api/router.py": 15,
-  "modules/pedagogy/api/teaching.py": 16,
   "modules/pedagogy/application/assistant.py": 8,
   "modules/pedagogy/application/class_change.py": 5,
   "modules/pedagogy/application/documents.py": 1,
