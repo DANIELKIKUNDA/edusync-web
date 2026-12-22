@@ -19,7 +19,6 @@
   "modules/notifications_center/api/router.py": 29,
   "modules/pedagogy/api/bulletins.py": 7,
   "modules/pedagogy/api/calendar.py": 14,
-  "modules/pedagogy/api/conduct_facts.py": 16,
   "modules/pedagogy/api/deliberations.py": 14,
   "modules/pedagogy/api/e13.py": 7,
   "modules/pedagogy/api/proclamations.py": 10,

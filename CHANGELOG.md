@@ -16,6 +16,13 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.25.22] — 2026-12-22
+
+### Modifié
+- **Pédagogie, rangement (conduite)** : le barème, les faits signalés (seul ou en groupe), leur annulation, les ajustements,
+  la semaine du directeur de discipline et l'alerte d'un fait grave passent par un adaptateur ; la route ne contient plus
+  de SQL. Même comportement.
+
 ## [1.25.21] — 2026-12-21
 
 ### Modifié
