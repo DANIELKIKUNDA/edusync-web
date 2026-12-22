@@ -16,6 +16,13 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.25.31] — 2026-12-22
+
+### Corrigé
+- **Tableau de bord de la plateforme** : il répondait 500 sur le staging après la 1.25.30 (une aide déplacée vers la couche
+  application était encore importée à son ancienne place, à l'intérieur de la route). Les écoles n'étaient pas touchées.
+- Nouveau test permanent : tout import `edusync…`, même écrit dans une fonction, doit se résoudre.
+
 ## [1.25.30] — 2026-12-22
 
 ### Modifié
