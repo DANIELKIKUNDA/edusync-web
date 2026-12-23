@@ -1,6 +1,7 @@
 import {printReceiptOnWorkstation, receiptWorkstationFormat} from './platform/receipt_print';
 import {useBackLayer} from './platform/mobile_back';
 import React,{useEffect,useRef,useState} from 'react';
+import {receiptQueueAsked} from './receipt_nav';
 import {createPortal} from 'react-dom';
 import {confirmAction} from './platform/dialogs';
 import {isLocalReceiptPdf,receiptQueue,receiptQueuePdf,receiptQueueStatus,receiptQueueBatchStatus,receiptQueueClearOlder,type ReceiptQueueData,type ReceiptQueueItem,type ReceiptQueueStatus} from './api';
@@ -19,7 +20,7 @@ export default function ReceiptQueue({token,canPrint,canReassign=false}:{token:s
  // 13/12/2026 (owner: « pour une caisse déjà passée, c'est dans quel onglet ? ») — any receipt, even of a closed day, found here
  // by name or number: « Mauvais élève » moves it to the right pupil, same date and cash desk (the day's totals do not move).
  const [askReassign,reassignNode]=useReversal(token,()=>load(),'REAFFECTATION');
- const [open,setOpen]=useState(false),[filter,setFilter]=useState<Filter>('PENDING');
+ const [open,setOpen]=useState(receiptQueueAsked),[filter,setFilter]=useState<Filter>('PENDING');
  const [query,setQuery]=useState(''),[search,setSearch]=useState(''),[page,setPage]=useState(0);
  const latestLoad=useRef(0);
  const viewKey=JSON.stringify([token,filter,search,page]);
@@ -32,6 +33,7 @@ export default function ReceiptQueue({token,canPrint,canReassign=false}:{token:s
  async function load(){const seq=++latestLoad.current;try{const result=await receiptQueue(token,filter,search,page*50);if(seq!==latestLoad.current)return;if(!result.items.length&&page>0){setPage(page-1);return}setData(result);setLoadedView(viewKey);setError('')}catch(e){if(seq===latestLoad.current)setError(friendlyError(e))}}
  useEffect(()=>{void load();const update=()=>void load();window.addEventListener('edusync:receipt-created',update);window.addEventListener('focus',update);const timer=window.setInterval(update,60000);return()=>{window.removeEventListener('edusync:receipt-created',update);window.removeEventListener('focus',update);window.clearInterval(timer)}},[token,filter,search,page]);
  useEffect(()=>()=>{if(preview)URL.revokeObjectURL(preview.url)},[preview?.url]);
+ useEffect(()=>{const ask=()=>setOpen(true);window.addEventListener('edusync:receipts-open',ask);return()=>window.removeEventListener('edusync:receipts-open',ask)},[]);
  useBackLayer(!!preview,()=>setPreview(null));   // phone back / top-bar « ‹ » closes the receipt preview (2026-12-06)
  useEffect(()=>{if(!open)return;const close=(e:KeyboardEvent)=>{if(e.key==='Escape'){if(preview)setPreview(null);else setOpen(false)}};window.addEventListener('keydown',close);return()=>window.removeEventListener('keydown',close)},[open,preview]);
  const chosen=data.items.filter(item=>selected.includes(item.payment_id));

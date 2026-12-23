@@ -100,15 +100,63 @@ def school_without_finance(c) -> dict:
     sql(c, "INSERT INTO fee_types(id,school_id,code,label,periodicity,default_currency,regulatory,enabled) VALUES(:i,:s,'INSCRIPTION','Inscription','ONE_TIME','CDF',false,true)", i=fee, s=sid)
     sql(c, """INSERT INTO fee_schedules(id,school_id,academic_year_id,class_id,fee_type_id,period_code,period_label,period_order,due_date,amount,currency)
               VALUES(:i,:s,:y,:c,:f,'*','Inscription',NULL,'2026-09-01',15000,'CDF')""", i=uuid.uuid4(), s=sid, y=yid, c=cls, f=fee)
+    return accounts_of(c, sid, code, {"sf_promoteur": "PROMOTEUR", "sf_inscrit": "SECRETARIAT", "sf_admin": "ADMIN_SYSTEME_ECOLE"})
+
+
+def accounts_of(c, sid, code: str, roles: dict[str, str]) -> dict:
     accounts = {}
-    for slug, role in {"sf_promoteur": "PROMOTEUR", "sf_inscrit": "SECRETARIAT", "sf_admin": "ADMIN_SYSTEME_ECOLE"}.items():
+    for slug, role in roles.items():
         email, password, uid, mid = f"robot-{slug.replace('_', '-')}@exemple.test", secrets.token_urlsafe(18) + "#7a", uuid.uuid4(), uuid.uuid4()
         sql(c, "INSERT INTO users(id,email,full_name,password_hash,active,version) VALUES(:i,:e,:n,:h,true,1)", i=uid, e=email, n=f"Robot {slug[3:].title()}", h=hash_password(password))
         sql(c, "INSERT INTO school_memberships(id,school_id,user_id,active,version) VALUES(:i,:s,:u,true,1)", i=mid, s=sid, u=uid)
         a = sql(c, """INSERT INTO rbac_assignments(user_id,role_id,school_id,membership_id,active,reason)
-                      SELECT :u,id,:s,:m,true,'robot sans finance' FROM rbac_roles WHERE code=:c AND school_id IS NULL RETURNING id""", u=uid, s=sid, m=mid, c=role).scalar_one()
+                      SELECT :u,id,:s,:m,true,'robot' FROM rbac_roles WHERE code=:c AND school_id IS NULL RETURNING id""", u=uid, s=sid, m=mid, c=role).scalar_one()
         sql(c, "INSERT INTO rbac_assignment_scopes(assignment_id,scope_type,scope_value) VALUES(:a,'SCHOOL',NULL)", a=a)
         accounts[slug] = {"email": email, "password": password, "school_code": code}
+    return accounts
+
+
+def school_with_late_families(c) -> dict:
+    """« Agent finance » (owner, 2026-12-23): three families late (one with two children, one that broke its promise), one in
+    order, a cash desk left open yesterday with a receipt to print."""
+    sid, yid, sec, cls, fee = (uuid.uuid4() for _ in range(5))
+    code = "AGENT-" + uuid.uuid4().hex[:4].upper()
+    sql(c, "INSERT INTO schools(id,code,name,city,province) VALUES(:i,:c,'ÉCOLE ROBOT DES FAMILLES','Lubumbashi','Haut-Katanga')", i=sid, c=code)
+    give_modules_at_creation(c, sid, finance=True, pedagogy=False)
+    sql(c, "INSERT INTO academic_years(id,school_id,code,label,start_date,end_date,status) VALUES(:i,:s,'2026-2027','2026-2027','2026-09-01','2027-07-01','ACTIVE')", i=yid, s=sid)
+    sql(c, "INSERT INTO school_sections(id,school_id,code,label) VALUES(:i,:s,'PRIMAIRE','PRIMAIRE')", i=sec, s=sid)
+    sql(c, "INSERT INTO school_classes(id,school_id,academic_year_id,section_id,reference_code,code,label) VALUES(:i,:s,:y,:x,'P1','1re A','1re A')", i=cls, s=sid, y=yid, x=sec)
+    sql(c, "INSERT INTO fee_types(id,school_id,code,label,periodicity,default_currency,regulatory,enabled) VALUES(:i,:s,'SCOLARITE','Minerval','MONTHLY','CDF',false,true)", i=fee, s=sid)
+    months = [("09", "Septembre", 1, "2026-09-30"), ("10", "Octobre", 2, "2026-10-31")]
+    schedules = {m[0]: uuid.uuid4() for m in months}
+    for month, label, order, due in months:
+        sql(c, """INSERT INTO fee_schedules(id,school_id,academic_year_id,class_id,fee_type_id,period_code,period_label,period_order,due_date,amount,currency)
+                  VALUES(:i,:s,:y,:c,:f,:p,:l,:o,:d,45000,'CDF')""", i=schedules[month], s=sid, y=yid, c=cls, f=fee, p=month, l=label, o=order, d=due)
+    accounts = accounts_of(c, sid, code, {"ag_caissier": "CAISSIER", "ag_promoteur": "PROMOTEUR"})
+    member, cashier = sql(c, """SELECT m.id,u.id FROM school_memberships m JOIN users u ON u.id=m.user_id WHERE m.school_id=:s AND u.email='robot-ag-caissier@exemple.test'""", s=sid).one()
+    desk = uuid.uuid4()
+    sql(c, "INSERT INTO finance_cash_sessions(id,school_id,membership_id,business_date,opened_at) VALUES(:i,:s,:m,CURRENT_DATE-1,now()-interval '1 day')", i=desk, s=sid, m=member)
+    # family, phone, children, months already paid
+    for name, phone, kids, paid in (("KITENGE", "0990000101", ("Alice", "Benoît"), 0), ("LUMUMBA", "0990000102", ("Chantal",), 1), ("MBUYI", None, ("David",), 0), ("NZUZI", "0990000104", ("Esther",), 2)):
+        fam = uuid.uuid4()
+        sql(c, "INSERT INTO families(id,school_id,code,display_name,phone) VALUES(:i,:s,:c,:n,:p)", i=fam, s=sid, c=f"F-{name}", n=f"Famille {name.title()}", p=phone)
+        for k, first in enumerate(kids):
+            pid, enr = uuid.uuid4(), uuid.uuid4()
+            sql(c, """INSERT INTO students(id,school_id,family_id,matricule,last_name,middle_name,first_name,gender,birth_date,birth_place)
+                      VALUES(:i,:s,:f,:m,:l,'ROBOT',:fn,'F','2018-03-12','Lubumbashi')""", i=pid, s=sid, f=fam, m=f"R-{name}-{k}", l=name, fn=first)
+            sql(c, "INSERT INTO enrollments(id,school_id,student_id,academic_year_id,class_id,status,enrolled_on) VALUES(:i,:s,:st,:y,:c,'VALIDATED','2026-09-01')", i=enr, s=sid, st=pid, y=yid, c=cls)
+            for month, label, order, due in months:
+                done, ch = order <= paid, uuid.uuid4()
+                sql(c, """INSERT INTO finance_charges(id,school_id,enrollment_id,label,currency,net_amount,paid_amount,periodicity,period_label,period_order,due_date,fee_type_id,schedule_id)
+                          VALUES(:i,:s,:e,:l,'CDF',45000,:p,'MONTHLY',:l,:o,:d,:f,:sch)""", i=ch, s=sid, e=enr, l=label, p=45000 if done else 0, o=order, d=due, f=fee, sch=schedules[month])
+                if done and name == "NZUZI" and order == 1:
+                    pay = uuid.uuid4()
+                    sql(c, """INSERT INTO finance_payments(id,school_id,enrollment_id,cash_session_id,actor_user_id,amount,currency,receipt_number,idempotency_key)
+                              VALUES(:i,:s,:e,:d,:u,45000,'CDF',:r,:r)""", i=pay, s=sid, e=enr, d=desk, u=cashier, r=f"ROBOT-{pay.hex[:10]}")
+                    sql(c, "INSERT INTO finance_payment_allocations(school_id,payment_id,charge_id,amount) VALUES(:s,:p,:c,45000)", s=sid, p=pay, c=ch)
+        if name == "LUMUMBA":
+            sql(c, """INSERT INTO finance_family_contacts(school_id,academic_year_id,family_id,outcome,promised_on,answered_at,created_by)
+                      VALUES(:s,:y,:f,'PROMISE',CURRENT_DATE-2,now()-interval '9 days',:u)""", s=sid, y=yid, f=fam, u=cashier)
     return accounts
 
 
@@ -175,6 +223,7 @@ def main(out_path: Path) -> None:
 
     with ENGINE.begin() as c:
         out["accounts"].update(school_without_finance(c))
+        out["accounts"].update(school_with_late_families(c))
 
     # The direction's set-up through the real API, school-wide as in the CI tests (préfet + primary director's work).
     app = create_app()

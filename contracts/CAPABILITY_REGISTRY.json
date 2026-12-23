@@ -11,7 +11,7 @@
  },
  "owner_decides_roles_and_assignments": true,
  "role_assignments_finalized": true,
- "capability_count": 326,
+ "capability_count": 327,
  "capabilities": [
   {
    "code": "access.grants.exception",
@@ -2777,6 +2777,31 @@
    "outputs": [],
    "sensitive": false,
    "notes": "Onglet « Suivi financier » ; routes /followup*, /class-offline-pack",
+   "role_assignment": "OWNER_APPROVED",
+   "lifecycle": "ACTIVE",
+   "alias_of": null,
+   "replaced_by": null,
+   "school_adjustable": true
+  },
+  {
+   "code": "finance.recovery.contacts.record",
+   "domain": "Centre financier",
+   "group": "Vues & recouvrement",
+   "label": "Noter la réponse d'une famille contactée",
+   "action": "create",
+   "risk": "MEDIUM",
+   "offline_policy": "LOCAL_WRITE_SYNC",
+   "audit_required": true,
+   "scope_types": [
+    "SCHOOL"
+   ],
+   "source_status": "OWNER_APPROVED",
+   "prerequisites": [
+    "finance.recovery.tab.unpaid"
+   ],
+   "outputs": [],
+   "sensitive": false,
+   "notes": "Agent finance ; route /finance/agent/contacts. Ne touche jamais à l'argent.",
    "role_assignment": "OWNER_APPROVED",
    "lifecycle": "ACTIVE",
    "alias_of": null,
@@ -7405,6 +7430,7 @@
     "finance.recovery.tab.monthly",
     "finance.recovery.tab.register",
     "finance.recovery.tab.summaries",
+    "finance.recovery.contacts.record",
     "finance.recovery.tab.unpaid",
     "finance.recovery.tab.followup",
     "finance.reports.daily.generate",
@@ -7634,6 +7660,7 @@
     "finance.recovery.tab.monthly",
     "finance.recovery.tab.register",
     "finance.recovery.tab.summaries",
+    "finance.recovery.contacts.record",
     "finance.recovery.tab.unpaid",
     "finance.recovery.tab.followup",
     "finance.reports.history.read",
@@ -7766,6 +7793,7 @@
     "finance.recovery.tab.monthly",
     "finance.recovery.tab.register",
     "finance.recovery.tab.summaries",
+    "finance.recovery.contacts.record",
     "finance.recovery.tab.unpaid",
     "finance.recovery.tab.followup",
     "finance.reports.daily.generate",
@@ -7940,6 +7968,7 @@
     "finance.recovery.tab.monthly",
     "finance.recovery.tab.register",
     "finance.recovery.tab.summaries",
+    "finance.recovery.contacts.record",
     "finance.recovery.tab.unpaid",
     "finance.recovery.tab.followup",
     "finance.reports.history.read",

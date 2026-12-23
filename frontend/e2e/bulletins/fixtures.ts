@@ -5,7 +5,8 @@ import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {LoginPage} from './pages/login';
 
-type Role = 'prefet' | 'titulaire' | 'discipline' | 'admin' | 'sf_promoteur' | 'sf_inscrit' | 'sf_admin';   // sf_: the school without the finance
+type Role = 'prefet' | 'titulaire' | 'discipline' | 'admin' | 'sf_promoteur' | 'sf_inscrit' | 'sf_admin'   // sf_: the school without the finance
+  | 'ag_caissier' | 'ag_promoteur';                                    // ag_: the school whose families are late
 export type School = {
   accounts: Record<Role, {email: string; password: string}>;
   classes: Record<string, {id: string; ref: string; pupils: string[]; course_labels: string[]}>;

@@ -16,6 +16,20 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.27.0] — 2026-12-23
+
+### Ajouté
+- **« À faire aujourd'hui »** sur l'accueil : cinq choses au plus, chacune avec le bouton qui ouvre le bon écran. Le caissier :
+  clôturer sa caisse, imprimer les reçus, familles à contacter. La direction : caisses restées ouvertes, contestations,
+  annulations depuis la veille, classe qui paie nettement moins bien que l'école. Chacun voit seulement ce que ses droits ouvrent.
+- **« Familles à contacter »** dans le Recouvrement : une ligne par famille, tous ses enfants ensemble, avec le montant, les
+  mois et la raison. Frais reportés, retenue sur salaire et plan de paiement suivi : la famille est laissée tranquille.
+- **La réponse de la famille** : « a promis de payer le… », « injoignable », « conteste ». Une promesse dépassée sans
+  paiement fait revenir la famille en tête de liste. Une réponse ne se modifie pas et ne s'efface pas : la dernière compte.
+- Nouveau droit « Noter la réponse d'une famille contactée » : caissier, gestionnaire, préfet, direction de section. Le
+  promoteur et le responsable finance lisent la liste sans noter.
+- La liste se lit et la réponse se note sans internet. L'agent ne touche jamais à l'argent et n'envoie rien aux parents.
+
 ## [1.26.1] — 2026-12-23
 
 ### Sécurité

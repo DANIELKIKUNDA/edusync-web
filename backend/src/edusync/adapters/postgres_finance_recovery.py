@@ -337,7 +337,7 @@ class PostgresFinanceRecoveryRepository:
         charge_filter=' AND '.join(f_charge)
         common="""s.matricule,concat_ws(' ',s.last_name,s.middle_name,s.first_name) student_name,e.enrolled_on,
               sc.id class_id,sc.label class_label,ss.id section_id,ss.label section_label"""
-        sql=f"""SELECT e.id enrollment_id,{common},
+        sql=f"""SELECT e.id enrollment_id,{common},fc.id charge_id,fc.periodicity,s.id student_id,s.family_id,fa.display_name family_name,
               coalesce(ft.label,fc.label) fee_label,coalesce(fc.period_label,fc.label) period_label,fc.period_order,fc.due_date,
               fc.effective_net_amount net,fc.net_amount gross_net,fc.decision_amount,fc.paid_amount paid,fc.outside_cash_amount outside,
               coalesce((SELECT sum(at.amount) FROM finance_advance_targets at WHERE at.school_id=fc.school_id AND at.charge_id=fc.id),0) advance,

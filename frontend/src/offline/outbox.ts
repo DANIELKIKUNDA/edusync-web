@@ -72,6 +72,8 @@ const OFFLINE_WRITES: Array<[RegExp, string, string]> = [
   // Owner 2026-12-06 (patterns Odoo / ERP): decisions that change what a family owes are recorded on the device, applied
   // locally, then VALIDATED by the server on replay (rights, limits, conflicts) — accepted, or refused with its reason. The
   // server keeps each one once (Idempotency-Key).
+  // 2026-12-23 (agent finance): what a family answered; no money moves, the server keeps each answer once.
+  [/^\/api\/v1\/finance\/agent\/contacts$/, 'CONTACT', 'Réponse d’une famille'],
   [/^\/api\/v1\/finance\/controls\/decisions(\/[0-9a-f-]{36}\/cancel)?$/, 'DECISION', 'Décision financière (en attente de validation)'],
   [/^\/api\/v1\/finance\/controls\/(enrollments\/[0-9a-f-]{36}\/deferrals|deferrals\/[0-9a-f-]{36}\/end)$/, 'DECISION', 'Report d’un frais (en attente de validation)'],
   [/^\/api\/v1\/finance\/controls\/(students\/[0-9a-f-]{36}\/payment-rhythm|payment-rhythms\/[0-9a-f-]{36}\/end)$/, 'DECISION', 'Plan de paiement d’un élève (en attente de validation)'],
