@@ -107,3 +107,13 @@ def signature(lines: list[dict]) -> str:
     canon = [[l["course_code"], *_maxima(l), bool(l["has_exam"]), bool(l.get("calculable", True))]
              for l in sorted(lines, key=lambda l: l["sort_order"])]
     return hashlib.sha256(json.dumps(canon, separators=(",", ":")).encode()).hexdigest()
+
+
+def may_change(*, direction_allowed: bool, ref_class_code: str, titular_of: set[str]) -> bool:
+    """Who may prepare, apply or cancel the State's new bulletin of an official class (owner 2026-12-22).
+
+    The bulletin is unique for an official class across the whole country: the direction within its section, or the
+    titular of ANY of the school's classes linked to that official class (with parallel classes, one titular changes it
+    and the change is for all of them)."""
+    return direction_allowed or ref_class_code.upper() in {c.upper() for c in titular_of}
+

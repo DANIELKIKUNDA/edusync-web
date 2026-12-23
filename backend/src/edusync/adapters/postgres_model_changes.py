@@ -63,9 +63,19 @@ class PostgresModelChangeDesk:
         return self._run("SELECT * FROM pedagogy_model_suggestions(:c, :y, :s)", c=ref_class_code, y=year_label, s=str(school_id)).all()
 
     def changes_of_year(self, school_id, academic_year_id):
-        return self._run("""SELECT c.id,c.ref_class_code,rc.label,rc.section_code,c.status,c.origin,c.opened_at,c.decided_at,c.summary
+        return self._run("""SELECT c.id,c.ref_class_code,rc.label,rc.section_code,c.status,c.origin,c.opened_at,c.decided_at,c.summary,
+              mo.user_id AS opened_by_user, md.user_id AS decided_by_user
             FROM pedagogy_model_changes c JOIN ref_classes rc ON rc.code=c.ref_class_code
+            LEFT JOIN school_memberships mo ON mo.id=c.opened_by
+            LEFT JOIN school_memberships md ON md.id=c.decided_by
             WHERE c.school_id=:s AND c.academic_year_id=:y ORDER BY c.opened_at DESC""", s=str(school_id), y=str(academic_year_id)).mappings().all()
+
+    def titular_ref_classes(self, school_id, membership_id, academic_year_id) -> set[str]:
+        """The official classes of the school classes this member is titular of, this year."""
+        return {r[0] for r in self._run("""SELECT DISTINCT pl.ref_class_code FROM pedagogy_class_titulars t
+            JOIN school_classes c ON c.id=t.class_id JOIN pedagogy_class_links pl ON pl.class_id=t.class_id AND pl.school_id=t.school_id
+            WHERE t.school_id=:s AND t.membership_id=:m AND c.academic_year_id=:y""",
+            s=str(school_id), m=str(membership_id), y=str(academic_year_id)).all()}
 
     def open_draft(self, school_id, academic_year_id, ref_class_code):
         return self._run("""SELECT id FROM pedagogy_model_changes WHERE school_id=:s AND academic_year_id=:y AND ref_class_code=:c

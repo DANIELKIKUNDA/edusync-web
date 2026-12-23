@@ -4,7 +4,9 @@ School A: the direction types the State's new bulletin of 1CG (Droit 10 → 20, 
 order changed), sees the marks to convert, applies; marks converted with round(mark ÷ old max × new max), the old value
 kept in history and in the conversion trace; the old programme archived; the untaught course gets no teacher nor mark.
 School B: the bulletin school A reported is offered (lines and number of schools, never which school) and applied in
-one gesture. A teacher never changes the bulletin; a cancelled draft changes nothing.
+one gesture. A teacher who is not titular never changes the bulletin; a cancelled draft changes nothing.
+School D (owner 2026-12-22): the bulletin is unique for an official class: the titular of ONE of two parallel 1CG classes
+prepares and applies it, for both; another teacher cannot; the history says who prepared and who applied.
 
     python tools/local/isolated_db.py env <db> -- ../.venv/Scripts/python.exe ../tools/ci/pedagogy_model_change_postgres_integration.py
 """
@@ -47,7 +49,7 @@ def run() -> None:
     mark(A, h1, kid, "FRANCAIS", "P1", 31, 40)
     mark(A, h1, kid, "DROIT", "P2", None, 10, status="ABSENT")
 
-    check("un enseignant ne change pas le bulletin de l'État", as_(teacher).post(API, json={"ref_class_code": "1CG"}).status_code == 403)
+    check("un enseignant non titulaire ne change pas le bulletin de l'État", as_(teacher).post(API, json={"ref_class_code": "1CG"}).status_code == 403)
     r = as_(prefet).post(API, json={"ref_class_code": "1CG"})
     ch = r.json() if r.status_code == 200 else {}
     cid = ch.get("id")
@@ -65,7 +67,7 @@ def run() -> None:
     check("ordre changé (Documentation commerciale avant Anglais)", any(d["type"] == "ORDRE_MODIFIE" for d in ch["differences"]))
     check("une pondération qui ne respecte pas « l'examen = double » est impossible (un nombre par semestre)",
           as_(prefet).put(f"{API}/{cid}/lines/DROIT", json={"term_points": [20]}).status_code == 422)
-    check("un enseignant ne l'applique pas", as_(teacher).post(f"{API}/{cid}/apply").status_code == 403)
+    check("un enseignant non titulaire ne l'applique pas", as_(teacher).post(f"{API}/{cid}/apply").status_code in (403, 404))
 
     r = as_(prefet).post(f"{API}/{cid}/apply")
     done = r.json() if r.status_code == 200 else {}
@@ -133,6 +135,42 @@ def run() -> None:
                      WHERE p.school_id=:s AND p.status='VALIDATED' AND l.course_code='DROIT'""", s=C["id"])[0] == 10)
     check("une classe sans bulletin national (3NOR) passe par « Programmes »",
           as_(prefet_c).post(API, json={"ref_class_code": "3NOR"}).status_code in (404, 409))
+
+    # 22/12/2026: the titular of one of two parallel classes changes the bulletin, for both
+    D = school("MD")
+    grant_pedagogy(D["id"])
+    prefet_d = with_role("PREFET_ETUDES", D)
+    d1 = school_class(D, "SECONDAIRE", "1re CG MD A", "H1", "CG")
+    d2 = school_class(D, "SECONDAIRE", "1re CG MD B", "H1", "CG")
+    as_(prefet_d).post("/api/v1/pedagogy/class-links/accept-suggestions")
+    as_(prefet_d).post("/api/v1/pedagogy/programmes/adopt-official", json={})
+    titular = with_role("ENSEIGNANT", D)
+    other = with_role("ENSEIGNANT", D)
+    r = as_(prefet_d).put(f"/api/v1/pedagogy/teaching/{d2}/titular", json={"membership_id": str(titular.membership_id)})
+    check("la direction nomme le titulaire de la 1re CG B", r.status_code == 200, r.text[:200])
+    kid_a = pupil(D, d1, "MWAMBA", "M")
+    mark(D, d1, kid_a, "DROIT", "P1", 6, 10)
+    r = as_(titular).post(API, json={"ref_class_code": "1CG"})
+    chd = r.json() if r.status_code == 200 else {}
+    check("le titulaire d'une des deux classes ouvre le nouveau bulletin de la 1CG", r.status_code == 200 and chd.get("lines"), r.text[:200])
+    check("un autre enseignant (non titulaire) ne l'ouvre pas", as_(other).post(API, json={"ref_class_code": "1CG"}).status_code == 403)
+    check("ni ne le voit", as_(other).get(f"{API}/{chd.get('id')}").status_code == 404)
+    r = as_(titular).put(f"{API}/{chd.get('id')}/lines/DROIT", json={"term_points": [20, 20]})
+    check("le titulaire recopie la pondération de l'État (Droit 10 → 20)", r.status_code == 200, r.text[:200])
+    check("l'autre enseignant ne peut ni l'appliquer ni l'annuler",
+          as_(other).post(f"{API}/{chd.get('id')}/apply").status_code in (403, 404) and as_(other).post(f"{API}/{chd.get('id')}/cancel").status_code in (403, 404))
+    r = as_(titular).post(f"{API}/{chd.get('id')}/apply")
+    check("le titulaire l'applique", r.status_code == 200 and r.json().get("status") == "APPLIED", r.text[:200])
+    g = one("SELECT value,max_value FROM pedagogy_grades WHERE student_id=:s AND course_code='DROIT' AND period_code='P1'", s=kid_a)
+    check("le changement vaut aussi pour la classe parallèle (1re CG A) : 6/10 devient 12/20", tuple(g) == (12, 20), g)
+    items = as_(titular).get(API).json().get("items", [])
+    mine = next((i for i in items if i["id"] == chd.get("id")), {})
+    check("l'historique du titulaire montre le changement, préparé et appliqué par lui",
+          mine.get("status") == "APPLIED" and mine.get("opened_by_name") and mine.get("decided_by_name") == mine.get("opened_by_name"), mine)
+    r = as_(prefet_d).get(API)
+    check("la direction le voit aussi dans son historique, avec le nom", any(i["id"] == chd.get("id") and i.get("decided_by_name")
+                                                                     for i in r.json().get("items", [])), [(i["id"] == chd.get("id"), i.get("opened_by_name"), i.get("decided_by_name")) for i in r.json().get("items", [])])
+    check("l'autre enseignant n'a rien dans son historique", as_(other).get(API).json().get("items") == [])
 
 
 def main() -> int:
