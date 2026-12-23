@@ -11,7 +11,8 @@ from uuid import UUID
 
 from edusync.adapters.postgres_school_modules import PostgresSchoolModulesDesk
 from edusync.modules.school_modules.domain.catalog import (
-    ModuleRuleError, NOT_TAKEN_REASON, V1_MODULES, V1_REASON_AT_CREATION, bundle, modules_at_creation,
+    ENROLLER_RIGHTS, ENROLLER_ROLE, ModuleRuleError, NOT_TAKEN_REASON, V1_MODULES, V1_REASON_AT_CREATION, bundle, modules_at_creation,
+    with_enroller, without_finance,
 )
 
 
@@ -35,6 +36,14 @@ def catalogue(conn) -> dict[str, dict]:
 
 def finance_active(conn, school_id: UUID) -> bool:
     return PostgresSchoolModulesDesk(conn).finance_active(school_id)
+
+
+def rights_without_finance(conn, school_id: UUID, user_id: UUID, permissions, scopes=None, active_role: str | None = None):
+    """A member of a school without the finance: no money right, and the secretariat enrolls."""
+    kept = without_finance(permissions, scopes)
+    rights, kept_scopes = kept if scopes is not None else (kept, None)
+    granted = PostgresSchoolModulesDesk(conn).enroller_grants(school_id, user_id, role=ENROLLER_ROLE, rights=ENROLLER_RIGHTS, active_role=active_role)
+    return with_enroller(rights, kept_scopes, granted) if granted else kept
 
 
 def give_modules_at_creation(conn, school_id: UUID, *, finance: bool = True, pedagogy: bool = False) -> None:

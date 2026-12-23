@@ -101,7 +101,7 @@ def school_without_finance(c) -> dict:
     sql(c, """INSERT INTO fee_schedules(id,school_id,academic_year_id,class_id,fee_type_id,period_code,period_label,period_order,due_date,amount,currency)
               VALUES(:i,:s,:y,:c,:f,'*','Inscription',NULL,'2026-09-01',15000,'CDF')""", i=uuid.uuid4(), s=sid, y=yid, c=cls, f=fee)
     accounts = {}
-    for slug, role in {"sf_promoteur": "PROMOTEUR", "sf_inscrit": "CAISSIER", "sf_admin": "ADMIN_SYSTEME_ECOLE"}.items():
+    for slug, role in {"sf_promoteur": "PROMOTEUR", "sf_inscrit": "SECRETARIAT", "sf_admin": "ADMIN_SYSTEME_ECOLE"}.items():
         email, password, uid, mid = f"robot-{slug.replace('_', '-')}@exemple.test", secrets.token_urlsafe(18) + "#7a", uuid.uuid4(), uuid.uuid4()
         sql(c, "INSERT INTO users(id,email,full_name,password_hash,active,version) VALUES(:i,:e,:n,:h,true,1)", i=uid, e=email, n=f"Robot {slug[3:].title()}", h=hash_password(password))
         sql(c, "INSERT INTO school_memberships(id,school_id,user_id,active,version) VALUES(:i,:s,:u,true,1)", i=mid, s=sid, u=uid)

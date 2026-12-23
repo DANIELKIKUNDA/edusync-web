@@ -174,6 +174,21 @@ def real(role: str, school_id):
     return replace(a, permissions=frozenset(rights), capability_scopes=tuple(scopes))
 
 
+def secretary(school_id, *, also: str | None = None, active_role=None, revoke=False):
+    """A real secretariat (assignment in base), as the server computes it."""
+    a = actor_for("SECRETARIAT", school_id)
+    ids = {}
+    for code in ["SECRETARIAT"] + ([also] if also else []):
+        aid = uuid.uuid4()
+        ids[code] = sql("SELECT id FROM rbac_roles WHERE code=:c AND school_id IS NULL", c=code).scalar_one()
+        sql("INSERT INTO rbac_assignments(id,user_id,role_id,school_id,membership_id) VALUES(:a,:u,:r,:s,:m)", a=aid, u=a.user_id, r=ids[code], s=school_id, m=a.membership_id)
+        sql("INSERT INTO rbac_assignment_scopes(assignment_id,scope_type,scope_value) VALUES(:a,'SCHOOL',NULL)", a=aid)
+    with H.ENGINE.begin() as c:
+        c.execute(text("SELECT set_config('app.school_id', :s, true)"), {"s": str(school_id)})
+        rights, scopes = narrow(c, school_id, a.user_id, a.permissions, a.capability_scopes, str(ids[active_role]) if active_role else None)
+    return replace(a, permissions=frozenset(rights), capability_scopes=tuple(scopes))
+
+
 def money_rights(school_id) -> dict[str, int]:
     return {r: sum(1 for c in real(r, school_id).permissions if is_finance_right(c)) for r in ROLES}
 
@@ -190,11 +205,11 @@ def fill(school_id) -> dict:
     return {"year": y, "class": cls}
 
 
-def enroll(school_id, cls, name: str, *, preview=False):
+def enroll(school_id, cls, name: str, *, preview=False, who=None):
     body = {"household_confidence": "NONE", "primary_guardian": {"full_name": f"Parent {name}"},
             "children": [{"last_name": name, "middle_name": "TEST", "first_name": "Eleve", "class_id": str(cls), "gender": "F"}]}
     url = "/api/v1/schooling/enrollments/family" + ("/preview" if preview else "")
-    return as_(real("CAISSIER", school_id)).post(url, json=body, headers={"Idempotency-Key": f"enr-{uuid.uuid4().hex}"})
+    return as_(who or real("CAISSIER", school_id)).post(url, json=body, headers={"Idempotency-Key": f"enr-{uuid.uuid4().hex}"})
 
 
 def charges(school_id) -> int:
@@ -246,6 +261,15 @@ def finance_switch() -> None:
           and not r.json()["conditions"]["blocked"], r.text[:250])
     r = enroll(ped, P["class"], "AMANI")
     check("Pédagogie seule : l'élève est inscrit sans aucun frais", r.status_code == 201 and charges(ped) == 0, (r.text[:200], charges(ped)))
+    sec = secretary(ped)
+    r = enroll(ped, P["class"], "DALIA", who=sec)
+    check("Pédagogie seule : le Secrétariat inscrit un élève, sans frais", r.status_code == 201 and charges(ped) == 0, r.text[:200])
+    check("Pédagogie seule : le Secrétariat ne reçoit aucun droit d'argent", not [c for c in sec.permissions if is_finance_right(c)])
+    check("Pédagogie seule : le Secrétariat trouve le foyer (première étape)", "families.resolve" in sec.permissions)
+    check("Secrétariat qui travaille comme enseignant : pas d'inscription", "enrollments.create" not in secretary(ped, also="ENSEIGNANT", active_role="ENSEIGNANT").permissions)
+    check("un autre rôle ne gagne rien (enseignant)", "enrollments.create" not in real("ENSEIGNANT", ped).permissions)
+    r = enroll(fin, fill(fin)["class"], "ELIE", who=secretary(fin))
+    check("école avec Finance : le Secrétariat n'inscrit toujours pas", r.status_code == 403, r.text[:160])
     admin = real("ADMIN_SYSTEME_ECOLE", ped)
     items = {i["code"] for i in as_(admin).get("/api/v1/settings/overview").json()["readiness"]["items"]}
     check("Pédagogie seule : la mise en service ne réclame ni frais ni tarifs", items and not items & {"FEE_TYPES", "TARIFFS"}, items)
@@ -258,7 +282,7 @@ def finance_switch() -> None:
     check("Finance seule : droits d'argent complets", money_rights(fin) == before, money_rights(fin))
     r = as_(real("PREFET_ETUDES", fin)).get("/api/v1/pedagogy/overview")
     check("Finance seule : la pédagogie est refusée", r.status_code == 403 and "MODULE_NOT_ACTIVE" in r.text, r.text[:120])
-    F = fill(fin)
+    F = {"class": one("SELECT id FROM school_classes WHERE school_id=:s", s=fin)[0]}
     r = enroll(fin, F["class"], "BORA", preview=True)
     check("Finance seule : les frais d'inscription sont bien demandés", r.status_code == 200 and charges(fin) == 0 and as_(real("PROMOTEUR", fin)).get(
           "/api/v1/access/me").json()["finance_module"] is True, r.text[:200])

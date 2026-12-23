@@ -213,7 +213,8 @@ def require_school_actor(
         # « Qui voit quoi dans mon école » (owner, 2026-12-12): a public the school set below « finance complète » loses the
         # money rights that come only from its roles — the server never sends an amount the school did not open.
         from edusync.modules.visibility.policy import narrow as _visibility_narrow
-        permissions, capability_scopes = _visibility_narrow(conn, school_id, user_id, permissions, capability_scopes)
+        permissions, capability_scopes = _visibility_narrow(conn, school_id, user_id, permissions, capability_scopes,
+                                                             active_role or None)
 
     request.state.live_school_id = school_id   # live changes (2026-11-01): the school whose screens must refresh
     return ActorContext(

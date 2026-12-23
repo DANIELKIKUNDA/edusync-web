@@ -23,7 +23,7 @@ seulement comme « compilation » pour le support.
   de l'école puis dans sa fiche. Un seul interrupteur « Finance » couvre la caisse, les frais, les reçus, le recouvrement et
   les rapports d'argent. Chaque changement demande un motif et un code, et reste dans l'historique.
 - **École sans Finance** : le serveur retire tous les droits d'argent, quel que soit le rôle. Aucun menu, carte ou bouton
-  d'argent ; l'élève s'inscrit sans frais ; la Vigie, la mise en service et la délibération ne parlent plus d'argent.
+  d'argent ; l'élève s'inscrit sans frais, et c'est le **Secrétariat** qui inscrit et réinscrit (il n'y a pas de caisse) ; la Vigie, la mise en service et la délibération ne parlent plus d'argent.
 
 ### Protégé
 - Toutes les écoles en service gardent la Finance : elle ne se ferme que par un retrait décidé dans la plateforme, jamais par

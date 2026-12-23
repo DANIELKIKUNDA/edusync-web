@@ -43,6 +43,18 @@ def without_finance(permissions, scopes=None):
     return kept if scopes is None else (kept, tuple(s for s in scopes if not is_finance_right(s[0])))
 
 
+# Enrolling belongs to the cashier because it is paid. Without the finance there is no cashier: the secretariat enrolls
+# (owner, 2026-12-23). `families.resolve` finds the household, the first step of every enrollment.
+ENROLLER_ROLE = "SECRETARIAT"
+ENROLLER_RIGHTS: tuple[str, ...] = ("enrollments.create", "enrollments.reenroll", "families.resolve")
+
+
+def with_enroller(permissions, scopes, granted):
+    """`granted`: (right, scope type, scope value) the secretariat holds here; added to what the member already has."""
+    more = frozenset(permissions) | {g[0] for g in granted}
+    return more if scopes is None else (more, tuple(scopes) + tuple(g for g in granted if g not in set(scopes)))
+
+
 def bundle(code: str) -> tuple[str, ...]:
     """The catalogue modules one switch moves together."""
     return FINANCE_BUNDLE if code == FINANCE else (code,)

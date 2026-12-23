@@ -15,8 +15,7 @@ from __future__ import annotations
 
 from sqlalchemy import text
 
-from edusync.modules.school_modules.application.service import finance_active
-from edusync.modules.school_modules.domain.catalog import without_finance
+from edusync.modules.school_modules.application.service import finance_active, rights_without_finance
 
 AUDIENCES = ("TITULAIRE", "ENSEIGNANT", "DIRECTION_SECTION", "DIRECTEUR_ETUDES", "DIRECTEUR_DISCIPLINE")
 LABELS = {"TITULAIRE": "Titulaire de classe", "ENSEIGNANT": "Enseignant (non titulaire)",
@@ -75,11 +74,11 @@ SQL_MONEY_FROM_OTHER_ROLES = """
      WHERE eg.user_id=:u AND eg.school_id=:s AND eg.active AND eg.valid_from<=now() AND eg.valid_until>now()"""
 
 
-def narrow(conn, school_id, user_id, permissions, scopes=None):
+def narrow(conn, school_id, user_id, permissions, scopes=None, active_role=None):
     """The money capabilities that come only from a public the school set below 4 are taken away (with their scopes).
     A school without the finance module (owner, 2026-12-23) keeps none of them, whatever the role or the exception."""
     if not finance_active(conn, school_id):
-        return without_finance(permissions, scopes)
+        return rights_without_finance(conn, school_id, user_id, permissions, scopes, active_role)
     chosen = chosen_levels(conn, school_id)
     restricted = _restricted_roles(chosen)
     if not restricted or not any(is_money(c) for c in permissions):

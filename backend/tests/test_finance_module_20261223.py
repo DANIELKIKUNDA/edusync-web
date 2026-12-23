@@ -6,7 +6,7 @@ import pytest
 
 from edusync.modules.school_modules.domain.catalog import (
     FINANCE, FINANCE_BUNDLE, ModuleRuleError, PEDAGOGY, V1_MODULES, bundle, check_activation, check_withdrawal, is_finance_right,
-    modules_at_creation, without_finance,
+    ENROLLER_RIGHTS, modules_at_creation, with_enroller, without_finance,
 )
 from edusync.modules.settings.domain.models import compute_readiness
 
@@ -31,6 +31,14 @@ def test_scopes_follow_the_rights():
     rights, scopes = without_finance(frozenset({"finance.checkout.collect", "students.read"}),
                                      (("finance.checkout.collect", "SCHOOL", "x"), ("students.read", "SCHOOL", "x")))
     assert rights == {"students.read"} and scopes == (("students.read", "SCHOOL", "x"),)
+
+
+def test_the_secretariat_enrolls_without_finance_and_gets_no_money_right():
+    assert set(ENROLLER_RIGHTS) == {"enrollments.create", "enrollments.reenroll", "families.resolve"} <= CAPS
+    assert not any(is_finance_right(c) for c in ENROLLER_RIGHTS)
+    g = [("enrollments.create", "SCHOOL", None)]
+    assert with_enroller(frozenset({"students.read"}), None, g) == {"students.read", "enrollments.create"}
+    assert with_enroller(frozenset(), (("enrollments.create", "SCHOOL", None),), g)[1] == (("enrollments.create", "SCHOOL", None),)
 
 
 def test_one_switch_moves_the_whole_finance_and_needs_another_module():
