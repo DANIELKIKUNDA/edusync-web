@@ -31,7 +31,7 @@ from sqlalchemy import create_engine, text  # noqa: E402
 
 from edusync.bootstrap.app import create_app  # noqa: E402
 from edusync.bootstrap.dependencies import require_school_actor  # noqa: E402
-from edusync.modules.school_modules.application.service import grant_v1_modules  # noqa: E402
+from edusync.modules.school_modules.application.service import give_modules_at_creation, grant_v1_modules  # noqa: E402
 from edusync.shared.application.context import ActorContext  # noqa: E402
 from edusync.shared.infrastructure.security import hash_password  # noqa: E402
 from edusync.modules.pedagogy.domain import grades as gd  # noqa: E402
@@ -85,6 +85,31 @@ LEFT_MISSING = ("1re CG A", "BANZA")  # stays missing: non classé → « procla
 
 def sql(cx, q: str, **p):
     return cx.execute(text(q), p)
+
+
+def school_without_finance(c) -> dict:
+    """« Modules à la carte » (owner, 2026-12-23): a school that took the Pédagogie only. One class with a fee schedule on
+    purpose: nothing of it may ever be asked, shown or charged."""
+    sid, yid, sec, cls, fee = (uuid.uuid4() for _ in range(5))
+    code = "SANSFIN-" + uuid.uuid4().hex[:4].upper()
+    sql(c, "INSERT INTO schools(id,code,name,city,province) VALUES(:i,:c,'ÉCOLE ROBOT DES COTES','Lubumbashi','Haut-Katanga')", i=sid, c=code)
+    give_modules_at_creation(c, sid, finance=False, pedagogy=True)
+    sql(c, "INSERT INTO academic_years(id,school_id,code,label,start_date,end_date,status) VALUES(:i,:s,'2026-2027','2026-2027','2026-09-01','2027-07-01','ACTIVE')", i=yid, s=sid)
+    sql(c, "INSERT INTO school_sections(id,school_id,code,label) VALUES(:i,:s,'PRIMAIRE','PRIMAIRE')", i=sec, s=sid)
+    sql(c, "INSERT INTO school_classes(id,school_id,academic_year_id,section_id,reference_code,code,label) VALUES(:i,:s,:y,:x,'P1','1re A','1re A')", i=cls, s=sid, y=yid, x=sec)
+    sql(c, "INSERT INTO fee_types(id,school_id,code,label,periodicity,default_currency,regulatory,enabled) VALUES(:i,:s,'INSCRIPTION','Inscription','ONE_TIME','CDF',false,true)", i=fee, s=sid)
+    sql(c, """INSERT INTO fee_schedules(id,school_id,academic_year_id,class_id,fee_type_id,period_code,period_label,period_order,due_date,amount,currency)
+              VALUES(:i,:s,:y,:c,:f,'*','Inscription',NULL,'2026-09-01',15000,'CDF')""", i=uuid.uuid4(), s=sid, y=yid, c=cls, f=fee)
+    accounts = {}
+    for slug, role in {"sf_promoteur": "PROMOTEUR", "sf_inscrit": "SECRETARIAT", "sf_admin": "ADMIN_SYSTEME_ECOLE"}.items():
+        email, password, uid, mid = f"robot-{slug.replace('_', '-')}@exemple.test", secrets.token_urlsafe(18) + "#7a", uuid.uuid4(), uuid.uuid4()
+        sql(c, "INSERT INTO users(id,email,full_name,password_hash,active,version) VALUES(:i,:e,:n,:h,true,1)", i=uid, e=email, n=f"Robot {slug[3:].title()}", h=hash_password(password))
+        sql(c, "INSERT INTO school_memberships(id,school_id,user_id,active,version) VALUES(:i,:s,:u,true,1)", i=mid, s=sid, u=uid)
+        a = sql(c, """INSERT INTO rbac_assignments(user_id,role_id,school_id,membership_id,active,reason)
+                      SELECT :u,id,:s,:m,true,'robot sans finance' FROM rbac_roles WHERE code=:c AND school_id IS NULL RETURNING id""", u=uid, s=sid, m=mid, c=role).scalar_one()
+        sql(c, "INSERT INTO rbac_assignment_scopes(assignment_id,scope_type,scope_value) VALUES(:a,'SCHOOL',NULL)", a=a)
+        accounts[slug] = {"email": email, "password": password, "school_code": code}
+    return accounts
 
 
 def main(out_path: Path) -> None:
@@ -147,6 +172,9 @@ def main(out_path: Path) -> None:
             actors[slug] = ActorContext(user_id=uid, school_id=sid, membership_id=mid, permissions=frozenset(caps),
                                         capability_scopes=tuple((x, "SCHOOL", None) for x in sorted(caps)))   # set-up only, whole school
             out["accounts"][slug] = {"email": email, "password": password, "school_code": code}
+
+    with ENGINE.begin() as c:
+        out["accounts"].update(school_without_finance(c))
 
     # The direction's set-up through the real API, school-wide as in the CI tests (préfet + primary director's work).
     app = create_app()

@@ -14,6 +14,7 @@ import {friendlyError} from './platform/errors';
 import {FormField} from './platform/forms';
 import {formatDate} from './platform/format';
 import {NavGlyph} from './platform/nav_icons';
+import {hasFinance} from './finance_module';
 
 const TIMING: Record<string, string> = {AT_ENROLLMENT: 'À l’inscription', AFTER_ENROLLMENT: 'Après l’inscription', OPTIONAL: 'Facultatif'};
 const SCOPE: Record<string, string> = {SCHOOL: 'Toute l’école', SECTION: 'Section', ACADEMIC_CLASS: 'Classe académique', CLASS: 'Classe ouverte'};
@@ -157,7 +158,7 @@ type HubKey = 'conditions' | 'exemptions' | 'rules';
 export function EnrollmentSettingsHub(props: Props & {rules: React.ReactNode}) {
   const {token, years, can} = props;
   const year = years.find(y => y.status === 'ACTIVE') ?? years.find(y => y.status === 'PREPARED');
-  const [open, setOpen] = useState<HubKey | null>('conditions');
+  const [open, setOpen] = useState<HubKey | null>(hasFinance() ? 'conditions' : 'rules');
   const [conds, setConds] = useState<AdmissionCondition[] | null>(null); const [policy, setPolicy] = useState<Record<string, unknown> | null>(null);
   async function load() {
     try { if (year) setConds((await getAdmissionConditions(token, year.id)).items); } catch { setConds(null); }
@@ -174,7 +175,7 @@ export function EnrollmentSettingsHub(props: Props & {rules: React.ReactNode}) {
   ];
   return <section className="panel ach-hub">
     <div className="panelHead"><div><h3>Inscriptions{year ? <small> · {year.label}</small> : null}</h3><p>Ce que l’école exige pour inscrire un enfant. Cliquez sur une carte pour la régler.</p></div></div>
-    <div className="ach-cards">{cards.map(([key, icon, title, summary]) => { const on = open === key;
+    <div className="ach-cards">{cards.filter(([k]) => k === 'rules' || hasFinance()).map(([key, icon, title, summary]) => { const on = open === key;
       return <article key={key} className={`ach-card ${on ? 'on' : ''}`}>
         <button type="button" className="ach-head" aria-expanded={on} onClick={() => { setOpen(on ? null : key); void load(); }}>
           <span className="ach-icon" aria-hidden="true"><NavGlyph g={icon as any} size={20}/></span>

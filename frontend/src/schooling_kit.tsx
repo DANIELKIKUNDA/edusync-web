@@ -18,6 +18,7 @@ import {exportManaged, previewPdf} from './document_io';
 import './schooling_kit.css';
 import {ClassSelect} from './class_select';
 import {AdmissionSettlement, settlementAction} from './admission_settlement';
+import {hasFinance} from './finance_module';
 import {isOfflineError} from './offline/admission_offline';
 
 export const STATUS_FR: Record<string, string> = {ACTIVE: 'Actif', ABANDON: 'Abandon', TRANSFERRED: 'Transféré', SUSPENDED: 'Suspendu', GRADUATED: 'Diplômé'};
@@ -154,7 +155,7 @@ export function ReenrollWizard({token, classes, refOrder, levelLabels, onClose, 
       if (previewOffline || action.kind === 'DOSSIER') {
         const dossier = await createEnrollmentDossier(token, input(!previewOffline)!);
         if ('offline_queued' in dossier && dossier.offline_queued) toast.success('Dossier de réinscription enregistré sur cet appareil', {description: 'Il sera envoyé au retour de la connexion.'});
-        else toast.success(`Dossier de réinscription de ${fullName(pupil)} enregistré en attente de paiement`, {description: 'Le caissier encaissera et la réinscription deviendra effective en une seule opération.'});
+        else toast.success(`Dossier de réinscription de ${fullName(pupil)} enregistré${hasFinance() ? ' en attente de paiement' : ''}`, hasFinance() ? {description: 'Le caissier encaissera et la réinscription deviendra effective en une seule opération.'} : undefined);
         await onDone(); onClose(); return;
       }
       const res = await enrollFamily(token, {...input(Boolean(preview?.can_waive))!, payment: action.kind === 'PAY' ? {mode: payment.mode, reference: (payment.reference ?? '').trim() || null} : null});
@@ -179,12 +180,12 @@ export function ReenrollWizard({token, classes, refOrder, levelLabels, onClose, 
             <small>Dernière classe : <b>{pupil.class_label ?? '—'}</b>{pupil.academic_year_label ? ` (${pupil.academic_year_label})` : ''} · statut {STATUS_FR[pupil.status] ?? pupil.status}</small></div>
             <button type="button" className="kp-link" onClick={() => { setPupil(null); setClassId(''); }}>Changer</button></div>}
           {already && <div className="kp-warn" role="alert"><NavGlyph g="alert" size={16}/> Cet élève est déjà inscrit en {active?.label} ({pupil?.class_label}). Un changement de classe se fait depuis sa fiche.</div>}
-          {pupil && pupil.status !== 'ACTIVE' && <div className="kp-note"><NavGlyph g="info" size={16}/> Statut actuel : {STATUS_FR[pupil.status] ?? pupil.status}. La réinscription le remet dans l’année en cours ; les dettes antérieures restent dues séparément.</div>}
+          {pupil && pupil.status !== 'ACTIVE' && <div className="kp-note"><NavGlyph g="info" size={16}/> Statut actuel : {STATUS_FR[pupil.status] ?? pupil.status}. La réinscription le remet dans l’année en cours{hasFinance() ? ' ; les dettes antérieures restent dues séparément' : ''}.</div>}
         </section>
         {pupil && !already && <section><h4><span>2</span>Nouvelle classe {suggested && <small>la classe suivante est proposée</small>}</h4>
           <ClassSelect classes={yearClasses} value={classId} onChange={setClassId} suggested={suggested} levelLabels={levelLabels} ariaLabel="Nouvelle classe"/></section>}
-        {pupil && !already && classId && <section><h4><span>3</span>Conditions de réinscription</h4>
-          {previewOffline ? <div className="kp-note" role="status">Vous pouvez enregistrer le dossier sur cet appareil. Le serveur vérifiera les conditions au retour de la connexion, avant tout paiement.</div> :
+        {pupil && !already && classId && <section><h4><span>3</span>{hasFinance() ? 'Conditions de réinscription' : 'Vérification'}</h4>
+          {previewOffline ? <div className="kp-note" role="status">Vous pouvez enregistrer le dossier sur cet appareil. Le serveur vérifiera les conditions au retour de la connexion, {hasFinance() ? 'avant tout paiement' : 'avant d’inscrire l’élève'}.</div> :
           <AdmissionSettlement preview={preview} loading={previewBusy} error={previewError} waivers={waivers} onWaiver={(i, r) => setWaivers(w => { const n = {...w}; if (r === null) delete n[i]; else n[i] = r; return n; })} payment={payment} onPayment={setPayment}/>}</section>}
         {error && <div className="error" role="alert">{error}</div>}
       </div>

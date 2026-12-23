@@ -21,6 +21,7 @@ from edusync.bootstrap.services import AppServices
 from edusync.modules.audit.domain.audit import AuditRecord
 from edusync.modules.documents.application.letterhead import load_school_identity
 from edusync.modules.documents.application.object_store import archive_generated
+from edusync.modules.school_modules.application.service import finance_active
 from edusync.modules.schooling.application.benefits import BenefitCommands, BenefitQueries
 from edusync.modules.schooling.application.documents import export_schooling_pdf_bytes, export_schooling_xlsx_bytes, family_directory_pdf, family_directory_xlsx, student_directory_pdf, student_directory_xlsx, student_profile_pdf
 from edusync.modules.schooling.application.dossiers import DossierCommands, DossierQueries
@@ -199,6 +200,7 @@ def historical_arrears(student_id:UUID,actor:ActorContext=Depends(require_school
         raise HTTPException(status_code=403, detail='Périmètre de consultation des arriérés absent')
     scopes = actor.scopes_for(capability)
     with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
+        if not finance_active(conn,actor.school_id):return {'items':[]}
         return {'items':_jsonable(PostgresSchoolingParityRepository(conn).historical_arrears(actor.school_id,student_id,scopes=scopes))}
 
 @router.get('/families/diagnostics')
@@ -405,7 +407,7 @@ def _enroll_capability(body:FamilyEnrollmentBody)->str:
 
 def _enroll(conn,actor:ActorContext,body:FamilyEnrollmentBody,*,key:str,waivers:dict[int,dict]|None=None,settle:bool=True)->dict[str,Any]:
     service=SchoolingService(PostgresSchoolingRepository(conn),school_id=actor.school_id,actor_user_id=actor.user_id,permitted_scopes=_scopes(actor,_enroll_capability(body)))
-    handler=EnrollFamilyHandler(service,PostgresAdmissionDesk(conn,actor),actor.user_id,may_waive='finance.decisions.create' in actor.permissions,may_collect='finance.checkout.collect' in actor.permissions)
+    handler=EnrollFamilyHandler(service,PostgresAdmissionDesk(conn,actor),actor.user_id,may_waive='finance.decisions.create' in actor.permissions,may_collect='finance.checkout.collect' in actor.permissions,finance=finance_active(conn,actor.school_id))
     return handler(EnrollFamily(form=body.model_dump(mode='python'),key=key,at=_now_utc(),waivers=waivers or {},settle=settle))
 
 def _may(actor:ActorContext)->dict[str,bool]:

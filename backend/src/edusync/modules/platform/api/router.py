@@ -18,6 +18,7 @@ from edusync.adapters.postgres_repositories import (
     PostgresUserRepository,
 )
 from edusync.bootstrap.dependencies import get_services, require_platform_actor, require_recent_mfa
+from edusync.modules.audit.domain.audit import AuditRecord
 from edusync.bootstrap.services import AppServices
 from edusync.modules.platform.application.schools_directory import next_school_code
 from edusync.modules.platform.application.use_cases import (
@@ -55,6 +56,12 @@ class SchoolCreate(BaseModel):
     contact_function: str | None = Field(default=None, max_length=120)
     contact_phone: str | None = Field(default=None, max_length=32)
     contact_email: str | None = Field(default=None, max_length=320, pattern=_EMAIL)
+
+
+class SchoolOpening(SchoolCreate):
+    """Modules à la carte (owner, 2026-12-23): what the new school takes — Finance, Pédagogie or both."""
+    finance: bool = True
+    pedagogy: bool = False
 
 
 class SchoolUpdate(SchoolCreate):
@@ -152,7 +159,7 @@ def list_schools(
 
 @router.post("/schools", status_code=201)
 def create_school(
-    body: SchoolCreate,
+    body: SchoolOpening,
     response: Response,
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     actor: ActorContext = Depends(require_platform_actor),
@@ -161,6 +168,11 @@ def create_school(
     key = _key(idempotency_key)
     actor.require("platform.schools.create")
     clean_identity = _clean_identity(body)
+    if not body.finance and not body.pedagogy:
+        raise HTTPException(422, "Choisissez au moins un module : Finance, Pédagogie ou les deux.")
+    if body.pedagogy or not body.finance:                # another choice than the usual one: the right and the code of the modules
+        actor.require("platform.school_modules.manage")
+        require_recent_mfa(services, actor, "platform.school_modules.manage")
     request_actor = replace(actor, correlation_id=uuid4(), idempotency_key=key)
     try:
         with services.platform_db.platform_transaction() as conn:
@@ -174,9 +186,13 @@ def create_school(
                 school = CreateSchool(schools, audit, outbox).execute(
                     request_actor, CreateSchoolCommand(code=code, **clean_identity)
                 )
-                # V2 lot 0 (owner 2026-11-22): a new school starts with the eight V1 modules; the pedagogy is sold apart.
-                from edusync.modules.school_modules.application.service import grant_v1_modules
-                grant_v1_modules(conn, school.id)
+                # The socle, then what the school takes (owner 2026-12-23: Finance, Pédagogie or both).
+                from edusync.modules.school_modules.application.service import give_modules_at_creation
+                give_modules_at_creation(conn, school.id, finance=body.finance, pedagogy=body.pedagogy)
+                audit.append(AuditRecord(action="SCHOOL_MODULES_CHOSEN", entity_type="School", entity_id=school.id, actor_user_id=request_actor.user_id,
+                                         school_id=school.id, source=request_actor.source, reason="Choix à la création de l’école", old_data=None,
+                                         new_data={"finance": body.finance, "pedagogy": body.pedagogy},
+                                         correlation_id=request_actor.correlation_id, idempotency_key=key))
                 return 201, _school_json(school)
 
             result = idem.execute(
@@ -383,7 +399,6 @@ def platform_schools_export(q: str|None=None, status: str|None=None, config: str
     actor.require('platform.schools.read')
     import csv, io
     from fastapi.responses import Response as _Resp
-    from edusync.modules.audit.domain.audit import AuditRecord
     from edusync.modules.platform.application.schools_directory import CONFIG_STATES, SORTS, list_schools
     if (status and status not in ('ACTIVE', 'SUSPENDED', 'DISABLED')) or (config and config not in CONFIG_STATES) or sort not in SORTS:
         raise HTTPException(422, 'Filtre inconnu')
@@ -414,7 +429,6 @@ def platform_update_school(school_id: UUID, body: SchoolUpdate, actor: ActorCont
     A disabled school is not edited from the platform (only the actions the business allows)."""
     actor.require('platform.schools.update')
     clean = _clean_identity(body)
-    from edusync.modules.audit.domain.audit import AuditRecord
     cols = ('name', 'province', 'city', 'address', 'email', 'phone', 'contact_name', 'contact_function', 'contact_phone', 'contact_email')
     with services.platform_db.platform_transaction() as c:
         old = PostgresPlatformConsoleDesk(c).select_schools({'id': school_id}, cols=cols)
@@ -436,7 +450,6 @@ def platform_reset_admin_access(school_id: UUID, membership_id: UUID, body: Acce
     Only for an active school administrator of this school; step-up code required; audited."""
     actor.require('platform.school_admin.bootstrap')
     require_recent_mfa(services, actor, 'platform.school_admin.bootstrap')
-    from edusync.modules.audit.domain.audit import AuditRecord
     from edusync.modules.iam.application import account_links
     from edusync.shared.infrastructure.security import hash_password, new_temporary_password
     invite = body.delivery == 'INVITATION'
@@ -562,7 +575,6 @@ def send_platform_system_notification(body:SystemNotificationInput,response:Resp
     request_actor=replace(actor,correlation_id=uuid4(),idempotency_key=key)
     payload=body.model_dump(mode='json')
     try:
-      from edusync.modules.audit.domain.audit import AuditRecord
       with services.platform_db.platform_transaction() as c:
         idem=IdempotentExecutor(PostgresIdempotencyRepository(c)); audit=PostgresAuditRepository(c)
         def action():
@@ -611,7 +623,6 @@ def platform_rbac_roles(actor:ActorContext=Depends(require_platform_actor), serv
 @router.post('/memberships/{membership_id}/deactivate')
 def platform_deactivate_membership(membership_id:UUID,body:AccessMutationInput,actor:ActorContext=Depends(require_platform_actor),services:AppServices=Depends(get_services)):
     actor.require('platform.access.manage')
-    from edusync.modules.audit.domain.audit import AuditRecord
     with services.platform_db.platform_transaction() as c:
         row=PostgresPlatformConsoleDesk(c).select_school_memberships_3({'id':membership_id})
         if not row: raise HTTPException(404,'Appartenance introuvable')
@@ -625,7 +636,6 @@ def platform_deactivate_membership(membership_id:UUID,body:AccessMutationInput,a
 @router.post('/memberships/{membership_id}/activate')
 def platform_activate_membership(membership_id:UUID,body:AccessMutationInput,actor:ActorContext=Depends(require_platform_actor),services:AppServices=Depends(get_services)):
     actor.require('platform.access.manage')
-    from edusync.modules.audit.domain.audit import AuditRecord
     with services.platform_db.platform_transaction() as c:
         row=PostgresPlatformConsoleDesk(c).select_school_memberships_4({'id':membership_id})
         if not row: raise HTTPException(404,'Appartenance introuvable')
@@ -638,7 +648,6 @@ def platform_activate_membership(membership_id:UUID,body:AccessMutationInput,act
 @router.post('/memberships/{membership_id}/roles')
 def platform_assign_standard_role(membership_id:UUID,body:RoleAssignmentInput,actor:ActorContext=Depends(require_platform_actor),services:AppServices=Depends(get_services)):
     actor.require('platform.access.manage')
-    from edusync.modules.audit.domain.audit import AuditRecord
     with services.platform_db.platform_transaction() as c:
         m=PostgresPlatformConsoleDesk(c).select_school_memberships_3({'id':membership_id})
         if not m or not m['active']: raise HTTPException(409,'Appartenance active obligatoire')
@@ -662,7 +671,6 @@ def platform_assign_standard_role(membership_id:UUID,body:RoleAssignmentInput,ac
 def platform_revoke_standard_role(membership_id:UUID, role_code:str, body:AccessMutationInput, actor:ActorContext=Depends(require_platform_actor), services:AppServices=Depends(get_services)):
     actor.require('platform.access.manage')
     if role_code!=SCHOOL_ADMIN_ROLE: raise HTTPException(403,"La plateforme gère uniquement l’administrateur de l’école ; les autres rôles se gèrent dans l’espace école.")
-    from edusync.modules.audit.domain.audit import AuditRecord
     with services.platform_db.platform_transaction() as c:
         m=PostgresPlatformConsoleDesk(c).select_school_memberships_3({'id':membership_id})
         if not m: raise HTTPException(404,'Appartenance introuvable')
@@ -677,7 +685,6 @@ class PlatformCollaboratorMutation(BaseModel):
 
 @router.post('/collaborators/{user_id}/grant')
 def platform_grant_collaborator(user_id:UUID, body:PlatformCollaboratorMutation, actor:ActorContext=Depends(require_platform_actor), services:AppServices=Depends(get_services)):
-    from edusync.modules.audit.domain.audit import AuditRecord
     actor.require('platform.collaborators.manage'); require_recent_mfa(services, actor)
     with services.platform_db.platform_transaction() as c:
         user=PostgresPlatformConsoleDesk(c).select_users_2({'uid':user_id})
@@ -697,7 +704,6 @@ def platform_grant_collaborator(user_id:UUID, body:PlatformCollaboratorMutation,
 
 @router.post('/collaborators/{user_id}/revoke')
 def platform_revoke_collaborator(user_id:UUID, body:PlatformCollaboratorMutation, actor:ActorContext=Depends(require_platform_actor), services:AppServices=Depends(get_services)):
-    from edusync.modules.audit.domain.audit import AuditRecord
     actor.require('platform.collaborators.manage')
     with services.platform_db.platform_transaction() as c:
         row=PostgresPlatformConsoleDesk(c).select_rbac_assignments_5({'uid':user_id})

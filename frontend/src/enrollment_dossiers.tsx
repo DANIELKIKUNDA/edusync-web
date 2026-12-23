@@ -7,6 +7,7 @@ import {cancelEnrollmentDossier, completeEnrollmentDossier, listEnrollmentDossie
   type AdmissionPayment, type AdmissionPreview, type EnrollmentDossier} from './api';
 import {AdmissionSettlement, settlementAction, totalsText} from './admission_settlement';
 import {promptText} from './platform/dialogs';
+import {hasFinance} from './finance_module';
 import {friendlyError} from './platform/errors';
 import {NavGlyph} from './platform/nav_icons';
 
@@ -20,7 +21,7 @@ export function EnrollmentDossiers({token, can, onDone}: {token: string; can: (p
   if (!visible || items.length === 0) return null;
   return <section className="ed-panel" aria-label="Dossiers d’inscription en attente">
     <header><span className="ed-icon" aria-hidden="true"><NavGlyph g="clock" size={18}/></span>
-      <div><b>{items.length} dossier{items.length > 1 ? 's' : ''} d’inscription en attente de paiement</b><small>Aucun de ces enfants n’est encore inscrit : l’inscription devient effective quand les conditions sont encaissées.</small></div></header>
+      <div><b>{items.length} dossier{items.length > 1 ? 's' : ''} d’inscription en attente{hasFinance() ? ' de paiement' : ''}</b><small>Aucun de ces enfants n’est encore inscrit{hasFinance() ? ' : l’inscription devient effective quand les conditions sont encaissées' : ' : ouvrez le dossier pour l’inscrire'}.</small></div></header>
     <ul>{items.map(d => { const requested = d.waivers.filter(w => w.status === 'REQUESTED').length; const approved = d.waivers.filter(w => w.status === 'APPROVED').length;
       return <li key={d.id}><div><b>{d.label}</b><small>{d.children_count} enfant{d.children_count > 1 ? 's' : ''} · saisi le {when(d.created_at)}{approved ? ` · ${approved} dérogation${approved > 1 ? 's' : ''} accordée${approved > 1 ? 's' : ''}` : ''}</small>
         {requested > 0 && <em>{requested} dérogation{requested > 1 ? 's' : ''} demandée{requested > 1 ? 's' : ''}</em>}</div>
@@ -54,12 +55,13 @@ function DossierDialog({token, dossier, can, onClose, onDone}: {token: string; d
     try { setBusy(true); await cancelEnrollmentDossier(token, d, reason); toast.success('Dossier annulé'); await onDone(); } catch (e) { setError(friendlyError(e)); } finally { setBusy(false); }
   }
   const approved = Object.fromEntries(d.waivers.filter(w => w.status === 'APPROVED').map(w => [w.index, w.reason]));
-  const canCollect = can('finance.checkout.collect'); const canWaive = can('finance.decisions.create');
+  const canCollect = can('finance.checkout.collect') || !hasFinance();   // no finance module: whoever enrolls finishes the dossier
+  const canWaive = can('finance.decisions.create');
   const action = settlementAction(preview, d.children_count);
   return <div className="kp-backdrop" onClick={() => { if (!busy) onClose(); }}>
     <div className="kp-dialog ed-dialog" role="dialog" aria-modal="true" aria-labelledby="ed-title" onClick={e => e.stopPropagation()}>
       <header className="kp-dhead"><span className="kp-dicon"><NavGlyph g="receipt" size={22}/></span><div><h3 id="ed-title">{d.label}</h3>
-        <p>Dossier en attente de paiement · {d.children_count} enfant{d.children_count > 1 ? 's' : ''}. L’inscription devient effective au moment de l’encaissement.</p></div>
+        <p>Dossier en attente{hasFinance() ? ' de paiement' : ''} · {d.children_count} enfant{d.children_count > 1 ? 's' : ''}{hasFinance() ? '. L’inscription devient effective au moment de l’encaissement.' : '.'}</p></div>
         <button type="button" className="kp-close" aria-label="Fermer" onClick={onClose} disabled={busy}><NavGlyph g="close" size={18}/></button></header>
       <div className="kp-dbody">
         {d.waivers.some(w => w.status === 'REQUESTED') && <div className="kp-note"><NavGlyph g="info" size={16}/> Dérogation demandée : {d.waivers.filter(w => w.status === 'REQUESTED').map(w => `${preview?.conditions.children[w.index]?.name ?? `enfant ${w.index + 1}`} (« ${w.reason} »)`).join(', ')}. {canWaive ? 'Accordez-la ci-dessous si la direction l’approuve.' : 'La direction doit l’accorder avant l’encaissement, sinon l’enfant paie comme les autres.'}</div>}
@@ -68,7 +70,7 @@ function DossierDialog({token, dossier, can, onClose, onDone}: {token: string; d
           onWaiver={(i, r) => { if (!canWaive) return; setDrafts(w => { const n = {...w}; if (r === null) delete n[i]; else n[i] = r; return n; }); if (r === null && approved[i] !== undefined) void saveWaiver(i, null); }}/>
         {error && preview && <div className="error" role="alert">{error}</div>}
       </div>
-      <footer className="kp-dfoot"><span className="kp-summary">{preview ? (preview.conditions.requires_payment ? <>À encaisser : <b>{totalsText(preview.conditions.totals)}</b></> : 'Aucun paiement exigé') : '…'}</span>
+      <footer className="kp-dfoot"><span className="kp-summary">{preview ? (preview.conditions.requires_payment ? <>À encaisser : <b>{totalsText(preview.conditions.totals)}</b></> : hasFinance() ? 'Aucun paiement exigé' : '') : '…'}</span>
         <button type="button" className="kp-btn ghost" onClick={() => void cancel()} disabled={busy}>Annuler le dossier</button>
         {canCollect && <button type="button" className="kp-btn primary" disabled={busy || !preview || action.kind === 'BLOCKED'} onClick={() => void complete()}><NavGlyph g="check" size={16}/>{busy ? 'Inscription…' : action.kind === 'ENROLL' ? 'Inscrire' : action.label}</button>}</footer>
     </div></div>;

@@ -3,6 +3,7 @@ import {toast} from 'sonner';
 import {applyDeliberation, cancelDeliberation, getDeliberationCriteria, getDeliberationPreview, putDeliberationCriteria,
   type DeliberationCriteria, type DeliberationPreview, type DeliberationPupil} from './api';
 import {friendlyError} from './platform/errors';
+import {hasFinance} from './finance_module';
 import {NavGlyph} from './platform/nav_icons';
 import {Button, Skeleton} from './platform/ui';
 import {RepechagePanel} from './pedagogy_repechage';
@@ -46,15 +47,15 @@ function CriteriaCard({token, classId, onSaved}: {token: string; classId: string
       <li><b>{c.light_margin} %</b><small>marge d’un échec léger</small></li>
       <li><b>{c.max_light ?? 'sans limite'}</b><small>échecs légers effaçables</small></li>
       <li><b>{c.repechage ? 'Oui' : 'Non'}</b><small>repêchage dans cette classe</small></li>
-      <li><b>{c.financial_courses ? `${c.financial_courses} cours` : 'Non'}</b><small>règle financière</small></li>
+      {hasFinance() && <li><b>{c.financial_courses ? `${c.financial_courses} cours` : 'Non'}</b><small>règle financière</small></li>}
     </ul> : <div className="pdl-edit">
       {field('deliberate_from', 'Délibéré à partir de (%)', 'ex. 47 : les élèves de 47 à 50 % sont relevés')}
       {field('success', 'Pour réussir (%)', 'la loi : 50')}
       {field('light_margin', 'Marge d’un échec léger (%)', 'ex. 10 : à moins de 10 % sous la moitié du cours')}
       {field('max_light', 'Échecs légers effaçables', 'vide = sans limite')}
-      <label className="pdl-field"><span>Règle financière</span><select value={f.financial_courses} onChange={e => setF(x => ({...x, financial_courses: e.target.value}))}>
+      {hasFinance() && <label className="pdl-field"><span>Règle financière</span><select value={f.financial_courses} onChange={e => setF(x => ({...x, financial_courses: e.target.value}))}>
         <option value="0">Non appliquée</option><option value="1">1 grand cours</option><option value="2">2 grands cours</option><option value="3">3 grands cours</option></select>
-        <small>Un élève qui a réussi mais a des frais en retard sort au repêchage dans ces cours ; ses points de repêchage ne comptent pas.</small></label>
+        <small>Un élève qui a réussi mais a des frais en retard sort au repêchage dans ces cours ; ses points de repêchage ne comptent pas.</small></label>}
       <label className="pdl-field"><span>Pour</span><select value={f.scope} onChange={e => setF(x => ({...x, scope: e.target.value}))}>
         {c.can_edit_class && <option value="CLASS">Cette classe seulement</option>}
         {c.can_edit_school && <option value="LEVEL">Toutes les {c.level_label}</option>}

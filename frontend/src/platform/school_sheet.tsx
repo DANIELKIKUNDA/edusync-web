@@ -9,7 +9,7 @@ import {NavGlyph} from './nav_icons';
 import {bootstrapAdmin, CONFIG_LABEL, createSchool, fetchCitySuggestions, fetchSchoolSheet, RDC_PROVINCES, resetAdminAccess, setMembershipActive, setSchoolStatus,
   updateSchool, type AdminInfo, type SchoolIdentity, type SchoolSheet} from './schools_api';
 import {ConfigBadge, StatusBadge} from './schools';
-import {SchoolModulesCard} from './school_modules';
+import {MODULE_HINT, SchoolModulesCard} from './school_modules';
 
 /* School sheet (lot 2026-10): executive summary first (who, status, configuration, administrator, users, last
    activity, incidents, allowed actions), then identity, promoter / main contact (institutional), administrators
@@ -151,6 +151,7 @@ export function SchoolFormDialog({token, has, initial, onClose, onCreated}: {tok
   const [key] = useState(() => crypto.randomUUID());
   const [cities, setCities] = useState<string[]>([]);
   const [showSchoolContact, setShowSchoolContact] = useState(Boolean(initial?.school.phone || initial?.school.email));
+  const [modules, setModules] = useState({finance: true, pedagogy: false});
   const [created, setCreated] = useState<{id: string; code: string; name: string} | null>(null);
   const [adminFor, setAdminFor] = useState<{id: string; name: string; code: string; status: string} | null>(null);
   useEffect(() => { if (v.province) void fetchCitySuggestions(token, v.province).then(r => setCities(r.cities)); else setCities([]); }, [token, v.province]);
@@ -169,17 +170,18 @@ export function SchoolFormDialog({token, has, initial, onClose, onCreated}: {tok
   }
   async function submit(ev: React.FormEvent) {
     ev.preventDefault(); if (busy || !validate()) return;
+    if (!editing && !modules.finance && !modules.pedagogy) { setError('Choisissez au moins un module : Finance, Pédagogie ou les deux.'); return; }
     setBusy(true); setError('');
     try {
       if (initial) { await updateSchool(token, initial.school.id, initial.school.version, v); toast.success('École mise à jour'); onCreated(initial.school.id); }
-      else { const r = await createSchool(token, key, v); setCreated(r); }
+      else { const r = await createSchool(token, key, v, has('platform.school_modules.manage') ? modules : undefined); setCreated(r); }
     } catch (e) { setError(msg(e)); } finally { setBusy(false); }
   }
   if (adminFor) return <AdminDialog token={token} school={adminFor} onClose={() => onCreated(adminFor.id)} onDone={() => onCreated(adminFor.id)}/>;
   if (created) return <Modal title="École créée" onClose={() => onCreated(created.id)}>
     <div className="sc-success"><span className="sc-success-icon" aria-hidden="true"><NavGlyph g="checkCircle" size={30}/></span>
       <b>{created.name}</b><p>Code EduSync attribué automatiquement :</p><span className="sc-code sc-code-lg">{created.code}</span>
-      <p className="sc-hint">Étape suivante : créer l’administrateur initial. C’est lui qui configurera l’école (année scolaire, classes, frais).</p></div>
+      <p className="sc-hint">Étape suivante : créer l’administrateur initial. C’est lui qui configurera l’école (année scolaire, classes{modules.finance ? ', frais' : ''}).</p></div>
     <div className="es-modal-foot">
       <button type="button" className="es-btn es-btn-ghost" onClick={() => onCreated(created.id)}>Ouvrir la fiche</button>
       {has('platform.school_admin.bootstrap') && <OnlineActionButton type="button" className="es-btn es-btn-primary" onClick={() => setAdminFor({...created, status: 'ACTIVE'})}>Créer l’administrateur initial</OnlineActionButton>}
@@ -208,6 +210,11 @@ export function SchoolFormDialog({token, has, initial, onClose, onCreated}: {tok
           {field('contact_email', 'E-mail du contact', <input {...inputProps('contact_email')} type="email" autoComplete="email" maxLength={320}/>)}
         </div>
       </fieldset>
+      {!editing && has('platform.school_modules.manage') && <fieldset><legend>Modules de l’école *</legend>
+        <div className="sm-choice">{([['finance', 'Finance', MODULE_HINT.FINANCE], ['pedagogy', 'Pédagogie', MODULE_HINT.ACADEMIC]] as const).map(([k, label, hint]) =>
+          <label key={k}><input type="checkbox" checked={modules[k]} onChange={e => { setModules({...modules, [k]: e.target.checked}); setError(''); }}/><span><b>{label}</b><small>{hint}</small></span></label>)}</div>
+        <small className="sc-hint">L’un, l’autre ou les deux. Vous pourrez changer plus tard dans la fiche de l’école.</small>
+      </fieldset>}
       <fieldset className="sc-optional"><legend><button type="button" className="sc-link" aria-expanded={showSchoolContact} onClick={() => setShowSchoolContact(x => !x)}>
         {showSchoolContact ? '− ' : '+ '}Coordonnées de l’école (facultatif, en-têtes des documents)</button></legend>
         {showSchoolContact && <div className="sc-form-row">

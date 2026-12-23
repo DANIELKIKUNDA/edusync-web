@@ -29,6 +29,7 @@ class EnrollFamilyHandler:
     user_id: UUID
     may_waive: bool
     may_collect: bool
+    finance: bool = True                        # a school without the finance module: no charge, no condition to pay
 
     def __call__(self, command: EnrollFamily) -> dict[str, Any]:
         children = [dict(c) for c in command.form["children"]]
@@ -37,7 +38,7 @@ class EnrollFamilyHandler:
         payload = self.service.enroll_family_batch(**household, children=children)
         enrollments = [UUID(str(e)) for e in payload.get("enrollment_ids", [])]
         # Desktop generate_charges_for_enrollment: a validated enrollment receives the due charges of its class schedule.
-        payload["charges_created"] = sum(self.desk.charge(e) for e in enrollments)
+        payload["charges_created"] = sum(self.desk.charge(e) for e in enrollments) if self.finance else 0
         payload["conditions"] = due = self._conditions(enrollments, children, waivers)
         payload["waivers"] = [{"index": i, **w} for i, w in sorted(waivers.items())]
         if command.settle:
@@ -58,7 +59,7 @@ class EnrollFamilyHandler:
 
     def _conditions(self, enrollments: list[UUID], children: list[dict[str, Any]], waivers: dict[int, dict[str, Any]]) -> dict[str, Any]:
         policy = self.desk.policy()
-        return family_conditions([child_conditions(i, e, self.desk.pupil(e), self.desk.due(e), exemption_of(children[i], policy, waivers.get(i)))
+        return family_conditions([child_conditions(i, e, self.desk.pupil(e), self.desk.due(e) if self.finance else {}, exemption_of(children[i], policy, waivers.get(i)))
                                   for i, e in enumerate(enrollments)])
 
     def _settle(self, command: EnrollFamily, family_id: UUID, due: dict[str, Any]) -> dict[str, Any] | None:

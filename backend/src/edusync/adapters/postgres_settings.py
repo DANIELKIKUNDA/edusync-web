@@ -73,6 +73,7 @@ class PostgresSettingsRepository:
             active_fee_types=count("SELECT count(*) FROM fee_types WHERE school_id=:sid AND enabled"),
             active_tariffs=count("SELECT count(*) FROM tariffs WHERE school_id=:sid AND enabled"),
             internal_notifications_enabled=internal,external_sms_enabled=sms,
+            finance=bool(self.connection.execute(text("SELECT school_finance_active(:sid)"),{"sid":school_id}).scalar()),
         )
         return snap, None if bootstrap is None else dict(_m(bootstrap))
 

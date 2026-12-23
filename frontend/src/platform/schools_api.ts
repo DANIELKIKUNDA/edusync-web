@@ -63,8 +63,8 @@ export async function fetchCitySuggestions(token: string, province: string): Pro
 
 const blankToNull = (v: SchoolIdentity) => Object.fromEntries(Object.entries(v).map(([k, x]) => [k, (x || '').trim() || null]));
 
-export async function createSchool(token: string, key: string, v: SchoolIdentity): Promise<{id: string; code: string; name: string}> {
-  const r = await fetch(`${API}/platform/schools`, {method: 'POST', headers: {...auth(token), 'Idempotency-Key': key}, body: JSON.stringify(blankToNull(v))});
+export async function createSchool(token: string, key: string, v: SchoolIdentity, modules?: SchoolModulesChoice): Promise<{id: string; code: string; name: string}> {
+  const r = await fetch(`${API}/platform/schools`, {method: 'POST', headers: {...auth(token), 'Idempotency-Key': key}, body: JSON.stringify({...blankToNull(v), ...modules})});
   if (!r.ok) return fail(r, 'Création impossible.');
   return r.json();
 }
@@ -101,14 +101,17 @@ export async function setMembershipActive(token: string, membershipId: string, a
   if (!r.ok) return fail(r, 'Modification d’accès impossible.');
 }
 
-/* V2 lot 0 (2026-11-22): modules of a school. V1 modules are included for every school; the pedagogy (ACADEMIC) is sold
-   apart and switched on / off here. Step-up (code) is asked automatically by the platform fetch wrapper. */
+/* V2 lot 0 (2026-11-22): modules of a school. The socle is included for every school; the finance and the pedagogy
+   (ACADEMIC) are switched on / off here (2026-12-23). Step-up (code) is asked automatically by the platform fetch wrapper. */
 export type SchoolModule = {code: string; label: string; description: string; catalogue_status: 'DRAFT' | 'ACTIVE' | 'RETIRED';
   dependencies: string[]; active: boolean; source: 'PLAN' | 'ADDON' | 'TRIAL' | 'MANUAL' | 'MIGRATION' | null;
   entitlement_status: string | null; since: string | null; until: string | null; reason: string | null; through_subscription: boolean};
 export type SchoolModules = {school: {id: string; code: string; name: string; status: SchoolStatus}; modules: SchoolModule[]; can_manage: boolean};
 export const V1_MODULES = ['CORE_SCHOOL', 'ENROLLMENT', 'FINANCE', 'RECOVERY', 'REPORTS', 'PERSONNEL', 'DOCUMENTS', 'COMMUNICATIONS'];
-export const SWITCHABLE_MODULES = ['ACADEMIC'];
+export const SWITCHABLE_MODULES = ['FINANCE', 'ACADEMIC'];
+/** One « Finance » switch: these two follow it and are not shown on their own. */
+export const FINANCE_FOLLOWERS = ['RECOVERY', 'REPORTS'];
+export type SchoolModulesChoice = {finance: boolean; pedagogy: boolean};
 
 export async function fetchSchoolModules(token: string, schoolId: string, signal?: AbortSignal): Promise<SchoolModules> {
   const r = await fetch(`${API}/platform/schools/${schoolId}/modules`, {headers: auth(token), signal});

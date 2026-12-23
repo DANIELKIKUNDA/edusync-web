@@ -59,6 +59,7 @@ const AuditPanel=lazyPage(()=>import('./platform/audit').then(m=>({default:m.Aud
 const CampaignsPanel=lazyPage(()=>import('./platform/campaigns').then(m=>({default:m.CampaignsPanel})));
 import {platformMe,platformAvatarBlob,uploadPlatformAvatar,schoolAvatarVersion,schoolAvatarBlob,uploadSchoolAvatar,deleteSchoolAvatar,deletePlatformAvatar,getAccessMe,type AccessMe,type PlatformMe} from './api';
 import {ScreenBoundary,ScreenError} from './platform/screen_boundary';
+import {setFinanceModule} from './finance_module';
 import {Button as UIButton} from './platform/ui';
 import {PageTrail} from './platform/navigation';
 import {PdfPreviewHost} from './platform/pdf_viewer';
@@ -163,7 +164,7 @@ function SchoolApp({session,onLogout,onSwitchSpace}:{session:SavedSchoolSession;
   // Navigation, widgets and shortcuts come from the server (/access/me, owner decision 8): effective capabilities,
   // never a guess from prefixes or role names. Until it answers, only the home entry is shown.
   const [me,setMe]=useState<AccessMe|null>(null),[meError,setMeError]=useState<unknown>(null),[meAttempt,setMeAttempt]=useState(0);
-  useEffect(()=>{let alive=true;getAccessMe(session.token).then(m=>{if(alive){setMe(m);setMeError(null)}}).catch(e=>{if(alive)setMeError(e)});return()=>{alive=false}},[session.token,meAttempt]);
+  useEffect(()=>{let alive=true;getAccessMe(session.token).then(m=>{if(alive){setFinanceModule(m.finance_module);setMe(m);setMeError(null)}}).catch(e=>{if(alive)setMeError(e)});return()=>{alive=false}},[session.token,meAttempt]);
   // « Je travaille comme… » (owner, 2026-11-30): the role chosen by this member applies once we know who is signed in;
   // the first answer was computed with all the roles, so it is asked again once with the chosen one.
   const roleRefetched=useRef(false);

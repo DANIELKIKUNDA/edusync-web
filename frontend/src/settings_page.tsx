@@ -58,6 +58,7 @@ import {DocumentSettingsPanel, MaintenanceSettings, NumberingCard} from './setti
 import {VisibilityPolicyPanel} from './visibility_policy';
 import {ProductsSettings} from './settings_products';
 import {EnrollmentSettingsHub} from './settings_admission';
+import {hasFinance} from './finance_module';
 import {PaymentPolicySettings} from './settings_payment';
 import {AnticipationPlansSettings} from './settings_anticipation';
 import {DateInput} from './platform/date_input';
@@ -98,7 +99,7 @@ export function SettingsPage({session,onHome,links=[],onNavigate}:{session:Saved
       load('contributions',can('settings.contributions.read'),()=>listSettingsContributions(token),setContributions),load('products',can('settings.products.read'),()=>listSettingsProducts(token),setProducts),
       load('refs',can('settings.structure.read'),()=>getReferenceCatalog(token),setRefs)])}catch(e){setError(friendlyError(e))}}
   useEffect(()=>{void refresh()},[token]);
-  const allowed=(key:TabKey)=>key==='overview'||key==='identity'?can('settings.school_identity.read'):key==='years'?can('settings.academic_year.read'):key==='structure'?can('settings.structure.read'):key==='enrollment'?can('settings.enrollment_policy.read'):key==='benefits'?can('settings.benefits.read'):key==='payment'?can('settings.payment_policy.read'):key==='anticipation'?can('finance.anticipation_plans.read'):key==='fees'?can('settings.fee_types.read'):key==='tariffs'?can('settings.tariffs.read'):key==='contributions'?can('settings.contributions.read'):key==='products'?can('settings.products.read'):key==='signature'?can('settings.documents.read'):key==='maintenance'?can('settings.backups.read')||can('settings.diagnostics.read'):key==='visibility'?can('access.roles.manage'):false;
+  const allowed=(key:TabKey)=>key==='overview'||key==='identity'?can('settings.school_identity.read'):key==='years'?can('settings.academic_year.read'):key==='structure'?can('settings.structure.read'):key==='enrollment'?can('settings.enrollment_policy.read'):key==='benefits'?can('settings.benefits.read'):key==='payment'?can('settings.payment_policy.read'):key==='anticipation'?can('finance.anticipation_plans.read'):key==='fees'?can('settings.fee_types.read'):key==='tariffs'?can('settings.tariffs.read'):key==='contributions'?can('settings.contributions.read'):key==='products'?can('settings.products.read'):key==='signature'?can('settings.documents.read'):key==='maintenance'?can('settings.backups.read')||can('settings.diagnostics.read'):key==='visibility'?hasFinance()&&can('access.roles.manage'):false;
   const label=(key:TabKey)=>parameterTabs.find(([, ,k])=>k===key)?.[1]??'Paramètres';
   const status=(key:TabKey)=>sectionStatus(key,{overview,years,classes,fees,tariffs,contributions,products});
   // A readiness step on the home opens its section directly (one-shot hand-over through sessionStorage).
