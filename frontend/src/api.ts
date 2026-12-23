@@ -1,3 +1,4 @@
+import type {AgentFamilies,AgentTask,AnswerInput} from './finance_agent';
 import type {PrintedSchool} from './offline/student_exports';
 import {namedBlob} from './document_io';
 import {studentImportTemplateCopyPath,contributionRegisterPath,enrollmentRegisterCopyPath,depositsCopyPath,headcountsCopyPath} from './offline/screen_copies';
@@ -1156,3 +1157,8 @@ export async function cashSessionByFee(token:string,id:string):Promise<{items:{c
 export async function unpaidSummary(token:string,currency:'CDF'|'USD'='CDF'):Promise<{currency:string;not_in_order:number;remaining:string}>{const r=await fetch(`${API}/finance/recovery/unpaid-summary?currency=${currency}`,{headers:auth(token)});if(!r.ok)throw new Error(await errorDetail(r,'Impayés indisponibles'));return r.json();}
 // « Je travaille comme… » (propriétaire, 30/11/2026) : la bascule est vérifiée et tracée par le serveur.
 export async function switchActiveRole(token:string,roleId:string|null,previousRoleId:string|null):Promise<{active_role_id:string|null;role:string}>{const r=await fetch(`${API}/access/me/active-role`,{method:'POST',headers:auth(token),body:JSON.stringify({role_id:roleId,previous_role_id:previousRoleId})});if(!r.ok)throw new Error(await errorDetail(r,'Bascule de rôle impossible'));return r.json();}
+
+// Agent finance (owner, 2026-12-23)
+export async function agentToday(token:string):Promise<{as_of:string;tasks:AgentTask[]}>{return json(await fetch(`${API}/finance/agent/today`,{headers:auth(token)}),'Liste du jour indisponible')}
+export async function agentFamilies(token:string):Promise<AgentFamilies>{return json(await fetch(`${API}/finance/agent/families`,{headers:auth(token)}),'Familles à contacter indisponibles')}
+export async function recordFamilyAnswer(token:string,input:AnswerInput,key:string):Promise<{offline_queued?:boolean}>{return json(await fetch(`${API}/finance/agent/contacts`,{method:'POST',headers:{...mutationHeaders(token),'Idempotency-Key':key},body:JSON.stringify(input)}),'Réponse non enregistrée')}

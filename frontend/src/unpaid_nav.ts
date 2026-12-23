@@ -2,7 +2,7 @@
 // Recouvrement s'ouvre directement sur la liste des élèves non en ordre, déjà filtrée (le mois cliqué, ou toutes les périodes échues).
 import {setFinanceTarget} from './finance_nav';
 export const UNPAID_KEY='edusync.recovery.unpaid';
-export type UnpaidRequest={periodOrder?:number|null;currency?:'CDF'|'USD'};
+export type UnpaidRequest={periodOrder?:number|null;currency?:'CDF'|'USD';view?:'families'|'disputes'};
 /** How long the request stays valid. Measured offline on a phone (2026-12-02): the recovery page is mounted twice in a row
  *  (device copy, then offline state); the first mount consumed the request and the second fell back on « Suivi mensuel ».
  *  The request is now read by every mount during a few seconds, then forgotten. */

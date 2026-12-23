@@ -281,6 +281,8 @@ def main() -> None:
             # 2026-12-14: « Code du Centre » de l’Examen d’État, tapé une fois par le titulaire de la 4e.
             ("0147_pedagogy_exam_centre", "0147_pedagogy_exam_centre.sql"),
             ("0148_finance_module_switch", "0148_finance_module_switch.sql"),
+            # 2026-12-23: agent finance — what a family answered when the school contacted it.
+            ("0149_finance_family_contacts", "0149_finance_family_contacts.sql"),
         ]
         # CI only (rbac-contract job): stop after a given migration to snapshot the state BEFORE a later one.
         until = os.environ.get("EDUSYNC_MIGRATE_UNTIL", "").strip()

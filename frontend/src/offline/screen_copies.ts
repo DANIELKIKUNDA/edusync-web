@@ -75,6 +75,9 @@ export function dailyScreens(perms: string[], yearId: string, now = new Date()):
     `/api/v1/finance/recovery/fees${q({year_id: yearId})}`, `/api/v1/finance/recovery/monthly${q({year_id: yearId, currency: 'USD'})}`,
     '/api/v1/finance/recovery/unpaid-summary?currency=CDF',
     `/api/v1/finance/recovery/summary/school${q({year_id: yearId, currency: schoolCurrency()})}`);
+  // 2026-12-23 (agent finance): the day's list and the families to contact, readable without network.
+  if (perms.some(p => p.startsWith('finance.'))) u.push('/api/v1/finance/agent/today');
+  if (has(perms, 'finance.recovery.monthly.read') && has(perms, 'finance.recovery.tab.unpaid')) u.push('/api/v1/finance/agent/families');
   // « Suivi des frais » (2026-12-05, audit Finance sans réseau) : ses quatre lectures n'étaient jamais préparées.
   if (has(perms, 'finance.analysis.by_fee.read')) u.push('/api/v1/settings/classes/selector?capability=finance.analysis.by_fee.read',
     '/api/v1/finance/fees/taxonomy?currency=CDF', '/api/v1/finance/fees/overview?currency=CDF', '/api/v1/finance/fees/students?currency=CDF&limit=200');
