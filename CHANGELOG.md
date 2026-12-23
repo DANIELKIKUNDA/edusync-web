@@ -16,6 +16,13 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.25.33] — 2026-12-23
+
+### Sécurité
+- **pypdf 6.21.4 → 7.2.0** : une faille publiée le 23/12 (CVE-2026-150312) touche la bibliothèque qui assemble les bulletins
+  et lit les PDF ; corrigée en 7.2.0. Rien ne change à l'écran : 355 tests PDF et les parcours réels des bulletins (118/118,
+  39/39) passent avec la nouvelle version.
+
 ## [1.25.32] — 2026-12-22
 
 ### Ajouté
