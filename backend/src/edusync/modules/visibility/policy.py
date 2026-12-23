@@ -15,6 +15,9 @@ from __future__ import annotations
 
 from sqlalchemy import text
 
+from edusync.modules.school_modules.application.service import finance_active
+from edusync.modules.school_modules.domain.catalog import without_finance
+
 AUDIENCES = ("TITULAIRE", "ENSEIGNANT", "DIRECTION_SECTION", "DIRECTEUR_ETUDES", "DIRECTEUR_DISCIPLINE")
 LABELS = {"TITULAIRE": "Titulaire de classe", "ENSEIGNANT": "Enseignant (non titulaire)",
           "DIRECTION_SECTION": "Préfet / direction de section", "DIRECTEUR_ETUDES": "Directeur des études",
@@ -73,7 +76,10 @@ SQL_MONEY_FROM_OTHER_ROLES = """
 
 
 def narrow(conn, school_id, user_id, permissions, scopes=None):
-    """The money capabilities that come only from a public the school set below 4 are taken away (with their scopes)."""
+    """The money capabilities that come only from a public the school set below 4 are taken away (with their scopes).
+    A school without the finance module (owner, 2026-12-23) keeps none of them, whatever the role or the exception."""
+    if not finance_active(conn, school_id):
+        return without_finance(permissions, scopes)
     chosen = chosen_levels(conn, school_id)
     restricted = _restricted_roles(chosen)
     if not restricted or not any(is_money(c) for c in permissions):
@@ -105,6 +111,8 @@ def titular_classes(conn, school_id, membership_id) -> list[str]:
 # ------------------------------------------------------------------------------------------- the « in order » view
 def standing_classes(conn, school_id, user_id, membership_id) -> dict[str, int]:
     """Every class the person may follow, with the level the school opened to him for it (the highest of his publics)."""
+    if not finance_active(conn, school_id):
+        return {}
     lv = levels(conn, school_id)
     out: dict[str, int] = {}
 

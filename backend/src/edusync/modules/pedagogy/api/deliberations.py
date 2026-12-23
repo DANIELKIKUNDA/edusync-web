@@ -27,6 +27,7 @@ from pydantic import BaseModel, Field
 from edusync.adapters.postgres_pedagogy_deliberations import PostgresDeliberationsDesk
 from edusync.bootstrap.dependencies import get_services, require_school_actor
 from edusync.bootstrap.services import AppServices
+from edusync.modules.school_modules.application.service import finance_active
 from edusync.modules.pedagogy.api.proclamations import _direction_of
 from edusync.modules.pedagogy.api.calendar import active_year
 from edusync.modules.pedagogy.api.results import class_data, load_class
@@ -77,7 +78,7 @@ def _context(conn, actor: ActorContext, class_id) -> dict:
     crit, source, rows = _criteria(conn, actor, data["year"]["id"], class_id, level)
     crit = dl.Criteria(crit.deliberate_from, crit.success, crit.light_margin, crit.max_light, repechage_allowed(cls["ref_class_code"] or "", cls["cycle"]),
                        crit.financial_courses)
-    debtors = {str(r[0]) for r in PostgresDeliberationsDesk(conn).debtors({"s": str(actor.school_id), "c": str(class_id), "y": str(data["year"]["id"])})}
+    debtors = {str(r[0]) for r in PostgresDeliberationsDesk(conn).debtors({"s": str(actor.school_id), "c": str(class_id), "y": str(data["year"]["id"])})} if finance_active(conn, actor.school_id) else set()   # no finance module: no financial rule
     section = PostgresDeliberationsDesk(conn).section_code({"c": str(class_id)})
     return {"data": data, "level": level, "level_label": label, "criteria": crit, "source": source, "rows": rows, "section": section,
             "can_apply": bool(cls["is_titular"]) or _direction_of(actor, section), "direction": _direction_of(actor, section), "debtors": debtors}

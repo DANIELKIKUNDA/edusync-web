@@ -16,6 +16,20 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.26.0] — 2026-12-23
+
+### Ajouté
+- **Modules à la carte** : la plateforme choisit, école par école, la **Finance**, la **Pédagogie** ou les deux, à la création
+  de l'école puis dans sa fiche. Un seul interrupteur « Finance » couvre la caisse, les frais, les reçus, le recouvrement et
+  les rapports d'argent. Chaque changement demande un motif et un code, et reste dans l'historique.
+- **École sans Finance** : le serveur retire tous les droits d'argent, quel que soit le rôle. Aucun menu, carte ou bouton
+  d'argent ; l'élève s'inscrit sans frais ; la Vigie, la mise en service et la délibération ne parlent plus d'argent.
+
+### Protégé
+- Toutes les écoles en service gardent la Finance : elle ne se ferme que par un retrait décidé dans la plateforme, jamais par
+  une date dépassée ou un abonnement suspendu. Le retrait n'efface rien : paiements et reçus reviennent à la réactivation.
+- Le dernier module d'une école ne se retire pas. Migration 0148 (deux fonctions, aucune donnée touchée).
+
 ## [1.25.33] — 2026-12-23
 
 ### Sécurité

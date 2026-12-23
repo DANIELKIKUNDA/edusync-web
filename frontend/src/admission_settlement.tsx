@@ -4,6 +4,7 @@
 // that the cashier completes.
 import React from 'react';
 import type {AdmissionPayment, AdmissionPreview} from './api';
+import {hasFinance} from './finance_module';
 import {formatMoney} from './platform/format';
 import {NavGlyph} from './platform/nav_icons';
 import './admission_settlement.css';
@@ -18,6 +19,7 @@ export function totalsText(totals: Record<string, string>): string {
 /** What the primary button says, so the user knows exactly what will happen. */
 export function settlementAction(p: AdmissionPreview | null, n: number): {label: string; kind: 'PAY' | 'DOSSIER' | 'ENROLL' | 'BLOCKED'} {
   const plural = n > 1 ? 's' : '';
+  if (!hasFinance()) return {label: `Valider ${n} inscription${plural}`, kind: 'ENROLL'};   // no finance module: no money at the enrollment
   // A required fee not configured for a class (owner report 2026-11-08): nothing can be enrolled until it is configured
   // or waived; someone who cannot collect may still keep the dossier « en attente ».
   if (p?.conditions.blocked && p.can_collect) return {label: 'Conditions à configurer', kind: 'BLOCKED'};
@@ -31,7 +33,7 @@ export function AdmissionSettlement({preview, loading, error, waivers, onWaiver,
   payment: AdmissionPayment; onPayment: (p: AdmissionPayment) => void; dossierMode?: boolean; approved?: Record<number, string>; onApprove?: (index: number, reason: string) => void}) {
   if (loading && !preview) return <div className="as-box as-loading" role="status"><span className="as-spin" aria-hidden="true"/>Calcul des conditions d’inscription…</div>;
   if (error) return <div className="error" role="alert">{error}</div>;
-  if (!preview) return null;
+  if (!preview || !hasFinance()) return null;
   const c = preview.conditions;
   const canWaive = preview.can_waive; const canRequest = !canWaive && (dossierMode || !preview.can_collect);
   const anyConfigured = c.children.some(x => x.configured);

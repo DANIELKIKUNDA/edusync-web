@@ -38,6 +38,7 @@ from edusync.shared.application.context import ActorContext
 from edusync.shared.application.idempotency import IdempotentExecutor
 from edusync.shared.domain.concurrency import IdempotencyConflict, IdempotencyInProgress
 from edusync.modules.school_modules.api.guard import school_module_codes
+from edusync.modules.school_modules.application.service import finance_active
 
 router = APIRouter(tags=["Accès & rôles de l'école"])
 MANAGER_CAPABILITY = "access.roles.manage"
@@ -1095,6 +1096,7 @@ def access_me(actor: ActorContext = Depends(require_school_actor), services: App
         lifecycle = {r[0]: r[1] for r in PostgresAccessAdminDesk(conn).capability_lifecycles()}
         civility = PostgresAccessAdminDesk(conn).member_civility({"m": str(actor.membership_id), "s": str(actor.school_id)})
         labels = _section_labels(conn, actor.school_id)
+        finance = finance_active(conn, actor.school_id)
     titles = [_titled(r["code"], r["kind"], r["label"], civility, r["scopes"] if isinstance(r["scopes"], list) else [], labels) for r in roles]
     caps = set(actor.permissions)
     scoped = sorted({(c, t, v) for c, t, v in actor.capability_scopes if t != "SCHOOL" and lifecycle.get(c) == "ACTIVE"})
@@ -1113,7 +1115,9 @@ def access_me(actor: ActorContext = Depends(require_school_actor), services: App
             "scoped": [{"capability": c, "type": t, "value": v} for c, t, v in scoped],
             "navigation": navigation, "widgets": projection.widgets(caps, {c for c, t, _ in actor.capability_scopes if t == "SCHOOL"}), "actions": projection.actions(caps),
             # V2 lot 0: modules of the school (the V2 menus appear only with « ACADEMIC »; the server refuses anyway)
-            "modules": modules}
+            "modules": modules,
+            # modules à la carte (2026-12-23): without the finance no screen speaks of fees
+            "finance_module": finance}
 
 
 @router.get("/dashboard")

@@ -87,7 +87,7 @@ class ReadinessSnapshot:
 def compute_readiness(*, school_id: UUID, has_identity: bool, active_years: int,
                       enabled_sections: int, enabled_classes: int, active_fee_types: int,
                       active_tariffs: int, internal_notifications_enabled: bool,
-                      external_sms_enabled: bool) -> ReadinessSnapshot:
+                      external_sms_enabled: bool, finance: bool = True) -> ReadinessSnapshot:
     """Progressive readiness. Never returns a global product lock."""
     items = (
         ReadinessItem("IDENTITY", "Identité de l'école", "READY" if has_identity else "TO_COMPLETE",
@@ -110,6 +110,8 @@ def compute_readiness(*, school_id: UUID, has_identity: bool, active_years: int,
                       "Canal SMS activé." if external_sms_enabled else "Désactivé tant qu'aucun fournisseur SMS n'est configuré.",
                       ("SEND_SMS",)),
     )
+    if not finance:                                       # modules à la carte: no fee to configure without the finance
+        items = tuple(i for i in items if i.code not in ("FEE_TYPES", "TARIFFS"))
     return ReadinessSnapshot(school_id=school_id, items=items)
 
 

@@ -1,4 +1,5 @@
 import {explainHttpError} from './platform/errors';
+import {hasFinance} from './finance_module';
 // N3-F — staff children finance copied from the Desktop golden master (app/db/staff_finance.py): finance mode, open
 // charges, payroll deduction confirmed as a NON-CASH settlement (no payment, no receipt, no cash operation), cancellation
 // with a reason. Superior authority: GESTIONNAIRE (owner decision 2026-10-15).
@@ -40,6 +41,9 @@ export function StaffChildrenFinance({token, staffId, can}: {token: string; staf
   }
   if (!items) return error ? <div className="error" role="alert">{error}</div> : null;
   if (!items.length) return <div className="personEmpty"><b>Aucun enfant lié</b><small>Le lien doit rester explicite ; il n’est jamais déduit d’un nom de responsable.</small></div>;
+  // Without the finance module: who the children are, and nothing about money.
+  if (!hasFinance()) return <div className="staffChildren">{items.map(c => <article key={c.link_id} className="sc-card"><div className="sc-head"><div>
+    <b>{[c.last_name, c.middle_name, c.first_name].filter(Boolean).join(' ')}</b><small>{c.matricule}</small></div></div></article>)}</div>;
   return <div className="staffChildren">
     {error && <div className="error" role="alert">{error}</div>}
     {items.map(c => { const payroll = c.finance_mode === 'PAYROLL_DEDUCTION'; return <article key={c.link_id} className="sc-card">

@@ -5,6 +5,7 @@ import {contributionRegisterPath} from './offline/screen_copies';
 // (product_sales_report) and the read-only enrollment-date check (preview_enrollment_date_repair).
 import React, {useEffect, useState} from 'react';
 import {friendlyError} from './platform/errors';
+import {hasFinance} from './finance_module';
 import {formatMoney} from './platform/format';
 import {DateInput} from './platform/date_input';
 import {NavGlyph} from './platform/nav_icons';
@@ -72,7 +73,7 @@ export function FamilyInsights({token, onMetricChange}: {token: string; onMetric
     {key: 'LARGE_ELIGIBLE', icon: 'users', value: ov.large_eligible ?? 0, label: 'Familles nombreuses', hint: `${ov.large_family_min_children ?? 5} enfants inscrits ou plus`},
     {key: 'BENEFICIARIES', icon: 'star', value: ov.beneficiaries ?? 0, label: 'Bénéficiaires d’avantages', hint: 'Gratuités et remises accordées'},
     {key: 'STAFF_CHILDREN', icon: 'school', value: ov.staff_children ?? 0, label: 'Enfants du personnel', hint: 'Enfants rattachés à un agent'},
-  ] : [];
+  ].filter(c => hasFinance() || c.key !== 'BENEFICIARIES') as {key: FamilyMetric | 'ALL'; icon: 'users' | 'star' | 'school' | 'home'; value: number; label: string; hint: string}[] : [];
   const checks = diag ? [
     {n: diag.without_responsible ?? 0, ok: 'Chaque famille a un responsable', ko: (n: number) => `${plural(n, 'famille', 'familles')} sans responsable`},
     {n: diag.multiple_primary ?? 0, ok: 'Un seul responsable principal par famille', ko: (n: number) => `${plural(n, 'famille', 'familles')} avec plusieurs responsables principaux`},

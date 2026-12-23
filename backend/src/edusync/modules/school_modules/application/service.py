@@ -10,7 +10,9 @@ from uuid import UUID
 
 
 from edusync.adapters.postgres_school_modules import PostgresSchoolModulesDesk
-from edusync.modules.school_modules.domain.catalog import V1_MODULES, V1_REASON_AT_CREATION
+from edusync.modules.school_modules.domain.catalog import (
+    ModuleRuleError, NOT_TAKEN_REASON, V1_MODULES, V1_REASON_AT_CREATION, bundle, modules_at_creation,
+)
 
 
 def active_codes(conn, school_id: UUID) -> set[str]:
@@ -29,6 +31,20 @@ def catalogue(conn) -> dict[str, dict]:
         deps = r["dependencies"]
         out[r["code"]] = {**dict(r), "dependencies": deps if isinstance(deps, list) else json.loads(deps or "[]")}
     return out
+
+
+def finance_active(conn, school_id: UUID) -> bool:
+    return PostgresSchoolModulesDesk(conn).finance_active(school_id)
+
+
+def give_modules_at_creation(conn, school_id: UUID, *, finance: bool = True, pedagogy: bool = False) -> None:
+    """A new school: the socle, then what it took (Finance, Pédagogie or both). What it did not take is recorded too."""
+    given, not_taken = modules_at_creation(finance=finance, pedagogy=pedagogy)
+    desk = PostgresSchoolModulesDesk(conn)
+    for code in given:
+        desk.insert_saas_entitlements({"s": str(school_id), "m": code, "r": V1_REASON_AT_CREATION if code in V1_MODULES else "Module choisi à la création de l’école"})
+    for code in not_taken:
+        desk.record_not_taken(school_id, code, NOT_TAKEN_REASON)
 
 
 def grant_v1_modules(conn, school_id: UUID, *, reason: str = V1_REASON_AT_CREATION) -> int:
@@ -62,6 +78,8 @@ def school_modules(conn, school_id: UUID) -> list[dict]:
 
 def activate(conn, school_id: UUID, code: str, reason: str) -> dict:
     row = PostgresSchoolModulesDesk(conn).insert_saas_entitlements_2({"s": str(school_id), "m": code, "r": reason})
+    for other in bundle(code)[1:]:                       # the finance brings back its recovery and its reports
+        PostgresSchoolModulesDesk(conn).insert_saas_entitlements({"s": str(school_id), "m": other, "r": reason})
     return {k: (v.isoformat() if hasattr(v, "isoformat") else str(v) if isinstance(v, UUID) else v) for k, v in dict(row).items()}
 
 
@@ -69,4 +87,8 @@ def withdraw(conn, school_id: UUID, code: str, reason: str) -> dict:
     row = PostgresSchoolModulesDesk(conn).update_saas_entitlements({"s": str(school_id), "m": code, "r": reason})
     if row is None:
         raise LookupError("Module non actif")
+    if row["subscription_id"] is not None:                # raised inside the transaction: nothing is changed
+        raise ModuleRuleError("Ce module vient de l’abonnement de l’école : modifiez l’abonnement.")
+    for other in bundle(code)[1:]:
+        PostgresSchoolModulesDesk(conn).update_saas_entitlements({"s": str(school_id), "m": other, "r": reason})
     return {k: (v.isoformat() if hasattr(v, "isoformat") else str(v) if isinstance(v, UUID) else v) for k, v in dict(row).items()}

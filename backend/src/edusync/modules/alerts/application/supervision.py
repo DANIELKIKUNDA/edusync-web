@@ -16,6 +16,7 @@ from uuid import UUID
 
 from edusync.adapters.postgres_alert_supervision import PostgresAlertSupervisionDesk
 from edusync.modules.alerts.application.school_alerts import capability_alert
+from edusync.modules.school_modules.application.service import finance_active
 
 log = logging.getLogger("edusync.supervision")
 LOCK_KEY = 7_202_611_009
@@ -37,6 +38,13 @@ class Finding:
     metric: dict
     scope_type: str | None = None
     scope_value: str | None = None
+
+
+MONEY_RULES = frozenset({"ENROLLMENTS_WITHOUT_CHARGES"})
+
+
+def _is_money(finding: Finding) -> bool:
+    return finding.domain in ("FINANCE", "CASH") or finding.rule in MONEY_RULES
 
 
 def measure(conn, school_id: UUID) -> list[Finding]:
@@ -117,6 +125,8 @@ def measure(conn, school_id: UUID) -> list[Finding]:
 def evaluate_school(conn, school_id: UUID, *, services=None, now: datetime | None = None) -> dict:
     now = now or datetime.now(timezone.utc)
     findings = measure(conn, school_id)
+    if not finance_active(conn, school_id):              # no money alert in a school without the finance module
+        findings = [f for f in findings if not _is_money(f)]
     keys = {(f.rule, f.fingerprint) for f in findings}
     opened = notified = resolved = 0
     existing = {(r["rule_code"], r["fingerprint"]): dict(r) for r in PostgresAlertSupervisionDesk(conn).select_supervision_incidents({"s": str(school_id)})}

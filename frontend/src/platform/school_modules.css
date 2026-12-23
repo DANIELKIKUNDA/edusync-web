@@ -23,3 +23,12 @@
   .sm-sold li{grid-template-columns:36px minmax(0,1fr) auto;grid-template-areas:"icon main act";align-items:center}
   .sm-action{justify-content:flex-end}
 }
+.sm-hint{color:var(--es-muted);font-size:12.5px;line-height:1.35}
+/* choice at the creation of a school */
+.sm-choice{display:grid;gap:8px}
+.sm-choice label{display:grid;grid-template-columns:22px minmax(0,1fr);gap:10px;align-items:center;min-height:56px;padding:10px 12px;border:1px solid var(--es-line);border-radius:12px;background:var(--es-surface);cursor:pointer}
+.sm-choice label:has(input:checked){border-color:var(--es-ok);background:var(--es-ok-soft)}
+.sm-choice input{width:20px;height:20px;margin:0}
+.sm-choice b{display:block;color:var(--es-ink);font-size:14.5px}
+.sm-choice small{color:var(--es-muted);font-size:12.5px;line-height:1.35}
+@media (min-width:640px){.sm-choice{grid-template-columns:1fr 1fr}}
