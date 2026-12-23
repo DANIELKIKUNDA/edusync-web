@@ -77,6 +77,8 @@ def run(A: dict, B: dict) -> None:
     check("5 autres familles + la famille MOIS, la plus en retard d’abord", len(d["call"]) == 6 and d["call"][0]["family_id"] == fam("LONG"), [(f["family_name"], f["months_late"]) for f in d["call"]])
     mois = next(f for f in d["call"] if f["family_id"] == fam("MOIS"))
     check("deux enfants sur une seule ligne, 40 000 FC", len(mois["children"]) == 2 and float(mois["amounts"][0]["remaining"]) == 40000, mois)
+    letter = mois["message"]["letter"]
+    check("le message porte le nom de l’école, les deux enfants et le total", letter.startswith(f"ÉCOLE A {RUN}") and letter.count("•") == 2 and "Total : 40 000 FC" in letter and "La Direction" in letter, letter)
     total = c.get("/api/v1/finance/recovery/direction-report?currency=CDF").json()["total"]["remaining"]
     check("même total que « Qui n’a pas payé ? »", sum(float(a["remaining"]) for f in d["call"] for a in f["amounts"]) == float(total), total)
 
@@ -129,7 +131,7 @@ def run(A: dict, B: dict) -> None:
     check("une autre école ne voit et ne note rien", not any(lists(other)[k2] for k2 in ("call", "waiting", "tried", "dispute")) and post(promise, other).status_code == 404)
     for role in ("PROMOTEUR", "RESPONSABLE_FINANCE"):
         boss = actor_for(role, A["id"])
-        check(f"{role} : lit la liste, ne note pas", (x := as_(boss).get(BASE + "/families")).status_code == 200 and not x.json()["may_record"] and post(promise, boss).status_code == 403, x.text[:120])
+        check(f"{role} : lit la liste, ne note pas", (x := as_(boss).get(BASE + "/families")).status_code == 200 and not x.json()["may_record"] and "message" not in x.text and post(promise, boss).status_code == 403, x.text[:120])
     plain = actor_for("INTENDANT", A["id"])
     check("INTENDANT : liste refusée (403), rien pour lui aujourd’hui dans la finance", as_(plain).get(BASE + "/families").status_code == 403
           and not {t["code"] for t in as_(plain).get(BASE + "/today").json()["tasks"]} & {"FAMILIES", "DISPUTES", "MY_DESK_LATE", "CLASSES"})

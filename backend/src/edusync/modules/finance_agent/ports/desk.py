@@ -6,10 +6,12 @@ from typing import Any, Mapping, Protocol
 from uuid import UUID
 
 from edusync.modules.finance_agent.domain.families import Answer, Plan
+from edusync.modules.finance_agent.domain.letter import School
 
 
 class AgentFacts(Protocol):
     def year(self) -> dict[str, Any] | None: ...
+    def school(self) -> School: ...
     def fees_due(self, year_id: UUID, today: date) -> list[dict[str, Any]]:
         """Fees already due, paid or not, of the pupils this person may see (same rows as « Qui n'a pas payé ? »)."""
 

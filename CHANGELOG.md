@@ -16,6 +16,15 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.28.0] — 2026-12-23
+
+### Ajouté
+- **Le message à la famille est déjà écrit** (« Écrire », dans « Familles à contacter ») : une lettre de l'école, avec son nom en
+  tête, la date, l'objet, chaque enfant avec ses mois et son montant, le total et la signature de la Direction. Une forme
+  courte existe pour le SMS. Le texte change si la famille n'a pas tenu sa promesse ou si elle conteste.
+- La personne relit, corrige si besoin, puis envoie elle-même depuis WhatsApp ou ses SMS. EduSync n'envoie rien seul. Qui
+  lit la liste sans pouvoir noter de réponse (promoteur, responsable finance) n'a pas ce bouton.
+
 ## [1.27.0] — 2026-12-23
 
 ### Ajouté

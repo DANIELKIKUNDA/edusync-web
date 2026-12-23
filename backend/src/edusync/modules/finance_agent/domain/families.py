@@ -116,8 +116,11 @@ def sort_out(rows: Iterable[Mapping[str, Any]], *, answers: Mapping[str, Answer]
             f["months"][r["period_order"]] = r["period_label"]
         else:
             f["others"].add(r["fee_label"])
-        f["children"].setdefault(pupil, {"student_id": str(r["student_id"]), "name": r["student_name"], "class_label": r["class_label"],
-                                         "plan_broken": pupil in plans and pupil not in followed})
+        child = f["children"].setdefault(pupil, {"student_id": str(r["student_id"]), "name": r["student_name"], "class_label": r["class_label"],
+                                                 "plan_broken": pupil in plans and pupil not in followed, "owes": {}, "amounts": defaultdict(lambda: ZERO)})
+        child["amounts"][r["currency"]] += left
+        monthly = r["periodicity"] == "MONTHLY" and r.get("period_order") is not None
+        child["owes"][(0, r["period_order"], "") if monthly else (1, 0, r["fee_label"])] = r["period_label"].lower() if monthly else r["fee_label"]
     out: dict[str, list[dict[str, Any]]] = {"call": [], "waiting": [], "tried": [], "dispute": []}
     for key, f in families.items():
         paid, answer = came.get(key), answers.get(key)
@@ -135,7 +138,9 @@ def sort_out(rows: Iterable[Mapping[str, Any]], *, answers: Mapping[str, Answer]
                            "contact_phone": row.get("contact_phone") or "", "months_late": len(months), "promise_broken": broken, "reasons": reasons,
                            "amounts": [{"currency": c, "remaining": str(f["amounts"][c])} for c in sorted(f["amounts"])],
                            "last_paid_on": paid.isoformat() if paid else None,
-                           "children": sorted(({k: v for k, v in c.items() if k != "plan_broken"} for c in f["children"].values()), key=lambda c: c["name"].upper()),
+                           "children": sorted(({"student_id": c["student_id"], "name": c["name"], "class_label": c["class_label"], "owes": [c["owes"][k] for k in sorted(c["owes"])],
+                                                "amounts": [{"currency": k, "remaining": str(c["amounts"][k])} for k in sorted(c["amounts"])]} for c in f["children"].values()),
+                                              key=lambda c: c["name"].upper()),
                            "answer": answer and {"outcome": answer.outcome, "answered_on": answer.answered_on.isoformat(), "note": answer.note, "by": answer.by,
                                                  "promised_on": answer.promised_on.isoformat() if answer.promised_on else None}})
     amount = lambda f, c: next((Decimal(a["remaining"]) for a in f["amounts"] if a["currency"] == c), ZERO)   # noqa: E731

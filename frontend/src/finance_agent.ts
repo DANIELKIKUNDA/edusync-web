@@ -3,6 +3,7 @@ export type Outcome = 'PROMISE' | 'UNREACHABLE' | 'DISPUTE';
 export type AgentTask = {code: string; tone: 'bad' | 'warn' | 'info'; title: string; text: string; action: string; target: 'cash' | 'receipts' | 'families' | 'disputes' | 'unpaid'};
 export type AgentFamily = {family_id: string; family_name: string; contact_name: string; contact_phone: string; months_late: number; promise_broken: boolean;
   reasons: string[]; amounts: {currency: string; remaining: string}[]; last_paid_on: string | null; children: {student_id: string; name: string; class_label: string}[];
+  message?: {letter: string; sms: string} | null;      // written by the server, only for whoever may contact the families
   answer: {outcome: Outcome; answered_on: string; promised_on: string | null; note: string | null; by: string | null} | null; unsent?: boolean};
 export type AgentList = 'call' | 'waiting' | 'tried' | 'dispute';
 export type AgentFamilies = {as_of: string; may_record: boolean} & Record<AgentList, AgentFamily[]>;
@@ -34,7 +35,9 @@ export function withUnsent(data: AgentFamilies, unsent: AnswerInput[]): AgentFam
     const said = a.outcome === 'PROMISE' ? `A promis de payer le ${shortDay(a.promised_on ?? data.as_of)}` : a.outcome === 'UNREACHABLE' ? 'Injoignable aujourd’hui : à rappeler demain' : `Conteste : ${a.note ?? ''}`;
     // the sentence about the previous answer is replaced, what is owed stays
     const owed = family.reasons.filter(r => /^(\d+ mois en retard|Non réglé|Plan de paiement)/.test(r));
-    out[a.outcome === 'PROMISE' ? 'waiting' : a.outcome === 'UNREACHABLE' ? 'tried' : 'dispute'].unshift({...family, unsent: true, promise_broken: false, reasons: [said, ...owed],
+    out[a.outcome === 'PROMISE' ? 'waiting' : a.outcome === 'UNREACHABLE' ? 'tried' : 'dispute'].unshift({...family, unsent: true, promise_broken: false,
+      // the letter no longer says the truth once the family promised or disputes: it waits for the server's new one
+      message: a.outcome === 'UNREACHABLE' ? family.message : null, reasons: [said, ...owed],
       answer: {outcome: a.outcome, answered_on: data.as_of, promised_on: a.promised_on, note: a.note, by: null}});
   }
   return out;
