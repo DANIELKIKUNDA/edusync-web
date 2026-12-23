@@ -16,6 +16,13 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.26.1] — 2026-12-23
+
+### Sécurité
+- **Vite 8.3.7** (8.3.4 avant) : ferme la faille critique GHSA-p4f5-76q4-ffq7. Elle ne touche que le serveur de
+  développement ouvert sur le réseau ; les écoles reçoivent des fichiers déjà fabriqués et n'étaient pas exposées.
+- **parse5 8.1.1** (8.0.1 avant), outil des tests d'écran seulement : ferme la faille GHSA-wp8c-jm64-5g84.
+
 ## [1.26.0] — 2026-12-23
 
 ### Ajouté
