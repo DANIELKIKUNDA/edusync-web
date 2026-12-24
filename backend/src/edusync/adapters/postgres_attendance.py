@@ -108,7 +108,21 @@ class PostgresRegister:
             if end is None and r["gone"]:                                       # gone, but the stay was never closed
                 end, why = r["left_on"] or start, r["left_how"] or ""
             people.setdefault(str(r["student_id"]), (r["name"], r["gender"], []))[2].append(Stay(start, end, why))
-        return [Pupil(i, name, gender, tuple(stays)) for i, (name, gender, stays) in people.items()]
+        elsewhere: dict[str, list[Stay]] = {}
+        for r in self._run("""SELECT a.student_id,a.effective_until,
+              CASE WHEN a.effective_from=(SELECT min(x.effective_from) FROM class_assignments x WHERE x.enrollment_id=e.id) THEN least(a.effective_from,e.enrolled_on) ELSE a.effective_from END AS since
+            FROM class_assignments a JOIN enrollments e ON e.id=a.enrollment_id
+            WHERE a.school_id=:s AND e.academic_year_id=:y AND e.status IN ('VALIDATED','COMPLETED') AND a.class_id<>:c AND a.student_id=ANY(CAST(:p AS uuid[]))""",
+                           y=self.year()["id"], c=str(class_id), p=list(people)).mappings():
+            elsewhere.setdefault(str(r["student_id"]), []).append(Stay(r["since"], r["effective_until"]))
+        return [Pupil(i, name, gender, tuple(stays), tuple(elsewhere.get(i, ()))) for i, (name, gender, stays) in people.items()]
+
+    def marks_of(self, student_ids) -> list[dict]:
+        if not student_ids:
+            return []
+        return [{**r, "class_id": str(r["class_id"]), "student_id": str(r["student_id"])} for r in self._run(
+            """SELECT r.class_id,m.student_id,r.day,r.moment,m.status FROM attendance_marks m JOIN attendance_rolls r ON r.id=m.roll_id
+               WHERE r.school_id=:s AND r.academic_year_id=:y AND m.student_id=ANY(CAST(:p AS uuid[]))""", y=self.year()["id"], p=student_ids).mappings()]
 
     # --- justified absences, replacement of the titular ---------------------------------------------------------------
     def excuses(self, since, until, student_ids) -> list[dict]:

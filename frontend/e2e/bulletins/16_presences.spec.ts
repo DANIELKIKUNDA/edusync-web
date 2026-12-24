@@ -143,6 +143,7 @@ test('présences — jours d\'école, appel avec et sans internet, correction, a
     if (dayOfMonth > 9) await expect(office.locator('.at-table')).toContainText(/AMANI[\s\S]*Abandon le/);        // left this month: his line says so
     else await expect(office.locator('.at-table')).not.toContainText('AMANI');                                    // left last month: gone from the register
     if (dayOfMonth > 14) await expect(office.locator('.at-table')).toContainText(/BANGISHA ROBOT Alice\s*arrivée :/);
+    if (dayOfMonth > 14) await expect(office.locator('.at-table')).toContainText(/BANMBUYU ROBOT Alice\s*autre classe jusqu’au/);
     await phoneQuality(office, 'Registre du mois'); await shot(office, '9-registre');
   });
   await test.step('l\'accueil dit où en est l\'appel', async () => {

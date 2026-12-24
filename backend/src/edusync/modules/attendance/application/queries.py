@@ -11,7 +11,7 @@ from edusync.modules.attendance.application.rights import CONFIGURE, READ, Membe
 from edusync.modules.attendance.domain.absence import reason_text
 from edusync.modules.attendance.domain.averages import Tally, together
 from edusync.modules.attendance.domain.roll import ABSENT, LATE, PRESENT, TITULAR_DAYS_BACK
-from edusync.modules.attendance.domain.roster import Pupil, month_tally
+from edusync.modules.attendance.domain.roster import Pupil, counted_marks, month_tally
 from edusync.modules.attendance.domain.school_days import MAY_CALL_TWICE, SchoolDays
 from edusync.modules.attendance.ports.register import ClassRoom, Register
 
@@ -109,6 +109,7 @@ class AttendanceQueries:
         for m in self.register.marks([x["id"] for x in rolls]):
             cells[m["student_id"]][m["roll_id"]] = m["status"]
         excuses = self._excuses(first, last, list(cells))
+        movers = self._movers(r.id, members)
         lines, before = [], 0
         for p in members:
             line = p.line(first, last)
@@ -117,13 +118,17 @@ class AttendanceQueries:
             marks = [_shown(cells[p.student_id].get(x["id"]) if line.left is None or x["day"] < line.left else None,
                             (p.student_id, x["day"].isoformat()) in excuses) for x in rolls]
             present, late = sum(1 for m in marks if m in (PRESENT, LATE)), marks.count(LATE)
-            if line.counted and line.arrived:
+            if line.counted and p.student_id in movers:
+                counted = counted_marks(p, [(x["day"], x["moment"]) for x in rolls], *movers[p.student_id])
+                present, late = len(counted) - counted.count(ABSENT), counted.count(LATE)
+            elif line.counted and line.arrived:
                 before += sum(1 for x in rolls if x["day"] < line.arrived)
             lines.append({"student_id": p.student_id, "name": p.name, "marks": marks, "arrived": _iso(line.arrived),
+                          "from_class": bool(line.arrived) and any(s.end == line.arrived for s in p.elsewhere),
                           "left": {"day": line.left.isoformat(), "why": line.why} if line.left else None,
                           **(month_tally(len(rolls), [(present, late)]) if line.counted else Tally()).figures()})
         current, since_start, so_far, rows = f"{year:04d}-{month:02d}", Tally(), Tally(), []
-        for k, tally in self._months(members, calls):
+        for k, tally in self._months(members, calls, movers):
             so_far = so_far.plus(tally)
             rows.append({"month": k, **tally.figures(), "since_start": so_far.figures()})
             if k <= current:
@@ -136,17 +141,28 @@ class AttendanceQueries:
                 "twice": len(days.moments(r.section_code)) > 1, "missing_calls": max(0, len(open_days) * len(days.moments(r.section_code)) - len(rolls)),
                 "months": rows, "year": so_far.figures()}
 
-    def _months(self, members: list[Pupil], calls: list[dict]) -> list[tuple[str, Tally]]:
+    def _movers(self, class_id: str, members: list[Pupil]) -> dict[str, tuple[dict, dict]]:
+        """The marks of the pupils who changed class: those of this class, and those of the others."""
+        out: dict[str, tuple[dict, dict]] = {p.student_id: ({}, {}) for p in members if p.elsewhere}
+        for m in self.register.marks_of(list(out)):
+            out[m["student_id"]][0 if m["class_id"] == class_id else 1][(m["day"], m["moment"])] = m["status"]
+        return out
+
+    def _months(self, members: list[Pupil], calls: list[dict], movers: dict[str, tuple[dict, dict]]) -> list[tuple[str, Tally]]:
         """Each month on its own list of pupils."""
-        per_month: dict[str, int] = defaultdict(int)
+        per_month: dict[str, list] = defaultdict(list)
         for x in calls:
-            per_month[x["day"].strftime("%Y-%m")] += 1
+            per_month[x["day"].strftime("%Y-%m")].append((x["day"], x["moment"]))
         seen = {(m["month"], m["student_id"]): (m["present"], m["late"]) for m in self.register.presences([x["id"] for x in calls])}
+        for p in (p for p in members if p.student_id in movers):
+            for k, of_month in per_month.items():
+                counted = counted_marks(p, of_month, *movers[p.student_id])
+                seen[(k, p.student_id)] = (len(counted) - counted.count(ABSENT), counted.count(LATE))
         out = []
         for k in sorted(per_month):
             first, last = _month_of(date(int(k[:4]), int(k[5:]), 1))
             counted = [p for p in members if (line := p.line(first, last)) and line.counted]
-            out.append((k, month_tally(per_month[k], (seen.get((k, p.student_id), (0, 0)) for p in counted))))
+            out.append((k, month_tally(len(per_month[k]), (seen.get((k, p.student_id), (0, 0)) for p in counted))))
         return out
 
     def settings(self) -> dict[str, Any]:

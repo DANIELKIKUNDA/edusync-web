@@ -133,6 +133,25 @@ def run(A: dict, B: dict) -> None:
     earlier = sum(1 for c in now["columns"] if c["day"] < d1.isoformat())
     check("arrivé dans le mois : jours d’avant vides dans le registre, absents dans le calcul", line["marks"] == [None] * len(now["columns"]) and line["absent"] == len(now["columns"])
           and (line["arrived"] == d1.isoformat() or d1.day == 1) and now["before_arrival"] == earlier, line)
+    # a second class of the same section: one pupil moves there on d1, by the screen of the school
+    other = str(uuid.uuid4())
+    sql("""INSERT INTO school_classes SELECT (jsonb_populate_record(c,jsonb_build_object('id',CAST(:n AS text),'code','AUTRE-1','label','Autre classe','reference_code',NULL))).* FROM school_classes c WHERE c.id=:c""", n=other, c=str(sec))
+    sql("""INSERT INTO class_assignments(school_id,student_id,enrollment_id,class_id,effective_from,reason)
+           SELECT school_id,student_id,id,class_id,enrolled_on,'ENROLLMENT' FROM enrollments WHERE student_id=:i""", i=P[2])
+    seen_before = next(p for p in as_(teacher).get(f"{BASE}/register/{sec}?month={d1:%Y-%m}").json()["pupils"] if p["student_id"] == P[2])
+    for c in now["columns"]:                                                    # the new class had its calls the same days
+        sql("INSERT INTO attendance_rolls(school_id,academic_year_id,class_id,day,moment,taken_by,taken_at) VALUES(:s,:y,:c,:d,:m,:u,now())",
+            s=A["id"], y=A["year"], c=other, d=c["day"], m=c["moment"], u=str(teacher.user_id))
+    mover = actor_for("ADMIN_SYSTEME_ECOLE", A["id"], extra={"students.class.change"})
+    r = as_(mover).post(f"/api/v1/schooling/students/{P[2]}/class-change", headers=key(), json={"class_id": other, "effective_date": d1.isoformat(), "reason": "Change d’option"})
+    check("un changement de classe est déclaré par l’écran de l’école", r.status_code == 200, r.text[:300])
+    old = as_(head).get(f"{BASE}/register/{sec}?month={d1:%Y-%m}").json(); line = next(p for p in old["pupils"] if p["student_id"] == P[2])
+    check("ancienne classe : ses pointages restent, il n’est plus compté", line["left"] == {"day": d1.isoformat(), "why": "Changé de classe"}
+          and all(x == y for x, y, c in zip(line["marks"], seen_before["marks"], old["columns"]) if c["day"] < d1.isoformat()) and line["called"] == 0, line)
+    new = as_(head).get(f"{BASE}/register/{other}?month={d1:%Y-%m}").json(); line = next(p for p in new["pupils"] if p["student_id"] == P[2])
+    check("nouvelle classe : compté tout le mois avec ce que l’ancienne avait noté", (line["present"], line["absent"]) == (seen_before["present"], seen_before["absent"])
+          and new["before_arrival"] == 0 and line["marks"] == [None] * len(new["columns"]) and new["figures"]["present"] == line["present"], (line, seen_before))
+    now = as_(head).get(f"{BASE}/register/{sec}?month={d1:%Y-%m}").json()
     check("le total des présences de chaque élève égale la formule", sum(p["present"] for p in now["pupils"]) == now["figures"]["present"], now["figures"])
     check("il reste lisible dans l’appel de ce jour-là", any(x.get("left") for x in as_(teacher).get(f"{BASE}/class/{sec}?day={d1}").json()["pupils"]))
     as_(head).post(BASE + "/settings/days-off", json={"label": "Journée fermée", "starts_on": d1.isoformat(), "ends_on": d1.isoformat()})
@@ -152,8 +171,8 @@ def run(A: dict, B: dict) -> None:
     check("la direction lit le motif au jour de l’absence", who["justified"] == {d2.isoformat(): "Maladie (billet du médecin)"}, who)
     row = next(p for p in as_(teacher).get(f"{BASE}/register/{sec}?month={d2:%Y-%m}").json()["pupils"] if p["student_id"] == P[1])
     check("le registre montre l’absence justifiée ; elle reste une absence", "JUSTIFIED" in row["marks"] and row["absent"] == 1, row)
-    check("le directeur de discipline justifie aussi ; le promoteur non", excuse(director, P[2], d1, d1, "FAMILY").status_code == 201 and excuse(boss, P[2], d1, d1).status_code == 403)
-    check("un autre motif doit être écrit", excuse(teacher, P[2], d1, d1, "OTHER").status_code == 422)
+    check("le directeur de discipline justifie aussi ; le promoteur non", excuse(director, P[0], d1, d1, "FAMILY").status_code == 201 and excuse(boss, P[0], d1, d1).status_code == 403)
+    check("un autre motif doit être écrit", excuse(teacher, P[0], d1, d1, "OTHER").status_code == 422)
     gone = as_(teacher).post(f"{BASE}/excuses/{r[0].json()['id']}/withdraw", json={"class_id": str(sec), "student_id": P[1]})
     check("une justification notée par erreur se retire", gone.status_code == 200 and P[1] not in as_(teacher).get(f"{BASE}/class/{sec}?day={d2}").json()["excused"], gone.text[:200])
 

@@ -189,6 +189,13 @@ def school_that_calls_the_roll(c) -> dict:
             sql(c, """INSERT INTO students(id,school_id,family_id,matricule,last_name,middle_name,first_name,gender,birth_date,birth_place)
                       VALUES(:i,:s,:f,:m,:l,'ROBOT',:fn,'F','2014-03-12','Lubumbashi')""", i=pid, s=sid, f=fam, m=f"R-{ref}-{n}", l=name, fn="Alice")
             sql(c, "INSERT INTO enrollments(id,school_id,student_id,academic_year_id,class_id,status,enrolled_on) VALUES(:i,:s,:st,:y,:c,'VALIDATED',CASE WHEN :late THEN CURRENT_DATE-10 ELSE DATE '2026-09-01' END)", i=uuid.uuid4(), s=sid, st=pid, y=yid, c=cls, late=name == "BANGISHA")
+            if label == "2e B":
+                before = cls
+            if name == "BANMBUYU":                                         # was in another class until 12 days ago
+                sql(c, """INSERT INTO class_assignments(school_id,student_id,enrollment_id,class_id,effective_from,effective_until,reason)
+                          SELECT school_id,student_id,id,:b,enrolled_on,CURRENT_DATE-12,'CLASS_CHANGE: Robot' FROM enrollments WHERE student_id=:p""", b=before, p=pid)
+                sql(c, """INSERT INTO class_assignments(school_id,student_id,enrollment_id,class_id,effective_from,reason)
+                          SELECT school_id,student_id,id,class_id,CURRENT_DATE-12,'CLASS_CHANGE: Robot' FROM enrollments WHERE student_id=:p""", p=pid)
             if name == "AMANI":
                 sql(c, "INSERT INTO student_status_events(school_id,student_id,event_type,effective_date,reason) VALUES(:s,:p,'ABANDON',CURRENT_DATE-8,'Robot')", s=sid, p=pid)
                 sql(c, "UPDATE students SET status='ABANDON' WHERE id=:p", p=pid)
@@ -201,7 +208,7 @@ def school_that_calls_the_roll(c) -> dict:
             roll = sql(c, """INSERT INTO attendance_rolls(school_id,academic_year_id,class_id,day,moment,taken_by,taken_at)
                              VALUES(:s,:y,:c,:d,'ENTRY',:u,now()) RETURNING id""", s=sid, y=yid, c=cls, d=day, u=user).scalar_one()
             for k, pid in enumerate(pupils):
-                if (names[k] == "BANGISHA" and n > 10) or (names[k] == "AMANI" and n <= 8):
+                if (names[k] == "BANGISHA" and n > 10) or (names[k] == "BANMBUYU" and n > 12) or (names[k] == "AMANI" and n <= 8):
                     continue
                 sql(c, "INSERT INTO attendance_marks(roll_id,school_id,student_id,status) VALUES(:r,:s,:p,:x)", r=roll, s=sid, p=pid,
                     x="ABSENT" if (n + k) % 9 == 0 else "LATE" if (n + k) % 7 == 0 else "PRESENT")

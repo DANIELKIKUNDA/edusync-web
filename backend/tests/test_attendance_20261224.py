@@ -9,7 +9,7 @@ from edusync.modules.attendance.application.rights import CONFIGURE, READ, TAKE,
 from edusync.modules.attendance.domain.absence import Excuse, check_cover, reason_text
 from edusync.modules.attendance.domain.averages import Tally, together
 from edusync.modules.attendance.domain.roll import Access, check_moment, correction, marks_of
-from edusync.modules.attendance.domain.roster import Line, Pupil, Stay, month_tally
+from edusync.modules.attendance.domain.roster import Line, Pupil, Stay, counted_marks, month_tally
 from edusync.modules.attendance.domain.school_days import AttendanceError, DayOff, SchoolDays, check_twice
 from edusync.modules.attendance.ports.register import ClassRoom, Cover
 
@@ -76,6 +76,18 @@ def test_a_pupil_who_comes_back_or_changes_class():
     back = Pupil("R", "R", "M", (Stay(START, date(2026, 10, 5), "ABANDON"), Stay(date(2026, 11, 9))))
     assert not back.line(*OCT).counted and back.line(*NOV) == Line(date(2026, 11, 9), None, "")
     assert Pupil("C", "C", "F", (Stay(START, date(2026, 10, 5), "CLASS_CHANGE"),)).line(*OCT).why == "Changé de classe"
+
+
+def test_a_change_of_class_is_not_an_absence():
+    """In 1re HP until 14 November, in 1re Scientifique from the 15th: the new class counts him the whole month."""
+    change, end = date(2026, 11, 15), "END"
+    pupil = Pupil("C", "C", "F", (Stay(change),), (Stay(START, change, "CLASS_CHANGE"),))
+    assert pupil.line(*OCT) is None and pupil.line(*NOV).counted
+    calls = [(date(2026, 11, d), "START") for d in (3, 4, 5, 6, 16, 17)]
+    other = {calls[0]: "PRESENT", calls[1]: "ABSENT", (date(2026, 11, 5), end): "LATE"}                     # no call on the 6th there
+    assert counted_marks(pupil, calls, {calls[4]: "ABSENT", calls[5]: "PRESENT"}, other) == ["PRESENT", "ABSENT", "LATE", "PRESENT", "ABSENT", "PRESENT"]
+    late_comer = Pupil("D", "D", "F", (Stay(change),), (Stay(date(2026, 11, 5), change),))
+    assert counted_marks(late_comer, calls[:3], {}, {}) == ["ABSENT", "ABSENT", "PRESENT"]                  # not in the school before the 5th
 
 
 def test_the_days_before_the_arrival_count_as_absences():

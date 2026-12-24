@@ -43,6 +43,9 @@ class Register(Protocol):
     def members(self, class_id: str) -> list[Pupil]:
         """Everybody who was in this class this year, with the days he entered and left, by name."""
 
+    def marks_of(self, student_ids: list[str]) -> list[dict[str, Any]]:
+        """class_id, student_id, day, moment, status: every mark of these pupils this year, in all their classes."""
+
     def rolls(self, since: date, until: date, class_ids: list[str]) -> list[dict[str, Any]]:
         """Calls of these days: id, class_id, day, moment, taken_by, taken_at."""
 
