@@ -6,7 +6,17 @@ from datetime import date, datetime
 from typing import Any, Mapping, Protocol
 from uuid import UUID
 
+from edusync.modules.attendance.domain.absence import Excuse
 from edusync.modules.attendance.domain.school_days import DayOff, SchoolDays
+
+
+@dataclass(frozen=True, slots=True)
+class Cover:
+    id: str
+    name: str | None
+    mine: bool                      # the person asking is the replacement
+    starts_on: date
+    ends_on: date
 
 
 @dataclass(frozen=True, slots=True)
@@ -18,6 +28,7 @@ class ClassRoom:
     titular_name: str | None
     mine: bool                      # the person asking is its titular
     pupils: int
+    cover: Cover | None = None      # who replaces the titular that day
 
 
 class Register(Protocol):
@@ -25,7 +36,9 @@ class Register(Protocol):
         """The active year with its days off. LookupError without an active year."""
 
     def days_off(self) -> list[dict[str, Any]]: ...
-    def classes(self) -> list[ClassRoom]: ...
+    def classes(self, day: date) -> list[ClassRoom]:
+        """The classes of the year, with who replaces the titular that day."""
+
     def pupils(self, class_id: str) -> list[dict[str, Any]]: ...
     def rolls(self, since: date, until: date, class_ids: list[str]) -> list[dict[str, Any]]:
         """Calls of these days: id, class_id, day, moment, taken_by, taken_at."""
@@ -41,6 +54,18 @@ class Register(Protocol):
         """The new call, or None when somebody made it first."""
 
     def correct(self, roll_id: str, student_id: str, old: str, new: str, reason: str) -> None: ...
+    def excuses(self, since: date, until: date, student_ids: list[str]) -> list[dict[str, Any]]:
+        """id, student_id, starts_on, ends_on, reason, note; the latest first."""
+
+    def excuse(self, student_id: str, e: Excuse) -> str: ...
+    def withdraw_excuse(self, excuse_id: UUID, student_id: str) -> bool: ...
+    def callers(self) -> list[dict[str, Any]]:
+        """membership_id, name: the members whose role lets them call the roll."""
+
+    def entrust(self, class_id: str, membership_id: UUID, starts_on: date, ends_on: date) -> str:
+        """The new cover; those it overlaps are withdrawn."""
+
+    def withdraw_cover(self, class_id: str, cover_id: UUID) -> bool: ...
     def save_settings(self, saturday: bool, twice: frozenset[str]) -> UUID:
         """The school whose days were chosen."""
 

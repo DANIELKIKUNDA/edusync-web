@@ -169,7 +169,7 @@ def school_that_calls_the_roll(c) -> dict:
     sql(c, "INSERT INTO schools(id,code,name,city,province) VALUES(:i,:c,'ÉCOLE ROBOT DES PRÉSENCES','Lubumbashi','Haut-Katanga')", i=sid, c=code)
     give_modules_at_creation(c, sid, finance=True, pedagogy=True)
     sql(c, "INSERT INTO academic_years(id,school_id,code,label,start_date,end_date,status) VALUES(:i,:s,'2026-2027','2026-2027','2026-09-01','2027-07-01','ACTIVE')", i=yid, s=sid)
-    accounts = accounts_of(c, sid, code, {"pr_titulaire": "ENSEIGNANT", "pr_etudes": "DIRECTEUR_ETUDES", "pr_admin": "ADMIN_SYSTEME_ECOLE"})
+    accounts = accounts_of(c, sid, code, {"pr_titulaire": "ENSEIGNANT", "pr_etudes": "DIRECTEUR_ETUDES", "pr_admin": "ADMIN_SYSTEME_ECOLE", "pr_remplacant": "ENSEIGNANT"})
     member, user = sql(c, "SELECT m.id,u.id FROM school_memberships m JOIN users u ON u.id=m.user_id WHERE m.school_id=:s AND u.email='robot-pr-titulaire@exemple.test'", s=sid).one()
     sections = {k: uuid.uuid4() for k in ("PRIMAIRE", "SECONDAIRE")}
     for k, i in sections.items():
@@ -179,7 +179,10 @@ def school_that_calls_the_roll(c) -> dict:
         sql(c, "INSERT INTO school_classes(id,school_id,academic_year_id,section_id,reference_code,code,label) VALUES(:i,:s,:y,:x,:r,:l,:l)", i=cls, s=sid, y=yid, x=sections[section], r=ref, l=label)
         if titular:
             sql(c, "INSERT INTO pedagogy_class_titulars(class_id,school_id,membership_id) VALUES(:c,:s,:m)", c=cls, s=sid, m=member)
-        for n, name in enumerate(("ILUNGA", "KABAMBA", "LUKUSA", "MUTOMBO", "TSHIBANGU")):
+        names = ["ILUNGA", "KABAMBA", "LUKUSA", "MUTOMBO", "TSHIBANGU"]
+        if label == "4e CG":                                               # a real class: 50 pupils to call in a few minutes
+            names += [f"{a}{b}" for a in ("BAN", "MWE", "NGO", "SEN", "WAB") for b in ("DALA", "GISHA", "KOLO", "LEMBA", "MBUYU", "NDA", "PONGO", "SUKA", "TETA")]
+        for n, name in enumerate(names):
             fam, pid = uuid.uuid4(), uuid.uuid4(); pupils.append(pid)
             sql(c, "INSERT INTO families(id,school_id,code,display_name) VALUES(:i,:s,:c,:n)", i=fam, s=sid, c=f"F-{ref}-{n}", n=f"Famille {name.title()}")
             sql(c, """INSERT INTO students(id,school_id,family_id,matricule,last_name,middle_name,first_name,gender,birth_date,birth_place)

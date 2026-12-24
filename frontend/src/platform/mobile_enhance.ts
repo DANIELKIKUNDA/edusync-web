@@ -44,7 +44,8 @@ export function installMobileEnhancements() {
     // position and works for both native selects and text searches.
     revealTimer = window.setTimeout(() => {
       if (document.activeElement !== active) return;
-      active.scrollIntoView({behavior: 'smooth', block: 'center', inline: 'nearest'});
+      // a search field whose results open under it goes to the top: the keyboard would hide them
+      active.scrollIntoView({behavior: 'smooth', block: active.hasAttribute('data-focus-top') ? 'start' : 'center', inline: 'nearest'});
     }, 180);
   };
   document.addEventListener('focusin', revealFocusedControl, true);

@@ -109,6 +109,7 @@ const OFFLINE_WRITES: Array<[RegExp, string, string]> = [
   // 24/12/2026 (présences): the roll call and its corrections; the server keeps one call per class, day and moment.
   [/^\/api\/v1\/pedagogy\/attendance\/calls$/, 'ATTENDANCE', 'Appel de la classe'],
   [/^\/api\/v1\/pedagogy\/attendance\/corrections$/, 'ATTENDANCE', 'Correction de l’appel'],
+  [/^\/api\/v1\/pedagogy\/attendance\/excuses$/, 'ATTENDANCE', 'Absence justifiée'],
   [/^\/api\/v1\/communications\/templates$/, 'MESSAGE', 'Modèle de message'],
   [/^\/api\/v1\/settings\/(?!backups|branding)[a-z-]+(\/[^/]+){0,3}$/, 'SETTINGS', 'Paramétrage'],
 ];

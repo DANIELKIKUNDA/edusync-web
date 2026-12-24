@@ -6,8 +6,10 @@ from datetime import date
 from sqlalchemy import text
 
 from edusync.adapters.postgres_report_desk import people_names
+from edusync.adapters.postgres_teaching import PostgresTeachingDesk
+from edusync.modules.attendance.domain.absence import Excuse
 from edusync.modules.attendance.domain.school_days import DayOff, SchoolDays
-from edusync.modules.attendance.ports.register import ClassRoom
+from edusync.modules.attendance.ports.register import ClassRoom, Cover
 from edusync.shared.infrastructure.school_time import school_time
 
 _NAME = "concat_ws(' ',nullif(st.last_name,''),nullif(st.middle_name,''),nullif(st.first_name,''))"
@@ -18,7 +20,7 @@ class PostgresRegister:
 
     def __init__(self, conn, actor, platform_db):
         self.conn, self.actor, self.platform_db = conn, actor, platform_db
-        self._year = self._classes = None
+        self._year, self._classes = None, {}
 
     def _run(self, sql: str, **params):
         return self.conn.execute(text(sql), {"s": str(self.actor.school_id), **params})
@@ -62,8 +64,8 @@ class PostgresRegister:
             RETURNING label""", i=str(day_off_id), u=str(self.actor.user_id)).scalar()
 
     # --- classes and pupils -------------------------------------------------------------------------------------------
-    def classes(self) -> list[ClassRoom]:
-        if self._classes is None:
+    def classes(self, day) -> list[ClassRoom]:
+        if day not in self._classes:
             rows = self._run(
                 """SELECT c.id,c.label,s.code AS section_code,s.label AS section_label,sm.user_id AS titular,t.membership_id=:m AS mine,
                      (SELECT count(*) FROM enrollments e JOIN students st ON st.id=e.student_id WHERE e.school_id=c.school_id AND e.class_id=c.id
@@ -73,15 +75,56 @@ class PostgresRegister:
                    WHERE c.school_id=:s AND c.academic_year_id=:y AND c.enabled
                    ORDER BY s.code,(c.reference_code LIKE 'H%') NULLS LAST,c.reference_code NULLS LAST,c.code""",
                 y=self.year()["id"], m=str(self.actor.membership_id)).mappings().all()
-            names = self._names(r["titular"] for r in rows)
-            self._classes = [ClassRoom(str(r["id"]), r["label"], r["section_code"], r["section_label"], names.get(str(r["titular"])), bool(r["mine"]), r["pupils"]) for r in rows]
-        return self._classes
+            covers = {str(r["class_id"]): r for r in self._run(
+                """SELECT v.id,v.class_id,v.starts_on,v.ends_on,v.membership_id=:m AS mine,m.user_id FROM attendance_covers v
+                   JOIN school_memberships m ON m.id=v.membership_id
+                   WHERE v.school_id=:s AND v.removed_at IS NULL AND :d BETWEEN v.starts_on AND v.ends_on ORDER BY v.created_at""",
+                d=day, m=str(self.actor.membership_id)).mappings()}
+            names = self._names([r["titular"] for r in rows] + [r["user_id"] for r in covers.values()])
+
+            def cover(class_id: str) -> Cover | None:
+                v = covers.get(class_id)
+                return Cover(str(v["id"]), names.get(str(v["user_id"])), bool(v["mine"]), v["starts_on"], v["ends_on"]) if v else None
+            self._classes[day] = [ClassRoom(str(r["id"]), r["label"], r["section_code"], r["section_label"], names.get(str(r["titular"])), bool(r["mine"]), r["pupils"], cover(str(r["id"]))) for r in rows]
+        return self._classes[day]
 
     def pupils(self, class_id) -> list[dict]:
         return [{"student_id": str(r[0]), "name": r[1], "gender": r[2]} for r in self._run(f"""SELECT st.id,{_NAME},st.gender
             FROM enrollments e JOIN students st ON st.id=e.student_id
             WHERE e.school_id=:s AND e.class_id=:c AND e.academic_year_id=:y AND e.status IN ('VALIDATED','COMPLETED') AND st.status NOT IN ('ABANDON','TRANSFERRED')
             ORDER BY st.last_name,st.middle_name NULLS FIRST,st.first_name""", c=str(class_id), y=self.year()["id"])]
+
+    # --- justified absences, replacement of the titular ---------------------------------------------------------------
+    def excuses(self, since, until, student_ids) -> list[dict]:
+        if not student_ids:
+            return []
+        return [{**r, "id": str(r["id"]), "student_id": str(r["student_id"])} for r in self._run(
+            """SELECT id,student_id,starts_on,ends_on,reason,note FROM attendance_excuses
+               WHERE school_id=:s AND removed_at IS NULL AND starts_on<=:b AND ends_on>=:a AND student_id=ANY(CAST(:p AS uuid[])) ORDER BY created_at DESC""",
+            a=since, b=until, p=student_ids).mappings()]
+
+    def excuse(self, student_id, e: Excuse) -> str:
+        return str(self._run("""INSERT INTO attendance_excuses(school_id,student_id,starts_on,ends_on,reason,note,created_by)
+            VALUES(:s,:p,:a,:b,:r,:n,:u) RETURNING id""", p=student_id, a=e.starts_on, b=e.ends_on, r=e.reason, n=e.note, u=str(self.actor.user_id)).scalar_one())
+
+    def withdraw_excuse(self, excuse_id, student_id) -> bool:
+        return self._run("""UPDATE attendance_excuses SET removed_at=now(),removed_by=:u WHERE id=:i AND student_id=:p AND school_id=:s AND removed_at IS NULL""",
+                         i=str(excuse_id), p=student_id, u=str(self.actor.user_id)).rowcount == 1
+
+    def callers(self) -> list[dict]:
+        rows = PostgresTeachingDesk(self.conn).teachers(self.actor.school_id, "pedagogy.attendance.take")
+        names = self._names(r["user_id"] for r in rows)
+        return sorted(({"membership_id": str(r["membership_id"]), "name": names.get(str(r["user_id"])) or "Membre"} for r in rows), key=lambda p: p["name"].lower())
+
+    def entrust(self, class_id, membership_id, starts_on, ends_on) -> str:
+        self._run("""UPDATE attendance_covers SET removed_at=now(),removed_by=:u WHERE class_id=:c AND school_id=:s AND removed_at IS NULL
+            AND starts_on<=:b AND ends_on>=:a""", c=class_id, a=starts_on, b=ends_on, u=str(self.actor.user_id))
+        return str(self._run("""INSERT INTO attendance_covers(school_id,class_id,membership_id,starts_on,ends_on,created_by) VALUES(:s,:c,:m,:a,:b,:u) RETURNING id""",
+                             c=class_id, m=str(membership_id), a=starts_on, b=ends_on, u=str(self.actor.user_id)).scalar_one())
+
+    def withdraw_cover(self, class_id, cover_id) -> bool:
+        return self._run("UPDATE attendance_covers SET removed_at=now(),removed_by=:u WHERE id=:i AND class_id=:c AND school_id=:s AND removed_at IS NULL",
+                         i=str(cover_id), c=class_id, u=str(self.actor.user_id)).rowcount == 1
 
     # --- calls --------------------------------------------------------------------------------------------------------
     def rolls(self, since, until, class_ids) -> list[dict]:

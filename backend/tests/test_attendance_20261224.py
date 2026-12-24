@@ -6,10 +6,11 @@ from datetime import date
 import pytest
 
 from edusync.modules.attendance.application.rights import CONFIGURE, READ, TAKE, Member
+from edusync.modules.attendance.domain.absence import Excuse, check_cover, reason_text
 from edusync.modules.attendance.domain.averages import Tally, together
 from edusync.modules.attendance.domain.roll import Access, check_moment, correction, marks_of
 from edusync.modules.attendance.domain.school_days import AttendanceError, DayOff, SchoolDays, check_twice
-from edusync.modules.attendance.ports.register import ClassRoom
+from edusync.modules.attendance.ports.register import ClassRoom, Cover
 
 START, END = date(2026, 9, 1), date(2027, 7, 2)
 NOEL = DayOff("Congé de Noël", date(2026, 12, 22), date(2027, 1, 9))
@@ -60,6 +61,29 @@ def test_who_calls_the_roll():
     assert not teacher.access(room("SECONDAIRE", False)).may_see                                  # teaching there is not enough
     assert director.access(room("SECONDAIRE", False)).may_call and not director.access(room("PRIMAIRE", False)).may_see
     assert reader.access(room("PRIMAIRE", False)).may_see and not reader.access(room("PRIMAIRE", False)).may_call
+
+
+def test_the_titular_is_absent():
+    """His replacement calls the roll those days; only the direction names him."""
+    teacher = Member(frozenset({TAKE}), (("SCHOOL", None),), ())
+    office = Member(frozenset({READ, CONFIGURE}), (), (("SCHOOL", None),))
+    room = lambda mine: ClassRoom("C", "4e", "SECONDAIRE", "", "Titulaire", False, 30, Cover("V", "Remplaçant", mine, START, START))          # noqa: E731
+    assert teacher.access(room(True)).may_call and not teacher.access(room(False)).may_see
+    assert not teacher.may_entrust(room(True)) and office.may_entrust(room(False)) and not office.access(room(False)).may_call
+    today = date(2026, 12, 21)
+    check_cover(today, date(2027, 1, 30), today, START, END)
+    for a, b in ((date(2026, 12, 1), date(2026, 12, 20)), (today, date(2026, 12, 20)), (today, date(2027, 6, 30)), (date(2027, 7, 1), date(2027, 7, 9))):
+        with pytest.raises(AttendanceError):
+            check_cover(a, b, today, START, END)
+
+
+def test_an_absence_is_justified():
+    day = date(2026, 12, 14)
+    e = Excuse.of(day, date(2026, 12, 16), "SICK", "  billet   du médecin ", START, END)
+    assert (e.note, reason_text(e.reason, e.note), reason_text("SICK", "")) == ("billet du médecin", "Maladie (billet du médecin)", "Maladie")
+    for a, b, reason, note in ((day, day, "FEVER", ""), (day, day, "OTHER", " "), (day, date(2026, 12, 13), "SICK", ""), (day, date(2027, 3, 1), "SICK", "")):
+        with pytest.raises(AttendanceError):
+            Excuse.of(a, b, reason, note, START, END)
 
 
 def test_when_a_call_is_refused():

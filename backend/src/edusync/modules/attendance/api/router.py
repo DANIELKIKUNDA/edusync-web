@@ -4,6 +4,8 @@ GET  /pedagogy/attendance/day[?day]            the calls of a day in the classes
 GET  /pedagogy/attendance/class/{id}[?day]     the pupils of one class and its calls that day
 POST /pedagogy/attendance/calls                make a call (Idempotency-Key: a call made without network is sent once)
 POST /pedagogy/attendance/corrections          change one pupil of a call, with the reason
+POST /pedagogy/attendance/excuses              justify the absences of a pupil (Idempotency-Key); …/excuses/{id}/withdraw
+GET  /pedagogy/attendance/callers              who may replace a titular; POST …/covers, …/covers/{id}/withdraw
 GET  /pedagogy/attendance/report?since&until   absent and late pupils, rates per class (31 days at most)
 GET  /pedagogy/attendance/register/{id}?month  the register of a month, its average, the average of the year
 GET|PUT /pedagogy/attendance/settings          days of class, one or two calls; POST …/days-off, …/holidays, …/days-off/{id}/withdraw
@@ -22,7 +24,7 @@ from edusync.adapters.postgres_attendance import PostgresRegister
 from edusync.adapters.postgres_checkout_tender import PostgresAuditTrail
 from edusync.adapters.postgres_idempotency import PostgresIdempotencyRepository
 from edusync.bootstrap.dependencies import AppServices, get_services, require_school_actor
-from edusync.modules.attendance.application.commands import AlreadyCalled, CallHandler, CorrectCall, MakeCall, SchoolDaysHandler
+from edusync.modules.attendance.application.commands import AbsenceHandler, AlreadyCalled, CallHandler, CorrectCall, ExcusePupil, MakeCall, SchoolDaysHandler
 from edusync.modules.attendance.application.queries import AttendanceQueries
 from edusync.modules.attendance.application.rights import CONFIGURE, READ, TAKE, Member
 from edusync.modules.school_modules.api.guard import require_pedagogy
@@ -108,19 +110,19 @@ class CorrectionBody(BaseModel):
     reason: str = Field(min_length=3, max_length=200)
 
 
-def _once(services: AppServices, actor: ActorContext, key: str | None, operation: str, body: BaseModel, work: Callable[[CallHandler], dict]) -> dict:
+def _once(services: AppServices, actor: ActorContext, key: str | None, operation: str, body: BaseModel, work: Callable[[Any], dict], handler: type = CallHandler) -> dict:
     _need(actor, TAKE)
     key = (key or "").strip()
     if len(key) > 180:
         raise HTTPException(400, "Idempotency-Key trop longue")
 
     def run(conn):
-        handler = CallHandler(PostgresRegister(conn, actor, services.platform_db), PostgresAuditTrail(conn, actor), _member(actor), school_now().date())
+        h = handler(PostgresRegister(conn, actor, services.platform_db), PostgresAuditTrail(conn, actor), _member(actor), school_now().date())
         if not key:
-            return work(handler)
+            return work(h)
         return IdempotentExecutor(PostgresIdempotencyRepository(conn)).execute(
             scope_key=str(actor.school_id), idempotency_key=key, operation=operation, payload=json.loads(body.model_dump_json()),
-            school_id=str(actor.school_id), actor_user_id=str(actor.user_id), action=lambda: (201, work(handler))).body
+            school_id=str(actor.school_id), actor_user_id=str(actor.user_id), action=lambda: (201, work(h))).body
     return _answer(services, actor, run)
 
 
@@ -138,6 +140,70 @@ def correct_call(body: CorrectionBody, idempotency_key: str | None = Header(None
                  services: AppServices = Depends(get_services)):
     return _once(services, actor, idempotency_key, "ATTENDANCE_CORRECTION", body,
                  lambda h: h.correct(CorrectCall(body.class_id, body.day, body.moment, body.student_id, body.status, body.reason)))
+
+
+# ------------------------------------------------------------------------------------------------ justify an absence, replace the titular
+class ExcuseBody(BaseModel):
+    class_id: UUID
+    student_id: UUID
+    starts_on: date
+    ends_on: date
+    reason: str = Field(max_length=12)
+    note: str = Field(default="", max_length=200)
+
+
+class WithdrawExcuseBody(BaseModel):
+    class_id: UUID
+    student_id: UUID
+
+
+class CoverBody(BaseModel):
+    class_id: UUID
+    membership_id: UUID
+    starts_on: date
+    ends_on: date
+
+
+class WithdrawCoverBody(BaseModel):
+    class_id: UUID
+
+
+@router.post("/excuses", status_code=201)
+def justify(body: ExcuseBody, idempotency_key: str | None = Header(None, alias="Idempotency-Key"), actor: ActorContext = Depends(require_school_actor),
+            services: AppServices = Depends(get_services)):
+    return _once(services, actor, idempotency_key, "ATTENDANCE_EXCUSE", body,
+                 lambda h: h.excuse(ExcusePupil(body.class_id, body.student_id, body.starts_on, body.ends_on, body.reason, body.note)), AbsenceHandler)
+
+
+def _absence(services: AppServices, actor: ActorContext, work: Callable[[AbsenceHandler], None]) -> dict:
+    def run(conn):
+        work(AbsenceHandler(PostgresRegister(conn, actor, services.platform_db), PostgresAuditTrail(conn, actor), _member(actor), school_now().date()))
+        return {"done": True}
+    return _answer(services, actor, run)
+
+
+@router.post("/excuses/{excuse_id}/withdraw")
+def withdraw_excuse(excuse_id: UUID, body: WithdrawExcuseBody, actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services)):
+    _need(actor, TAKE)
+    return _absence(services, actor, lambda h: h.withdraw_excuse(body.class_id, body.student_id, excuse_id))
+
+
+@router.get("/callers")
+def callers(actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services)):
+    _need(actor, READ)
+    return {"people": _answer(services, actor, lambda c: _queries(c, actor, services).callers())}
+
+
+@router.post("/covers", status_code=201)
+def entrust(body: CoverBody, actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services)):
+    _need(actor, READ)
+    return _absence(services, actor, lambda h: h.entrust(body.class_id, body.membership_id, body.starts_on, body.ends_on))
+
+
+@router.post("/covers/{cover_id}/withdraw")
+def take_back(cover_id: UUID, body: WithdrawCoverBody, actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services)):
+    _need(actor, READ)
+    return _absence(services, actor, lambda h: h.take_back(body.class_id, cover_id))
 
 
 # ------------------------------------------------------------------------------------------------ the days of the school

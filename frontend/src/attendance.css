@@ -47,5 +47,12 @@ span.at-state{display:inline-grid;place-items:center;border:0;background:none;cu
 .at-months ul{gap:0}.at-months li{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-top:1px solid var(--es-line);font-size:14px}.at-months li span::first-letter{text-transform:uppercase}.at-months .at-total{font-weight:800}
 .at-home{display:grid;gap:10px;padding:14px;border-radius:16px;border:1px solid var(--es-line);border-left:4px solid var(--es-brand);background:var(--es-surface)}
 .at-home>span{display:grid;gap:3px;min-width:0}.at-home>span>b{font-size:16px;color:var(--es-ink)}.at-home>span>small{color:var(--es-muted);font-size:13.5px}
+.at-quick{display:grid;gap:12px;align-content:start}.at-quick.at-calling{min-height:100vh}.at-quick input{scroll-margin-top:110px}.at-quick label{display:grid;gap:6px;font-size:15px;font-weight:700;color:var(--es-ink)}
+.at-quick input{width:100%;box-sizing:border-box;min-height:54px;padding:10px 14px;border:2px solid var(--es-brand);border-radius:14px;background:var(--es-surface);color:var(--es-ink);font:inherit;font-size:17px;font-weight:500}
+.at-who .at-why{flex-basis:100%;font-size:12.5px}.at-cover{font-weight:650}.at-name .at-cover{color:var(--es-brand)}
+.at-fix h4{margin:0;font-size:15px;color:var(--es-ink)}.at-fix+.at-fix{margin-top:16px;padding-top:16px;border-top:1px solid var(--es-line)}
+.at-fix select{width:100%;min-height:48px;padding:10px;border:1px solid #cbd5e1;border-radius:10px;background:var(--es-surface);font:inherit;font-size:16px}
+.at-report ul li{position:relative}.at-report ul li:has(.ui-btn){grid-template-columns:minmax(0,1fr) auto;align-items:center}.at-report ul li .ui-btn{grid-column:2;grid-row:1/3;min-height:44px}
+.at-table td.at-justified{color:var(--es-brand);font-weight:800;background:var(--es-brand-soft)}
 @media (min-width:700px){.at-home{grid-template-columns:minmax(0,1fr) auto;align-items:center}.at-classes li{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);align-items:center}.at-bar{bottom:12px;grid-template-columns:minmax(0,1fr) auto;align-items:center}
   .at-table th:first-child{width:220px;min-width:220px;max-width:220px}}

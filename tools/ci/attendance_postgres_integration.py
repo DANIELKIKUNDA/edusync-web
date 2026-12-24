@@ -127,6 +127,42 @@ def run(A: dict, B: dict) -> None:
     back_open = as_(head).post(f"{BASE}/settings/days-off/{gone['id']}/withdraw")
     check("congé retiré : le jour revient", back_open.status_code == 200 and as_(teacher).get(f"{BASE}/register/{sec}?month={d1:%Y-%m}").json()["year"]["rolls"] == 3)
 
+    print("\n-- justifier une absence")
+    excuse = lambda actor, pupil, a, b, reason="SICK", note="", h=None: as_(actor).post(BASE + "/excuses", headers=h or key(), json={                      # noqa: E731
+        "class_id": str(sec), "student_id": pupil, "starts_on": a.isoformat(), "ends_on": b.isoformat(), "reason": reason, "note": note})
+    k = key()
+    r = excuse(teacher, P[1], d2, d1, note="billet du médecin", h=k), excuse(teacher, P[1], d2, d1, note="billet du médecin", h=k)
+    check("le titulaire justifie, une seule fois", [x.status_code for x in r] == [201, 201] and one("SELECT count(*) FROM attendance_excuses")[0] >= 1 and r[0].json() == r[1].json(), r[0].text[:200])
+    who = {p["student_id"]: p for c in as_(head).get(f"{BASE}/report?since={d2}&until={d1}").json()["classes"] for p in c["pupils"]}[P[1]]
+    check("la direction lit le motif au jour de l’absence", who["justified"] == {d2.isoformat(): "Maladie (billet du médecin)"}, who)
+    row = next(p for p in as_(teacher).get(f"{BASE}/register/{sec}?month={d2:%Y-%m}").json()["pupils"] if p["student_id"] == P[1])
+    check("le registre montre l’absence justifiée ; elle reste une absence", "JUSTIFIED" in row["marks"] and row["absent"] == 1, row)
+    check("le directeur de discipline justifie aussi ; le promoteur non", excuse(director, P[2], d1, d1, "FAMILY").status_code == 201 and excuse(boss, P[2], d1, d1).status_code == 403)
+    check("un autre motif doit être écrit", excuse(teacher, P[2], d1, d1, "OTHER").status_code == 422)
+    gone = as_(teacher).post(f"{BASE}/excuses/{r[0].json()['id']}/withdraw", json={"class_id": str(sec), "student_id": P[1]})
+    check("une justification notée par erreur se retire", gone.status_code == 200 and P[1] not in as_(teacher).get(f"{BASE}/class/{sec}?day={d2}").json()["excused"], gone.text[:200])
+
+    print("\n-- le titulaire est absent")
+    sub, office, chief = actor_for("ENSEIGNANT", A["id"]), actor_for("ADMIN_SYSTEME_ECOLE", A["id"]), actor_for("DIRECTION_SECTION", A["id"], scope=("SECTION", "PRIMAIRE"))
+    for a in (sub, teacher):
+        role = one("INSERT INTO rbac_assignments(user_id,role_id,school_id,membership_id,active,reason) SELECT :u,id,:s,:m,true,'essai' FROM rbac_roles WHERE code='ENSEIGNANT' AND school_id IS NULL RETURNING id",
+                   u=a.user_id, s=A["id"], m=a.membership_id)[0]
+        sql("INSERT INTO rbac_assignment_scopes(assignment_id,scope_type,scope_value) VALUES(:a,'SCHOOL',NULL)", a=role)
+    cover = lambda actor, who, cls=sec, a=d1, b=TODAY: as_(actor).post(BASE + "/covers", json={                                                       # noqa: E731
+        "class_id": str(cls), "membership_id": str(who.membership_id), "starts_on": a.isoformat(), "ends_on": b.isoformat()})
+    people = as_(office).get(BASE + "/callers").json()["people"]
+    check("la direction voit qui peut remplacer", {str(sub.membership_id), str(teacher.membership_id)} <= {p["membership_id"] for p in people}, people)
+    check("un enseignant ne choisit pas le remplaçant", cover(teacher, sub).status_code == 403 and as_(teacher).get(BASE + "/callers").status_code == 403)
+    check("un caissier ne peut pas être remplaçant", cover(office, actor_for("CAISSIER", A["id"])).status_code == 422)
+    r = cover(office, sub)
+    mine = as_(sub).get(f"{BASE}/day?day={d1}").json()["classes"]
+    check("le remplaçant voit la classe et peut faire l’appel", r.status_code == 201 and [c["class_id"] for c in mine] == [str(sec)] and mine[0]["may_call"] and mine[0]["cover"]["mine"], r.text[:200])
+    check("il corrige l’appel ; pas avant son remplacement", fix(sub, P[2], "PRESENT", "Erreur").status_code == 201 and as_(sub).get(f"{BASE}/class/{sec}?day={d2}").status_code == 404)
+    v = mine[0]["cover"]["id"]
+    check("remplacement retiré : il ne voit plus rien", as_(head).post(f"{BASE}/covers/{v}/withdraw", json={"class_id": str(sec)}).status_code == 200
+          and as_(sub).get(f"{BASE}/day?day={d1}").json()["classes"] == [])
+    check("le directeur du primaire fait l’appel du primaire, pas du secondaire", call(chief, pri, d2, [kid]).status_code == 201 and call(chief, sec, back(3), P).status_code == 404)
+
     print("\n-- autre école, base")
     alien = actor_for("DIRECTEUR_ETUDES", B["id"])
     check("une autre école ne voit et ne fait rien ici", as_(alien).get(f"{BASE}/class/{sec}").status_code == 404 and call(alien, sec, d1, P).status_code == 404

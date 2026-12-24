@@ -45,25 +45,43 @@ test('présences — jours d\'école, appel avec et sans internet, correction, a
   });
 
   const page = await phone('pr_titulaire', 'presences-titulaire');
-  await test.step('le titulaire voit ses deux classes et fait l\'appel de la 4e : 1 absent, 1 retard', async () => {
+  await test.step('le titulaire voit ses deux classes ; 50 élèves en 4e : il cherche les absents, par nom puis par numéros', async () => {
     await new PedagogyPage(page).tab('Présences');
     await dayOfClass(page);
     await expect(page.locator('.at-classes > li')).toHaveCount(2);                    // not the class of somebody else
     await phoneQuality(page, 'Appels du jour'); await shot(page, '3-classes');
     await line(page, '4e CG').getByRole('button', {name: /Faire l’appel/}).click();
+    const who = page.getByLabel('Qui est absent ou en retard ?');
+    await who.click(); await who.fill('kab');
+    const absent = page.getByRole('group', {name: /KABAMBA/}).getByRole('button', {name: 'Absent'});
+    await expect(absent).toBeInViewport(); await page.waitForTimeout(1_200);              // seen at once, above the keyboard
+    expect.soft((await absent.boundingBox())!.y, 'le résultat est dans la moitié haute du téléphone').toBeLessThan(430);
+    await page.screenshot({path: join(process.env.ROBOT_OUT || 'robot-bulletins', 'presences-4a-chercher.png')});
     await page.getByRole('group', {name: /KABAMBA/}).getByRole('button', {name: 'Absent'}).click();
-    await page.getByRole('group', {name: /LUKUSA/}).getByRole('button', {name: 'Retard'}).click();
-    await expect(page.locator('.at-bar')).toContainText('4 présents, dont 1 en retard · 1 absent');
+    await expect(who).toHaveValue(''); await expect(who).toBeFocused();                 // ready for the next one
+    await who.fill('luk'); await page.getByRole('group', {name: /LUKUSA/}).getByRole('button', {name: 'Retard'}).click();
+    await who.fill('48 49 50'); await page.getByRole('button', {name: 'Noter ces 3 élèves absents'}).click();
+    await expect(page.locator('.at-quick .at-pupils > li')).toHaveCount(5);
+    await expect(page.locator('.at-bar')).toContainText('46 présents, dont 1 en retard · 4 absents');
+    await page.getByRole('button', {name: 'Toute la liste (50)'}).click(); await expect(page.locator('.at-pupils > li')).toHaveCount(50);
+    await page.getByRole('button', {name: 'Chercher les absents'}).click();
     await phoneQuality(page, 'Appel d’une classe'); await shot(page, '4-appel');
     await page.getByRole('button', {name: 'Appel terminé'}).click();
-    await expect(line(page, '4e CG')).toContainText('1 absent, 1 en retard', {timeout: 30_000});
+    await expect(line(page, '4e CG')).toContainText('4 absents, 1 en retard', {timeout: 30_000});
   });
   await test.step('l\'absent arrive : corrigé en deux touches', async () => {
     await line(page, '4e CG').getByRole('button', {name: /Voir l’appel/}).click();
-    await page.getByRole('button', {name: /Corriger KABAMBA/}).click();
+    await page.getByRole('button', {name: 'Justifier ou corriger KABAMBA ROBOT Alice'}).click();
     await page.getByRole('dialog').getByRole('button', {name: 'Il est arrivé en retard'}).click();
-    await expect(page.getByRole('button', {name: /Corriger KABAMBA/})).toHaveText('En retard', {timeout: 30_000});
-    await shot(page, '5-corrige');
+    await expect(page.getByRole('button', {name: 'Corriger KABAMBA ROBOT Alice'})).toHaveText('En retard', {timeout: 30_000});
+  });
+  await test.step('il justifie une absence : malade', async () => {
+    await page.getByRole('button', {name: /Justifier ou corriger WABTETA/}).click();
+    const sheet = page.getByRole('dialog');
+    await sheet.getByRole('radio', {name: 'Maladie'}).click(); await shot(page, '5-justifier');
+    await sheet.getByRole('button', {name: 'Justifier l’absence'}).click();
+    await expect(page.getByRole('button', {name: /WABTETA/})).toHaveText('Justifié', {timeout: 30_000});
+    await phoneQuality(page, 'Appel fait'); await shot(page, '5b-fait');
     await page.getByRole('button', {name: /Toutes les classes/}).click();
   });
   await test.step('sans internet : l\'appel de la 1re A est gardé sur le téléphone, puis envoyé', async () => {
@@ -73,7 +91,8 @@ test('présences — jours d\'école, appel avec et sans internet, correction, a
     await expect(entry).toBeVisible({timeout: 30_000}); await page.waitForTimeout(1_500);
     await page.context().setOffline(true);
     await entry.click();
-    await page.getByRole('group', {name: /MUTOMBO/}).getByRole('button', {name: 'Absent'}).click({timeout: 30_000});
+    await page.getByRole('button', {name: 'Toute la liste (5)'}).click({timeout: 30_000});
+    await page.getByRole('group', {name: /MUTOMBO/}).getByRole('button', {name: 'Absent'}).click();
     await page.getByRole('button', {name: 'Appel terminé'}).click();
     await expect(line(page, '1re A')).toContainText('1 absent · gardé sur ce téléphone', {timeout: 30_000});
     await shot(page, '6-sans-internet');
@@ -83,18 +102,37 @@ test('présences — jours d\'école, appel avec et sans internet, correction, a
   });
   await test.step('le directeur des études suit sa section, le secondaire', async () => {
     await view(boss, 'Appel'); await dayOfClass(boss);
-    await expect(boss.locator('.at-classes > li')).toHaveCount(1); await expect(line(boss, '4e CG')).toContainText('2 en retard', {timeout: 60_000});
+    await expect(boss.locator('.at-classes > li')).toHaveCount(1); await expect(line(boss, '4e CG')).toContainText('3 absents, 2 en retard', {timeout: 60_000});
   });
   const office = await phone('pr_admin', 'presences-direction');
-  await test.step('la direction : appels faits, absents et retards par nom, registre et moyennes', async () => {
+  let covered = false;
+  await test.step('personne pour la 2e B : la direction confie l\'appel, le remplaçant le fait', async () => {
     await new PedagogyPage(office).tab('Présences'); await dayOfClass(office);
-    await expect(office.getByLabel('Résumé du jour')).toContainText('2/5', {timeout: 60_000});             // the two classes of the primaire call twice
+    covered = (await office.locator('.at-step b').innerText()).startsWith('Aujourd');      // entrusted from today on: not on a Sunday
+    if (!covered) return;
+    await line(office, '2e B').getByRole('button', {name: /Titulaire absent/}).click();
+    const sheet = office.getByRole('dialog');
+    await sheet.getByLabel('Qui fait l’appel ?').selectOption({label: 'Robot Remplacant'}); await shot(office, '6b-confier');
+    await sheet.getByRole('button', {name: 'Confier l’appel'}).click();
+    await expect(line(office, '2e B')).toContainText('Remplacé par Robot Remplacant', {timeout: 30_000});
+    const sub = await phone('pr_remplacant', 'presences-remplacant');
+    await sub.getByRole('region', {name: 'Appel du jour'}).getByRole('button', {name: 'Faire l’appel'}).click({timeout: 60_000});     // from the home screen
+    await expect(sub.locator('.at-classes > li')).toHaveCount(1); await expect(line(sub, '2e B')).toContainText('Vous remplacez le titulaire');
+    await line(sub, '2e B').getByRole('button', {name: /Faire l’appel \(entrée\)/}).click();
+    await sub.getByRole('button', {name: 'Tous présents, appel terminé'}).click();
+    await expect(line(sub, '2e B')).toContainText('tous présents', {timeout: 30_000}); await shot(sub, '6c-remplacant');
+  });
+  await test.step('la direction : appels faits, absents et retards par nom, registre et moyennes', async () => {
+    await view(office, 'Registre du mois'); await view(office, 'Appel'); await dayOfClass(office);        // read again: the bench has no live channel
+    await expect(office.getByLabel('Résumé du jour')).toContainText(covered ? '3/5' : '2/5', {timeout: 60_000});             // the two classes of the primaire call twice
     await shot(office, '7-direction');
     await view(office, 'Absents et retards'); await office.getByRole('button', {name: 'La semaine'}).click();
     const report = office.locator('.at-report');
     const found = async () => (await report.innerText().catch(() => '')).includes('MUTOMBO');
     await expect.poll(found, {timeout: 15_000}).toBe(true).catch(() => office.getByRole('button', {name: 'Semaine précédente'}).click());   // robot on a Sunday or a holiday Monday
     await expect(report).toContainText('MUTOMBO', {timeout: 30_000}); await expect(report).toContainText(/KABAMBA[\s\S]*en retard/);
+    await expect(report).toContainText(/WABTETA[\s\S]*justifié : Maladie/);
+    await office.getByRole('button', {name: /Non justifiés/}).click(); await expect(report).not.toContainText('WABTETA'); await expect(report).toContainText('WABSUKA');
     await phoneQuality(office, 'Absents et retards'); await shot(office, '8-semaine');
     await view(office, 'Registre du mois');
     await office.getByLabel('Classe').selectOption({label: '4e CG'});

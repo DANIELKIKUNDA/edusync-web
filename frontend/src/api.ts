@@ -1,5 +1,5 @@
 import type {AgentFamilies,AgentTask,AnswerInput} from './finance_agent';
-import type {AttendanceReport,CallInput,ClassCall,CorrectionInput,DayCalls,MonthRegister,SchoolDaysSettings} from './attendance';
+import type {AttendanceReport,CallInput,ClassCall,CorrectionInput,DayCalls,ExcuseInput,MonthRegister,SchoolDaysSettings} from './attendance';
 import type {PrintedSchool} from './offline/student_exports';
 import {namedBlob} from './document_io';
 import {studentImportTemplateCopyPath,contributionRegisterPath,enrollmentRegisterCopyPath,depositsCopyPath,headcountsCopyPath} from './offline/screen_copies';
@@ -1177,3 +1177,8 @@ export async function saveSchoolDays(token:string,saturday:boolean,twice:string[
 export async function addDayOff(token:string,label:string,starts_on:string,ends_on:string):Promise<SchoolDaysSettings>{return json(await fetch(`${ATT}/settings/days-off`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify({label,starts_on,ends_on})}),'Congé non enregistré')}
 export async function addLegalHolidays(token:string):Promise<SchoolDaysSettings>{return json(await fetch(`${ATT}/settings/holidays`,{method:'POST',headers:mutationHeaders(token)}),'Jours fériés non enregistrés')}
 export async function withdrawDayOff(token:string,id:string):Promise<SchoolDaysSettings>{return json(await fetch(`${ATT}/settings/days-off/${id}/withdraw`,{method:'POST',headers:mutationHeaders(token)}),'Congé non retiré')}
+export async function justifyAbsence(token:string,input:ExcuseInput):Promise<{offline_queued?:boolean}>{return json(await fetch(`${ATT}/excuses`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify(input)}),'Justification non enregistrée')}
+export async function withdrawExcuse(token:string,id:string,class_id:string,student_id:string):Promise<unknown>{return json(await fetch(`${ATT}/excuses/${id}/withdraw`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify({class_id,student_id})}),'Justification non retirée')}
+export async function attendanceCallers(token:string):Promise<{people:{membership_id:string;name:string}[]}>{return json(await fetch(`${ATT}/callers`,{headers:auth(token)}),'Liste des enseignants indisponible')}
+export async function entrustCalls(token:string,input:{class_id:string;membership_id:string;starts_on:string;ends_on:string}):Promise<unknown>{return json(await fetch(`${ATT}/covers`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify(input)}),'Remplacement non enregistré')}
+export async function takeCallsBack(token:string,id:string,class_id:string):Promise<unknown>{return json(await fetch(`${ATT}/covers/${id}/withdraw`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify({class_id})}),'Remplacement non retiré')}

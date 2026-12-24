@@ -3,26 +3,33 @@ export type Moment = 'ENTRY' | 'EXIT';
 export type Mark = 'PRESENT' | 'ABSENT' | 'LATE';
 export type Figures = {rolls: number; called: number; present: number; absent: number; late: number;
   presence_rate: number | null; absence_rate: number | null; late_rate: number | null; average_present: number | null};
+export type Cover = {id: string; name: string | null; mine: boolean; until: string};
+export type Excused = {id: string; reason: string; until: string; unsent?: boolean};
 export type CallState = {absent: number; late: number; called: number; by: string | null; at: string; unsent?: boolean};
-export type DayClass = {class_id: string; label: string; section_label: string; titular: string | null; mine: boolean; pupils: number; may_call: boolean;
+export type DayClass = {class_id: string; label: string; section_label: string; titular: string | null; mine: boolean; pupils: number; may_call: boolean; may_entrust: boolean; cover: Cover | null;
   moments: Moment[]; calls: Partial<Record<Moment, CallState>>};
 type Dated = {day: string; today: string; closed: string | null; back_on: string | null; calendar: Record<string, string | null>};
 export type DayCalls = Dated & {follows: boolean; may_configure: boolean; classes: DayClass[]; summary: Figures & {wanted: number; done: number}};
 export type SheetCall = {by: string | null; at: string; marks: Record<string, Mark>; unsent?: boolean};
+export type SheetPupil = {student_id: string; name: string; gender: string | null; left?: boolean};
 export type ClassCall = Dated & {class: {id: string; label: string; titular: string | null}; moments: Moment[]; may_call: boolean; too_late: boolean;
-  pupils: {student_id: string; name: string; gender: string | null; left?: boolean}[]; calls: Partial<Record<Moment, SheetCall>>};
+  pupils: SheetPupil[]; excused: Record<string, Excused>; calls: Partial<Record<Moment, SheetCall>>};
 export type CallInput = {class_id: string; day: string; moment: Moment; pupils: string[]; absent: string[]; late: string[]};
 export type CorrectionInput = {class_id: string; day: string; moment: Moment; student_id: string; status: Mark; reason: string};
-export type ReportPupil = {student_id: string; name: string; absent_days: string[]; late_days: string[]; left_early: string[]};
-export type ReportClass = Figures & {class_id: string; label: string; section_label: string; titular: string | null; missing_calls: number; pupils: ReportPupil[]};
-export type AttendanceReport = {since: string; until: string; today: string; school_days: number; closed: string | null; summary: Figures & {missing_calls: number}; classes: ReportClass[]};
+export type ExcuseReason = 'SICK' | 'BEREAVEMENT' | 'FAMILY' | 'PERMISSION' | 'FEES' | 'OTHER';
+export type ExcuseInput = {class_id: string; student_id: string; starts_on: string; ends_on: string; reason: ExcuseReason; note: string};
+export type ReportPupil = {student_id: string; name: string; absent_days: string[]; late_days: string[]; left_early: string[]; justified: Record<string, string>};
+export type ReportClass = Figures & {class_id: string; label: string; section_label: string; titular: string | null; missing_calls: number; may_justify: boolean; unjustified: number; pupils: ReportPupil[]};
+export type AttendanceReport = {since: string; until: string; today: string; school_days: number; closed: string | null; summary: Figures & {missing_calls: number; unjustified: number}; classes: ReportClass[]};
 export type MonthRegister = {class: {id: string; label: string; titular: string | null}; month: string; today: string; columns: {day: string; moment: Moment}[];
-  pupils: (Figures & {student_id: string; name: string; marks: (Mark | null)[]})[]; figures: Figures; months: (Figures & {month: string})[]; year: Figures};
+  pupils: (Figures & {student_id: string; name: string; marks: (Mark | 'JUSTIFIED' | null)[]})[]; figures: Figures; months: (Figures & {month: string})[]; year: Figures};
 export type SchoolDaysSettings = {saturday: boolean; twice: string[]; may_twice: string[]; days_off: {id: string; label: string; starts_on: string; ends_on: string}[];
   year_start: string; year_end: string; holidays_to_add: {label: string; day: string}[]; may_configure: boolean};
 
 export const CALLS_PATH = '/api/v1/pedagogy/attendance/calls';
 export const CORRECTIONS_PATH = '/api/v1/pedagogy/attendance/corrections';
+export const EXCUSES_PATH = '/api/v1/pedagogy/attendance/excuses';
+export const REASONS: [ExcuseReason, string][] = [['SICK', 'Maladie'], ['BEREAVEMENT', 'Deuil'], ['FAMILY', 'Raison familiale'], ['PERMISSION', 'Permission de la direction'], ['FEES', 'Renvoi pour frais'], ['OTHER', 'Autre motif']];
 export const MOMENT_LABEL: Record<Moment, string> = {ENTRY: 'Entrée', EXIT: 'Sortie'};
 
 const at = (iso: string) => new Date(`${iso}T12:00:00`);
@@ -44,13 +51,13 @@ export function forToday<T extends DayCalls | ClassCall>(data: T, today: string)
   const next = Object.keys(data.calendar).sort().find(d => d > today && data.calendar[d] === null) ?? null;
   const closed = known ? data.calendar[today] : null;
   const base = {...data, day: today, today, closed, back_on: closed ? next : null};
-  return ('classes' in data ? {...base, classes: data.classes.map(c => ({...c, calls: {}}))} : {...base, calls: {}}) as T;
+  return ('classes' in data ? {...base, classes: data.classes.map(c => ({...c, calls: {}}))} : {...base, calls: {}, excused: Object.fromEntries(Object.entries(data.excused).filter(([, e]) => e.until >= today))}) as T;
 }
 
-export type Unsent = {calls: CallInput[]; corrections: CorrectionInput[]};
+export type Unsent = {calls: CallInput[]; corrections: CorrectionInput[]; excuses: ExcuseInput[]};
 export function unsentOf(rows: {status: string; path: string; body: string}[]): Unsent {
   const pick = <T,>(path: string) => rows.filter(r => r.status === 'PENDING' && r.path === path).map(r => JSON.parse(r.body) as T);
-  return {calls: pick<CallInput>(CALLS_PATH), corrections: pick<CorrectionInput>(CORRECTIONS_PATH)};
+  return {calls: pick<CallInput>(CALLS_PATH), corrections: pick<CorrectionInput>(CORRECTIONS_PATH), excuses: pick<ExcuseInput>(EXCUSES_PATH)};
 }
 
 /** A call made without network shows at once in the list of the day. */
@@ -73,17 +80,42 @@ export function sheetWithUnsent(data: ClassCall, u: Unsent): ClassCall {
   for (const x of u.calls.filter(here)) if (!calls[x.moment]) calls[x.moment] = {by: null, at: '', unsent: true,
     marks: Object.fromEntries(x.pupils.map(p => [p, x.absent.includes(p) ? 'ABSENT' : x.late.includes(p) ? 'LATE' : 'PRESENT']))};
   for (const x of u.corrections.filter(here)) { const c = calls[x.moment]; if (c) calls[x.moment] = {...c, unsent: true, marks: {...c.marks, [x.student_id]: x.status}}; }
-  return {...data, calls};
+  const excused = {...data.excused};
+  for (const x of u.excuses) if (x.class_id === data.class.id && x.starts_on <= data.day && x.ends_on >= data.day) excused[x.student_id] = {id: '', reason: reasonText(x), until: x.ends_on, unsent: true};
+  return {...data, calls, excused};
+}
+export const reasonText = (x: ExcuseInput) => { const label = REASONS.find(r => r[0] === x.reason)![1]; return x.reason === 'OTHER' && x.note ? x.note : x.note ? `${label} (${x.note})` : label; };
+
+/** Before the teacher touches anything: everybody is present, except who is already excused that day or was absent this morning. */
+export function expected(data: ClassCall, moment: Moment, student: string): Mark {
+  return data.excused[student] || (moment === 'EXIT' && data.calls.ENTRY?.marks[student] === 'ABSENT') ? 'ABSENT' : 'PRESENT';
+}
+
+/** The quick call: « 12 », « 3 12 45 » (the numbers of the list) or the first letters of any name. */
+export type Numbered = SheetPupil & {n: number};
+const plain = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+export function findPupils(pupils: Numbered[], query: string): Numbered[] {
+  const words = plain(query).split(/[\s,;.]+/).filter(Boolean);
+  if (!words.length) return [];
+  if (words.every(w => /^\d+$/.test(w))) return [...new Set(words.map(Number))].map(n => pupils.find(p => p.n === n)).filter((p): p is Numbered => !!p);
+  return pupils.filter(p => { const names = plain(p.name).split(/[\s'-]+/); return words.every(w => names.some(x => x.startsWith(w))); }).slice(0, 8);
 }
 
 /** What to do first: the calls still missing, his own classes before the others. */
+export const his = (c: DayClass) => c.mine || !!c.cover?.mine;
 export function toCallFirst(classes: DayClass[]): DayClass[] {
   const missing = (c: DayClass) => c.may_call && c.moments.some(m => !c.calls[m]) ? 0 : 1;
-  return classes.map((c, i) => ({c, i})).sort((a, b) => missing(a.c) - missing(b.c) || Number(b.c.mine) - Number(a.c.mine) || a.i - b.i).map(x => x.c);
+  return classes.map((c, i) => ({c, i})).sort((a, b) => missing(a.c) - missing(b.c) || Number(his(b.c)) - Number(his(a.c)) || a.i - b.i).map(x => x.c);
 }
 
 /** « absent lun. 21, mar. 22 · en retard mer. 23 » — one day: no date needed. */
 export function whatHappened(p: ReportPupil, oneDay: boolean): string {
   const say = (word: string, days: string[]) => days.length ? [oneDay ? word : `${word} ${days.map(shortDay).join(', ')}`] : [];
-  return [...say('absent', p.absent_days), ...say('en retard', p.late_days), ...say('parti avant la sortie', p.left_early)].join(' · ');
+  const why = [...new Set(Object.values(p.justified))];
+  return [...say('absent', p.absent_days), ...say('en retard', p.late_days), ...say('parti avant la sortie', p.left_early), ...(why.length ? [`justifié : ${why.join(', ')}`] : [])].join(' · ');
+}
+/** The days still without a reason, first and last. */
+export function toJustify(p: ReportPupil): {from: string; to: string} | null {
+  const days = [...p.absent_days, ...p.left_early].filter(d => !p.justified[d]).sort();
+  return days.length ? {from: days[0], to: days[days.length - 1]} : null;
 }

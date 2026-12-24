@@ -7736,7 +7736,8 @@
     "students.profile.complete",
     "students.profile.print_pdf",
     "students.read",
-    "pedagogy.attendance.read"
+    "pedagogy.attendance.read",
+    "pedagogy.attendance.take"
    ],
    "locked": []
   },

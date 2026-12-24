@@ -1,5 +1,6 @@
 -- Présences, étape 1 : l'appel (owner, 2026-12-24). Additive only.
--- The titular of the class, the discipline director or the directeur des études calls the roll; never a pupil. Each school
+-- The titular of the class (or who replaces him), the discipline director, the directeur des études or the section
+-- director calls the roll; never a pupil. Each school
 -- chooses Monday-Friday or Monday-Saturday, one or two calls a day for maternelle and primaire, and its days off.
 CREATE TABLE IF NOT EXISTS attendance_settings (
   school_id uuid PRIMARY KEY REFERENCES schools(id) ON DELETE CASCADE,
@@ -65,10 +66,43 @@ CREATE TABLE IF NOT EXISTS attendance_corrections (
 );
 CREATE INDEX IF NOT EXISTS idx_attendance_corrections ON attendance_corrections(roll_id, student_id);
 
+-- Why a pupil is absent, for one or several days: noted by the titular or the direction, withdrawn but never erased.
+CREATE TABLE IF NOT EXISTS attendance_excuses (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  school_id uuid NOT NULL REFERENCES schools(id) ON DELETE CASCADE,
+  student_id uuid NOT NULL REFERENCES students(id),
+  starts_on date NOT NULL,
+  ends_on date NOT NULL,
+  reason varchar(12) NOT NULL CHECK (reason IN ('SICK','BEREAVEMENT','FAMILY','PERMISSION','FEES','OTHER')),
+  note varchar(200) NOT NULL DEFAULT '',
+  created_by uuid NOT NULL REFERENCES users(id),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  removed_by uuid REFERENCES users(id),
+  removed_at timestamptz,
+  CHECK (ends_on >= starts_on)
+);
+CREATE INDEX IF NOT EXISTS idx_attendance_excuses ON attendance_excuses(school_id, student_id) WHERE removed_at IS NULL;
+
+-- The titular is absent: the direction entrusts the calls of his class to another member for some days.
+CREATE TABLE IF NOT EXISTS attendance_covers (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  school_id uuid NOT NULL REFERENCES schools(id) ON DELETE CASCADE,
+  class_id uuid NOT NULL REFERENCES school_classes(id) ON DELETE CASCADE,
+  membership_id uuid NOT NULL REFERENCES school_memberships(id) ON DELETE CASCADE,
+  starts_on date NOT NULL,
+  ends_on date NOT NULL,
+  created_by uuid NOT NULL REFERENCES users(id),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  removed_by uuid REFERENCES users(id),
+  removed_at timestamptz,
+  CHECK (ends_on >= starts_on)
+);
+CREATE INDEX IF NOT EXISTS idx_attendance_covers ON attendance_covers(school_id, class_id) WHERE removed_at IS NULL;
+
 DO $$
 DECLARE t text;
 BEGIN
-  FOREACH t IN ARRAY ARRAY['attendance_settings','attendance_closures','attendance_rolls','attendance_marks','attendance_corrections'] LOOP
+  FOREACH t IN ARRAY ARRAY['attendance_settings','attendance_closures','attendance_rolls','attendance_marks','attendance_corrections','attendance_excuses','attendance_covers'] LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
     EXECUTE format('DROP POLICY IF EXISTS tenant_isolation ON %I', t);
@@ -76,7 +110,7 @@ BEGIN
                    'WITH CHECK (school_id = current_setting(''app.school_id'', true)::uuid)', t);
   END LOOP;
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='edusync_tenant') THEN
-    GRANT SELECT, INSERT, UPDATE ON attendance_settings, attendance_closures, attendance_marks TO edusync_tenant;
+    GRANT SELECT, INSERT, UPDATE ON attendance_settings, attendance_closures, attendance_marks, attendance_excuses, attendance_covers TO edusync_tenant;
     GRANT SELECT, INSERT ON attendance_rolls, attendance_corrections TO edusync_tenant;
   END IF;
 END $$;
@@ -96,6 +130,7 @@ UPDATE capability_catalog SET school_adjustable=true
 
 WITH grants(role_code, capability_code) AS (VALUES
   ('ENSEIGNANT','pedagogy.attendance.take'), ('DIRECTEUR_DISCIPLINE','pedagogy.attendance.take'), ('DIRECTEUR_ETUDES','pedagogy.attendance.take'),
+  ('DIRECTION_SECTION','pedagogy.attendance.take'),
   ('ADMIN_SYSTEME_ECOLE','pedagogy.attendance.read'), ('PROMOTEUR','pedagogy.attendance.read'), ('PREFET_ETUDES','pedagogy.attendance.read'),
   ('DIRECTEUR_ETUDES','pedagogy.attendance.read'), ('DIRECTEUR_DISCIPLINE','pedagogy.attendance.read'), ('DIRECTION_SECTION','pedagogy.attendance.read'),
   ('ADMIN_SYSTEME_ECOLE','pedagogy.attendance.configure'), ('PREFET_ETUDES','pedagogy.attendance.configure'),

@@ -13,7 +13,7 @@ TITULAR_DAYS_BACK = 7        # a forgotten call is still made within the week; l
 @dataclass(frozen=True, slots=True)
 class Access:
     """What a member may do in one class."""
-    titular: bool            # titular of the class, with the right to call
+    titular: bool            # titular of the class, or replacing him that day, with the right to call
     directs: bool            # director whose scope covers the class, with the right to call
     reads: bool              # follows the class
 
@@ -28,7 +28,7 @@ class Access:
 
 def check_moment(days: SchoolDays, section_code: str, day: date, moment: str, today: date, access: Access) -> None:
     if not access.may_call:
-        raise PermissionError("L’appel est fait par le titulaire de la classe, le directeur de discipline ou le directeur des études.")
+        raise PermissionError("L’appel est fait par le titulaire de la classe, son remplaçant ou la direction.")
     if day > today:
         raise AttendanceError("L’appel ne se fait pas à l’avance.")
     why = days.closed(day)
@@ -37,7 +37,7 @@ def check_moment(days: SchoolDays, section_code: str, day: date, moment: str, to
     if moment not in days.moments(section_code):
         raise AttendanceError("Cette classe fait un seul appel par jour." if moment == EXIT else "Moment inconnu.")
     if not access.directs and (today - day).days > TITULAR_DAYS_BACK:
-        raise AttendanceError(f"Plus de {TITULAR_DAYS_BACK} jours : demandez au directeur de discipline ou au directeur des études.")
+        raise AttendanceError(f"Plus de {TITULAR_DAYS_BACK} jours : demandez à la direction.")
 
 
 def marks_of(moment: str, shown: list[str], absent: list[str], late: list[str], in_class: set[str]) -> dict[str, str]:

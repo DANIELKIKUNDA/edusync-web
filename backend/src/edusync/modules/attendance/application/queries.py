@@ -8,6 +8,7 @@ from typing import Any
 from uuid import UUID
 
 from edusync.modules.attendance.application.rights import CONFIGURE, READ, Member
+from edusync.modules.attendance.domain.absence import reason_text
 from edusync.modules.attendance.domain.averages import Tally, together
 from edusync.modules.attendance.domain.roll import ABSENT, LATE, TITULAR_DAYS_BACK
 from edusync.modules.attendance.domain.school_days import MAY_CALL_TWICE, SchoolDays
@@ -24,7 +25,7 @@ class AttendanceQueries:
 
     # ------------------------------------------------------------------------------------------------ the calls of a day
     def day(self, day: date) -> dict[str, Any]:
-        days, rooms = self.register.days(), self._rooms()
+        days, rooms = self.register.days(), self._rooms(day)
         done: dict[str, dict] = defaultdict(dict)
         rolls = self.register.rolls(day, day, [r.id for r in rooms])
         tallies = _by_roll(self.register.marks([x["id"] for x in rolls]))
@@ -33,7 +34,7 @@ class AttendanceQueries:
             done[x["class_id"]][x["moment"]] = {"absent": t.absent, "late": t.late, "called": t.called, "by": x["taken_by"], "at": x["taken_at"]}
         closed = days.closed(day)
         items = [{"class_id": r.id, "label": r.label, "section_label": r.section_label, "titular": r.titular_name, "mine": r.mine, "pupils": r.pupils,
-                  "may_call": self.member.access(r).may_call, "moments": list(days.moments(r.section_code)), "calls": done.get(r.id, {})} for r in rooms if r.pupils]
+                  "may_call": self.member.access(r).may_call, "may_entrust": self.member.may_entrust(r), "cover": _cover(r), "moments": list(days.moments(r.section_code)), "calls": done.get(r.id, {})} for r in rooms if r.pupils]
         wanted = [(i, m) for i in items for m in i["moments"]] if closed is None else []
         total = together(tallies.values()) if closed is None else Tally()
         return {"day": day.isoformat(), "today": self.today.isoformat(), "closed": closed, "back_on": _iso(days.next_open(day)) if closed else None,
@@ -41,7 +42,7 @@ class AttendanceQueries:
                 "summary": {**total.figures(), "wanted": len(wanted), "done": sum(1 for i, m in wanted if m in i["calls"])}}
 
     def room(self, class_id: UUID, day: date) -> dict[str, Any]:
-        r, days = self._room(class_id), self.register.days()
+        r, days = self._room(class_id, day), self.register.days()
         rolls = {x["moment"]: x for x in self.register.rolls(day, day, [r.id])}
         marks: dict[str, dict[str, str]] = defaultdict(dict)
         names: dict[str, str] = {}
@@ -51,16 +52,19 @@ class AttendanceQueries:
         here = {p["student_id"] for p in pupils}
         gone = [{"student_id": s, "name": n, "gender": None, "left": True} for s, n in sorted(names.items(), key=lambda x: x[1]) if s not in here]
         access = self.member.access(r)
+        excused = {}
+        for e in self.register.excuses(day, day, [p["student_id"] for p in pupils + gone]):
+            excused.setdefault(e["student_id"], {"id": e["id"], "reason": reason_text(e["reason"], e["note"]), "until": e["ends_on"].isoformat()})
         return {"class": {"id": r.id, "label": r.label, "titular": r.titular_name}, "day": day.isoformat(), "today": self.today.isoformat(),
                 "closed": days.closed(day), "back_on": _iso(days.next_open(day)) if days.closed(day) else None, "calendar": self._calendar(days),
                 "moments": list(days.moments(r.section_code)), "may_call": access.may_call,
-                "too_late": not access.directs and (self.today - day).days > TITULAR_DAYS_BACK, "pupils": pupils + gone,
+                "too_late": not access.directs and (self.today - day).days > TITULAR_DAYS_BACK, "pupils": pupils + gone, "excused": excused,
                 "calls": {k: {"by": x["taken_by"], "at": x["taken_at"], "marks": marks[x["id"]]} for k, x in rolls.items()}}
 
     # ------------------------------------------------------------------------------------------------ report of the direction
     def report(self, since: date, until: date) -> dict[str, Any]:
         """Who was absent, who was late, class by class, with the rates. The worst class first."""
-        days, rooms = self.register.days(), self._rooms()
+        days, rooms = self.register.days(), self._rooms(self.today)
         rolls = [x for x in self.register.rolls(since, until, [r.id for r in rooms]) if days.closed(x["day"]) is None]
         of_roll = {x["id"]: x for x in rolls}
         tallies: dict[str, Tally] = defaultdict(Tally)
@@ -74,23 +78,27 @@ class AttendanceQueries:
                 p = people[x["class_id"]].setdefault(m["student_id"], {"student_id": m["student_id"], "name": m["name"], "absent_days": set(), "late_days": set(), "left_early": set()})
                 key = "late_days" if m["status"] == LATE else "absent_days" if x["moment"] == "ENTRY" else "left_early"
                 p[key].add(x["day"].isoformat())
+        excuses = self._excuses(since, until, [s for group in people.values() for s in group])
         school_days = [d for d in _days(since, min(until, self.today)) if days.closed(d) is None]
         out = []
         for r in rooms:
             if not r.pupils and r.id not in tallies:
                 continue
-            seen = [{**p, "absent_days": sorted(p["absent_days"]), "late_days": sorted(p["late_days"]), "left_early": sorted(p["left_early"] - p["absent_days"])}
+            seen = [{**p, "absent_days": sorted(p["absent_days"]), "late_days": sorted(p["late_days"]), "left_early": sorted(p["left_early"] - p["absent_days"]),
+                     "justified": {d: excuses[p["student_id"], d] for d in sorted(p["absent_days"] | p["left_early"]) if (p["student_id"], d) in excuses}}
                     for p in people.get(r.id, {}).values()]
             wanted = len(school_days) * len(days.moments(r.section_code))
             out.append({"class_id": r.id, "label": r.label, "section_label": r.section_label, "titular": r.titular_name, **tallies[r.id].figures(),
-                        "missing_calls": max(0, wanted - tallies[r.id].rolls), "pupils": sorted(seen, key=lambda p: p["name"])})
+                        "missing_calls": max(0, wanted - tallies[r.id].rolls), "may_justify": self.member.access(r).may_call,
+                        "unjustified": sum(len(set(p["absent_days"]) | set(p["left_early"])) - len(p["justified"]) for p in seen), "pupils": sorted(seen, key=lambda p: p["name"])})
         out.sort(key=lambda c: (-(c["absence_rate"] or 0), -(c["late_rate"] or 0)))
         return {"since": since.isoformat(), "until": until.isoformat(), "today": self.today.isoformat(), "school_days": len(school_days),
-                "closed": days.closed(since) if since == until else None, "summary": {**together(tallies.values()).figures(), "missing_calls": sum(c["missing_calls"] for c in out)}, "classes": out}
+                "closed": days.closed(since) if since == until else None, "summary": {**together(tallies.values()).figures(), "missing_calls": sum(c["missing_calls"] for c in out),
+                                                                                   "unjustified": sum(c["unjustified"] for c in out)}, "classes": out}
 
     # ------------------------------------------------------------------------------------------------ the register of a month
     def month(self, class_id: UUID, year: int, month: int) -> dict[str, Any]:
-        r, days = self._room(class_id), self.register.days()
+        r, days = self._room(class_id, self.today), self.register.days()
         first = date(year, month, 1)
         last = (first + timedelta(days=31)).replace(day=1) - timedelta(days=1)
         rolls = sorted((x for x in self.register.rolls(first, last, [r.id]) if days.closed(x["day"]) is None), key=lambda x: (x["day"], x["moment"]))
@@ -98,12 +106,13 @@ class AttendanceQueries:
         names: dict[str, str] = {}
         for m in self.register.marks([x["id"] for x in rolls]):
             cells[m["student_id"]][m["roll_id"]] = m["status"]; names[m["student_id"]] = m["name"]
+        excuses = self._excuses(first, last, list(names))
         pupils = []
         for sid, name in sorted(names.items(), key=lambda x: x[1]):
             t = Tally(rolls=len(cells[sid]))
             for status in cells[sid].values():
                 t.add(status)
-            pupils.append({"student_id": sid, "name": name, "marks": [cells[sid].get(x["id"]) for x in rolls], **t.figures()})
+            pupils.append({"student_id": sid, "name": name, "marks": [_shown(cells[sid].get(x["id"]), (sid, x["day"].isoformat()) in excuses) for x in rolls], **t.figures()})
         months: dict[str, Tally] = defaultdict(Tally)
         for t in self.register.tallies([r.id]):
             if days.closed(t["day"]) is None:
@@ -121,17 +130,40 @@ class AttendanceQueries:
                 "may_configure": CONFIGURE in self.member.permissions}
 
     # ------------------------------------------------------------------------------------------------ helpers
-    def _rooms(self) -> list[ClassRoom]:
-        return sorted((r for r in self.register.classes() if self.member.access(r).may_see), key=lambda r: not r.mine)
+    def _rooms(self, day: date) -> list[ClassRoom]:
+        return sorted((r for r in self.register.classes(day) if self.member.access(r).may_see), key=lambda r: not r.mine)
 
-    def _room(self, class_id: UUID) -> ClassRoom:
-        room = next((r for r in self._rooms() if r.id == str(class_id)), None)
+    def _room(self, class_id: UUID, day: date) -> ClassRoom:
+        room = next((r for r in self._rooms(day) if r.id == str(class_id)), None)
         if room is None:
             raise LookupError("Classe introuvable dans votre périmètre")
         return room
 
+    def _excuses(self, since: date, until: date, student_ids: list[str]) -> dict[tuple[str, str], str]:
+        """(pupil, day) → the reason; the latest one noted wins."""
+        out: dict[tuple[str, str], str] = {}
+        for e in self.register.excuses(since, until, student_ids):
+            for d in _days(max(since, e["starts_on"]), min(until, e["ends_on"])):
+                out.setdefault((e["student_id"], d.isoformat()), reason_text(e["reason"], e["note"]))
+        return out
+
+    def callers(self) -> list[dict[str, Any]]:
+        if not any(self.member.may_entrust(r) for r in self._rooms(self.today)):
+            raise PermissionError("La direction choisit qui remplace le titulaire.")
+        return self.register.callers()
+
     def _calendar(self, days: SchoolDays) -> dict[str, str | None]:
         return {d.isoformat(): days.closed(d) for d in _days(self.today, self.today + timedelta(days=DAYS_AHEAD))}
+
+
+def _cover(r: ClassRoom) -> dict[str, Any] | None:
+    c = r.cover
+    return {"id": c.id, "name": c.name, "mine": c.mine, "until": c.ends_on.isoformat()} if c else None
+
+
+def _shown(mark: str | None, excused: bool) -> str | None:
+    """In the register a justified absence reads differently; the averages do not change."""
+    return "JUSTIFIED" if mark == ABSENT and excused else mark
 
 
 def _by_roll(marks: list[dict]) -> dict[str, Tally]:

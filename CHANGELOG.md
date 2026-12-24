@@ -21,7 +21,13 @@ seulement comme « compilation » pour le support.
 ### Ajouté
 - **Présences, étape 1 : l'appel** (Pédagogie › Présences). Tous les élèves sont présents : on touche seulement les absents et les
   retards, puis « Appel terminé ». L'appel se fait aussi sans internet et part au retour du réseau.
-- **Qui fait l'appel** : le titulaire de la classe, le directeur de discipline ou le directeur des études ; chaque école peut ajuster.
+- **Grandes classes** : on ne parcourt pas la liste, on cherche les absents par nom ou par numéros (« 3 12 45 ») ; « Toute la
+  liste » reste disponible.
+- **Qui fait l'appel** : le titulaire de la classe, le directeur de discipline ou le directeur des études au secondaire, le
+  directeur de section au primaire et en maternelle ; chaque école peut ajuster.
+- **Titulaire absent** : la direction confie l'appel de sa classe à un autre enseignant, pour un jour ou plusieurs.
+- **Absence justifiée** (maladie, deuil, raison familiale…) : notée par le titulaire, son remplaçant ou la direction, pour un ou
+  plusieurs jours, aussi sans internet ; « J » dans le registre. L'élève excusé est noté absent d'avance.
 - **Jours d'école** : du lundi au vendredi ou au samedi ; un ou deux appels par jour (entrée et sortie) en maternelle et au
   primaire, au choix de l'école ; jours fériés et congés : pas d'appel ces jours-là.
 - **Corriger un appel** en deux touches ; l'ancien état, le motif et l'auteur restent dans l'historique.
