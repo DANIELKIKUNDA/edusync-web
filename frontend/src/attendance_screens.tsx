@@ -1,7 +1,7 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {toast} from 'sonner';
 import {addDayOff, addLegalHolidays, attendanceCallers, attendanceDay, attendanceRegister, attendanceReport, attendanceSettings, classCall, correctCall, entrustCalls, justifyAbsence, makeCall, saveSchoolDays, takeCallsBack, withdrawDayOff, withdrawExcuse} from './api';
-import {MOMENT_LABEL, REASONS, dayWithUnsent, expected, findPupils, forToday, his, isoDay, longDay, many, monthName, percent, sheetWithUnsent, shift, shiftMonth, shortDay, toCallFirst, toJustify, unsentOf, weekOf, whatHappened,
+import {MOMENT_LABEL, REASONS, dayWithUnsent, expected, findPupils, forToday, his, howComputed, isoDay, longDay, many, monthName, percent, sheetWithUnsent, shift, shiftMonth, shortDay, toCallFirst, toJustify, unsentOf, weekOf, whatHappened,
   type AttendanceReport, type ClassCall, type DayCalls, type DayClass, type ExcuseReason, type Mark, type Moment, type MonthRegister, type Numbered, type SchoolDaysSettings, type Unsent} from './attendance';
 import {listOutbox, subscribeOutbox} from './offline/outbox';
 import {Modal} from './platform/account';
@@ -295,18 +295,20 @@ function Register({token}: {token: string}) {
     {error && !data && <Failed text={error} retry={load}/>}{!error && !data && <Skeleton lines={6}/>}
     {data && f && <>
       <div className="pg-summary" aria-label="Moyennes">
-        <div className="pg-ok"><b>{percent(f.presence_rate)}</b><small>moyenne du mois</small></div>
-        <div><b>{percent(data.year.presence_rate)}</b><small>moyenne générale de l’année</small></div>
-        <div><b>{f.average_present?.toLocaleString('fr-FR') ?? '—'}</b><small>présents par appel</small></div>
-        <div><b>{f.rolls}</b><small>{f.rolls > 1 ? 'appels faits ce mois' : 'appel fait ce mois'}</small></div></div>
+        <div className="pg-ok"><b>{f.average ?? '—'}{f.average_enrolled !== null && <i> sur {f.average_enrolled}</i>}</b><small>élèves présents en moyenne ce mois</small></div>
+        <div><b>{data.since_start.average ?? '—'}{data.since_start.average_enrolled !== null && <i> sur {data.since_start.average_enrolled}</i>}</b><small>en moyenne depuis la rentrée</small></div></div>
+      {f.rolls > 0 && <p className="at-help at-how"><b>Calcul du mois.</b> {howComputed(f, data.twice)}</p>}
+      {data.missing_calls > 0 && <p className="at-help" role="status">{many(data.missing_calls, 'appel')} pas {data.missing_calls > 1 ? 'faits' : 'fait'} ce mois : la moyenne compte seulement les jours où l’appel est fait.</p>}
       {data.columns.length === 0 ? <EmptyState icon="calendar" title="Aucun appel ce mois" text="Le registre se remplit tout seul avec les appels."/> : <>
         <div className="at-table" tabIndex={0} role="region" aria-label={`Registre de ${data.class.label}, défilement horizontal`}><table data-keep-table>
           <thead><tr><th scope="col">Élève</th>{data.columns.map((c, i) => <th key={i} scope="col">{Number(c.day.slice(8))}{c.moment === 'EXIT' ? <small>sortie</small> : null}</th>)}<th scope="col">Abs.</th><th scope="col">Ret.</th><th scope="col">Prés.</th></tr></thead>
           <tbody>{data.pupils.map(p => <tr key={p.student_id}><th scope="row">{p.name}</th>{p.marks.map((m, i) => <td key={i} className={m ? `at-${m.toLowerCase()}` : ''}>{m === 'ABSENT' ? 'A' : m === 'JUSTIFIED' ? 'J' : m === 'LATE' ? 'R' : m ? '·' : ''}</td>)}
-            <td>{p.absent}</td><td>{p.late}</td><td>{percent(p.presence_rate)}</td></tr>)}</tbody></table></div>
+            <td>{p.absent}</td><td>{p.late}</td><td>{p.present}</td></tr>)}</tbody></table></div>
         <p className="at-help">A : absent · J : absence justifiée · R : en retard · point : présent. Un élève en retard compte comme présent.</p></>}
-      {data.months.length > 0 && <section className="at-months" aria-label="Moyenne de chaque mois"><h3>Moyenne de chaque mois</h3><ul>{data.months.map(m => <li key={m.month}><span>{monthName(m.month)}</span><b>{percent(m.presence_rate)}</b></li>)}
-        <li className="at-total"><span>Moyenne générale</span><b>{percent(data.year.presence_rate)}</b></li></ul></section>}
+      {data.months.length > 0 && <section className="at-months" aria-label="Moyenne de chaque mois"><h3>Moyenne de présence, mois par mois</h3>
+        <table data-keep-table><thead><tr><th scope="col">Mois</th><th scope="col">Présences</th><th scope="col">{data.twice ? 'Appels' : 'Jours'}</th><th scope="col">Moyenne</th></tr></thead>
+          <tbody>{data.months.map(m => <tr key={m.month}><th scope="row">{monthName(m.month)}</th><td>{m.present.toLocaleString('fr-FR')}</td><td>{m.rolls}</td><td><b>{m.average}</b></td></tr>)}</tbody>
+          <tfoot><tr><th scope="row">Moyenne générale</th><td>{data.year.present.toLocaleString('fr-FR')}</td><td>{data.year.rolls}</td><td><b>{data.year.average}</b></td></tr></tfoot></table></section>}
     </>}
   </>;
 }

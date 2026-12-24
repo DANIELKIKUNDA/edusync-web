@@ -1,7 +1,9 @@
-"""The averages of a register (owner, 2026-12-24: « à la fin du mois nous faisons la moyenne de présence »). Pure rules.
+"""The averages of a register, the way schools of the DRC compute them (owner, 2026-12-24). Pure rules.
 
-presence rate = presences ÷ (pupils called × calls) × 100, one decimal. A late pupil is present. The average of the year is
-computed on every call of every month: a short month does not weigh as much as a full one.
+presences = pupils × days of class − absences      average = presences ÷ days, rounded: how many pupils came each day
+since the start of the year = all the presences ÷ all the days: a short month does not weigh as much as a full one.
+Only the days whose call was made count: a forgotten call is no presence. A class called twice a day (entry, exit) counts calls
+instead of days, which gives the same average. A late pupil is present. The rates in % serve the daily and weekly report.
 """
 from __future__ import annotations
 
@@ -30,15 +32,16 @@ class Tally:
     def figures(self) -> dict:
         return {"rolls": self.rolls, "called": self.called, "present": self.called - self.absent, "absent": self.absent, "late": self.late,
                 "presence_rate": rate(self.called - self.absent, self.called), "absence_rate": rate(self.absent, self.called),
-                "late_rate": rate(self.late, self.called), "average_present": ratio(self.called - self.absent, self.rolls)}
+                "late_rate": rate(self.late, self.called), "average": whole(self.called - self.absent, self.rolls), "average_enrolled": whole(self.called, self.rolls)}
 
 
-def ratio(part: int, whole: int, factor: int = 1) -> float | None:
-    return float((Decimal(part * factor) / whole).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)) if whole else None
+def whole(part: int, count: int) -> int | None:
+    """Rounded to a number of pupils, a half upwards."""
+    return int((Decimal(part) / count).quantize(Decimal("1"), rounding=ROUND_HALF_UP)) if count else None
 
 
-def rate(part: int, whole: int) -> float | None:
-    return ratio(part, whole, 100)
+def rate(part: int, total: int) -> float | None:
+    return float((Decimal(part * 100) / total).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)) if total else None
 
 
 def together(tallies: Iterable[Tally]) -> Tally:

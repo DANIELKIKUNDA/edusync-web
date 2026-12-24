@@ -115,7 +115,7 @@ def run(A: dict, B: dict) -> None:
     p = next(x for x in rep["classes"] if x["class_id"] == str(pri))
     check("parti avant la sortie ; appels oubliés comptés", p["pupils"][0]["left_early"] == [d1.isoformat()] and p["missing_calls"] >= 2, p)
     m = as_(teacher).get(f"{BASE}/register/{sec}?month={d1:%Y-%m}").json()
-    check("registre : moyenne du mois et moyenne générale", m["figures"]["presence_rate"] is not None and m["year"]["rolls"] == 3 and m["year"]["called"] == 12 and m["year"]["presence_rate"] == 91.7, m["year"])
+    check("registre : moyenne du mois et moyenne générale", m["figures"]["average"] is not None and m["year"]["rolls"] == 3 and m["year"]["called"] == 12 and (m["year"]["present"], m["year"]["average"], m["year"]["average_enrolled"]) == (11, 4, 4), m["year"])
     sql("UPDATE students SET status='TRANSFERRED' WHERE id=:i", i=P[3])
     after = as_(teacher).get(f"{BASE}/register/{sec}?month={d1:%Y-%m}").json()
     check("un élève transféré ne change pas les moyennes passées", after["year"] == m["year"])

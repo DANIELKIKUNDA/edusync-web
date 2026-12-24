@@ -136,7 +136,8 @@ test('présences — jours d\'école, appel avec et sans internet, correction, a
     await phoneQuality(office, 'Absents et retards'); await shot(office, '8-semaine');
     await view(office, 'Registre du mois');
     await office.getByLabel('Classe').selectOption({label: '4e CG'});
-    await expect(office.getByLabel('Moyennes')).toContainText('moyenne du mois', {timeout: 30_000});
+    await expect(office.getByLabel('Moyennes')).toContainText(/\d+ sur 50[\s\S]*ce mois[\s\S]*depuis la rentrée/, {timeout: 30_000});
+    await expect(office.locator('.at-how')).toContainText(/présences possibles − \d+ absences? = [\s\S]+ ÷ \d+ jours? = \d+/);
     await expect(office.getByRole('region', {name: 'Moyenne de chaque mois'})).toContainText('Moyenne générale', {timeout: 30_000});
     await phoneQuality(office, 'Registre du mois'); await shot(office, '9-registre');
   });

@@ -1,6 +1,6 @@
 // Présences, étape 1 (24/12/2026): days, the copy of yesterday, the calls waiting on the phone.
 import {expect, test} from 'vitest';
-import {dayWithUnsent, expected, findPupils, forToday, sheetWithUnsent, shift, shiftMonth, toCallFirst, toJustify, unsentOf, weekOf, whatHappened, type ClassCall, type DayCalls, type DayClass} from '../src/attendance';
+import {dayWithUnsent, expected, findPupils, forToday, howComputed, sheetWithUnsent, shift, shiftMonth, toCallFirst, toJustify, unsentOf, weekOf, whatHappened, type ClassCall, type DayCalls, type DayClass} from '../src/attendance';
 import {offlineWriteKind} from '../src/offline/outbox';
 import {cacheableSchoolPath} from '../src/platform/offline_session';
 
@@ -39,6 +39,10 @@ test('a correction made without network is applied on the call waiting before it
 });
 test('the missing calls first, his own class before the others', () => {
   expect(toCallFirst([cls('done', {mine: true, calls: {ENTRY: done}}), cls('other'), cls('mine', {mine: true})]).map(c => c.class_id)).toEqual(['mine', 'other', 'done']);
+});
+test('the calculation is written as teachers do', () => {
+  const f = {rolls: 20, called: 800, present: 740, absent: 60, late: 3, presence_rate: 92.5, absence_rate: 7.5, late_rate: 0.4, average: 37, average_enrolled: 40};
+  expect(howComputed(f, false)).toBe('800 présences possibles − 60 absences = 740 présences ; 740 ÷ 20 jours = 37');
 });
 test('what happened to a pupil', () => {
   const p = {student_id: '1', name: 'X', absent_days: ['2026-12-21'], late_days: ['2026-12-23'], left_early: [], justified: {}};

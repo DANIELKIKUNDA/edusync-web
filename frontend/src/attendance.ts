@@ -2,7 +2,7 @@
 export type Moment = 'ENTRY' | 'EXIT';
 export type Mark = 'PRESENT' | 'ABSENT' | 'LATE';
 export type Figures = {rolls: number; called: number; present: number; absent: number; late: number;
-  presence_rate: number | null; absence_rate: number | null; late_rate: number | null; average_present: number | null};
+  presence_rate: number | null; absence_rate: number | null; late_rate: number | null; average: number | null; average_enrolled: number | null};
 export type Cover = {id: string; name: string | null; mine: boolean; until: string};
 export type Excused = {id: string; reason: string; until: string; unsent?: boolean};
 export type CallState = {absent: number; late: number; called: number; by: string | null; at: string; unsent?: boolean};
@@ -22,7 +22,7 @@ export type ReportPupil = {student_id: string; name: string; absent_days: string
 export type ReportClass = Figures & {class_id: string; label: string; section_label: string; titular: string | null; missing_calls: number; may_justify: boolean; unjustified: number; pupils: ReportPupil[]};
 export type AttendanceReport = {since: string; until: string; today: string; school_days: number; closed: string | null; summary: Figures & {missing_calls: number; unjustified: number}; classes: ReportClass[]};
 export type MonthRegister = {class: {id: string; label: string; titular: string | null}; month: string; today: string; columns: {day: string; moment: Moment}[];
-  pupils: (Figures & {student_id: string; name: string; marks: (Mark | 'JUSTIFIED' | null)[]})[]; figures: Figures; months: (Figures & {month: string})[]; year: Figures};
+  pupils: (Figures & {student_id: string; name: string; marks: (Mark | 'JUSTIFIED' | null)[]})[]; figures: Figures; since_start: Figures; twice: boolean; missing_calls: number; months: (Figures & {month: string; since_start: Figures})[]; year: Figures};
 export type SchoolDaysSettings = {saturday: boolean; twice: string[]; may_twice: string[]; days_off: {id: string; label: string; starts_on: string; ends_on: string}[];
   year_start: string; year_end: string; holidays_to_add: {label: string; day: string}[]; may_configure: boolean};
 
@@ -106,6 +106,12 @@ export const his = (c: DayClass) => c.mine || !!c.cover?.mine;
 export function toCallFirst(classes: DayClass[]): DayClass[] {
   const missing = (c: DayClass) => c.may_call && c.moments.some(m => !c.calls[m]) ? 0 : 1;
   return classes.map((c, i) => ({c, i})).sort((a, b) => missing(a.c) - missing(b.c) || Number(his(b.c)) - Number(his(a.c)) || a.i - b.i).map(x => x.c);
+}
+
+/** The calculation as the teacher writes it: « 800 − 60 absences = 740 présences ; 740 ÷ 20 jours = 37 ». */
+export function howComputed(f: Figures, twice: boolean): string {
+  const n = (x: number) => x.toLocaleString('fr-FR');
+  return `${n(f.called)} présences possibles − ${many(f.absent, 'absence')} = ${many(f.present, 'présence')} ; ${n(f.present)} ÷ ${many(f.rolls, twice ? 'appel' : 'jour')} = ${f.average ?? '—'}`;
 }
 
 /** « absent lun. 21, mar. 22 · en retard mer. 23 » — one day: no date needed. */

@@ -114,9 +114,13 @@ def test_a_correction_says_why():
         correction("ENTRY", None, "LATE", "Arrivé en retard")
 
 
-def test_the_average_of_the_month_and_of_the_year():
-    september, october = Tally(20, 20 * 40, 80, 16), Tally(5, 5 * 40, 0, 0)
+def test_the_average_of_the_month_and_since_the_start_of_the_year():
+    """The owner's example: 40 pupils, 37 came each day. presences = 40 × 20 − 60; 740 ÷ 20 = 37."""
+    september, october = Tally(20, 40 * 20, 60, 16), Tally(5, 42 * 5, 0, 0)
     f = september.figures()
-    assert (f["presence_rate"], f["absence_rate"], f["late_rate"], f["average_present"]) == (90.0, 10.0, 2.0, 36.0)
-    assert together([september, october]).figures()["presence_rate"] == 92.0     # every call counts the same, not every month
+    assert (f["present"], f["average"], f["average_enrolled"]) == (740, 37, 40)
+    assert (f["presence_rate"], f["absence_rate"], f["late_rate"]) == (92.5, 7.5, 2.0)                     # daily and weekly report
+    both = together([september, october]).figures()
+    assert (both["present"], both["rolls"], both["average"]) == (950, 25, 38)                              # (740 + 210) ÷ (20 + 5), not (37 + 42) ÷ 2
+    assert Tally(2, 10, 5, 0).figures()["average"] == 3 and Tally().figures()["average"] is None           # 2,5 → 3
     assert Tally().figures()["presence_rate"] is None

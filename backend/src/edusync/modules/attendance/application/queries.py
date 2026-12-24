@@ -117,10 +117,19 @@ class AttendanceQueries:
         for t in self.register.tallies([r.id]):
             if days.closed(t["day"]) is None:
                 k = t["day"].strftime("%Y-%m"); months[k] = months[k].plus(Tally(1, t["called"], t["absent"], t["late"]))
+        current, so_far, rows = f"{year:04d}-{month:02d}", Tally(), []
+        since_start = Tally()
+        for k in sorted(months):
+            so_far = so_far.plus(months[k])
+            rows.append({"month": k, **months[k].figures(), "since_start": so_far.figures()})
+            if k <= current:
+                since_start = so_far
+        open_days = [d for d in _days(first, min(last, self.today)) if days.closed(d) is None]
         return {"class": {"id": r.id, "label": r.label, "titular": r.titular_name}, "month": f"{year:04d}-{month:02d}", "today": self.today.isoformat(),
                 "columns": [{"day": x["day"].isoformat(), "moment": x["moment"]} for x in rolls], "pupils": pupils,
-                "figures": months.get(f"{year:04d}-{month:02d}", Tally()).figures(),
-                "months": [{"month": k, **months[k].figures()} for k in sorted(months)], "year": together(months.values()).figures()}
+                "figures": months.get(current, Tally()).figures(), "since_start": since_start.figures(),
+                "twice": len(days.moments(r.section_code)) > 1, "missing_calls": max(0, len(open_days) * len(days.moments(r.section_code)) - len(rolls)),
+                "months": rows, "year": so_far.figures()}
 
     def settings(self) -> dict[str, Any]:
         days = self.register.days()

@@ -32,7 +32,8 @@ seulement comme « compilation » pour le support.
   primaire, au choix de l'école ; jours fériés et congés : pas d'appel ces jours-là.
 - **Corriger un appel** en deux touches ; l'ancien état, le motif et l'auteur restent dans l'historique.
 - **Absents et retards** du jour ou de la semaine, par classe et par nom, avec les taux et les appels pas encore faits.
-- **Registre du mois** : chaque élève, chaque jour, la moyenne de présence du mois et la moyenne générale de l'année.
+- **Registre du mois** : chaque élève, chaque jour, et la moyenne de présence en nombre d'élèves : présences (élèves × jours −
+  absences) ÷ jours, pour le mois et depuis la rentrée, avec le calcul affiché.
 - **Accueil** : le titulaire voit l'appel à faire, la direction le nombre d'appels faits.
 
 ## [1.28.0] — 2026-12-23
