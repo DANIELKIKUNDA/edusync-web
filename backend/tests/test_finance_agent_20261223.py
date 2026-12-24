@@ -11,6 +11,7 @@ from edusync.modules.finance_agent.application.commands import RecordAnswer, Rec
 from edusync.modules.finance_agent.application.queries import AgentQueries
 from edusync.modules.finance_agent.domain import today as day
 from edusync.modules.finance_agent.domain.families import Answer, Plan, sort_out
+from edusync.modules.finance_agent.domain.letter import School
 
 TODAY = date(2026, 12, 23)
 MONTHS = {1: "Septembre", 2: "Octobre", 3: "Novembre"}
@@ -123,3 +124,35 @@ def test_a_family_outside_the_scope_is_refused_and_nothing_is_kept():
     with pytest.raises(LookupError):
         RecordAnswerHandler(Facts(), answers, None)(RecordAnswer(uuid4(), "UNREACHABLE", None, None, datetime(2026, 12, 23, 9)))
     assert not answers.kept
+
+
+def letter_of(rows, now=datetime(2026, 12, 23, 9), rights=("finance.recovery.contacts.record",), **known):
+    class One(Facts):
+        def __getattr__(self, name):
+            if name == "school":
+                return lambda: School("Complexe Scolaire Les Amis", "Lubumbashi", "0990 000 001")
+            if name in known or name in ("fees_due", "year"):
+                return lambda *_: {"fees_due": rows, "year": {"id": uuid4(), "label": "2026-2027"}, **known}[name]
+            return super().__getattr__(name)
+    out = AgentQueries(One(), frozenset(rights), uuid4()).families(now)
+    return next(f for name in ("call", "tried", "dispute", "waiting") for f in out[name])
+
+
+def test_the_letter_names_the_school_the_children_and_what_remains():
+    f = letter_of([fee(pupil="E1", order=2), fee(pupil="E1", order=3), fee(pupil="E2", order=3, net=45000)])
+    text = f["message"]["letter"]
+    assert text.startswith("COMPLEXE SCOLAIRE LES AMIS\n\nLubumbashi, le 23 décembre 2026\n\nObjet : Rappel des frais scolaires, année scolaire 2026-2027")
+    assert "Madame, Monsieur," in text and "• Élève E1 (6e A) : octobre et novembre, soit 200 FC" in text and "Total : 45 200 FC" in text
+    assert "Si vous avez déjà payé" in text and text.endswith("La Direction\nComplexe Scolaire Les Amis\nTél. : 0990 000 001")
+    sms = f["message"]["sms"]
+    assert sms.startswith("COMPLEXE SCOLAIRE LES AMIS : Madame, Monsieur, sauf erreur") and "45 200 FC" in sms and "\n" not in sms
+    assert not set(sms) & set("’çêô•\u202f\u00a0") and len(sms) <= 459                             # three SMS at the most
+
+
+def test_the_letter_follows_the_answer_of_the_family():
+    broken = letter_of([fee()], answers={"F1": Answer("PROMISE", date(2026, 12, 10), date(2026, 12, 20))})["message"]
+    assert "un paiement pour le 20 décembre 2026. Sauf erreur" in broken["letter"] and "20 décembre 2026. Sauf erreur" in broken["sms"]
+    dispute = letter_of([fee()], answers={"F1": Answer("DISPUTE", date(2026, 12, 10), None, "dit avoir payé, propos privés")})["message"]
+    assert "vérifiions ensemble" in dispute["letter"] and "Rappel" not in dispute["letter"] and "propos privés" not in dispute["letter"] + dispute["sms"]
+    assert "message" not in letter_of([fee()], answers={"F1": Answer("PROMISE", TODAY, date(2026, 12, 30))})        # it keeps its word: no letter
+    assert "message" not in letter_of([fee()], rights=())                                                          # reads only: writes to nobody

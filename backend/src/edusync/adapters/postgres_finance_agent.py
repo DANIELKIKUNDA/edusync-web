@@ -10,6 +10,7 @@ from edusync.adapters.charge_balance import still_owed
 from edusync.adapters.class_scope import visible_class_ids
 from edusync.adapters.postgres_finance_recovery import PostgresFinanceRecoveryRepository
 from edusync.modules.finance_agent.domain.families import Answer, Plan
+from edusync.modules.finance_agent.domain.letter import School
 
 READ = "finance.recovery.monthly.read"
 # The last day money came in for a pupil, whatever the fee and whatever the way (cash desk, takeover, outside the desk, salary).
@@ -44,6 +45,10 @@ class PostgresAgentFacts(_School):
 
     def year(self):
         return self.recovery.year(self.actor.school_id, None)
+
+    def school(self):
+        row = self._run("SELECT name,coalesce(city,''),coalesce(nullif(trim(phone),''),nullif(trim(contact_phone),''),'') FROM schools WHERE id=:s").one()
+        return School(*row)
 
     def fees_due(self, year_id, today):
         rows = []

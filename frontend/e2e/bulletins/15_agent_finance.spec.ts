@@ -29,6 +29,19 @@ test('agent finance — à faire aujourd\'hui, familles à contacter, réponse n
     await phoneQuality(desk, 'Familles à contacter');
     await shot(desk, '2-familles');
   });
+  await test.step('le message de l\'école est déjà écrit : la personne le relit, le change, l\'ouvre dans WhatsApp ou en SMS', async () => {
+    await row(desk, /KITENGE/).getByRole('button', {name: 'Écrire'}).click();
+    const sheet = desk.getByRole('dialog', {name: 'Message à la famille'});
+    const text = sheet.getByLabel('Relisez avant d’envoyer');
+    await expect(text).toHaveValue(/^ÉCOLE ROBOT DES FAMILLES\n\nLubumbashi, le [\s\S]*Madame, Monsieur,[\s\S]*Total : 180 000 FC[\s\S]*La Direction\nÉCOLE ROBOT DES FAMILLES/);
+    await desk.waitForTimeout(600); await shot(desk, '6-message');
+    await text.fill(`${await text.inputValue()} — relu`);
+    await expect(sheet.getByRole('link', {name: 'Ouvrir dans WhatsApp'})).toHaveAttribute('href', /^https:\/\/wa\.me\/243990000101\?text=.*relu$/);
+    await sheet.getByRole('radio', {name: 'SMS court'}).click();
+    await expect(sheet.getByRole('link', {name: 'Ouvrir dans les SMS'})).toHaveAttribute('href', /^sms:\+243990000101\?body=%C3%89COLE%20ROBOT/);
+    await shot(desk, '7-sms');
+    await desk.keyboard.press('Escape'); await expect(sheet).toBeHidden();
+  });
   await test.step('la famille promet : deux touches', async () => {
     await row(desk, /KITENGE/).getByRole('button', {name: 'Noter la réponse'}).click();
     const sheet = desk.getByRole('dialog', {name: 'Réponse de la famille'});
@@ -73,7 +86,7 @@ test('agent finance — à faire aujourd\'hui, familles à contacter, réponse n
     await shot(owner, '5-accueil-promoteur');
     await his.getByRole('button', {name: 'Voir les contestations'}).click();
     await expect(row(owner, /MBUYI/)).toContainText('Dit avoir payé septembre', {timeout: 60_000});
-    await expect(list(owner).getByRole('button', {name: 'Noter la réponse'})).toHaveCount(0);
+    await expect(list(owner).getByRole('button', {name: /Noter la réponse|Écrire/})).toHaveCount(0);
     await phoneQuality(owner, 'Contestations vues par le promoteur');
   });
 });

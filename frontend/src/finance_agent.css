@@ -27,4 +27,5 @@
 .ag-dates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.ag-dates small{display:block;font-weight:400}
 .ag-sheet label{display:grid;gap:5px;font-size:14px;font-weight:600}
 .ag-sheet input,.ag-sheet textarea{width:100%;box-sizing:border-box;min-height:48px;padding:10px;border:1px solid #cbd5e1;border-radius:10px;font:inherit;font-size:16px}
+.ag-sheet .ag-letter{font-size:15px;font-weight:400;line-height:1.45}
 .ag-hint{margin:0;color:#52607a}.ag-error{margin:0;color:#b42318}.ag-save{min-height:48px!important}
