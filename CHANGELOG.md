@@ -33,7 +33,8 @@ seulement comme « compilation » pour le support.
 - **Corriger un appel** en deux touches ; l'ancien état, le motif et l'auteur restent dans l'historique.
 - **Absents et retards** du jour ou de la semaine, par classe et par nom, avec les taux et les appels pas encore faits.
 - **Registre du mois** : chaque élève, chaque jour, et la moyenne de présence en nombre d'élèves : présences (élèves × jours −
-  absences) ÷ jours, pour le mois et depuis la rentrée, avec le calcul affiché.
+  absences) ÷ jours, pour le mois et depuis la rentrée, avec le calcul affiché. Chaque mois a sa propre liste : un abandon n'est
+  plus compté ce mois-là et disparaît le mois suivant ; les jours avant l'arrivée d'un nouvel élève comptent comme absences.
 - **Accueil** : le titulaire voit l'appel à faire, la direction le nombre d'appels faits.
 
 ## [1.28.0] — 2026-12-23

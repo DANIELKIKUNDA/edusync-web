@@ -289,6 +289,8 @@ function Register({token}: {token: string}) {
   useEffect(() => { setData(null); load(); }, [load]);
   if (classes && !classes.length) return <EmptyState icon="users" title="Aucune classe pour vous" text="Le registre s’ouvre pour le titulaire de la classe et pour la direction."/>;
   const f = data?.figures;
+  /** Where his marks stop: from the day he left, the line only says why. */
+  const stops = (p: MonthRegister['pupils'][number]) => p.left ? data!.columns.filter(c => c.day < p.left!.day).length : data!.columns.length;
   return <>
     {classes && classes.length > 1 && <label className="pt-field"><span>Classe</span><select value={classId} onChange={e => setClassId(e.target.value)}>{classes.map(c => <option key={c.class_id} value={c.class_id}>{c.label}</option>)}</select></label>}
     <Stepper label={monthName(month)} back="Mois précédent" next="Mois suivant" onBack={() => setMonth(m => shiftMonth(m, -1))} onNext={month < today().slice(0, 7) ? () => setMonth(m => shiftMonth(m, 1)) : undefined}/>
@@ -297,13 +299,16 @@ function Register({token}: {token: string}) {
       <div className="pg-summary" aria-label="Moyennes">
         <div className="pg-ok"><b>{f.average ?? '—'}{f.average_enrolled !== null && <i> sur {f.average_enrolled}</i>}</b><small>élèves présents en moyenne ce mois</small></div>
         <div><b>{data.since_start.average ?? '—'}{data.since_start.average_enrolled !== null && <i> sur {data.since_start.average_enrolled}</i>}</b><small>en moyenne depuis la rentrée</small></div></div>
-      {f.rolls > 0 && <p className="at-help at-how"><b>Calcul du mois.</b> {howComputed(f, data.twice)}</p>}
+      {f.rolls > 0 && <p className="at-help at-how"><b>Calcul du mois.</b> {howComputed(f, data.twice)}
+        {data.before_arrival > 0 && `. Absences comptées avant l’arrivée des nouveaux élèves : ${data.before_arrival}`}
+        {data.not_counted > 0 && `. ${many(data.not_counted, 'élève parti', 'élèves partis')} ce mois, pas ${data.not_counted > 1 ? 'comptés' : 'compté'}`}.</p>}
       {data.missing_calls > 0 && <p className="at-help" role="status">{many(data.missing_calls, 'appel')} pas {data.missing_calls > 1 ? 'faits' : 'fait'} ce mois : la moyenne compte seulement les jours où l’appel est fait.</p>}
       {data.columns.length === 0 ? <EmptyState icon="calendar" title="Aucun appel ce mois" text="Le registre se remplit tout seul avec les appels."/> : <>
         <div className="at-table" tabIndex={0} role="region" aria-label={`Registre de ${data.class.label}, défilement horizontal`}><table data-keep-table>
           <thead><tr><th scope="col">Élève</th>{data.columns.map((c, i) => <th key={i} scope="col">{Number(c.day.slice(8))}{c.moment === 'EXIT' ? <small>sortie</small> : null}</th>)}<th scope="col">Abs.</th><th scope="col">Ret.</th><th scope="col">Prés.</th></tr></thead>
-          <tbody>{data.pupils.map(p => <tr key={p.student_id}><th scope="row">{p.name}</th>{p.marks.map((m, i) => <td key={i} className={m ? `at-${m.toLowerCase()}` : ''}>{m === 'ABSENT' ? 'A' : m === 'JUSTIFIED' ? 'J' : m === 'LATE' ? 'R' : m ? '·' : ''}</td>)}
-            <td>{p.absent}</td><td>{p.late}</td><td>{p.present}</td></tr>)}</tbody></table></div>
+          <tbody>{data.pupils.map(p => <tr key={p.student_id}><th scope="row">{p.name}{p.arrived && <small>arrivée : {shortDay(p.arrived)}</small>}</th>{p.marks.slice(0, stops(p)).map((m, i) => <td key={i} className={m ? `at-${m.toLowerCase()}` : ''}>{m === 'ABSENT' ? 'A' : m === 'JUSTIFIED' ? 'J' : m === 'LATE' ? 'R' : m ? '·' : ''}</td>)}
+            {p.left ? <td colSpan={data.columns.length - stops(p) + 3} className="at-left">{p.left.why} le {shortDay(p.left.day)}</td> : <><td>{p.absent}</td><td>{p.late}</td><td>{p.present}</td></>}</tr>)}</tbody>
+          <tfoot><tr><th scope="row">Total</th>{data.columns.length > 0 && <td colSpan={data.columns.length}/>}<td>{f.absent}</td><td>{f.late}</td><td>{f.present}</td></tr></tfoot></table></div>
         <p className="at-help">A : absent · J : absence justifiée · R : en retard · point : présent. Un élève en retard compte comme présent.</p></>}
       {data.months.length > 0 && <section className="at-months" aria-label="Moyenne de chaque mois"><h3>Moyenne de présence, mois par mois</h3>
         <table data-keep-table><thead><tr><th scope="col">Mois</th><th scope="col">Présences</th><th scope="col">{data.twice ? 'Appels' : 'Jours'}</th><th scope="col">Moyenne</th></tr></thead>

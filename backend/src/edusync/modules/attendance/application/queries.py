@@ -10,7 +10,8 @@ from uuid import UUID
 from edusync.modules.attendance.application.rights import CONFIGURE, READ, Member
 from edusync.modules.attendance.domain.absence import reason_text
 from edusync.modules.attendance.domain.averages import Tally, together
-from edusync.modules.attendance.domain.roll import ABSENT, LATE, TITULAR_DAYS_BACK
+from edusync.modules.attendance.domain.roll import ABSENT, LATE, PRESENT, TITULAR_DAYS_BACK
+from edusync.modules.attendance.domain.roster import Pupil, month_tally
 from edusync.modules.attendance.domain.school_days import MAY_CALL_TWICE, SchoolDays
 from edusync.modules.attendance.ports.register import ClassRoom, Register
 
@@ -48,7 +49,7 @@ class AttendanceQueries:
         names: dict[str, str] = {}
         for m in self.register.marks([x["id"] for x in rolls.values()]):
             marks[m["roll_id"]][m["student_id"]] = m["status"]; names[m["student_id"]] = m["name"]
-        pupils = self.register.pupils(r.id)
+        pupils = [{"student_id": p.student_id, "name": p.name, "gender": p.gender} for p in self.register.members(r.id) if p.present_on_list(day)]
         here = {p["student_id"] for p in pupils}
         gone = [{"student_id": s, "name": n, "gender": None, "left": True} for s, n in sorted(names.items(), key=lambda x: x[1]) if s not in here]
         access = self.member.access(r)
@@ -98,38 +99,55 @@ class AttendanceQueries:
 
     # ------------------------------------------------------------------------------------------------ the register of a month
     def month(self, class_id: UUID, year: int, month: int) -> dict[str, Any]:
+        """The register: the pupils of that month, their marks, and the average of the month and since the start of the year."""
         r, days = self._room(class_id, self.today), self.register.days()
-        first = date(year, month, 1)
-        last = (first + timedelta(days=31)).replace(day=1) - timedelta(days=1)
-        rolls = sorted((x for x in self.register.rolls(first, last, [r.id]) if days.closed(x["day"]) is None), key=lambda x: (x["day"], x["moment"]))
+        first, last = _month_of(date(year, month, 1))
+        calls = sorted((x for x in self.register.rolls(days.year_start, days.year_end, [r.id]) if days.closed(x["day"]) is None), key=lambda x: (x["day"], x["moment"]))
+        rolls = [x for x in calls if first <= x["day"] <= last]
+        members = self.register.members(r.id)
         cells: dict[str, dict[str, str]] = defaultdict(dict)
-        names: dict[str, str] = {}
         for m in self.register.marks([x["id"] for x in rolls]):
-            cells[m["student_id"]][m["roll_id"]] = m["status"]; names[m["student_id"]] = m["name"]
-        excuses = self._excuses(first, last, list(names))
-        pupils = []
-        for sid, name in sorted(names.items(), key=lambda x: x[1]):
-            t = Tally(rolls=len(cells[sid]))
-            for status in cells[sid].values():
-                t.add(status)
-            pupils.append({"student_id": sid, "name": name, "marks": [_shown(cells[sid].get(x["id"]), (sid, x["day"].isoformat()) in excuses) for x in rolls], **t.figures()})
-        months: dict[str, Tally] = defaultdict(Tally)
-        for t in self.register.tallies([r.id]):
-            if days.closed(t["day"]) is None:
-                k = t["day"].strftime("%Y-%m"); months[k] = months[k].plus(Tally(1, t["called"], t["absent"], t["late"]))
-        current, so_far, rows = f"{year:04d}-{month:02d}", Tally(), []
-        since_start = Tally()
-        for k in sorted(months):
-            so_far = so_far.plus(months[k])
-            rows.append({"month": k, **months[k].figures(), "since_start": so_far.figures()})
+            cells[m["student_id"]][m["roll_id"]] = m["status"]
+        excuses = self._excuses(first, last, list(cells))
+        lines, before = [], 0
+        for p in members:
+            line = p.line(first, last)
+            if line is None:
+                continue
+            marks = [_shown(cells[p.student_id].get(x["id"]) if line.left is None or x["day"] < line.left else None,
+                            (p.student_id, x["day"].isoformat()) in excuses) for x in rolls]
+            present, late = sum(1 for m in marks if m in (PRESENT, LATE)), marks.count(LATE)
+            if line.counted and line.arrived:
+                before += sum(1 for x in rolls if x["day"] < line.arrived)
+            lines.append({"student_id": p.student_id, "name": p.name, "marks": marks, "arrived": _iso(line.arrived),
+                          "left": {"day": line.left.isoformat(), "why": line.why} if line.left else None,
+                          **(month_tally(len(rolls), [(present, late)]) if line.counted else Tally()).figures()})
+        current, since_start, so_far, rows = f"{year:04d}-{month:02d}", Tally(), Tally(), []
+        for k, tally in self._months(members, calls):
+            so_far = so_far.plus(tally)
+            rows.append({"month": k, **tally.figures(), "since_start": so_far.figures()})
             if k <= current:
                 since_start = so_far
         open_days = [d for d in _days(first, min(last, self.today)) if days.closed(d) is None]
-        return {"class": {"id": r.id, "label": r.label, "titular": r.titular_name}, "month": f"{year:04d}-{month:02d}", "today": self.today.isoformat(),
-                "columns": [{"day": x["day"].isoformat(), "moment": x["moment"]} for x in rolls], "pupils": pupils,
-                "figures": months.get(current, Tally()).figures(), "since_start": since_start.figures(),
+        return {"class": {"id": r.id, "label": r.label, "titular": r.titular_name}, "month": current, "today": self.today.isoformat(),
+                "columns": [{"day": x["day"].isoformat(), "moment": x["moment"]} for x in rolls], "pupils": lines,
+                "figures": next((x for x in rows if x["month"] == current), Tally().figures()), "since_start": since_start.figures(),
+                "before_arrival": before, "not_counted": sum(1 for p in lines if p["left"]),
                 "twice": len(days.moments(r.section_code)) > 1, "missing_calls": max(0, len(open_days) * len(days.moments(r.section_code)) - len(rolls)),
                 "months": rows, "year": so_far.figures()}
+
+    def _months(self, members: list[Pupil], calls: list[dict]) -> list[tuple[str, Tally]]:
+        """Each month on its own list of pupils."""
+        per_month: dict[str, int] = defaultdict(int)
+        for x in calls:
+            per_month[x["day"].strftime("%Y-%m")] += 1
+        seen = {(m["month"], m["student_id"]): (m["present"], m["late"]) for m in self.register.presences([x["id"] for x in calls])}
+        out = []
+        for k in sorted(per_month):
+            first, last = _month_of(date(int(k[:4]), int(k[5:]), 1))
+            counted = [p for p in members if (line := p.line(first, last)) and line.counted]
+            out.append((k, month_tally(per_month[k], (seen.get((k, p.student_id), (0, 0)) for p in counted))))
+        return out
 
     def settings(self) -> dict[str, Any]:
         days = self.register.days()
@@ -184,6 +202,10 @@ def _by_roll(marks: list[dict]) -> dict[str, Tally]:
 
 def _days(since: date, until: date) -> list[date]:
     return [since + timedelta(days=i) for i in range((until - since).days + 1)]
+
+
+def _month_of(first: date) -> tuple[date, date]:
+    return first, (first + timedelta(days=31)).replace(day=1) - timedelta(days=1)
 
 
 def _iso(day: date | None) -> str | None:

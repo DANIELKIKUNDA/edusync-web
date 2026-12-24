@@ -8,6 +8,7 @@ from sqlalchemy import text
 from edusync.adapters.postgres_report_desk import people_names
 from edusync.adapters.postgres_teaching import PostgresTeachingDesk
 from edusync.modules.attendance.domain.absence import Excuse
+from edusync.modules.attendance.domain.roster import Pupil, Stay
 from edusync.modules.attendance.domain.school_days import DayOff, SchoolDays
 from edusync.modules.attendance.ports.register import ClassRoom, Cover
 from edusync.shared.infrastructure.school_time import school_time
@@ -88,11 +89,26 @@ class PostgresRegister:
             self._classes[day] = [ClassRoom(str(r["id"]), r["label"], r["section_code"], r["section_label"], names.get(str(r["titular"])), bool(r["mine"]), r["pupils"], cover(str(r["id"]))) for r in rows]
         return self._classes[day]
 
-    def pupils(self, class_id) -> list[dict]:
-        return [{"student_id": str(r[0]), "name": r[1], "gender": r[2]} for r in self._run(f"""SELECT st.id,{_NAME},st.gender
-            FROM enrollments e JOIN students st ON st.id=e.student_id
-            WHERE e.school_id=:s AND e.class_id=:c AND e.academic_year_id=:y AND e.status IN ('VALIDATED','COMPLETED') AND st.status NOT IN ('ABANDON','TRANSFERRED')
-            ORDER BY st.last_name,st.middle_name NULLS FIRST,st.first_name""", c=str(class_id), y=self.year()["id"])]
+    def members(self, class_id) -> list[Pupil]:
+        """The stays come from class_assignments; an enrolment without them (imported data) starts on its own date."""
+        rows = self._run(f"""SELECT e.student_id,{_NAME} AS name,st.gender,st.status IN ('ABANDON','TRANSFERRED') AS gone,e.enrolled_on,
+              a.effective_from,a.effective_until,a.reason,a.effective_from=(SELECT min(x.effective_from) FROM class_assignments x WHERE x.enrollment_id=e.id) AS is_first,
+              (SELECT max(v.effective_date) FROM student_status_events v WHERE v.school_id=e.school_id AND v.student_id=e.student_id AND v.event_type IN ('ABANDON','TRANSFER')) AS left_on,
+              (SELECT v.event_type FROM student_status_events v WHERE v.school_id=e.school_id AND v.student_id=e.student_id AND v.event_type IN ('ABANDON','TRANSFER')
+                 ORDER BY v.effective_date DESC,v.created_at DESC LIMIT 1) AS left_how
+            FROM enrollments e JOIN students st ON st.id=e.student_id LEFT JOIN class_assignments a ON a.enrollment_id=e.id AND a.class_id=:c
+            WHERE e.school_id=:s AND e.academic_year_id=:y AND e.status IN ('VALIDATED','COMPLETED') AND (a.id IS NOT NULL OR e.class_id=:c)
+            ORDER BY st.last_name,st.middle_name NULLS FIRST,st.first_name,e.student_id,a.effective_from""", c=str(class_id), y=self.year()["id"]).mappings()
+        people: dict[str, tuple[str, str | None, list[Stay]]] = {}
+        for r in rows:
+            start, end = r["effective_from"] or r["enrolled_on"], r["effective_until"]
+            why = str(r["reason"] or "").split(":")[0] if end else ""
+            if r["is_first"]:
+                start = min(start, r["enrolled_on"])
+            if end is None and r["gone"]:                                       # gone, but the stay was never closed
+                end, why = r["left_on"] or start, r["left_how"] or ""
+            people.setdefault(str(r["student_id"]), (r["name"], r["gender"], []))[2].append(Stay(start, end, why))
+        return [Pupil(i, name, gender, tuple(stays)) for i, (name, gender, stays) in people.items()]
 
     # --- justified absences, replacement of the titular ---------------------------------------------------------------
     def excuses(self, since, until, student_ids) -> list[dict]:
@@ -145,12 +161,12 @@ class PostgresRegister:
             f"""SELECT m.roll_id,m.student_id,{_NAME},m.status FROM attendance_marks m JOIN students st ON st.id=m.student_id
                 WHERE m.school_id=:s AND m.roll_id=ANY(CAST(:r AS uuid[]))""", r=roll_ids)]
 
-    def tallies(self, class_ids) -> list[dict]:
-        return [dict(r) for r in self._run("""SELECT r.class_id,r.day,count(*) AS called,count(*) FILTER (WHERE m.status='ABSENT') AS absent,
-              count(*) FILTER (WHERE m.status='LATE') AS late
-            FROM attendance_rolls r JOIN attendance_marks m ON m.roll_id=r.id
-            WHERE r.school_id=:s AND r.academic_year_id=:y AND r.class_id=ANY(CAST(:c AS uuid[])) GROUP BY r.id,r.class_id,r.day""",
-                                           y=self.year()["id"], c=class_ids).mappings()]
+    def presences(self, roll_ids) -> list[dict]:
+        if not roll_ids:
+            return []
+        return [{**r, "student_id": str(r["student_id"])} for r in self._run("""SELECT to_char(r.day,'YYYY-MM') AS month,m.student_id,
+              count(*) FILTER (WHERE m.status<>'ABSENT') AS present,count(*) FILTER (WHERE m.status='LATE') AS late
+            FROM attendance_rolls r JOIN attendance_marks m ON m.roll_id=r.id WHERE r.school_id=:s AND r.id=ANY(CAST(:r AS uuid[])) GROUP BY 1,2""", r=roll_ids).mappings()]
 
     def keep(self, class_id, day, moment, marks, taken_at) -> str | None:
         roll = self._run("""INSERT INTO attendance_rolls(school_id,academic_year_id,class_id,day,moment,taken_by,taken_at) VALUES(:s,:y,:c,:d,:m,:u,:t)

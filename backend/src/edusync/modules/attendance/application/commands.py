@@ -65,7 +65,7 @@ class CallHandler:
     def make(self, c: MakeCall) -> dict[str, Any]:
         room = _room(self.register, self.member, c.class_id, c.day)
         check_moment(self.register.days(), room.section_code, c.day, c.moment, self.today, self.member.access(room))
-        marks = marks_of(c.moment, c.shown, c.absent, c.late, {p["student_id"] for p in self.register.pupils(room.id)})
+        marks = marks_of(c.moment, c.shown, c.absent, c.late, {p.student_id for p in self.register.members(room.id) if p.present_on_list(c.day)})
         roll_id = self.register.keep(room.id, c.day, c.moment, marks, c.taken_at)
         if roll_id is None:
             by = (self.register.roll(room.id, c.day, c.moment) or {}).get("taken_by") or "une autre personne"
@@ -133,7 +133,7 @@ class AbsenceHandler:
         room = _room(self.register, self.member, class_id, self.today)
         if not self.member.access(room).may_call:
             raise PermissionError("L’absence est justifiée par le titulaire de la classe, son remplaçant ou la direction.")
-        if str(student_id) not in {p["student_id"] for p in self.register.pupils(room.id)}:
+        if str(student_id) not in {p.student_id for p in self.register.members(room.id) if p.present_on_list(self.today)}:
             raise LookupError("Élève introuvable dans cette classe")
         return room, str(student_id)
 

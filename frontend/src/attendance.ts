@@ -22,7 +22,7 @@ export type ReportPupil = {student_id: string; name: string; absent_days: string
 export type ReportClass = Figures & {class_id: string; label: string; section_label: string; titular: string | null; missing_calls: number; may_justify: boolean; unjustified: number; pupils: ReportPupil[]};
 export type AttendanceReport = {since: string; until: string; today: string; school_days: number; closed: string | null; summary: Figures & {missing_calls: number; unjustified: number}; classes: ReportClass[]};
 export type MonthRegister = {class: {id: string; label: string; titular: string | null}; month: string; today: string; columns: {day: string; moment: Moment}[];
-  pupils: (Figures & {student_id: string; name: string; marks: (Mark | 'JUSTIFIED' | null)[]})[]; figures: Figures; since_start: Figures; twice: boolean; missing_calls: number; months: (Figures & {month: string; since_start: Figures})[]; year: Figures};
+  pupils: (Figures & {student_id: string; name: string; arrived: string | null; left: {day: string; why: string} | null; marks: (Mark | 'JUSTIFIED' | null)[]})[]; figures: Figures; since_start: Figures; twice: boolean; missing_calls: number; before_arrival: number; not_counted: number; months: (Figures & {month: string; since_start: Figures})[]; year: Figures};
 export type SchoolDaysSettings = {saturday: boolean; twice: string[]; may_twice: string[]; days_off: {id: string; label: string; starts_on: string; ends_on: string}[];
   year_start: string; year_end: string; holidays_to_add: {label: string; day: string}[]; may_configure: boolean};
 

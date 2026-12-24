@@ -182,12 +182,16 @@ def school_that_calls_the_roll(c) -> dict:
         names = ["ILUNGA", "KABAMBA", "LUKUSA", "MUTOMBO", "TSHIBANGU"]
         if label == "4e CG":                                               # a real class: 50 pupils to call in a few minutes
             names += [f"{a}{b}" for a in ("BAN", "MWE", "NGO", "SEN", "WAB") for b in ("DALA", "GISHA", "KOLO", "LEMBA", "MBUYU", "NDA", "PONGO", "SUKA", "TETA")]
+            names += ["AMANI"]                                             # abandoned 8 days ago: not on the list any more
         for n, name in enumerate(names):
             fam, pid = uuid.uuid4(), uuid.uuid4(); pupils.append(pid)
             sql(c, "INSERT INTO families(id,school_id,code,display_name) VALUES(:i,:s,:c,:n)", i=fam, s=sid, c=f"F-{ref}-{n}", n=f"Famille {name.title()}")
             sql(c, """INSERT INTO students(id,school_id,family_id,matricule,last_name,middle_name,first_name,gender,birth_date,birth_place)
                       VALUES(:i,:s,:f,:m,:l,'ROBOT',:fn,'F','2014-03-12','Lubumbashi')""", i=pid, s=sid, f=fam, m=f"R-{ref}-{n}", l=name, fn="Alice")
-            sql(c, "INSERT INTO enrollments(id,school_id,student_id,academic_year_id,class_id,status,enrolled_on) VALUES(:i,:s,:st,:y,:c,'VALIDATED','2026-09-01')", i=uuid.uuid4(), s=sid, st=pid, y=yid, c=cls)
+            sql(c, "INSERT INTO enrollments(id,school_id,student_id,academic_year_id,class_id,status,enrolled_on) VALUES(:i,:s,:st,:y,:c,'VALIDATED',CASE WHEN :late THEN CURRENT_DATE-10 ELSE DATE '2026-09-01' END)", i=uuid.uuid4(), s=sid, st=pid, y=yid, c=cls, late=name == "BANGISHA")
+            if name == "AMANI":
+                sql(c, "INSERT INTO student_status_events(school_id,student_id,event_type,effective_date,reason) VALUES(:s,:p,'ABANDON',CURRENT_DATE-8,'Robot')", s=sid, p=pid)
+                sql(c, "UPDATE students SET status='ABANDON' WHERE id=:p", p=pid)
         if label != "4e CG":
             continue
         for n in range(8, 40):                                             # Monday to Friday, before the week the robot works on
@@ -197,6 +201,8 @@ def school_that_calls_the_roll(c) -> dict:
             roll = sql(c, """INSERT INTO attendance_rolls(school_id,academic_year_id,class_id,day,moment,taken_by,taken_at)
                              VALUES(:s,:y,:c,:d,'ENTRY',:u,now()) RETURNING id""", s=sid, y=yid, c=cls, d=day, u=user).scalar_one()
             for k, pid in enumerate(pupils):
+                if (names[k] == "BANGISHA" and n > 10) or (names[k] == "AMANI" and n <= 8):
+                    continue
                 sql(c, "INSERT INTO attendance_marks(roll_id,school_id,student_id,status) VALUES(:r,:s,:p,:x)", r=roll, s=sid, p=pid,
                     x="ABSENT" if (n + k) % 9 == 0 else "LATE" if (n + k) % 7 == 0 else "PRESENT")
     return accounts

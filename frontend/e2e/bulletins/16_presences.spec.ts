@@ -139,6 +139,10 @@ test('présences — jours d\'école, appel avec et sans internet, correction, a
     await expect(office.getByLabel('Moyennes')).toContainText(/\d+ sur 50[\s\S]*ce mois[\s\S]*depuis la rentrée/, {timeout: 30_000});
     await expect(office.locator('.at-how')).toContainText(/présences possibles − \d+ absences? = [\s\S]+ ÷ \d+ jours? = \d+/);
     await expect(office.getByRole('region', {name: 'Moyenne de chaque mois'})).toContainText('Moyenne générale', {timeout: 30_000});
+    const dayOfMonth = new Date().getDate();
+    if (dayOfMonth > 9) await expect(office.locator('.at-table')).toContainText(/AMANI[\s\S]*Abandon le/);        // left this month: his line says so
+    else await expect(office.locator('.at-table')).not.toContainText('AMANI');                                    // left last month: gone from the register
+    if (dayOfMonth > 14) await expect(office.locator('.at-table')).toContainText(/BANGISHA ROBOT Alice\s*arrivée :/);
     await phoneQuality(office, 'Registre du mois'); await shot(office, '9-registre');
   });
   await test.step('l\'accueil dit où en est l\'appel', async () => {

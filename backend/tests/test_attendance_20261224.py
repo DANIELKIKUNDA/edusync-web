@@ -9,6 +9,7 @@ from edusync.modules.attendance.application.rights import CONFIGURE, READ, TAKE,
 from edusync.modules.attendance.domain.absence import Excuse, check_cover, reason_text
 from edusync.modules.attendance.domain.averages import Tally, together
 from edusync.modules.attendance.domain.roll import Access, check_moment, correction, marks_of
+from edusync.modules.attendance.domain.roster import Line, Pupil, Stay, month_tally
 from edusync.modules.attendance.domain.school_days import AttendanceError, DayOff, SchoolDays, check_twice
 from edusync.modules.attendance.ports.register import ClassRoom, Cover
 
@@ -50,6 +51,37 @@ def test_legal_holidays_are_proposed_once_and_only_on_days_of_class():
 def test_a_wrong_day_off_is_refused(label, a, b):
     with pytest.raises(AttendanceError):
         DayOff.of(label, a, b, START, END)
+
+
+SEPT, OCT, NOV = (date(2026, 9, 1), date(2026, 9, 30)), (date(2026, 10, 1), date(2026, 10, 31)), (date(2026, 11, 1), date(2026, 11, 30))
+
+
+def test_a_pupil_who_abandoned_in_october_is_not_in_november():
+    gone = Pupil("A", "A", "F", (Stay(START, date(2026, 10, 14), "ABANDON"),))
+    assert gone.line(*SEPT) == Line(None, None, "") and gone.line(*SEPT).counted                  # September does not change
+    assert gone.line(*OCT) == Line(None, date(2026, 10, 14), "Abandon") and not gone.line(*OCT).counted
+    assert gone.line(*NOV) is None and not gone.present_on_list(date(2026, 11, 3))
+    assert gone.present_on_list(date(2026, 10, 13)) and not gone.present_on_list(date(2026, 10, 14))      # not called any more
+    assert Pupil("B", "B", "F", (Stay(START, date(2026, 11, 1), "ABANDON"),)).line(*NOV) is None           # left on the first day
+
+
+def test_a_pupil_who_arrives_in_october_was_not_absent_in_september():
+    new = Pupil("N", "N", "M", (Stay(date(2026, 10, 10)),))
+    assert new.line(*SEPT) is None and not new.present_on_list(date(2026, 10, 9))
+    assert new.line(*OCT) == Line(date(2026, 10, 10), None, "") and new.line(*OCT).counted
+    assert new.line(*NOV) == Line(None, None, "")
+
+
+def test_a_pupil_who_comes_back_or_changes_class():
+    back = Pupil("R", "R", "M", (Stay(START, date(2026, 10, 5), "ABANDON"), Stay(date(2026, 11, 9))))
+    assert not back.line(*OCT).counted and back.line(*NOV) == Line(date(2026, 11, 9), None, "")
+    assert Pupil("C", "C", "F", (Stay(START, date(2026, 10, 5), "CLASS_CHANGE"),)).line(*OCT).why == "Changé de classe"
+
+
+def test_the_days_before_the_arrival_count_as_absences():
+    """20 days: 39 pupils always there, one arrived after 12 days. Adding the presences of each pupil gives the same total."""
+    t = month_tally(20, [(20, 0)] * 39 + [(8, 1)])
+    assert (t.called, t.absent, t.figures()["present"], t.figures()["average"]) == (800, 12, 39 * 20 + 8, 39)
 
 
 def test_who_calls_the_roll():

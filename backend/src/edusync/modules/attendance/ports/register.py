@@ -7,6 +7,7 @@ from typing import Any, Mapping, Protocol
 from uuid import UUID
 
 from edusync.modules.attendance.domain.absence import Excuse
+from edusync.modules.attendance.domain.roster import Pupil
 from edusync.modules.attendance.domain.school_days import DayOff, SchoolDays
 
 
@@ -39,15 +40,17 @@ class Register(Protocol):
     def classes(self, day: date) -> list[ClassRoom]:
         """The classes of the year, with who replaces the titular that day."""
 
-    def pupils(self, class_id: str) -> list[dict[str, Any]]: ...
+    def members(self, class_id: str) -> list[Pupil]:
+        """Everybody who was in this class this year, with the days he entered and left, by name."""
+
     def rolls(self, since: date, until: date, class_ids: list[str]) -> list[dict[str, Any]]:
         """Calls of these days: id, class_id, day, moment, taken_by, taken_at."""
 
     def marks(self, roll_ids: list[str]) -> list[dict[str, Any]]:
         """roll_id, student_id, name, status."""
 
-    def tallies(self, class_ids: list[str]) -> list[dict[str, Any]]:
-        """class_id, day, called, absent, late: one line per call of the year."""
+    def presences(self, roll_ids: list[str]) -> list[dict[str, Any]]:
+        """month (YYYY-MM), student_id, present, late: how many times in these calls."""
 
     def roll(self, class_id: str, day: date, moment: str) -> dict[str, Any] | None: ...
     def keep(self, class_id: str, day: date, moment: str, marks: Mapping[str, str], taken_at: datetime) -> str | None:
