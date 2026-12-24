@@ -1,4 +1,5 @@
 import type {AgentFamilies,AgentTask,AnswerInput} from './finance_agent';
+import type {AttendanceReport,CallInput,ClassCall,CorrectionInput,DayCalls,MonthRegister,SchoolDaysSettings} from './attendance';
 import type {PrintedSchool} from './offline/student_exports';
 import {namedBlob} from './document_io';
 import {studentImportTemplateCopyPath,contributionRegisterPath,enrollmentRegisterCopyPath,depositsCopyPath,headcountsCopyPath} from './offline/screen_copies';
@@ -1162,3 +1163,17 @@ export async function switchActiveRole(token:string,roleId:string|null,previousR
 export async function agentToday(token:string):Promise<{as_of:string;tasks:AgentTask[]}>{return json(await fetch(`${API}/finance/agent/today`,{headers:auth(token)}),'Liste du jour indisponible')}
 export async function agentFamilies(token:string):Promise<AgentFamilies>{return json(await fetch(`${API}/finance/agent/families`,{headers:auth(token)}),'Familles à contacter indisponibles')}
 export async function recordFamilyAnswer(token:string,input:AnswerInput,key:string):Promise<{offline_queued?:boolean}>{return json(await fetch(`${API}/finance/agent/contacts`,{method:'POST',headers:{...mutationHeaders(token),'Idempotency-Key':key},body:JSON.stringify(input)}),'Réponse non enregistrée')}
+
+// Présences (owner, 2026-12-24)
+const ATT=`${API}/pedagogy/attendance`;
+export async function attendanceDay(token:string,day?:string):Promise<DayCalls>{return json(await fetch(`${ATT}/day${day?`?day=${day}`:''}`,{headers:auth(token)}),'Appels indisponibles')}
+export async function classCall(token:string,classId:string,day?:string):Promise<ClassCall>{return json(await fetch(`${ATT}/class/${classId}${day?`?day=${day}`:''}`,{headers:auth(token)}),'Liste de la classe indisponible')}
+export async function attendanceReport(token:string,since:string,until:string):Promise<AttendanceReport>{return json(await fetch(`${ATT}/report?since=${since}&until=${until}`,{headers:auth(token)}),'Absences indisponibles')}
+export async function attendanceRegister(token:string,classId:string,month:string):Promise<MonthRegister>{return json(await fetch(`${ATT}/register/${classId}?month=${month}`,{headers:auth(token)}),'Registre indisponible')}
+export async function attendanceSettings(token:string):Promise<SchoolDaysSettings>{return json(await fetch(`${ATT}/settings`,{headers:auth(token)}),'Jours d’école indisponibles')}
+export async function makeCall(token:string,input:CallInput,key:string):Promise<{offline_queued?:boolean}>{return json(await fetch(`${ATT}/calls`,{method:'POST',headers:mutationHeaders(token,{'Idempotency-Key':key}),body:JSON.stringify(input)}),'Appel non enregistré')}
+export async function correctCall(token:string,input:CorrectionInput):Promise<{offline_queued?:boolean}>{return json(await fetch(`${ATT}/corrections`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify(input)}),'Correction non enregistrée')}
+export async function saveSchoolDays(token:string,saturday:boolean,twice:string[]):Promise<SchoolDaysSettings>{return json(await fetch(`${ATT}/settings`,{method:'PUT',headers:mutationHeaders(token),body:JSON.stringify({saturday,twice})}),'Réglage non enregistré')}
+export async function addDayOff(token:string,label:string,starts_on:string,ends_on:string):Promise<SchoolDaysSettings>{return json(await fetch(`${ATT}/settings/days-off`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify({label,starts_on,ends_on})}),'Congé non enregistré')}
+export async function addLegalHolidays(token:string):Promise<SchoolDaysSettings>{return json(await fetch(`${ATT}/settings/holidays`,{method:'POST',headers:mutationHeaders(token)}),'Jours fériés non enregistrés')}
+export async function withdrawDayOff(token:string,id:string):Promise<SchoolDaysSettings>{return json(await fetch(`${ATT}/settings/days-off/${id}/withdraw`,{method:'POST',headers:mutationHeaders(token)}),'Congé non retiré')}

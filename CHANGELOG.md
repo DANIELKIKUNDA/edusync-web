@@ -16,6 +16,19 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.29.0] — 2026-12-24
+
+### Ajouté
+- **Présences, étape 1 : l'appel** (Pédagogie › Présences). Tous les élèves sont présents : on touche seulement les absents et les
+  retards, puis « Appel terminé ». L'appel se fait aussi sans internet et part au retour du réseau.
+- **Qui fait l'appel** : le titulaire de la classe, le directeur de discipline ou le directeur des études ; chaque école peut ajuster.
+- **Jours d'école** : du lundi au vendredi ou au samedi ; un ou deux appels par jour (entrée et sortie) en maternelle et au
+  primaire, au choix de l'école ; jours fériés et congés : pas d'appel ces jours-là.
+- **Corriger un appel** en deux touches ; l'ancien état, le motif et l'auteur restent dans l'historique.
+- **Absents et retards** du jour ou de la semaine, par classe et par nom, avec les taux et les appels pas encore faits.
+- **Registre du mois** : chaque élève, chaque jour, la moyenne de présence du mois et la moyenne générale de l'année.
+- **Accueil** : le titulaire voit l'appel à faire, la direction le nombre d'appels faits.
+
 ## [1.28.0] — 2026-12-23
 
 ### Ajouté

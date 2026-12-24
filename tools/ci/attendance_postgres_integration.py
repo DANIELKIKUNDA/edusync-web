@@ -1,0 +1,147 @@
+"""Présences, étape 1 — real HTTP + real PostgreSQL (owner, 2026-12-24).
+
+The titular calls his class only, a director his section; a call is made once, also on replay; nobody calls on a day off, in
+advance or twice; a correction keeps the old value; the averages; another school sees nothing; without the module, nothing.
+
+    python tools/local/isolated_db.py env <db> -- ../.venv/Scripts/python.exe ../tools/ci/attendance_postgres_integration.py
+"""
+from __future__ import annotations
+
+import sys
+import uuid
+from datetime import date, datetime, timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import direction_report_postgres_integration as D  # noqa: E402
+import three_roles_postgres_integration as H  # noqa: E402
+from three_roles_postgres_integration import actor_for, as_, check, key, one, school, sql  # noqa: E402
+
+BASE = "/api/v1/pedagogy/attendance"
+NOW = datetime.now(ZoneInfo("Africa/Lubumbashi"))
+TODAY = NOW.date()
+
+
+def back(n: int) -> date:
+    """The n-th last day before today that is no Sunday."""
+    d = TODAY
+    while n:
+        d -= timedelta(days=1)
+        n -= d.weekday() != 6
+    return d
+
+
+def module(A: dict) -> None:
+    sql("INSERT INTO saas_entitlements(school_id,module_code,source,status,reason) VALUES(:s,'ACADEMIC','MANUAL','ACTIVE','essai') ON CONFLICT DO NOTHING", s=A["id"])
+
+
+def run(A: dict, B: dict) -> None:
+    sec, pri = A["classes"]["SECONDAIRE"], A["classes"]["PRIMAIRE"]
+    # the test runs any day of the year: the year of the school covers today
+    for s in (A, B):
+        sql("UPDATE academic_years SET start_date=:a,end_date=:b WHERE id=:y", a=TODAY - timedelta(days=120), b=TODAY + timedelta(days=120), y=s["year"])
+    teacher, head, director = actor_for("ENSEIGNANT", A["id"]), actor_for("DIRECTEUR_ETUDES", A["id"]), actor_for("DIRECTEUR_DISCIPLINE", A["id"], scope=("SECTION", "SECONDAIRE"))
+    print("\n-- le module")
+    check("sans le module Pédagogie : refusé", as_(teacher).get(BASE + "/day").status_code == 403)
+    module(A); module(B)
+    sql("INSERT INTO pedagogy_class_titulars(class_id,school_id,membership_id) VALUES(:c,:s,:m)", c=sec, s=A["id"], m=teacher.membership_id)
+    P = [str(A["pupils"]["SECONDAIRE"])] + [str(D.pupil(A, "SECONDAIRE", n)[0]) for n in ("ALPHA", "BETA", "GAMMA")]
+    kid = str(A["pupils"]["PRIMAIRE"])
+    d1, d2 = back(1), back(2)
+
+    print("\n-- jours d’école, congés, nombre d’appels")
+    s = as_(head).put(BASE + "/settings", json={"saturday": True, "twice": ["PRIMAIRE"]})
+    check("lundi-samedi, deux appels au primaire", s.status_code == 200 and s.json()["saturday"] and s.json()["twice"] == ["PRIMAIRE"], s.text[:200])
+    check("deux appels au secondaire : refusé", as_(head).put(BASE + "/settings", json={"saturday": True, "twice": ["SECONDAIRE"]}).status_code == 422)
+    for role in ("ENSEIGNANT", "PROMOTEUR"):
+        check(f"{role} ne règle rien (403)", as_(actor_for(role, A["id"])).put(BASE + "/settings", json={"saturday": False, "twice": []}).status_code == 403)
+    off = as_(head).post(BASE + "/settings/days-off", json={"label": "Congé d’essai", "starts_on": back(5).isoformat(), "ends_on": back(4).isoformat()})
+    check("un congé s’ajoute", off.status_code == 201 and off.json()["days_off"][0]["label"] == "Congé d’essai", off.text[:200])
+
+    call = lambda actor, cls, day, shown, absent=(), late=(), moment="ENTRY", **h: as_(actor).post(BASE + "/calls", headers=h or key(), json={          # noqa: E731
+        "class_id": str(cls), "day": day.isoformat(), "moment": moment, "pupils": list(shown), "absent": list(absent), "late": list(late)})
+
+    print("\n-- qui fait l’appel")
+    mine = as_(teacher).get(BASE + "/day").json()
+    check("l’enseignant voit seulement la classe dont il est titulaire", [c["class_id"] for c in mine["classes"]] == [str(sec)] and mine["classes"][0]["may_call"], mine["classes"])
+    check("une classe dont il n’est pas titulaire : introuvable", call(teacher, pri, d1, [kid]).status_code == 404 and as_(teacher).get(f"{BASE}/class/{pri}").status_code == 404)
+    check("le directeur de discipline du secondaire ne voit pas le primaire", {c["class_id"] for c in as_(director).get(BASE + "/day").json()["classes"]} == {str(sec)})
+    boss = actor_for("PROMOTEUR", A["id"])
+    check("le promoteur suit sans faire l’appel (403)", len(as_(boss).get(BASE + "/day").json()["classes"]) == 2 and call(boss, sec, d1, P).status_code == 403)
+    check("le caissier n’a rien (403)", as_(actor_for("CAISSIER", A["id"])).get(BASE + "/day").status_code == 403)
+
+    print("\n-- faire l’appel")
+    k = key()
+    r = call(teacher, sec, d1, P, absent=[P[1]], late=[P[2]], **k)
+    check("1 absent, 1 retard, 2 présents", r.status_code == 201 and (r.json()["present"], r.json()["absent"], r.json()["late"]) == (2, 1, 1), r.text[:200])
+    again = call(teacher, sec, d1, P, absent=[P[1]], late=[P[2]], **k)
+    check("le même envoi répété : un seul appel", again.status_code == 201 and again.json() == r.json(), again.text[:200])
+    other = call(director, sec, d1, P)
+    check("un deuxième appel de la même classe : refusé avec le nom", other.status_code == 409 and "déjà fait par Enseignant" in other.text, other.text[:200])
+    check("pas d’appel à l’avance", call(head, sec, TODAY + timedelta(days=1), P).status_code == 422)
+    r = call(teacher, sec, back(4), P)
+    check("pas d’appel un jour de congé, le motif est dit", r.status_code == 422 and "Congé d’essai" in r.text, r.text[:200])
+    check("un seul appel par jour au secondaire", call(teacher, sec, d1, P, moment="EXIT").status_code == 422)
+    r = call(head, pri, d1, [kid]), call(head, pri, d1, [kid], absent=[kid], moment="EXIT")
+    check("au primaire : entrée puis sortie", [x.status_code for x in r] == [201, 201], [x.text[:120] for x in r])
+    made = NOW - timedelta(hours=3)
+    r = call(teacher, sec, d2, P, absent=[P[1]], **key(), **{"X-EduSync-Replay": "outbox", "X-EduSync-Made-At": made.isoformat()})
+    at = one("SELECT taken_at FROM attendance_rolls WHERE class_id=:c AND day=:d", c=sec, d=d2)[0]
+    check("fait sans internet : l’heure gardée est celle du téléphone", r.status_code == 201 and abs((at - made).total_seconds()) < 2, f"{at} {made}")
+    old = TODAY - timedelta(days=9)
+    old -= timedelta(days=old.weekday() == 6)
+    check("après 7 jours : le titulaire ne peut plus, la direction oui", call(teacher, sec, old, P).status_code == 422 and call(head, sec, old, P).status_code == 201)
+
+    print("\n-- corriger")
+    fix = lambda actor, pupil, status, reason, h=None: as_(actor).post(BASE + "/corrections", headers=h or key(), json={                                  # noqa: E731
+        "class_id": str(sec), "day": d1.isoformat(), "moment": "ENTRY", "student_id": pupil, "status": status, "reason": reason})
+    k = key()
+    r = fix(teacher, P[1], "LATE", "Arrivé en retard", k), fix(teacher, P[1], "LATE", "Arrivé en retard", k)
+    check("absent devient en retard, une seule fois", [x.status_code for x in r] == [201, 201] and one("SELECT count(*) FROM attendance_corrections WHERE student_id=:p", p=P[1])[0] == 1, r[0].text[:200])
+    check("l’ancien état, le nouveau et le motif sont gardés", tuple(one("SELECT old_status,new_status,reason FROM attendance_corrections WHERE student_id=:p", p=P[1])) == ("ABSENT", "LATE", "Arrivé en retard"))
+    check("sans motif : refusé", fix(teacher, P[2], "PRESENT", "  ·").status_code == 422)
+    check("le promoteur ne corrige pas", fix(boss, P[2], "PRESENT", "Erreur de saisie").status_code == 403)
+
+    print("\n-- lire")
+    room = as_(teacher).get(f"{BASE}/class/{sec}?day={d1}").json()
+    check("la feuille du jour montre chaque élève", room["calls"]["ENTRY"]["marks"][P[1]] == "LATE" and len(room["pupils"]) == 4, room["calls"])
+    rep = as_(head).get(f"{BASE}/report?since={d2}&until={d1}").json()
+    c = next(x for x in rep["classes"] if x["class_id"] == str(sec))
+    who = {p["student_id"]: p for p in c["pupils"]}
+    check("rapport : absent un jour, en retard l’autre", who[P[1]]["absent_days"] == [d2.isoformat()] and who[P[1]]["late_days"] == [d1.isoformat()], who[P[1]])
+    check("le nom du titulaire et de celui qui a fait l’appel est lisible par la direction", c["titular"] and as_(head).get(f"{BASE}/class/{sec}?day={d1}").json()["calls"]["ENTRY"]["by"] == "Enseignant", c["titular"])
+    check("taux de la classe : 1 absence et 2 retards sur 8", (c["absence_rate"], c["late_rate"], c["presence_rate"]) == (12.5, 25.0, 87.5), c)
+    p = next(x for x in rep["classes"] if x["class_id"] == str(pri))
+    check("parti avant la sortie ; appels oubliés comptés", p["pupils"][0]["left_early"] == [d1.isoformat()] and p["missing_calls"] >= 2, p)
+    m = as_(teacher).get(f"{BASE}/register/{sec}?month={d1:%Y-%m}").json()
+    check("registre : moyenne du mois et moyenne générale", m["figures"]["presence_rate"] is not None and m["year"]["rolls"] == 3 and m["year"]["called"] == 12 and m["year"]["presence_rate"] == 91.7, m["year"])
+    sql("UPDATE students SET status='TRANSFERRED' WHERE id=:i", i=P[3])
+    after = as_(teacher).get(f"{BASE}/register/{sec}?month={d1:%Y-%m}").json()
+    check("un élève transféré ne change pas les moyennes passées", after["year"] == m["year"])
+    check("il reste lisible dans l’appel de ce jour-là", any(x.get("left") for x in as_(teacher).get(f"{BASE}/class/{sec}?day={d1}").json()["pupils"]))
+    as_(head).post(BASE + "/settings/days-off", json={"label": "Journée fermée", "starts_on": d1.isoformat(), "ends_on": d1.isoformat()})
+    closed = as_(teacher).get(f"{BASE}/register/{sec}?month={d1:%Y-%m}").json()
+    check("un jour fermé après coup sort des moyennes", closed["year"]["rolls"] == 2, closed["year"])
+    gone = as_(head).get(BASE + "/settings").json()["days_off"][-1]
+    back_open = as_(head).post(f"{BASE}/settings/days-off/{gone['id']}/withdraw")
+    check("congé retiré : le jour revient", back_open.status_code == 200 and as_(teacher).get(f"{BASE}/register/{sec}?month={d1:%Y-%m}").json()["year"]["rolls"] == 3)
+
+    print("\n-- autre école, base")
+    alien = actor_for("DIRECTEUR_ETUDES", B["id"])
+    check("une autre école ne voit et ne fait rien ici", as_(alien).get(f"{BASE}/class/{sec}").status_code == 404 and call(alien, sec, d1, P).status_code == 404
+          and as_(alien).get(BASE + "/settings").json()["days_off"] == [])
+    rights = {r[0] for r in sql("SELECT privilege_type FROM information_schema.role_table_grants WHERE table_name IN ('attendance_rolls','attendance_corrections') AND grantee='edusync_tenant'")}
+    check("la base interdit d’effacer un appel ou une correction", rights == {"SELECT", "INSERT"}, rights)
+
+
+def main() -> int:
+    run(school("A"), school("B"))
+    H.CLIENT.__exit__(None, None, None)
+    fails = [r for r in H.RESULTS if r[0] == "FAIL"]
+    print(f"\n{len(H.RESULTS) - len(fails)}/{len(H.RESULTS)} PASS · {len(fails)} FAIL")
+    return 1 if fails else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

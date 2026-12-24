@@ -6,6 +6,7 @@ import {join} from 'node:path';
 import {LoginPage} from './pages/login';
 
 type Role = 'prefet' | 'titulaire' | 'discipline' | 'admin' | 'sf_promoteur' | 'sf_inscrit' | 'sf_admin'   // sf_: the school without the finance
+  | 'pr_titulaire' | 'pr_etudes' | 'pr_admin'                                       // pr_: the school that calls the roll
   | 'ag_caissier' | 'ag_promoteur';                                    // ag_: the school whose families are late
 export type School = {
   accounts: Record<Role, {email: string; password: string}>;
