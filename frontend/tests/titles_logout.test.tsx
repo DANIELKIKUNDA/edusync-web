@@ -121,13 +121,12 @@ it('« Se déconnecter » signs out once, shows a loading state and ignores a do
   await act(async () => { release(); });
 });
 
-it('the phone drawer menu goes through the same confirmation', async () => {
+it('the phone « Moi » opens the account in the middle and goes through the same confirmation', async () => {
   const logout = vi.fn();
   render(<Shell title="Messagerie" onLogout={logout}/>);
-  await userEvent.click(screen.getByRole('button', {name: 'Ouvrir le menu'}));
-  const drawer = screen.getByRole('dialog', {name: 'Menu EduSync'});
-  await userEvent.click(drawer.querySelector('.es-drawer-acct') as HTMLElement);
-  await userEvent.click(Array.from(drawer.querySelectorAll('button')).find(b => b.textContent === 'Se déconnecter') as HTMLElement);
+  await userEvent.click(screen.getByRole('button', {name: /^Moi/}));
+  const mine = screen.getByRole('dialog', {name: 'Mon compte'});
+  await userEvent.click(Array.from(mine.querySelectorAll('button')).find(b => b.textContent === 'Se déconnecter') as HTMLElement);
   expect(screen.getByRole('alertdialog', {name: 'Se déconnecter ?'})).toBeTruthy();
   expect(logout).not.toHaveBeenCalled();
   await userEvent.click(screen.getByRole('button', {name: 'Se déconnecter'}));

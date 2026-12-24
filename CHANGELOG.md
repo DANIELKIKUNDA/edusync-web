@@ -19,6 +19,8 @@ seulement comme « compilation » pour le support.
 ## [1.29.0] — 2026-12-24
 
 ### Ajouté
+- **Téléphone : « Moi » dans la barre du bas**, avec une tête de personne, à la place de « Plus ». Le compte s'ouvre au milieu de
+  l'écran. Tous les modules restent dans le menu ☰ en haut à gauche, maintenant visible sur chaque page.
 - **Présences, étape 1 : l'appel** (Pédagogie › Présences). Tous les élèves sont présents : on touche seulement les absents et les
   retards, puis « Appel terminé ». L'appel se fait aussi sans internet et part au retour du réseau.
 - **Grandes classes** : on ne parcourt pas la liste, on cherche les absents par nom ou par numéros (« 3 12 45 ») ; « Toute la

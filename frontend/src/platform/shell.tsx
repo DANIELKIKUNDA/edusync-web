@@ -1,5 +1,5 @@
 import {subscribeOutbox, type OutboxState} from '../offline/outbox';
-import React, {useEffect, useId, useRef, useState, useMemo} from 'react';
+import React, {useCallback, useEffect, useId, useRef, useState, useMemo} from 'react';
 import {NavGlyph} from './nav_icons';
 import {windowTitle, VerticalNavigation} from './navigation';
 import {appBack} from './mobile_back';
@@ -136,22 +136,18 @@ function SideAccount({account}: {account: ShellAccount}) {
   </div>;
 }
 
-/* Phone menu: the same compact block; touching it unfolds the account actions in place (no tiny desktop menu). */
-function DrawerAccount({account, onPick}: {account: ShellAccount; onPick: (item: ShellMenuItem) => void}) {
-  const [open, setOpen] = useState(false);
-  const listId = useId();
-  return <div className="es-drawer-account es-drawer-account-compact">
-    <button type="button" className="es-drawer-acct" aria-expanded={open} aria-controls={listId} onClick={() => setOpen(x => !x)}>
-      <Avatar name={account.name} url={account.avatarUrl} className="es-avatar-lg"/>
-      <span className="es-side-acct-text"><b>{account.name}</b>{account.role && <small>{account.role}</small>}</span>
-      <span className={`es-drawer-acct-chev ${open ? 'es-open' : ''}`} aria-hidden="true"><NavGlyph g="chevronDown" size={18}/></span>
-    </button>
-    <div id={listId} className="es-drawer-acct-list" hidden={!open}>
-      {account.email && <p className="es-drawer-acct-mail">{account.email}</p>}
-      {account.items.map(item => <button key={item.key} type="button" className={item.danger ? 'es-danger' : ''} onClick={() => onPick(item)}>
-        <NavGlyph g={item.icon} size={18}/><span>{item.label}</span></button>)}
-    </div>
-  </div>;
+/* Phone « Moi » (owner, 2026-12-24): the account in the middle of the screen, one touch away from the bottom bar. */
+function MySpace({account, onClose}: {account: ShellAccount; onClose: () => void}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useDismiss(true, onClose, ref);
+  useEffect(() => { ref.current?.focus(); }, []);
+  return <div className="es-me-backdrop"><div className="es-me" ref={ref} role="dialog" aria-modal="true" aria-label="Mon compte" tabIndex={-1}>
+    <button type="button" className="es-me-close" aria-label="Fermer" onClick={onClose}><NavGlyph g="close" size={20}/></button>
+    <Avatar name={account.name} url={account.avatarUrl} className="es-avatar-lg"/>
+    <b>{account.name}</b>{account.email && <small>{account.email}</small>}{account.context && <small>{account.context}</small>}{account.role && <em>{account.role}</em>}
+    <div className="es-me-list">{account.items.map(item => <button key={item.key} type="button" className={item.danger ? 'es-danger' : ''} onClick={() => { onClose(); item.onSelect(); }}>
+      <NavGlyph g={item.icon} size={20}/><span>{item.label}</span></button>)}</div>
+  </div></div>;
 }
 
 export function AppShell({orgLabel, orgCode, nav, title, context, tools, drawerTools, account: rawAccount, children, mobileTitle, accountDock = false, onBack}: {
@@ -165,6 +161,8 @@ export function AppShell({orgLabel, orgCode, nav, title, context, tools, drawerT
 }) {
   const [collapsed, setCollapsed] = useState(readCollapsed);
   const [drawer, setDrawer] = useState(false);
+  const [me, setMe] = useState(false);
+  const closeMe = useCallback(() => setMe(false), []);
   // Voluntary sign-out asks for a confirmation (every account menu of every role goes through this one wrapper).
   const [logoutAsk, setLogoutAsk] = useState<{run: () => unknown; origin: HTMLElement | null} | null>(null);
   const account: ShellAccount = useMemo(() => ({...rawAccount, items: rawAccount.items.map(item => item.key !== 'logout' ? item
@@ -205,7 +203,7 @@ export function AppShell({orgLabel, orgCode, nav, title, context, tools, drawerT
   // The phone drawer never survives a switch to the desktop layout (rotation, window resize).
   useEffect(() => {
     const mq = window.matchMedia('(min-width:768px)');
-    const onChange = () => { if (mq.matches) setDrawer(false); else setPeek(false); };
+    const onChange = () => { if (mq.matches) { setDrawer(false); setMe(false); } else setPeek(false); };
     mq.addEventListener('change', onChange); return () => mq.removeEventListener('change', onChange);
   }, []);
   const showTip = (label: string) => (e: React.MouseEvent | React.FocusEvent) => {
@@ -240,7 +238,7 @@ export function AppShell({orgLabel, orgCode, nav, title, context, tools, drawerT
     <div className="es-main">
       <header className="es-top">
         {onBack && <button type="button" className="es-top-back" aria-label="Retour" title="Retour" onClick={() => appBack(onBack)}><NavGlyph g="chevronLeft" size={24}/></button>}
-        <button className={onBack ? 'es-burger es-burger-sub' : 'es-burger'} aria-label="Ouvrir le menu" aria-expanded={drawer} onClick={() => setDrawer(true)}><NavGlyph g="menu" size={21}/></button>
+        <button className="es-burger" aria-label="Tous les modules" title="Tous les modules" aria-haspopup="dialog" aria-expanded={drawer} onClick={() => setDrawer(true)}><NavGlyph g="menu" size={21}/></button>
         <div className="es-title"><h1>{onBack && pageTitle ? <><span className="es-t-wide">{title}</span><span className="es-t-narrow">{pageTitle}</span></> : title}</h1>{context && <p>{context}</p>}</div>
         <div className="es-tools"><UpdateChip/>{tools}{!accountDock && <AccountMenu account={account}/>}</div>
       </header>
@@ -249,14 +247,14 @@ export function AppShell({orgLabel, orgCode, nav, title, context, tools, drawerT
       {accountDock && <VerticalNavigation/>}
     </div>
     {/* Phone navigation bar (2026-10-31, Material 3 / Apple HIG): the role's destinations with an active « pill » behind
-        the icon, labels always shown, safe-area aware; « Plus » opens every module as a bottom sheet of tiles. */}
+        the icon, labels always shown, safe-area aware; « Moi » opens the account; the menu « ☰ » of the top bar, on every screen, opens every module. */}
     <nav className="es-bottom" aria-label="Navigation rapide">
       {primary.map(n => <button key={n.key} className={n.active ? 'es-active' : ''} aria-current={n.active ? 'page' : undefined} onClick={n.onSelect}
         aria-label={badgeText(n.badge) ? `${n.label} : ${n.badge}` : undefined}>
         <span className="es-bnav-ind" aria-hidden="true"><NavGlyph g={n.icon} size={22}/>{badgeText(n.badge) && <i className="es-badge">{badgeText(n.badge)}</i>}</span><small>{n.shortLabel || n.label}</small>
       </button>)}
-      <button className={!primary.some(n => n.active) ? 'es-active' : ''} onClick={() => setDrawer(true)} aria-label="Tous les modules" aria-haspopup="dialog">
-        <span className="es-bnav-ind" aria-hidden="true"><NavGlyph g="more" size={22}/></span><small>Plus</small></button>
+      <button className={me ? 'es-active' : ''} onClick={() => setMe(true)} aria-label="Moi : mon compte" aria-haspopup="dialog">
+        <span className="es-bnav-ind" aria-hidden="true"><NavGlyph g="user" size={22}/></span><small>Moi</small></button>
     </nav>
     {drawer && <div className="es-drawer-backdrop">
       <aside className="es-drawer" ref={drawerRef} role="dialog" aria-modal="true" aria-label="Menu EduSync">
@@ -272,15 +270,9 @@ export function AppShell({orgLabel, orgCode, nav, title, context, tools, drawerT
             <span className="es-tile-ico" aria-hidden="true"><NavGlyph g={n.icon} size={20}/></span><span>{n.label}</span>
           </button>)}
         </nav>
-        {accountDock ? <DrawerAccount account={account} onPick={item => { setDrawer(false); item.onSelect(); }}/> : <div className="es-drawer-account">
-          <div className="es-menu-head"><Avatar name={account.name} url={account.avatarUrl} className="es-avatar-lg"/>
-            <div><b>{account.name}</b>{account.email && <small>{account.email}</small>}{account.context && <em>{account.context}</em>}</div></div>
-          {account.items.map(item => <button key={item.key} className={item.danger ? 'es-danger' : ''} onClick={() => { setDrawer(false); item.onSelect(); }}>
-            <NavGlyph g={item.icon} size={18}/><span>{item.label}</span>
-          </button>)}
-        </div>}
       </aside>
     </div>}
+    {me && <MySpace account={account} onClose={closeMe}/>}
     {logoutAsk && <LogoutConfirm onConfirm={() => logoutAsk.run()}
       onCancel={() => { const origin = logoutAsk.origin; setLogoutAsk(null); requestAnimationFrame(() => restoreFocus(origin)); }}/>}
   </div>;

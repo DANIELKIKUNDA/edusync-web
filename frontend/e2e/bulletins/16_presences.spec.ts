@@ -151,4 +151,25 @@ test('présences — jours d\'école, appel avec et sans internet, correction, a
     await expect(office.getByRole('heading', {level: 2})).toBeVisible({timeout: 30_000}); await office.waitForTimeout(2_500);
     await phoneQuality(office, 'Accueil avec l’appel du jour'); await shot(office, '10-accueil');
   });
+  await test.step('« Moi » dans la barre du bas : le compte au milieu de l\'écran ; ☰ ouvre tous les modules sur chaque page', async () => {
+    const bar = office.getByRole('navigation', {name: 'Navigation rapide'}), mine = office.getByRole('dialog', {name: 'Mon compte'});
+    await expect(bar.getByText('Plus', {exact: true})).toHaveCount(0);
+    await bar.getByRole('button', {name: /^Moi/}).click();
+    await expect(mine).toBeVisible(); await office.waitForTimeout(400);
+    const box = (await mine.boundingBox())!, height = office.viewportSize()!.height;
+    expect(Math.abs(box.y + box.height / 2 - height / 2), 'le compte est au milieu de l\'écran').toBeLessThan(12);
+    await phoneQuality(office, 'Moi'); await office.screenshot({path: join(process.env.ROBOT_OUT || 'robot-bulletins', 'presences-11-moi.png')});
+    await office.goBack(); await expect(mine).toBeHidden();                                                     // the phone's back button closes it
+    await bar.getByRole('button', {name: /^Moi/}).click();
+    await mine.getByRole('button', {name: 'Préférences'}).click();
+    await expect(mine).toBeHidden(); await office.waitForTimeout(800);
+    await expect(office.getByRole('dialog').first()).toBeVisible(); await office.screenshot({path: join(process.env.ROBOT_OUT || 'robot-bulletins', 'presences-12-preferences.png')});
+    await office.getByRole('dialog').first().getByRole('button', {name: /Fermer/}).first().click();
+    await new PedagogyPage(office).tab('Présences');                                                           // a page below the home: ☰ is still there
+    await office.getByRole('button', {name: 'Tous les modules'}).click();
+    await expect(office.getByRole('dialog', {name: 'Menu EduSync'})).toBeVisible(); await office.waitForTimeout(400);
+    await office.screenshot({path: join(process.env.ROBOT_OUT || 'robot-bulletins', 'presences-13-menu.png')});
+    const cut = await office.locator('.es-bottom small, .es-drawer-nav button > span:last-child').evaluateAll(all => all.filter(x => x.scrollWidth > x.clientWidth + 1).map(x => x.textContent));
+    expect(cut, 'aucun nom coupé dans la barre ni dans le menu').toEqual([]);
+  });
 });

@@ -3,7 +3,7 @@ import {useEffect, useRef} from 'react';
  * Browser/Android back closes the top transient layer before leaving the current business screen.
  * It never stores business data or tokens in history.state.
  */
-const OVERLAY_SELECTOR='.mobileSheetBackdrop,.wizardBackdrop,.drawerBackdrop,.eduDialogBackdrop,.nestedModal';
+const OVERLAY_SELECTOR='.es-me-backdrop,.mobileSheetBackdrop,.wizardBackdrop,.drawerBackdrop,.eduDialogBackdrop,.nestedModal';
 let suppressOverlayPush=false;
 let overlaySerial=0;
 

@@ -11,8 +11,8 @@
   /* ---------------------------------------------------------------- navigation bar (Material 3) */
   .es-shell .es-bottom{padding:6px 6px calc(6px + env(safe-area-inset-bottom));background:rgba(255,255,255,.9);
     -webkit-backdrop-filter:saturate(1.6) blur(16px);backdrop-filter:saturate(1.6) blur(16px);border-top:1px solid rgba(15,23,42,.07);box-shadow:0 -8px 28px rgba(15,23,42,.07)}
-  .es-shell .es-bottom button{gap:4px;min-height:60px;padding:4px 2px;color:#5b6474;font-size:11.5px;font-weight:600;-webkit-tap-highlight-color:transparent}
-  .es-shell .es-bottom small{font-size:11.5px;letter-spacing:.01em}
+  .es-shell .es-bottom button{gap:4px;min-height:60px;padding:4px 0;color:#5b6474;font-size:11.5px;font-weight:600;-webkit-tap-highlight-color:transparent}
+  .es-shell .es-bottom small{font-size:11px;letter-spacing:-.01em}
   /* (a historical global rule « nav button>span » forced 20 px boxes and erased the active pill: higher specificity here) */
   .es-shell .es-bottom button>span.es-bnav-ind{display:grid;place-items:center;width:60px;height:32px;border-radius:999px;transition:background-color .2s ease,transform .12s ease}
   .es-shell .es-bottom button:active>span.es-bnav-ind{transform:scale(.9)}
@@ -20,15 +20,15 @@
   .es-shell .es-bottom button.es-active>span.es-bnav-ind{background:var(--es-brand-soft,#e8efff);color:var(--es-brand,#1d4ed8)}
   .es-shell .es-bottom button.es-active small{font-weight:800}
 
-  /* « Plus »: every module as a bottom sheet of tiles (instead of a side drawer). */
+  /* Menu « ☰ »: every module as a bottom sheet of tiles (instead of a side drawer). */
   .es-drawer-backdrop .es-drawer{left:0;right:0;top:auto;bottom:0;width:100%;max-height:90vh;border-radius:26px 26px 0 0;
     padding-bottom:env(safe-area-inset-bottom);animation:es-sheet-up .26s cubic-bezier(.2,.8,.2,1);overflow-y:auto}
   .es-sheet-grip{display:block;order:-1;width:40px;height:5px;margin:8px auto 2px;border-radius:3px;background:#d0d5dd}
   .es-drawer-head{border-bottom:0;padding:6px 12px 4px 18px}
   .es-drawer-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:10px 14px 14px;overflow:visible;flex:none}
-  .es-drawer-nav button{flex-direction:column;justify-content:center;text-align:center;gap:8px;min-height:96px;padding:12px 6px;border:1px solid var(--es-line,#e4e7ec);
+  .es-drawer-nav button{flex-direction:column;justify-content:center;text-align:center;gap:8px;min-height:96px;min-width:0;padding:12px 2px;border:1px solid var(--es-line,#e4e7ec);
     border-radius:18px;background:#fff;font-size:12.5px;font-weight:700;line-height:1.2}
-  .es-drawer-nav button>span:last-child{overflow-wrap:normal;word-break:normal;hyphens:auto;font-size:12px;max-width:100%}
+  .es-drawer-nav button>span:last-child{overflow-wrap:normal;word-break:normal;hyphens:auto;font-size:11.5px;letter-spacing:-.01em;max-width:100%}
   .es-shell .es-drawer .es-drawer-nav button>.es-tile-ico{display:grid;place-items:center;width:46px;height:46px;border-radius:15px;background:#f2f4f7;color:var(--es-ink,#101828)}
   .es-drawer-nav button.es-active{border-color:var(--es-brand,#1d4ed8);background:var(--es-brand-soft,#e8efff)}
   .es-shell .es-drawer .es-drawer-nav button.es-active>.es-tile-ico{background:var(--es-brand,#1d4ed8);color:#fff}
@@ -140,7 +140,7 @@
 @keyframes es-sheet-up{from{transform:translateY(24px);opacity:.6}to{transform:none;opacity:1}}
 @media (prefers-reduced-motion:reduce){.es-drawer-backdrop .es-drawer,:is(.wizardBackdrop,.modalBackdrop)>*{animation:none!important}}
 /* Certification mobile PR #109 (2026-11-20): at 320 px each bottom-bar slot is ~58 px wide, the fixed 60 px indicator
-   overflowed and pushed the « Plus » target 16 px off screen. */
+   overflowed and pushed the last target 16 px off screen. */
 .es-shell .es-bottom button{min-width:0}
 .es-shell .es-bottom button>span.es-bnav-ind{width:min(60px,100%)}
 /* Certification mobile PR #109 (2026-11-20): on a touch screen (phone in landscape, tablet) the desktop layout kept
