@@ -221,6 +221,80 @@ def school_that_calls_the_roll(c) -> dict:
     return accounts
 
 
+def school_with_a_portal(c) -> dict:
+    """« Portail parents » (owner, 2026-12-25): a mother with two children in two classes, one of them late in his payments with
+    two failures proclaimed; a neighbour, and a family without telephone."""
+    sid, yid, fee, prog, desk = (uuid.uuid4() for _ in range(5))
+    code = "PARENTS-" + uuid.uuid4().hex[:4].upper()
+    sql(c, "INSERT INTO schools(id,code,name,city,province) VALUES(:i,:c,'ÉCOLE ROBOT DES PARENTS','Lubumbashi','Haut-Katanga')", i=sid, c=code)
+    give_modules_at_creation(c, sid, finance=True, pedagogy=True)
+    sql(c, "INSERT INTO saas_entitlements(school_id,module_code,source,status,reason) VALUES(:s,'PARENT_PORTAL','MANUAL','ACTIVE','robot')", s=sid)
+    sql(c, "INSERT INTO academic_years(id,school_id,code,label,start_date,end_date,status) VALUES(:i,:s,'2026-2027','2026-2027','2026-09-01','2027-07-01','ACTIVE')", i=yid, s=sid)
+    accounts = accounts_of(c, sid, code, {"pa_admin": "ADMIN_SYSTEME_ECOLE", "pa_discipline": "DIRECTEUR_DISCIPLINE"})
+    member, user = sql(c, "SELECT m.id,u.id FROM school_memberships m JOIN users u ON u.id=m.user_id WHERE m.school_id=:s AND u.email='robot-pa-admin@exemple.test'", s=sid).one()
+    sql(c, "INSERT INTO finance_cash_sessions(id,school_id,membership_id,business_date) VALUES(:i,:s,:m,CURRENT_DATE)", i=desk, s=sid, m=member)
+    sql(c, "INSERT INTO fee_types(id,school_id,code,label,periodicity,default_currency,regulatory,enabled) VALUES(:i,:s,'SCOLARITE','Minerval','MONTHLY','CDF',false,true)", i=fee, s=sid)
+    ref = sql(c, "SELECT code FROM ref_classes WHERE structure='SEMESTRIEL' AND cycle='HUMANITE' ORDER BY code LIMIT 1").scalar_one()
+    sql(c, "INSERT INTO pedagogy_programmes(id,school_id,academic_year_id,ref_class_code,structure,status,validated_at) VALUES(:i,:s,:y,:r,'SEMESTRIEL','VALIDATED',now())", i=prog, s=sid, y=yid, r=ref)
+    courses = [r[0] for r in sql(c, "SELECT code FROM ref_courses ORDER BY code LIMIT 6")]
+    for n, course in enumerate(courses, 1):
+        sql(c, """INSERT INTO pedagogy_programme_lines(programme_id,school_id,course_code,sort_order,source,mandatory,semester_structure,calculable,has_exam,max_p1,max_p2,max_ex1,max_p3,max_p4,max_ex2,max_p5,max_p6,max_ex3)
+                  VALUES(:p,:s,:k,:n,'OFFICIEL',true,true,true,true,20,20,40,20,20,40,0,0,0)""", p=prog, s=sid, k=course, n=n)
+    cal = sql(c, "INSERT INTO pedagogy_calendars(school_id,academic_year_id,structure,status,validated_at) VALUES(:s,:y,'SEMESTRIEL','VALIDATED',now()) RETURNING id", s=sid, y=yid).scalar_one()
+    for order, (period, first, last) in enumerate((("P1", 80, 8), ("P2", 7, -20), ("EX1", -21, -25), ("P3", -26, -50), ("P4", -51, -75), ("EX2", -76, -80)), 1):
+        sql(c, "INSERT INTO pedagogy_calendar_periods(calendar_id,school_id,code,sort_order,starts_on,ends_on) VALUES(:k,:s,:p,:o,CURRENT_DATE-:a,CURRENT_DATE-:b)", k=cal, s=sid, p=period, o=order, a=first, b=last)
+    families = {}
+    for name, who, phone in (("KALENGA", "Maman KALENGA", "0990000201"), ("MUKENDI", "Papa MUKENDI", "0990000202"), ("NGALULA", "Tante NGALULA", None)):
+        families[name], g = uuid.uuid4(), uuid.uuid4()
+        sql(c, "INSERT INTO families(id,school_id,code,display_name,phone) VALUES(:i,:s,:c,:n,:p)", i=families[name], s=sid, c=f"F-{name}", n=f"Famille {name.title()}", p=phone)
+        sql(c, "INSERT INTO guardians(id,school_id,full_name,phone,normalized_phone) VALUES(:i,:s,:n,:p,:p)", i=g, s=sid, n=who, p=phone)
+        sql(c, "INSERT INTO family_guardians(school_id,family_id,guardian_id,role,is_primary) VALUES(:s,:f,:g,'MERE',true)", s=sid, f=families[name], g=g)
+    marks = {"Moïse": (14, 8, 6, 12, 15, 11), "Naomi": (16, 14, 13, 12, 15, 11), "Oscar": (10, 11, 12, 13, 14, 15), "Prisca": (18, 17, 16, 15, 14, 13)}
+    for section, label, reference, linked, pupils in (("SECONDAIRE", "1re CG", "H1", True, (("KALENGA", "Moïse"), ("MUKENDI", "Oscar"), ("NGALULA", "Prisca"))), ("PRIMAIRE", "3e A", "P3", False, (("KALENGA", "Naomi"),))):
+        sec, cls, lines = uuid.uuid4(), uuid.uuid4(), []
+        sql(c, "INSERT INTO school_sections(id,school_id,code,label) VALUES(:i,:s,:k,:k)", i=sec, s=sid, k=section)
+        sql(c, "INSERT INTO school_classes(id,school_id,academic_year_id,section_id,reference_code,code,label) VALUES(:i,:s,:y,:x,:r,:l,:l)", i=cls, s=sid, y=yid, x=sec, r=reference, l=label)
+        if linked:
+            sql(c, "INSERT INTO pedagogy_class_links(class_id,school_id,ref_class_code) VALUES(:c,:s,:r)", c=cls, s=sid, r=ref)
+        rolls = [sql(c, "INSERT INTO attendance_rolls(school_id,academic_year_id,class_id,day,moment,taken_by,taken_at) VALUES(:s,:y,:c,CURRENT_DATE-:n,'ENTRY',:u,now()) RETURNING id",
+                     s=sid, y=yid, c=cls, n=n, u=user).scalar_one() for n in (1, 2, 3)]
+        schedules = {}
+        for order, (month, name, back) in enumerate((("10", "Octobre", 60), ("11", "Novembre", 32), ("06", "Juin", -170)), 1):
+            schedules[month] = (uuid.uuid4(), name, order, back)
+            sql(c, """INSERT INTO fee_schedules(id,school_id,academic_year_id,class_id,fee_type_id,period_code,period_label,period_order,due_date,amount,currency)
+                      VALUES(:i,:s,:y,:c,:f,:p,:l,:o,CURRENT_DATE-:b,45000,'CDF')""", i=schedules[month][0], s=sid, y=yid, c=cls, f=fee, p=month, l=name, o=order, b=back)
+        for k, (family, first) in enumerate(pupils):
+            pid, enr = uuid.uuid4(), uuid.uuid4()
+            sql(c, """INSERT INTO students(id,school_id,family_id,matricule,last_name,middle_name,first_name,gender,birth_date,birth_place)
+                      VALUES(:i,:s,:f,:m,:l,'ROBOT',:fn,'F','2014-03-12','Lubumbashi')""", i=pid, s=sid, f=families[family], m=f"P-{first}", l=family, fn=first)
+            sql(c, "INSERT INTO enrollments(id,school_id,student_id,academic_year_id,class_id,status,enrolled_on) VALUES(:i,:s,:st,:y,:c,'VALIDATED','2026-09-01')", i=enr, s=sid, st=pid, y=yid, c=cls)
+            for month, (schedule, name, order, back) in schedules.items():
+                paid = month == "10" or (month == "11" and first != "Moïse")
+                charge = uuid.uuid4()
+                sql(c, """INSERT INTO finance_charges(id,school_id,enrollment_id,label,currency,net_amount,paid_amount,periodicity,period_label,period_order,due_date,fee_type_id,schedule_id)
+                          VALUES(:i,:s,:e,:l,'CDF',45000,:p,'MONTHLY',:l,:o,CURRENT_DATE-:b,:f,:sch)""", i=charge, s=sid, e=enr, l=name, p=45000 if paid else 0, o=order, b=back, f=fee, sch=schedule)
+                if paid:
+                    pay = uuid.uuid4()
+                    sql(c, """INSERT INTO finance_payments(id,school_id,enrollment_id,cash_session_id,actor_user_id,amount,currency,receipt_number,idempotency_key)
+                              VALUES(:i,:s,:e,:d,:u,45000,'CDF',:r,:r)""", i=pay, s=sid, e=enr, d=desk, u=user, r=f"PA-{pay.hex[:8]}")
+                    sql(c, "INSERT INTO finance_payment_allocations(school_id,payment_id,charge_id,amount) VALUES(:s,:p,:c,45000)", s=sid, p=pay, c=charge)
+            for n, roll in enumerate(rolls):
+                sql(c, "INSERT INTO attendance_marks(roll_id,school_id,student_id,status) VALUES(:r,:s,:p,:x)", r=roll, s=sid, p=pid, x="ABSENT" if first == "Moïse" and n == 0 else "LATE" if first == "Moïse" and n == 2 else "PRESENT")
+            if linked:
+                for course, value in zip(courses, marks[first]):
+                    sql(c, """INSERT INTO pedagogy_grades(school_id,academic_year_id,class_id,student_id,course_code,period_code,status,value,max_value,entered_by)
+                              VALUES(:s,:y,:c,:p,:k,'P1','NOTE',:v,20,:m)""", s=sid, y=yid, c=cls, p=pid, k=course, v=value, m=member)
+                total = sum(marks[first])
+                lines.append({"student_id": str(pid), "name": f"{family} ROBOT {first}", "sex": "F", "status": "CLASSE", "total": total, "maximum": 120, "percent": f"{total / 1.2:.1f}", "missing": [], "success": True})
+        if linked:
+            lines.sort(key=lambda x: -x["total"])
+            for place, line in enumerate(lines, 1):
+                line["place"] = place
+            sql(c, "INSERT INTO pedagogy_proclamations(school_id,academic_year_id,class_id,column_code,snapshot,classified,non_classified) VALUES(:s,:y,:c,'P1',CAST(:j AS jsonb),3,0)",
+                s=sid, y=yid, c=cls, j=json.dumps({"results": lines}))
+    return accounts
+
+
 def main(out_path: Path) -> None:
     sid, yid = uuid.uuid4(), uuid.uuid4()
     code = "ROBOT-" + uuid.uuid4().hex[:4].upper()
@@ -286,6 +360,7 @@ def main(out_path: Path) -> None:
         out["accounts"].update(school_without_finance(c))
         out["accounts"].update(school_with_late_families(c))
         out["accounts"].update(school_that_calls_the_roll(c))
+        out["accounts"].update(school_with_a_portal(c))
 
     # The direction's set-up through the real API, school-wide as in the CI tests (préfet + primary director's work).
     app = create_app()

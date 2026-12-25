@@ -27,6 +27,8 @@ from edusync.modules.finance_cash.api.router import router as finance_cash_route
 from edusync.modules.finance_reports.api.router import router as finance_reports_router
 from edusync.modules.finance_controls.api.router import router as finance_controls_router
 from edusync.modules.attendance.api.router import router as attendance_router
+from edusync.modules.parents.api.parent_router import router as parent_router
+from edusync.modules.parents.api.school_router import router as parents_school_router
 from edusync.modules.finance_agent.api.router import router as finance_agent_router
 from edusync.modules.finance_fee_tracking.api.router import router as finance_fee_tracking_router
 from edusync.modules.stewardship.api.router import router as stewardship_router
@@ -261,4 +263,6 @@ def create_app(*, settings: Settings | None = None, services: AppServices | None
     app.include_router(pedagogy_deliberations_router, prefix="/api/v1/pedagogy")
     app.include_router(pedagogy_conduct_router, prefix="/api/v1/pedagogy")
     app.include_router(attendance_router, prefix="/api/v1/pedagogy/attendance")
+    app.include_router(parent_router, prefix="/api/v1/parent")
+    app.include_router(parents_school_router, prefix="/api/v1/parents")
     return app

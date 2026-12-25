@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from edusync.modules.school_modules.domain.catalog import (ENFORCED, FINANCE, PEDAGOGY, SWITCHABLE, V1_MODULES, ModuleRuleError,
+from edusync.modules.school_modules.domain.catalog import (ENFORCED, FINANCE, MAIN, PARENTS, PEDAGOGY, SWITCHABLE, V1_MODULES, ModuleRuleError,
                                                            check_activation, check_withdrawal, clean_reason)
 from _adapter_calls import with_called_methods
 
@@ -28,7 +28,7 @@ DEPS = {PEDAGOGY: ["CORE_SCHOOL"], "GRADES": [PEDAGOGY], "REPORT_CARDS": ["GRADE
 
 def test_pedagogy_and_finance_are_switchable_the_socle_is_only_recorded():
     assert V1_MODULES == ("CORE_SCHOOL", "ENROLLMENT", "FINANCE", "RECOVERY", "REPORTS", "PERSONNEL", "DOCUMENTS", "COMMUNICATIONS")
-    assert SWITCHABLE == {PEDAGOGY, FINANCE} == ENFORCED and PEDAGOGY == "ACADEMIC"   # finance: owner, 2026-12-23
+    assert SWITCHABLE == {PEDAGOGY, FINANCE, PARENTS} == ENFORCED and MAIN == {PEDAGOGY, FINANCE} and PEDAGOGY == "ACADEMIC"   # finance: owner, 2026-12-23
 
 
 def test_activation_rules():

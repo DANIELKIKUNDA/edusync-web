@@ -7,7 +7,7 @@ import {OnlineActionButton} from './online_action';
 import {changeSchoolModule, fetchSchoolModules, FINANCE_FOLLOWERS, SWITCHABLE_MODULES, type SchoolModule, type SchoolModules} from './schools_api';
 import './school_modules.css';
 
-/* V2 lot 0 (owner 2026-11-22) — « Modules » card of the school sheet.
+/* V2 lot 0 (owner 2026-11-22; parents' portal 2026-12-25) — « Modules » card of the school sheet.
    Socle: included for every school (recorded, not switchable). Finance (cash desk, fees, recovery, money reports: one
    switch) and Pedagogy (ACADEMIC): chosen school by school, activated or withdrawn here with a motif; the server asks for the confirmation code and keeps the history. */
 
@@ -15,7 +15,7 @@ const msg = (e: unknown) => (e instanceof UserFacingError ? e.message : friendly
 const day = (iso: string | null) => iso ? new Date(iso).toLocaleDateString('fr-FR', {day: '2-digit', month: 'short', year: 'numeric'}) : '';
 
 export const MODULE_HINT: Record<string, string> = {FINANCE: 'Caisse, frais, reçus, recouvrement et rapports d’argent',
-  ACADEMIC: 'Cotes, bulletins, conduite et délibérations'};
+  ACADEMIC: 'Cotes, bulletins, conduite et délibérations', PARENT_PORTAL: 'Le parent suit son enfant sur son téléphone : paiements, résultats, présences'};
 
 const NOT_TAKEN = 'Module non choisi à la création de l’école';        // same words as the server (never given, so never « Retiré »)
 function state(m: SchoolModule): {cls: string; text: string} {

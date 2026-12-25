@@ -24,6 +24,7 @@ import base64
 from pydantic import BaseModel, Field, field_validator
 
 from edusync.modules.notifications_center.application import commands, queries
+from edusync.shared.messaging.public_config import public_push_config
 from edusync.shared.application.errors import NotFound, Refused
 from edusync.modules.notifications_center.application.commands import AudienceChanged, INDIVIDUAL, _revoke_token_elsewhere, _subscribe
 from edusync.adapters.postgres_notifications_center import PostgresNotificationsCenterDesk
@@ -74,19 +75,6 @@ class PushSubscriptionInput(BaseModel):
 
 
 
-def _push_config(settings) -> dict:
-    """Public configuration for the browser: Firebase web app config + VAPID public key (never the service account)."""
-    kind = (settings.push_provider or "disabled").lower()
-    try:
-        web = json.loads(settings.fcm_web_config_json) if settings.fcm_web_config_json else None
-    except json.JSONDecodeError:
-        web = None
-    public_keys = {"apiKey", "authDomain", "projectId", "storageBucket", "messagingSenderId", "appId", "measurementId"}
-    return {"provider": "fcm" if kind == "fcm" else ("fake" if kind in {"fake", "mock"} and not is_protected_env(settings.env) else "disabled"),
-            "web_config": {k: v for k, v in (web or {}).items() if k in public_keys} or None,
-            "vapid_public_key": settings.fcm_vapid_public_key or None}
-
-
 # ------------------------------------------------------------------ platform inbox
 
 @router.get("/platform/inbox")
@@ -123,8 +111,8 @@ def platform_inbox_read_all(actor: ActorContext = Depends(require_platform_actor
 
 
 @router.get("/platform/inbox/push/config")
-def platform_push_config(actor: ActorContext = Depends(require_platform_actor), services: AppServices = Depends(get_services)):
-    return _push_config(services.settings)
+def platformpublic_push_config(actor: ActorContext = Depends(require_platform_actor), services: AppServices = Depends(get_services)):
+    return public_push_config(services.settings)
 
 
 @router.post("/platform/inbox/push-subscriptions", status_code=201)
@@ -193,9 +181,9 @@ def school_inbox_read_all(actor: ActorContext = Depends(require_school_actor), s
 
 
 @router.get("/notifications/push/config")
-def school_push_config(actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services)):
+def schoolpublic_push_config(actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services)):
     _need(actor, "notifications.internal.read")
-    return _push_config(services.settings)
+    return public_push_config(services.settings)
 
 
 @router.get("/notifications/push-subscriptions")

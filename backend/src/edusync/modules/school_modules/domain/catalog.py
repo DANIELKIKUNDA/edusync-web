@@ -7,22 +7,28 @@
   explicit withdrawal: a school in service, without row, or whose subscription expired keeps it.
 * PEDAGOGY (catalogue code ACADEMIC): the V2, sold separately. No school has it by default; the platform activates or
   withdraws it school by school. It is the one module the server enforces.
+* PARENTS (owner, 2026-12-25): sold separately to a school that already uses EduSync, never given with the others; it shows the
+  parents what Finance and Pedagogy hold, so it never counts as the module a school lives on.
 """
 from __future__ import annotations
 
 V1_MODULES: tuple[str, ...] = ("CORE_SCHOOL", "ENROLLMENT", "FINANCE", "RECOVERY", "REPORTS", "PERSONNEL", "DOCUMENTS", "COMMUNICATIONS")
 PEDAGOGY = "ACADEMIC"
 FINANCE = "FINANCE"
+PARENTS = "PARENT_PORTAL"
 FINANCE_BUNDLE: tuple[str, ...] = ("FINANCE", "RECOVERY", "REPORTS")      # one switch: they come and go together
 # Modules the platform may switch on and off school by school (pedagogy 2026-11-22, finance 2026-12-23).
-SWITCHABLE: frozenset[str] = frozenset({PEDAGOGY, FINANCE})
+SWITCHABLE: frozenset[str] = frozenset({PEDAGOGY, FINANCE, PARENTS})
+# A school works with at least one of these.
+MAIN: frozenset[str] = frozenset({PEDAGOGY, FINANCE})
 # Modules whose absence the server refuses.
-ENFORCED: frozenset[str] = frozenset({PEDAGOGY, FINANCE})
+ENFORCED: frozenset[str] = frozenset({PEDAGOGY, FINANCE, PARENTS})
 
 V1_REASON_AT_CREATION = "Modules V1 inclus à la création de l’école"
 NOT_TAKEN_REASON = "Module non choisi à la création de l’école"
 NOT_ACTIVE_MESSAGE = {PEDAGOGY: "Module Pédagogie non activé pour cette école. Contactez EduSync pour l’activer.",
-                      FINANCE: "Module Finance non activé pour cette école. Contactez EduSync pour l’activer."}
+                      FINANCE: "Module Finance non activé pour cette école. Contactez EduSync pour l’activer.",
+                      PARENTS: "Portail parents non activé pour cette école. Contactez EduSync pour l’activer."}
 
 # Every right that shows, sets or moves money. Without the finance module nobody of the school holds any of them.
 FINANCE_RIGHTS_PREFIXES: tuple[str, ...] = (
@@ -95,7 +101,7 @@ def check_withdrawal(code: str, *, known: set[str], active: set[str], dependents
     if code not in active:
         raise ModuleRuleError("Ce module n’est pas actif pour cette école.")
     together = bundle(code)
-    if not (SWITCHABLE & active) - set(together):
+    if code in MAIN and not (MAIN & active) - set(together):
         raise ModuleRuleError("C’est le seul module de cette école : activez l’autre module avant de retirer celui-ci, ou suspendez l’école.")
     blocking = sorted(m for m, needs in dependents.items() if m in active and m not in together and code in needs)
     if blocking:

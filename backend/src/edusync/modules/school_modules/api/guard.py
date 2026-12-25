@@ -11,7 +11,7 @@ from fastapi import Depends, HTTPException
 from edusync.bootstrap.dependencies import get_services, require_school_actor
 from edusync.bootstrap.services import AppServices
 from edusync.modules.school_modules.application.service import active_codes, has_module
-from edusync.modules.school_modules.domain.catalog import NOT_ACTIVE_MESSAGE, PEDAGOGY
+from edusync.modules.school_modules.domain.catalog import NOT_ACTIVE_MESSAGE, PARENTS, PEDAGOGY
 from edusync.shared.application.context import ActorContext
 
 MODULE_NOT_ACTIVE = "MODULE_NOT_ACTIVE"
@@ -41,3 +41,4 @@ def require_module(code: str):
 
 
 require_pedagogy = require_module(PEDAGOGY)
+require_parents = require_module(PARENTS)

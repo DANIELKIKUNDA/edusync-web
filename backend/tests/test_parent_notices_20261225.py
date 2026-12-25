@@ -1,0 +1,116 @@
+"""Portail parents: what is told, how, and only once — without database."""
+from datetime import date, datetime, time, timedelta, timezone
+from decimal import Decimal
+
+import pytest
+
+from edusync.modules.parents.application.mail import MailHandler, Write
+from edusync.modules.parents.application.notices import MOST_ATTEMPTS, OVERLAP, collect, deliver_one
+from edusync.modules.parents.domain import notices as say
+from edusync.modules.parents.ports.notices import Fact, Push, Reader
+
+NOW = datetime(2026, 12, 25, 10, tzinfo=timezone.utc)
+TODAY = NOW.date()
+
+
+def test_the_words_are_simple_and_the_lock_screen_says_nothing_private():
+    assert say.payment("Moïse KALENGA", Decimal("45000.00"), "CDF", "R-12").body == "L’école a reçu 45 000 FC pour Moïse KALENGA. Reçu R-12."
+    assert say.money(Decimal("12.50"), "USD") == "12,50 USD"
+    assert "ce vendredi 1er janvier" in say.absence("Moïse", date(2027, 1, 1)).body
+    assert set(say.ON_LOCK_SCREEN) == {say.PAYMENT, say.CANCELLED, say.ABSENCE, say.RESULTS, say.MESSAGE, say.SUMMONS}
+
+
+def test_an_invitation_is_polite_complete_and_in_the_future():
+    body = say.summons("Moïse", date(2026, 12, 28), time(9, 5), " retards  répétés. ", TODAY).body
+    assert body == "Nous vous prions de passer à l’école le lundi 28 décembre à 9 h 05, au sujet de Moïse. Motif : retards répétés. Merci de votre présence."
+    for day, about in ((date(2026, 12, 24), "retards"), (date(2026, 12, 28), "  ")):
+        with pytest.raises(ValueError):
+            say.summons("Moïse", day, time(9), about, TODAY)
+    with pytest.raises(ValueError):
+        say.message("a" * 601)
+
+
+class Source:
+    def __init__(self, seen): self.seen, self.asked, self.written = seen, {}, []
+    def now(self): return NOW
+    def seen_until(self, source): return self.seen
+    def remember(self, source, until): self.asked.setdefault(source, []).append(until)
+    def fresh(self, source, since, until):
+        self.asked[source] = [since, until]
+        return [Fact(say.RESULTS, Reader("s", "g", "p", "Moïse"), "k", {"period": "P1"})] if source == "RESULTS" else []
+    def write(self, fact, words): self.written.append(words.body)
+
+
+def test_the_first_time_only_the_future_is_told():
+    first = Source(None)
+    assert collect(first) == 0 and first.written == [] and len(first.asked) == 4
+
+
+def test_a_mistake_can_be_corrected_before_the_parent_is_told():
+    s = Source(NOW - timedelta(minutes=1))
+    assert collect(s) == 1 and "1re période" in s.written[0]
+    assert s.asked["PAYMENTS"][1] == NOW and s.asked["ABSENCES"][1] == NOW - timedelta(minutes=10)
+    assert s.asked["PAYMENTS"][0] == NOW - timedelta(minutes=1) - OVERLAP
+
+
+class Queue:
+    def __init__(self, devices, attempts=0): self.push, self.settled, self.gone = Push("n", say.PAYMENT, "EP Robot", attempts, devices), [], []
+    def take(self): p, self.push = self.push, None; return p
+    def settle(self, notice_id, state, retry_in=None): self.settled.append((state, retry_in))
+    def device_used(self, device_id): pass
+    def forget_device(self, device_id, reason): self.gone.append(device_id)
+
+
+@pytest.mark.parametrize("devices,answers,attempts,state,gone", [
+    ([], {}, 0, ("NO_DEVICE", None), []),
+    ([("a", "x"), ("b", "y")], {"a": "INVALID_TOKEN", "b": "SENT"}, 0, ("SENT", None), ["a"]),
+    ([("a", "x")], {"a": "RETRYABLE"}, 1, ("WAITING", 240), []),
+    ([("a", "x")], {"a": "RETRYABLE"}, MOST_ATTEMPTS - 1, ("FAILED", None), []),
+    ([("a", "x")], {"a": "PERMANENT"}, 0, ("FAILED", None), []),
+])
+def test_ringing_the_phones(devices, answers, attempts, state, gone):
+    q = Queue(devices, attempts)
+    assert deliver_one(q, lambda device, sealed, notice, title: answers[device]) and q.settled == [state] and q.gone == gone
+    assert deliver_one(q, None) is False
+
+
+class School:
+    def section_of(self, class_id): return "SECONDAIRE" if class_id == "c" else None
+
+
+class Mail:
+    def __init__(self, readers): self.found, self.out = readers, []
+    def readers(self, class_id, student_ids): return self.found
+    def send(self, kind, to, words, key): self.out.append((kind, to.guardian_id, to.student_id))
+    def sent(self, sections): return [{"sections": sections}]
+
+
+class Trail:
+    def record(self, *a): self.last = a
+
+
+TWO = [Reader("s", "mum", "p1", "Moïse"), Reader("s", "mum", "p2", "Naomi")]
+
+
+def handler(readers=TWO, scopes=(("SCHOOL", None),)):
+    mail = Mail(readers)
+    return MailHandler(School(), mail, scopes, Trail(), TODAY), mail
+
+
+def test_the_same_message_once_per_parent_but_one_invitation_per_child():
+    h, mail = handler()
+    assert h.write(Write("c", ("p1", "p2", "p3"), "Réunion samedi", "k")) == {"sent": 1, "not_reached": ["p3"]} and len(mail.out) == 1
+    h, mail = handler()
+    h.write(Write("c", ("p1", "p2"), "retards", "k", date(2026, 12, 28), time(9)))
+    assert [o[2] for o in mail.out] == ["p1", "p2"]
+
+
+def test_who_may_write_and_to_whom():
+    h, _ = handler(scopes=(("SECTION", "PRIMAIRE"),))
+    with pytest.raises(PermissionError):
+        h.write(Write("c", ("p1",), "Réunion", "k"))
+    assert h.sent() == [{"sections": ["PRIMAIRE"]}]
+    with pytest.raises(ValueError, match="portail"):
+        handler([])[0].write(Write("c", ("p1",), "Réunion", "k"))
+    with pytest.raises(ValueError, match="heure"):
+        handler()[0].write(Write("c", ("p1",), "Réunion", "k", date(2026, 12, 28)))

@@ -94,6 +94,7 @@ jobs:
       EDUSYNC_OWNER_DATABASE_URL: postgresql+psycopg://edusync_owner:ci-owner-only@127.0.0.1:5432/edusync
       EDUSYNC_TENANT_DATABASE_URL: postgresql+psycopg://edusync_tenant:ci-tenant-only@127.0.0.1:5432/edusync
       EDUSYNC_PLATFORM_DATABASE_URL: postgresql+psycopg://edusync_platform:ci-platform-only@127.0.0.1:5432/edusync
+      EDUSYNC_WORKER_DATABASE_URL: postgresql+psycopg://edusync_worker:ci-worker-only@127.0.0.1:5432/edusync
     steps:
       - uses: actions/checkout@v4
       - name: PostgreSQL 16 isolé pour WSL
@@ -175,6 +176,11 @@ jobs:
         env:
           CI: "true"
         run: python ../tools/ci/class_change_fees_postgres_integration.py
+      - name: Portail parents — chaque parent limité à ses enfants (propriétaire, 2026-12-25)
+        working-directory: backend
+        env:
+          CI: "true"
+        run: python ../tools/ci/parent_portal_postgres_integration.py
       - name: Présences — la conduite suit l'appel (propriétaire, 2026-12-25)
         working-directory: backend
         env:

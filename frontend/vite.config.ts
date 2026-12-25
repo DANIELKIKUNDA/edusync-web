@@ -12,6 +12,8 @@ const BUILD_ID = (env.EDUSYNC_BUILD_ID || '').trim() || `dev-${new Date().toISOS
    (commit) stays the technical identity used to detect a new deployment. */
 const VERSION = String(JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8')).version || '0.0.0');
 
+let parentFiles: string[] = [];
+
 export default defineConfig({
   define: {__EDUSYNC_BUILD__: JSON.stringify(BUILD_ID), __EDUSYNC_VERSION__: JSON.stringify(VERSION)},
   plugins: [{
@@ -27,12 +29,26 @@ export default defineConfig({
        replaces the worker (byte change) and its cache. */
     name: 'edusync-offline-precache',
     apply: 'build',
+    // the parents' portal keeps only its own files: what /parents really loads, followed from its start module
+    generateBundle(_, bundle) {
+      const chunks = Object.values(bundle).filter(f => f.type === 'chunk');
+      const wanted = new Set<string>();
+      const follow = (name: string) => {
+        const c = chunks.find(x => x.fileName === name);
+        if (!c || wanted.has(name)) return;
+        wanted.add(name); c.imports.forEach(follow);
+        c.viteMetadata?.importedCss.forEach(f => wanted.add(f)); c.viteMetadata?.importedAssets.forEach(f => wanted.add(f));
+      };
+      chunks.filter(c => c.isEntry || c.facadeModuleId?.endsWith('/parents/start.tsx')).forEach(c => follow(c.fileName));
+      parentFiles = [...wanted].filter(f => !/-(cyrillic|greek|vietnamese)/.test(f)).sort().map(f => `/${f}`);
+    },
     closeBundle() {
       const out = path.resolve('dist'); const sw = path.join(out, 'sw.js'); if (!fs.existsSync(sw)) return;
       const assets = fs.readdirSync(path.join(out, 'assets')).filter(f => /\.(js|css|woff2|svg|png)$/.test(f)).sort().map(f => `/assets/${f}`);
       const src = fs.readFileSync(sw, 'utf8')
         .replace(/const CACHE='[^']*';/, `const CACHE='edusync-shell-${BUILD_ID}';`)
-        .replace(/const PRECACHE=\[[^\]]*\];/, `const PRECACHE=${JSON.stringify(assets)};`);
+        .replace(/const PRECACHE=\[[^\]]*\];/, `const PRECACHE=${JSON.stringify(assets)};`)
+        .replace(/const PRECACHE_PARENTS=\[[^\]]*\];/, `const PRECACHE_PARENTS=${JSON.stringify(parentFiles)};`);
       fs.writeFileSync(sw, src);
     },
   }],

@@ -108,7 +108,7 @@ export type SchoolModule = {code: string; label: string; description: string; ca
   entitlement_status: string | null; since: string | null; until: string | null; reason: string | null; through_subscription: boolean};
 export type SchoolModules = {school: {id: string; code: string; name: string; status: SchoolStatus}; modules: SchoolModule[]; can_manage: boolean};
 export const V1_MODULES = ['CORE_SCHOOL', 'ENROLLMENT', 'FINANCE', 'RECOVERY', 'REPORTS', 'PERSONNEL', 'DOCUMENTS', 'COMMUNICATIONS'];
-export const SWITCHABLE_MODULES = ['FINANCE', 'ACADEMIC'];
+export const SWITCHABLE_MODULES = ['FINANCE', 'ACADEMIC', 'PARENT_PORTAL'];
 /** One « Finance » switch: these two follow it and are not shown on their own. */
 export const FINANCE_FOLLOWERS = ['RECOVERY', 'REPORTS'];
 export type SchoolModulesChoice = {finance: boolean; pedagogy: boolean};

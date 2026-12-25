@@ -1111,6 +1111,8 @@ def access_me(actor: ActorContext = Depends(require_school_actor), services: App
     modules = school_module_codes(services, actor.school_id)
     if "ACADEMIC" not in modules:      # V2 lot 1: no pedagogy module → no « Pédagogie » entry (the server refuses anyway)
         navigation = [n for n in navigation if n["key"] != "pedagogy"]
+    if "PARENT_PORTAL" not in modules:
+        navigation = [n for n in navigation if n["key"] != "parents"]
     return {"membership_id": str(actor.membership_id), "school_id": str(actor.school_id),
             "roles": [{**_json(dict(r)), "standard": r["kind"] == "SCHOOL_STANDARD", "adjusted": r["adjustments"] > 0, "title": t} for r, t in zip(roles, titles)],
             # the words shown on the home page: « Promotrice », « Directrice de la maternelle »… (rights unchanged)

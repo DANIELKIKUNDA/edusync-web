@@ -12,13 +12,14 @@ import { Toaster } from 'sonner';
 import { installResilientFetch } from './platform/connectivity';
 import {installActiveRoleHeader} from './platform/active_role';
 import { installChunkRecovery } from './platform/lazy_page';
+import {whenPageLoaded} from './platform/page_loaded';
 import { ErrorBoundary } from './platform/ErrorBoundary';
 installResilientFetch();
 installActiveRoleHeader();   // « Je travaille comme… » (2026-11-30)
 installChunkRecovery();
 installMobileEnhancements();
 
-if ('serviceWorker' in navigator) window.addEventListener('load',()=>{
+if ('serviceWorker' in navigator) whenPageLoaded(()=>{
   void navigator.serviceWorker.register('/sw.js').then(()=>navigator.serviceWorker.ready).then(registration=>{
     const seen=new Set<string>();
     const cacheAssets=(entries:PerformanceEntry[])=>{
