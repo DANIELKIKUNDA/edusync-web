@@ -1184,3 +1184,15 @@ export async function withdrawExcuse(token:string,id:string,class_id:string,stud
 export async function attendanceCallers(token:string):Promise<{people:{membership_id:string;name:string}[]}>{return json(await fetch(`${ATT}/callers`,{headers:auth(token)}),'Liste des enseignants indisponible')}
 export async function entrustCalls(token:string,input:{class_id:string;membership_id:string;starts_on:string;ends_on:string}):Promise<unknown>{return json(await fetch(`${ATT}/covers`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify(input)}),'Remplacement non enregistré')}
 export async function takeCallsBack(token:string,id:string,class_id:string):Promise<unknown>{return json(await fetch(`${ATT}/covers/${id}/withdraw`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify({class_id})}),'Remplacement non retiré')}
+
+// Portail parents, the school's side (owner, 2026-12-25): sold apart; codes are shown once, on the papers only.
+export type ParentClass={id:string;label:string;section_code:string;section_label:string;pupils:number;entered:number};
+export type ParentPupil={student_id:string;name:string;guardian_id:string|null;guardian:string|null;phone:string|null;state:'ACTIVE'|'WAITING'|'NONE'|'NO_PHONE'};
+export type ParentOpening={payments:boolean;bulletins:boolean;attendance:boolean;conduct:boolean;bulletin_rule:'FREE'|'PAID_MONTHS'};
+export type ParentPapers={papers:{guardian:string;children:string[]}[];without_phone:{guardian:string;children:string[]}[];pdf:string};
+export async function parentClasses(token:string):Promise<{items:ParentClass[];can_configure:boolean}>{return json(await fetch(`${API}/parents/classes`,{headers:auth(token)}),'Classes indisponibles')}
+export async function parentPupils(token:string,classId:string):Promise<{items:ParentPupil[]}>{return json(await fetch(`${API}/parents/classes/${classId}`,{headers:auth(token)}),'Élèves indisponibles')}
+export async function issueParentCodes(token:string,classId:string,students:string[]):Promise<ParentPapers>{return json(await fetch(`${API}/parents/classes/${classId}/codes`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify({student_ids:students})}),'Codes non créés')}
+export async function withdrawParent(token:string,classId:string,guardianId:string):Promise<void>{const r=await fetch(`${API}/parents/classes/${classId}/guardians/${guardianId}/withdraw`,{method:'POST',headers:mutationHeaders(token)});if(!r.ok)throw new Error(await errorDetail(r,'Accès non retiré'))}
+export async function parentOpening(token:string):Promise<ParentOpening&{can_configure:boolean}>{return json(await fetch(`${API}/parents/settings`,{headers:auth(token)}),'Réglages indisponibles')}
+export async function saveParentOpening(token:string,input:ParentOpening):Promise<void>{const r=await fetch(`${API}/parents/settings`,{method:'PUT',headers:mutationHeaders(token),body:JSON.stringify(input)});if(!r.ok)throw new Error(await errorDetail(r,'Réglages non enregistrés'))}

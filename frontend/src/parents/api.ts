@@ -1,0 +1,101 @@
+// The parent's phone talks to its own doors (/api/v1/parent): own session, never the staff's one. What was read is kept on
+// this phone, so the screens open without Internet; it is erased when the parent signs out.
+import {friendlyHttpMessage, isHumanMessage} from '../platform/errors';
+
+export type Opened = {payments: boolean; bulletins: boolean; attendance: boolean; conduct: boolean; bulletin_rule: 'FREE' | 'PAID_MONTHS'};
+export type Child = {id: string; full_name: string; matricule: string; class_label: string; section_label: string; school: {id: string; name: string}; opened: Opened};
+export type Home = {parent: {full_name: string; phone: string}; children: Child[]};
+export type Amount = {currency: string; amount: string};
+export type Payment = {receipt: string; paid_at: string; amount: string; currency: string; cancelled: boolean; for: string[]};
+export type Fee = {label: string; currency: string; expected: string; settled: string; left: string; due_date: string | null; state: 'PAID' | 'LATE' | 'NOW' | 'LATER'; partial: boolean};
+export type Payments = {late: Amount[]; late_labels: string[]; now: Amount[]; paid: Amount[]; fees: Fee[]; payments: Payment[]};
+export type Column = {code: string; label: string; proclaimed_on: string; status: 'CLASSE' | 'NON_CLASSE'; place: number | null; ranked: number; total: number | null; maximum: number; percent: string;
+  courses: {label: string; points: number | null; maximum: number; failed: boolean}[]; failures: string[]; advice: string[]};
+export type Results = {kept_back: {labels: string[]; periods: string[]} | null; columns: Column[]};
+export type Presence = {days_called: number; absent: number; unjustified: number; late: number; days: {day: string; kind: 'ABSENT' | 'LATE'; reason: string | null}[]};
+export type Conduct = {periods: {code: string; label: string; closed: boolean; points: number; mention: string; adjustment: number; facts: {label: string; points: number; day: string}[]}[]};
+export type News = {kind: 'LATE'; amounts: Amount[]; labels: string[]} | {kind: 'PAID'; payment: Payment} | {kind: 'ABSENT' | 'LATE_DAY'; day: string; justified: boolean} | {kind: 'RESULTS'; label: string};
+
+const API = '/api/v1/parent', COPY = 'edusync.parents.';
+let token = '';
+let refreshing: Promise<boolean> | null = null;
+
+export class Refused extends Error { constructor(public status: number, message: string, public code = '') { super(message); } }
+export class NoNetwork extends Error { constructor() { super('Pas d’Internet pour le moment. Vérifiez vos données mobiles, puis réessayez.'); } }
+
+async function send(path: string, init: RequestInit = {}): Promise<Response> {
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 20_000);
+  try {
+    return await fetch(API + path, {...init, credentials: 'include', cache: 'no-store', signal: stop.signal,
+      headers: {...(init.body ? {'Content-Type': 'application/json'} : {}), ...(token ? {Authorization: `Bearer ${token}`} : {})}});
+  } catch { throw new NoNetwork(); } finally { clearTimeout(timer); }
+}
+
+async function answer<T>(r: Response): Promise<T> {
+  if (r.ok) return r.status === 204 ? undefined as T : r.json() as Promise<T>;
+  const detail = await r.json().then(b => b?.detail).catch(() => null);
+  const said = typeof detail === 'string' ? detail : detail?.message;
+  throw new Refused(r.status, typeof said === 'string' && isHumanMessage(said) ? said : friendlyHttpMessage(r.status), detail?.code);
+}
+
+/** Opens the session of this phone again. False: the parent must sign in. No network is not a refusal. */
+export function reopen(): Promise<boolean> {
+  return refreshing ??= send('/refresh', {method: 'POST'}).then(async r => {
+    if (r.status === 401 || r.status === 403) return false;
+    token = (await answer<{access_token: string}>(r)).access_token;
+    return true;
+  }).finally(() => { refreshing = null; });
+}
+
+async function enter(path: string, body: object): Promise<void> {
+  token = '';
+  token = (await answer<{access_token: string}>(await send(path, {method: 'POST', body: JSON.stringify(body)}))).access_token;
+}
+export const activate = (b: {phone: string; code: string; password: string; forget_old: boolean}) => enter('/activate', b);
+export const signIn = (b: {phone: string; password: string}) => enter('/login', b);
+export async function changePassword(current: string, next: string): Promise<void> {
+  const post = () => send('/password', {method: 'POST', body: JSON.stringify({current, new: next})});
+  let r = await post();
+  if (r.status === 401 && await reopen()) r = await post();
+  token = (await answer<{access_token: string}>(r)).access_token;
+}
+export async function signOut(): Promise<void> {
+  await answer(await send('/logout', {method: 'POST'}));        // refused without network: the session would stay open on the server
+  token = ''; forget();
+}
+
+export type Read<T> = {data: T; at: number; old: boolean};
+export function kept<T>(path: string): Read<T> | null {
+  try { const raw = localStorage.getItem(COPY + path); return raw ? {...JSON.parse(raw), old: true} : null; } catch { return null; }
+}
+export function forget(): void {
+  try { Object.keys(localStorage).filter(k => k.startsWith(COPY)).forEach(k => localStorage.removeItem(k)); } catch { /* private mode */ }
+}
+export async function read<T>(path: string): Promise<Read<T>> {
+  try {
+    if (!token && !await reopen()) throw new Refused(401, 'Reconnectez-vous');
+    let r = await send(path);
+    if (r.status === 401) { if (!await reopen()) throw new Refused(401, 'Reconnectez-vous'); r = await send(path); }
+    const out = {data: await answer<T>(r), at: Date.now()};
+    try { localStorage.setItem(COPY + path, JSON.stringify(out)); } catch { /* full or private: the screen still works online */ }
+    return {...out, old: false};
+  } catch (e) {
+    const copy = e instanceof NoNetwork || (e instanceof Refused && e.status >= 500) ? kept<T>(path) : null;
+    if (copy) return copy;
+    if (e instanceof Refused && [403, 404].includes(e.status)) { try { localStorage.removeItem(COPY + path); } catch { /* private mode */ } }
+    throw e;
+  }
+}
+
+/** /parents#243812345678-12345678, printed as a QR code. What follows « # » never leaves the phone by itself. */
+export function takePaper(): {phone: string; code: string} | null {
+  const m = /^#(\d{9,15})-(\d{8})$/.exec(location.hash);
+  if (!m) return null;
+  history.replaceState(null, '', location.pathname);
+  return {phone: `+${m[1]}`, code: m[2]};
+}
+
+export const money = (a: Amount) => `${Number(a.amount).toLocaleString('fr-FR')} ${a.currency === 'CDF' ? 'FC' : a.currency}`;
+export const sums = (list: Amount[]) => list.map(money).join(' + ');
+export const day = (iso: string) => new Date(iso.length === 10 ? `${iso}T12:00:00` : iso).toLocaleDateString('fr-FR', {weekday: 'short', day: 'numeric', month: 'long'});
+export const count = (n: number, one: string, many = `${one}s`) => `${n} ${n > 1 ? many : one}`;

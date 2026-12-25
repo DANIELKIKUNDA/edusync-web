@@ -1,0 +1,51 @@
+{
+  "name": "EduSync Parents",
+  "short_name": "Parents",
+  "description": "Suivre son enfant à l’école : paiements, résultats, présences",
+  "id": "/parents",
+  "start_url": "/parents",
+  "scope": "/parents",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#071a35",
+  "theme_color": "#0b2a5c",
+  "lang": "fr",
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icons/edusync-mark.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "launch_handler": {
+    "client_mode": [
+      "navigate-existing",
+      "auto"
+    ]
+  }
+}

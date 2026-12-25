@@ -60,7 +60,7 @@ class ChildQueries:
         if self.opening.attendance:
             recent = self.file.missed()[:1]
             if recent:
-                out.append({"kind": recent[0].kind, "day": recent[0].day, "justified": recent[0].reason is not None})
+                out.append({"kind": "ABSENT" if recent[0].kind == "ABSENT" else "LATE_DAY", "day": recent[0].day, "justified": recent[0].reason is not None})
         if self.opening.bulletins:
             last_column = self.file.proclaimed()[:1]
             if last_column:
