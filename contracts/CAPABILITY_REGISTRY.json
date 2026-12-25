@@ -4347,6 +4347,8 @@
   },
   {"code":"pedagogy.calendar.manage","domain":"Pédagogie","group":"Calendrier","label":"Préparer, valider et clôturer le calendrier pédagogique","action":"manage","risk":"MEDIUM","offline_policy":"SERVER_ONLY","audit_required":true,"scope_types":["SCHOOL"],"source_status":"OWNER_APPROVED","prerequisites":["pedagogy.referential.read"],"outputs":[],"sensitive":false,"notes":"V2 lot 2 (22/11/2026) : module Pédagogie requis ; validation par le préfet ou le directeur des études.","role_assignment":"OWNER_DECIDED","lifecycle":"ACTIVE","alias_of":null,"replaced_by":null,"school_adjustable":true},
   {"code":"pedagogy.class_links.manage","domain":"Pédagogie","group":"Référentiel","label":"Relier les classes de l’école aux classes officielles","action":"manage","risk":"MEDIUM","offline_policy":"SERVER_ONLY","audit_required":true,"scope_types":["SCHOOL","SECTION"],"source_status":"OWNER_APPROVED","prerequisites":["pedagogy.referential.read"],"outputs":[],"sensitive":false,"notes":"V2 lot 1 (22/11/2026) : module Pédagogie requis.","role_assignment":"OWNER_DECIDED","lifecycle":"ACTIVE","alias_of":null,"replaced_by":null,"school_adjustable":true},
+  {"code":"parents.access.manage","domain":"Portail parents","group":"Accès des parents","label":"Donner et retirer l'accès des parents (codes imprimés)","action":"manage","risk":"HIGH","offline_policy":"SERVER_ONLY","audit_required":true,"scope_types":["SCHOOL","SECTION"],"source_status":"OWNER_APPROVED","prerequisites":["students.read"],"outputs":["PDF"],"sensitive":true,"notes":"Portail parents (25/12/2026) : le code est remis en main propre au parent.","role_assignment":"OWNER_DECIDED","lifecycle":"ACTIVE","alias_of":null,"replaced_by":null,"school_adjustable":true},
+  {"code":"parents.settings.configure","domain":"Portail parents","group":"Réglages","label":"Choisir ce que les parents voient","action":"configure","risk":"MEDIUM","offline_policy":"SERVER_ONLY","audit_required":true,"scope_types":["SCHOOL"],"source_status":"OWNER_APPROVED","prerequisites":[],"outputs":[],"sensitive":false,"notes":"Portail parents (25/12/2026) : chaque école choisit.","role_assignment":"OWNER_DECIDED","lifecycle":"ACTIVE","alias_of":null,"replaced_by":null,"school_adjustable":true},
   {"code":"pedagogy.conduct.configure","domain":"Pédagogie","group":"Conduite","label":"Régler le barème de conduite de l’école","action":"configure","risk":"MEDIUM","offline_policy":"SERVER_ONLY","audit_required":true,"scope_types":["SCHOOL"],"source_status":"OWNER_APPROVED","prerequisites":["pedagogy.referential.read"],"outputs":[],"sensitive":false,"notes":"V2 lot 3a (22/11/2026) : conduite calculée (permis à points).","role_assignment":"OWNER_DECIDED","lifecycle":"ACTIVE","alias_of":null,"replaced_by":null,"school_adjustable":true},
   {"code":"pedagogy.conduct.manage","domain":"Pédagogie","group":"Conduite","label":"Signaler les faits graves, annuler un fait, ajuster une conduite","action":"manage","risk":"MEDIUM","offline_policy":"SERVER_ONLY","audit_required":true,"scope_types":["SCHOOL","SECTION"],"source_status":"OWNER_APPROVED","prerequisites":["pedagogy.conduct.report"],"outputs":[],"sensitive":true,"notes":"V2 lot 3b (22/11/2026) : directeur de discipline, préfet ; motif obligatoire.","role_assignment":"OWNER_DECIDED","lifecycle":"ACTIVE","alias_of":null,"replaced_by":null,"school_adjustable":true},
   {"code":"pedagogy.conduct.report","domain":"Pédagogie","group":"Conduite","label":"Signaler un fait de conduite","action":"report","risk":"LOW","offline_policy":"LOCAL_WRITE_SYNC","audit_required":true,"scope_types":["SCHOOL","SECTION"],"source_status":"OWNER_APPROVED","prerequisites":["pedagogy.referential.read"],"outputs":[],"sensitive":true,"notes":"V2 lot 3b (22/11/2026) : conduite calculée (permis à points).","role_assignment":"OWNER_DECIDED","lifecycle":"ACTIVE","alias_of":null,"replaced_by":null,"school_adjustable":true},
@@ -7224,6 +7226,8 @@
    "level": "SCHOOL",
    "kind": "SCHOOL_STANDARD",
    "capabilities": [
+    "parents.access.manage",
+    "parents.settings.configure",
     "access.grants.exception",
     "access.permissions.assign",
     "access.roles.manage",
@@ -7627,6 +7631,7 @@
    "level": "SCHOOL",
    "kind": "SCHOOL_STANDARD",
    "capabilities": [
+    "parents.access.manage",
     "audit.entity.history.read",
     "communications.compose",
     "communications.history.read",
@@ -7937,6 +7942,8 @@
    "level": "SCHOOL",
    "kind": "SCHOOL_STANDARD",
    "capabilities": [
+    "parents.access.manage",
+    "parents.settings.configure",
     "audit.entity.history.read",
     "communications.compose",
     "communications.history.read",
@@ -8285,6 +8292,7 @@
    "level": "SCHOOL",
    "kind": "SCHOOL_STANDARD",
    "capabilities": [
+    "parents.access.manage",
     "communications.compose",
     "communications.history.read",
     "communications.read",

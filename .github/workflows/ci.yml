@@ -175,6 +175,11 @@ jobs:
         env:
           CI: "true"
         run: python ../tools/ci/class_change_fees_postgres_integration.py
+      - name: Portail parents — chaque parent limité à ses enfants (propriétaire, 2026-12-25)
+        working-directory: backend
+        env:
+          CI: "true"
+        run: python ../tools/ci/parent_portal_postgres_integration.py
       - name: Présences — la conduite suit l'appel (propriétaire, 2026-12-25)
         working-directory: backend
         env:

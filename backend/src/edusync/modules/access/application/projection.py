@@ -20,6 +20,8 @@ NAVIGATION: list[tuple[str, str, str, tuple[str, ...]]] = [
     ("headcounts", "Effectifs & dépôts", "chart", ("headcounts.read", "contributions.read", "contributions.register.read")),
     # V2 (owner 2026-11-22): sold apart — shown only to a school that HAS the pedagogy module (access/me filters it).
     ("pedagogy", "Pédagogie", "layers", ("pedagogy.referential.read",)),
+    # Owner, 2026-12-25: sold apart — shown only to a school that HAS the parents' portal (access/me filters it).
+    ("parents", "Portail parents", "users", ("parents.access.manage", "parents.settings.configure")),
     ("personnel", "Personnel", "users", ("personnel.read",)),
     ("documents", "Documents", "folder", (
         "documents.history.read", "documents.open", "students.directory.export", "families.directory.export",

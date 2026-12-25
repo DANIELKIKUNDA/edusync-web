@@ -12,10 +12,10 @@ from argon2.exceptions import VerifyMismatchError
 _hasher = PasswordHasher()
 
 
-def hash_password(password: str) -> str:
+def hash_password(password: str, *, minimum: int = 10) -> str:
     value = password or ""
-    if len(value) < 10:
-        raise ValueError("Le mot de passe doit contenir au moins 10 caractères")
+    if len(value) < minimum:
+        raise ValueError(f"Le mot de passe doit contenir au moins {minimum} caractères")
     return _hasher.hash(value)
 
 

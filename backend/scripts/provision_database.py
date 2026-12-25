@@ -289,6 +289,8 @@ def main() -> None:
             ("0151_class_change_fees", "0151_class_change_fees.sql"),
             # 2026-12-25: présences, étape 2 — the conduct follows the roll call.
             ("0152_conduct_from_calls", "0152_conduct_from_calls.sql"),
+            # 2026-12-25: portail parents, étape 1 — the parents' own accounts, the codes the school hands over.
+            ("0153_parent_portal", "0153_parent_portal.sql"),
         ]
         # CI only (rbac-contract job): stop after a given migration to snapshot the state BEFORE a later one.
         until = os.environ.get("EDUSYNC_MIGRATE_UNTIL", "").strip()
