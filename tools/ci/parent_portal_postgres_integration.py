@@ -430,7 +430,8 @@ def reminders(A: dict, B: dict) -> None:
     at = lambda on, hour=17: datetime.fromisoformat(f"{on}T{hour:02d}:30:00")
     sent = lambda: sorted(r[0] for r in sql("SELECT st.last_name FROM parent_notices n JOIN students st ON st.id=n.student_id WHERE n.school_id=:s AND n.kind='FEES'", s=A["id"]))
     first = got["next"][0]["on"]
-    check("tant que l’école n’a pas allumé, rien ne part", W.remind_schools(engine, at(first)) == 0 and sent() == [])
+    W.remind_schools(engine, at(first))          # its count is for every school of the base: only this one is looked at
+    check("tant que l’école n’a pas allumé, rien ne part", sent() == [])
     r = as_(admin).put(BASE + "/reminders", json=choice)
     check("l’école allume", r.status_code == 200 and r.json()["on"], r.text)
     eve = next(n["on"] for n in r.json()["next"] if n["step"] == "EVE")

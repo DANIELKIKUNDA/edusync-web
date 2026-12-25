@@ -102,7 +102,7 @@ class PostgresSchoolMail:
             WHERE e.school_id=:s AND e.class_id=:c AND e.status='VALIDATED' AND st.id=ANY(CAST(:p AS uuid[])) ORDER BY st.last_name,st.id""", c=class_id, p=student_ids).mappings()]
 
     def households(self, class_ids):
-        found = [Reader(**r) for r in self._run(f"""SELECT DISTINCT ON (l.guardian_id) {_WHO} FROM enrollments e JOIN students st ON st.id=e.student_id AND st.status='ACTIVE' {_READERS}
+        found = [Reader(**r) for r in self._run(f"""SELECT {_WHO} FROM enrollments e JOIN students st ON st.id=e.student_id AND st.status='ACTIVE' {_READERS}
             WHERE e.school_id=:s AND e.class_id=ANY(CAST(:c AS uuid[])) AND e.status='VALIDATED' ORDER BY l.guardian_id,st.id""", c=class_ids).mappings()]
         without = self._run(f"""SELECT count(DISTINCT st.id) FROM enrollments e JOIN students st ON st.id=e.student_id AND st.status='ACTIVE'
             WHERE e.school_id=:s AND e.class_id=ANY(CAST(:c AS uuid[])) AND e.status='VALIDATED'

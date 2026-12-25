@@ -85,3 +85,8 @@ def check_password(password: str, phone: str) -> str:
     if len(digits) >= 8 and digits[-8:] == phone[-8:]:
         raise ValueError("N’utilisez pas votre numéro de téléphone comme mot de passe.")
     return password
+
+
+def access_state(phone: str | None, linked: bool, waiting: bool) -> str:
+    """Where a pupil's parent stands: already in the portal, no usable phone, holding a code, or nothing yet."""
+    return "ACTIVE" if linked else "NO_PHONE" if phone_of(phone) is None else "WAITING" if waiting else "NONE"

@@ -5,9 +5,12 @@ from decimal import Decimal
 import pytest
 
 from edusync.modules.parents.application.mail import Announce, MailHandler, MailQueries, Write
-from edusync.modules.parents.application.notices import MOST_ATTEMPTS, OVERLAP, collect, deliver_one
+from edusync.modules.parents.application.notices import collect, deliver_one
+from edusync.modules.parents.domain.delivery import MOST_ATTEMPTS, OVERLAP, verdict
 from edusync.modules.parents.domain import notices as say
-from edusync.modules.parents.ports.notices import Fact, Push, Reader
+from edusync.modules.parents.domain.letters import Audience, Letter, Reader
+from edusync.modules.parents.domain.reach import Reach
+from edusync.modules.parents.ports.notices import Fact, Push
 
 NOW = datetime(2026, 12, 25, 10, tzinfo=timezone.utc)
 TODAY = NOW.date()
@@ -141,3 +144,18 @@ def test_a_communique_is_counted_first_then_sent_once_to_each_parent():
         with pytest.raises(ValueError):
             wrong()
     assert len(mail.out) == 2
+
+
+def test_the_rules_of_a_letter_live_in_the_domain():
+    dad, dad_again, mum = Reader("s", "dad", "p1", "X"), Reader("s", "dad", "p2", "Y"), Reader("s", "mum", "p3", "Z")
+    assert Audience.of([dad, dad_again, mum], 4).summary() == {"parents": 2, "pupils_without": 4}
+    assert [r.guardian_id for r, _ in Letter("Réunion").addressed([dad, dad_again, mum], TODAY)] == ["dad", "mum"]
+    assert len(Letter("Conduite", TODAY, time(8)).addressed([dad, dad_again], TODAY)) == 2          # one invitation per child
+    with pytest.raises(ValueError):
+        Letter("Conduite", TODAY)
+    section = Reach((("SECTION", "PRIMAIRE"),))
+    assert section.choose(("b", "a", "a"), {"a": "PRIMAIRE", "b": "primaire"}) == ["a", "b"] and section.sections() == ["PRIMAIRE"]
+    with pytest.raises(PermissionError):
+        section.choose(("unknown",), {"a": "PRIMAIRE"})
+    assert verdict([], 0) == ("NO_DEVICE", None) and verdict(["RETRYABLE", "SENT"], 0) == ("SENT", None)
+    assert verdict(["RETRYABLE"], 1) == ("WAITING", 240) and verdict(["RETRYABLE"], MOST_ATTEMPTS - 1) == ("FAILED", None)

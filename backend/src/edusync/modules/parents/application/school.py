@@ -5,13 +5,12 @@ from dataclasses import asdict, dataclass
 from datetime import datetime
 from typing import Callable
 
-from edusync.modules.parents.domain.access import code_shown, expiry, new_code, phone_of
+from edusync.modules.parents.domain.access import access_state, code_shown, expiry, new_code, phone_of
 from edusync.modules.parents.domain.opening import Opening, check_rule
+from edusync.modules.parents.domain.reach import Reach, Scopes, check_pupils
 from edusync.modules.parents.ports.school import AuditTrail, ParentRegister
 
 MANAGE, CONFIGURE = "parents.access.manage", "parents.settings.configure"
-MOST = 200
-Scopes = tuple[tuple[str, str | None], ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -20,38 +19,21 @@ class HandOver:
     student_ids: tuple[str, ...]
 
 
-def covers(scopes: Scopes, section: str | None) -> bool:
-    return any(t == "SCHOOL" or (t in ("SECTION", "CYCLE") and section and str(v or "").upper() == section.upper()) for t, v in scopes)
-
-
-def sections_of(scopes: Scopes) -> list[str] | None:
-    """None: the whole school."""
-    return None if any(t == "SCHOOL" for t, _ in scopes) else sorted({str(v).upper() for t, v in scopes if t in ("SECTION", "CYCLE") and v})
-
-
 class SchoolSide:
     def __init__(self, register: ParentRegister, scopes: Scopes):
-        self.register, self.scopes = register, scopes
+        self.register, self.reach = register, Reach(scopes)
 
     def _class(self, class_id: str) -> None:
-        section = self.register.section_of(class_id)
-        if section is None:
-            raise LookupError("Classe introuvable.")
-        if not covers(self.scopes, section):
-            raise PermissionError("Cette classe n’est pas dans votre section.")
+        self.reach.check(self.register.section_of(class_id))
 
 
 class AccessQueries(SchoolSide):
     def classes(self) -> list[dict]:
-        return [c for c in self.register.classes() if covers(self.scopes, c["section_code"])]
+        return [c for c in self.register.classes() if self.reach.covers(c["section_code"])]
 
     def pupils(self, class_id: str) -> list[dict]:
         self._class(class_id)
-        rows = self.register.pupils(class_id)
-        for r in rows:
-            r["state"] = "ACTIVE" if r.pop("linked") else "NO_PHONE" if phone_of(r["phone"]) is None else "WAITING" if r.pop("waiting") else "NONE"
-            r.pop("waiting", None)
-        return rows
+        return [{**r, "state": access_state(r["phone"], r.pop("linked"), r.pop("waiting"))} for r in self.register.pupils(class_id)]
 
 
 class AccessHandler(SchoolSide):
@@ -62,8 +44,7 @@ class AccessHandler(SchoolSide):
     def hand_over(self, c: HandOver) -> dict:
         """One paper per parent, even with several children. A new code cancels the one before."""
         self._class(c.class_id)
-        if not c.student_ids or len(c.student_ids) > MOST:
-            raise ValueError(f"Choisissez entre 1 et {MOST} élèves.")
+        check_pupils(c.student_ids)
         papers, without_phone = [], []
         until = expiry(self.now)
         for guardian, children in self.register.guardians(c.class_id, list(c.student_ids)):
