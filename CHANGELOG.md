@@ -16,6 +16,30 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.29.0] — 2026-12-24
+
+### Ajouté
+- **Téléphone : « Moi » dans la barre du bas**, avec une tête de personne, à la place de « Plus ». Le compte s'ouvre au milieu de
+  l'écran. Tous les modules restent dans le menu ☰ en haut à gauche, maintenant visible sur chaque page.
+- **Présences, étape 1 : l'appel** (Pédagogie › Présences). Tous les élèves sont présents : on touche seulement les absents et les
+  retards, puis « Appel terminé ». L'appel se fait aussi sans internet et part au retour du réseau.
+- **Grandes classes** : on ne parcourt pas la liste, on cherche les absents par nom ou par numéros (« 3 12 45 ») ; « Toute la
+  liste » reste disponible.
+- **Qui fait l'appel** : le titulaire de la classe, le directeur de discipline ou le directeur des études au secondaire, le
+  directeur de section au primaire et en maternelle ; chaque école peut ajuster.
+- **Titulaire absent** : la direction confie l'appel de sa classe à un autre enseignant, pour un jour ou plusieurs.
+- **Absence justifiée** (maladie, deuil, raison familiale…) : notée par le titulaire, son remplaçant ou la direction, pour un ou
+  plusieurs jours, aussi sans internet ; « J » dans le registre. L'élève excusé est noté absent d'avance.
+- **Jours d'école** : du lundi au vendredi ou au samedi ; un ou deux appels par jour (entrée et sortie) en maternelle et au
+  primaire, au choix de l'école ; jours fériés et congés : pas d'appel ces jours-là.
+- **Corriger un appel** en deux touches ; l'ancien état, le motif et l'auteur restent dans l'historique.
+- **Absents et retards** du jour ou de la semaine, par classe et par nom, avec les taux et les appels pas encore faits.
+- **Registre du mois** : chaque élève, chaque jour, et la moyenne de présence en nombre d'élèves : présences (élèves × jours −
+  absences) ÷ jours, pour le mois et depuis la rentrée, avec le calcul affiché. Chaque mois a sa propre liste : un abandon n'est
+  plus compté ce mois-là et disparaît le mois suivant ; les jours avant l'arrivée d'un nouvel élève comptent comme absences ; un élève qui
+  change de classe garde ses pointages dans l'ancienne et compte tout le mois dans la nouvelle.
+- **Accueil** : le titulaire voit l'appel à faire, la direction le nombre d'appels faits.
+
 ## [1.28.0] — 2026-12-23
 
 ### Ajouté

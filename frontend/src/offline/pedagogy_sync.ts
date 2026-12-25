@@ -29,7 +29,8 @@ export function usePedagogyCopies(token: string, permissions: string[]) {
   useEffect(() => {
     const p = perms.split(',');
     const teacher = p.includes('pedagogy.teaching.own.read'), direction = p.includes('pedagogy.grades.read');
-    if (!teacher && !direction) return;
+    const attendance = p.includes('pedagogy.attendance.take') || p.includes('pedagogy.attendance.read');
+    if (!teacher && !direction && !attendance) return;
     let active = true, busy = false;
     const STOP = new Error('stop');
     const get = async (url: string) => {
@@ -44,6 +45,11 @@ export function usePedagogyCopies(token: string, permissions: string[]) {
       if (busy || !active || navigator.onLine === false) return;
       busy = true;
       try {
+        // the roll call first: it is the first thing of the morning, often without network
+        if (attendance) {
+          const day = await json('/api/v1/pedagogy/attendance/day');
+          for (const c of (day?.classes ?? []).filter((x: {may_call: boolean}) => x.may_call)) void (await get(`/api/v1/pedagogy/attendance/class/${c.class_id}`)).body?.cancel().catch(() => undefined);
+        }
         for (const url of ['/api/v1/pedagogy/referential', '/api/v1/pedagogy/calendars', '/api/v1/pedagogy/conduct/classes',
           '/api/v1/pedagogy/conduct/scale']) void (await get(url)).body?.cancel().catch(() => undefined);
         const classes = new Map<string, ClassRef>();

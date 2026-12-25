@@ -41,12 +41,12 @@ export function LogoutConfirm({onConfirm, onCancel}: {onConfirm: () => unknown |
   </div>, document.body);
 }
 
-/** The element to give the focus back to after « Annuler »: the account button that opened the menu, or the phone
-    menu button when the drawer closed. */
+/** The element to give the focus back to after « Annuler »: the account button that opened the menu, or the phone's
+    « Moi ». */
 export function logoutOrigin(): HTMLElement | null {
-  return document.querySelector<HTMLElement>('[aria-haspopup="menu"][aria-expanded="true"], .es-drawer-acct[aria-expanded="true"]');
+  return document.querySelector<HTMLElement>('[aria-haspopup="menu"][aria-expanded="true"]');
 }
 export function restoreFocus(origin: HTMLElement | null) {
-  const target = origin && origin.isConnected ? origin : document.querySelector<HTMLElement>('.es-side-acct, .es-account-btn, [aria-label="Ouvrir le menu"]');
+  const target = origin && origin.isConnected ? origin : document.querySelector<HTMLElement>('.es-side-acct, .es-account-btn, .es-bottom button:last-child');
   target?.focus();
 }

@@ -98,7 +98,7 @@ def test_account_dock_preferences_and_no_atelier_pro_left_in_scope():
     shell = (FRONT / "platform/shell.tsx").read_text(encoding="utf-8")
     account = (FRONT / "platform/account.tsx").read_text(encoding="utf-8")
     assert "<AppShell accountDock" in app and "label:'Préférences'" in app and "Plateforme EduSync · ${role}" in app
-    assert "function SideAccount" in shell and "function DrawerAccount" in shell and "aria-expanded={open}" in shell
+    assert "function SideAccount" in shell and "function MySpace" in shell and "aria-expanded={open}" in shell
     assert "export function PreferencesDialog" in account and "Atelier" not in account
     scope = app.split("function AtelierPro", 1)[1].split("function PlatformSchoolDetailDialog", 1)[0] + app.split("function Shell(", 1)[1].split("\n", 1)[0]
     assert "Atelier Pro" not in scope

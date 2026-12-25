@@ -245,6 +245,11 @@ jobs:
         env:
           CI: "true"
         run: python ../tools/ci/finance_agent_postgres_integration.py
+      - name: Présences — l'appel, les corrections, les jours d'école, les moyennes (PostgreSQL réel)
+        working-directory: backend
+        env:
+          CI: "true"
+        run: python ../tools/ci/attendance_postgres_integration.py
       - name: Finances limitées au périmètre — préfet de section vs toute l'école (PostgreSQL réel)
         working-directory: backend
         env:

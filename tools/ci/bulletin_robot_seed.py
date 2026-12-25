@@ -111,7 +111,8 @@ def accounts_of(c, sid, code: str, roles: dict[str, str]) -> dict:
         sql(c, "INSERT INTO school_memberships(id,school_id,user_id,active,version) VALUES(:i,:s,:u,true,1)", i=mid, s=sid, u=uid)
         a = sql(c, """INSERT INTO rbac_assignments(user_id,role_id,school_id,membership_id,active,reason)
                       SELECT :u,id,:s,:m,true,'robot' FROM rbac_roles WHERE code=:c AND school_id IS NULL RETURNING id""", u=uid, s=sid, m=mid, c=role).scalar_one()
-        sql(c, "INSERT INTO rbac_assignment_scopes(assignment_id,scope_type,scope_value) VALUES(:a,'SCHOOL',NULL)", a=a)
+        section = "SECONDAIRE" if role in ("PREFET_ETUDES", "DIRECTEUR_ETUDES", "DIRECTEUR_DISCIPLINE") else None     # these roles exist for the secondaire only
+        sql(c, "INSERT INTO rbac_assignment_scopes(assignment_id,scope_type,scope_value) VALUES(:a,:t,:v)", a=a, t="SECTION" if section else "SCHOOL", v=section)
         accounts[slug] = {"email": email, "password": password, "school_code": code}
     return accounts
 
@@ -157,6 +158,60 @@ def school_with_late_families(c) -> dict:
         if name == "LUMUMBA":
             sql(c, """INSERT INTO finance_family_contacts(school_id,academic_year_id,family_id,outcome,promised_on,answered_at,created_by)
                       VALUES(:s,:y,:f,'PROMISE',CURRENT_DATE-2,now()-interval '9 days',:u)""", s=sid, y=yid, f=fam, u=cashier)
+    return accounts
+
+
+def school_that_calls_the_roll(c) -> dict:
+    """« Présences » (owner, 2026-12-24): one teacher titular of a primaire and a secondaire class, one class without titular,
+    and the calls of the last weeks for the register."""
+    sid, yid = uuid.uuid4(), uuid.uuid4()
+    code = "APPEL-" + uuid.uuid4().hex[:4].upper()
+    sql(c, "INSERT INTO schools(id,code,name,city,province) VALUES(:i,:c,'ÉCOLE ROBOT DES PRÉSENCES','Lubumbashi','Haut-Katanga')", i=sid, c=code)
+    give_modules_at_creation(c, sid, finance=True, pedagogy=True)
+    sql(c, "INSERT INTO academic_years(id,school_id,code,label,start_date,end_date,status) VALUES(:i,:s,'2026-2027','2026-2027','2026-09-01','2027-07-01','ACTIVE')", i=yid, s=sid)
+    accounts = accounts_of(c, sid, code, {"pr_titulaire": "ENSEIGNANT", "pr_etudes": "DIRECTEUR_ETUDES", "pr_admin": "ADMIN_SYSTEME_ECOLE", "pr_remplacant": "ENSEIGNANT"})
+    member, user = sql(c, "SELECT m.id,u.id FROM school_memberships m JOIN users u ON u.id=m.user_id WHERE m.school_id=:s AND u.email='robot-pr-titulaire@exemple.test'", s=sid).one()
+    sections = {k: uuid.uuid4() for k in ("PRIMAIRE", "SECONDAIRE")}
+    for k, i in sections.items():
+        sql(c, "INSERT INTO school_sections(id,school_id,code,label) VALUES(:i,:s,:k,:k)", i=i, s=sid, k=k)
+    for section, ref, label, titular in (("PRIMAIRE", "P1", "1re A", True), ("PRIMAIRE", "P2", "2e B", False), ("SECONDAIRE", "H4", "4e CG", True)):
+        cls, pupils = uuid.uuid4(), []
+        sql(c, "INSERT INTO school_classes(id,school_id,academic_year_id,section_id,reference_code,code,label) VALUES(:i,:s,:y,:x,:r,:l,:l)", i=cls, s=sid, y=yid, x=sections[section], r=ref, l=label)
+        if titular:
+            sql(c, "INSERT INTO pedagogy_class_titulars(class_id,school_id,membership_id) VALUES(:c,:s,:m)", c=cls, s=sid, m=member)
+        names = ["ILUNGA", "KABAMBA", "LUKUSA", "MUTOMBO", "TSHIBANGU"]
+        if label == "4e CG":                                               # a real class: 50 pupils to call in a few minutes
+            names += [f"{a}{b}" for a in ("BAN", "MWE", "NGO", "SEN", "WAB") for b in ("DALA", "GISHA", "KOLO", "LEMBA", "MBUYU", "NDA", "PONGO", "SUKA", "TETA")]
+            names += ["AMANI"]                                             # abandoned 8 days ago: not on the list any more
+        for n, name in enumerate(names):
+            fam, pid = uuid.uuid4(), uuid.uuid4(); pupils.append(pid)
+            sql(c, "INSERT INTO families(id,school_id,code,display_name) VALUES(:i,:s,:c,:n)", i=fam, s=sid, c=f"F-{ref}-{n}", n=f"Famille {name.title()}")
+            sql(c, """INSERT INTO students(id,school_id,family_id,matricule,last_name,middle_name,first_name,gender,birth_date,birth_place)
+                      VALUES(:i,:s,:f,:m,:l,'ROBOT',:fn,'F','2014-03-12','Lubumbashi')""", i=pid, s=sid, f=fam, m=f"R-{ref}-{n}", l=name, fn="Alice")
+            sql(c, "INSERT INTO enrollments(id,school_id,student_id,academic_year_id,class_id,status,enrolled_on) VALUES(:i,:s,:st,:y,:c,'VALIDATED',CASE WHEN :late THEN CURRENT_DATE-10 ELSE DATE '2026-09-01' END)", i=uuid.uuid4(), s=sid, st=pid, y=yid, c=cls, late=name == "BANGISHA")
+            if label == "2e B":
+                before = cls
+            if name == "BANMBUYU":                                         # was in another class until 12 days ago
+                sql(c, """INSERT INTO class_assignments(school_id,student_id,enrollment_id,class_id,effective_from,effective_until,reason)
+                          SELECT school_id,student_id,id,:b,enrolled_on,CURRENT_DATE-12,'CLASS_CHANGE: Robot' FROM enrollments WHERE student_id=:p""", b=before, p=pid)
+                sql(c, """INSERT INTO class_assignments(school_id,student_id,enrollment_id,class_id,effective_from,reason)
+                          SELECT school_id,student_id,id,class_id,CURRENT_DATE-12,'CLASS_CHANGE: Robot' FROM enrollments WHERE student_id=:p""", p=pid)
+            if name == "AMANI":
+                sql(c, "INSERT INTO student_status_events(school_id,student_id,event_type,effective_date,reason) VALUES(:s,:p,'ABANDON',CURRENT_DATE-8,'Robot')", s=sid, p=pid)
+                sql(c, "UPDATE students SET status='ABANDON' WHERE id=:p", p=pid)
+        if label != "4e CG":
+            continue
+        for n in range(8, 40):                                             # Monday to Friday, before the week the robot works on
+            day = sql(c, "SELECT CURRENT_DATE-:n", n=n).scalar_one()
+            if day.weekday() > 4 or day.isoformat() < "2026-09-01":
+                continue
+            roll = sql(c, """INSERT INTO attendance_rolls(school_id,academic_year_id,class_id,day,moment,taken_by,taken_at)
+                             VALUES(:s,:y,:c,:d,'ENTRY',:u,now()) RETURNING id""", s=sid, y=yid, c=cls, d=day, u=user).scalar_one()
+            for k, pid in enumerate(pupils):
+                if (names[k] == "BANGISHA" and n > 10) or (names[k] == "BANMBUYU" and n > 12) or (names[k] == "AMANI" and n <= 8):
+                    continue
+                sql(c, "INSERT INTO attendance_marks(roll_id,school_id,student_id,status) VALUES(:r,:s,:p,:x)", r=roll, s=sid, p=pid,
+                    x="ABSENT" if (n + k) % 9 == 0 else "LATE" if (n + k) % 7 == 0 else "PRESENT")
     return accounts
 
 
@@ -224,6 +279,7 @@ def main(out_path: Path) -> None:
     with ENGINE.begin() as c:
         out["accounts"].update(school_without_finance(c))
         out["accounts"].update(school_with_late_families(c))
+        out["accounts"].update(school_that_calls_the_roll(c))
 
     # The direction's set-up through the real API, school-wide as in the CI tests (préfet + primary director's work).
     app = create_app()

@@ -15,6 +15,7 @@ import {MyRepechages, RepechageScreen} from './pedagogy_repechage';
 import {BulletinsTab} from './pedagogy_bulletins';
 import {PEDAGOGY_COPY_EVENT} from './api';
 import {ConductArea} from './pedagogy_conduct';
+import {AttendanceArea} from './attendance_screens';
 import './pedagogy_grades.css';
 import './pedagogy_teachers.css';
 import './pedagogy.css';
@@ -28,11 +29,12 @@ import './pedagogy_v2.css';
 const COL: Record<MaxKey, string> = {max_p1: 'P1', max_p2: 'P2', max_ex1: 'EX1', max_p3: 'P3', max_p4: 'P4', max_ex2: 'EX2', max_p5: 'P5', max_p6: 'P6', max_ex3: 'EX3'};
 const SECTION_OF: Record<string, 'MAT' | 'PRI' | 'SEC'> = {MATERNELLE: 'MAT', PRIMAIRE: 'PRI', SECONDAIRE: 'SEC'};
 const CYCLE_LABEL: Record<string, string> = {MATERNELLE: 'Maternelle', PRIMAIRE: 'Primaire', EB: 'Éducation de base', HUMANITE: 'Humanités'};
-type Tab = 'mine' | 'steps' | 'follow' | 'bulletins' | 'links' | 'calendar' | 'programmes' | 'teachers' | 'conduct' | 'referential';
+type Tab = 'mine' | 'attendance' | 'steps' | 'follow' | 'bulletins' | 'links' | 'calendar' | 'programmes' | 'teachers' | 'conduct' | 'referential';
 const MANAGE_ANY = ['pedagogy.class_links.manage', 'pedagogy.calendar.manage', 'pedagogy.programmes.manage', 'pedagogy.teaching.manage'];
 /* tab → label and the rights that show it (the server checks again) */
 const TABS: [Tab, string, (has: (c: string) => boolean) => boolean][] = [
   ['mine', 'Mes classes', has => has('pedagogy.teaching.own.read')],
+  ['attendance', 'Présences', has => has('pedagogy.attendance.take') || has('pedagogy.attendance.read')],
   ['steps', 'Étapes', has => MANAGE_ANY.some(has)],
   ['follow', 'Suivi des cotes', has => has('pedagogy.grades.read')],
   ['bulletins', 'Bulletins', has => has('pedagogy.grades.read') || has('pedagogy.teaching.own.read')],
@@ -99,6 +101,7 @@ export default function PedagogyPage({token, permissions = []}: {token: string; 
       onBack={() => { setRepechage(null); changed(); }}/>}
     {ref && !entry && tab === 'mine' && !repechage && <MyRepechages key={`r${nonce}`} token={token} onOpen={(classId, label) => { setRepechage({classId, label}); window.scrollTo({top: 0}); }}/>}
     {ref && !entry && tab === 'mine' && !repechage && <MyClassesTab key={nonce} token={token} onOpen={(classId, course) => { setEntry({classId, course}); window.scrollTo({top: 0}); }}/>}
+    {ref && !entry && tab === 'attendance' && <AttendanceArea token={token} follows={has('pedagogy.attendance.read')} configures={has('pedagogy.attendance.configure')}/>}
     {ref && !entry && tab === 'follow' && <GradeProgressTab token={token}/>}
     {ref && !entry && tab === 'bulletins' && <BulletinsTab token={token} direction={has('pedagogy.grades.read')} canChangeModel={has('pedagogy.programmes.manage') || !has('pedagogy.grades.read')}/>}
     {ref && !entry && tab === 'steps' && <StepsTab key={nonce} token={token} go={go} canTeach={has('pedagogy.teaching.manage')}/>}

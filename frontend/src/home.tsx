@@ -9,6 +9,7 @@ import {ALL_DOMAINS,useLive} from './platform/live';
 import {setFinanceTarget,type FinanceTarget} from './finance_nav';
 import {auditActionLabel} from './platform/labels';
 import {displayTitle} from './platform/format';
+import {AttendanceTodayCard} from './attendance_screens';
 import {TodayCard} from './finance_agent_screens';
 import {ClassStandingCard, ConductWeekCard, MyClassCard, MyCoursesCard} from './class_standing';
 import {Button,Card,EmptyState,PageHeader,ProgressJourney,Section,Skeleton,StatusBadge,type JourneyStep} from './platform/ui';
@@ -273,6 +274,7 @@ export default function HomePage({token,me,schoolName,userName,onNavigate,yearId
     {/* 12/12/2026: « Paiements de ma classe » — only when the school opened it to this person (« Qui voit quoi »). */}
     {/* 13/12/2026 — home by role: each card shows only for the person concerned (a préfet who teaches sees both). */}
     <ScreenBoundary compact label="finance-today"><TodayCard token={token} permissions={me.permissions} onOpenFinance={()=>onNavigate('finance')}/></ScreenBoundary>
+    <ScreenBoundary compact label="attendance-today"><AttendanceTodayCard token={token} permissions={me.permissions} onOpen={()=>onNavigate('pedagogy')}/></ScreenBoundary>
     <ScreenBoundary compact label="my-courses"><MyCoursesCard token={token} onOpen={()=>onNavigate('pedagogy')}/></ScreenBoundary>
     <ScreenBoundary compact label="my-class"><MyClassCard token={token}/></ScreenBoundary>
     <ScreenBoundary compact label="conduct-week"><ConductWeekCard token={token} onOpen={()=>onNavigate('pedagogy')}/></ScreenBoundary>

@@ -283,6 +283,8 @@ def main() -> None:
             ("0148_finance_module_switch", "0148_finance_module_switch.sql"),
             # 2026-12-23: agent finance — what a family answered when the school contacted it.
             ("0149_finance_family_contacts", "0149_finance_family_contacts.sql"),
+            # 2026-12-24: présences, étape 1 — the roll call, the days of the school.
+            ("0150_attendance", "0150_attendance.sql"),
         ]
         # CI only (rbac-contract job): stop after a given migration to snapshot the state BEFORE a later one.
         until = os.environ.get("EDUSYNC_MIGRATE_UNTIL", "").strip()

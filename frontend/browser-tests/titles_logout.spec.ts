@@ -48,10 +48,8 @@ for(const viewport of [{name:'bureau',width:1280,height:850},{name:'mobile',widt
     await page.goto('/');
     const open=async()=>{
       if(viewport.width<768){
-        await page.getByRole('button',{name:'Ouvrir le menu',exact:true}).click();
-        const drawer=page.getByRole('dialog',{name:'Menu EduSync'});
-        await drawer.locator('.es-drawer-acct').click();
-        await drawer.getByRole('button',{name:'Se déconnecter',exact:true}).click();
+        await page.getByRole('button',{name:/^Moi/}).click();                       // owner, 2026-12-24: the account is behind « Moi »
+        await page.getByRole('dialog',{name:'Mon compte'}).getByRole('button',{name:'Se déconnecter',exact:true}).click();
       }else{
         await page.getByRole('button',{name:/Ouvrir le menu du compte/}).click();
         await page.getByRole('menuitem',{name:'Se déconnecter'}).click();

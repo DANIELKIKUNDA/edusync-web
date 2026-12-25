@@ -13,7 +13,7 @@ def test_boot_signature_and_account_are_present():
     assert 'from VolcanoTech' in HTML
     # Closure 2026-10: shell replaced by platform/shell.tsx (AppShell); same intent, new implementation.
     shell=(ROOT/'frontend/src/platform/shell.tsx').read_text(encoding='utf-8')
-    assert 'es-drawer-account' in shell and 'StatusChip' in shell and 'connectivityLabel(state)' in shell
+    assert 'aria-label="Mon compte"' in shell and 'StatusChip' in shell and 'connectivityLabel(state)' in shell
 def test_pwa_identity_assets_declared():
     # Closure 2026-10: installable PNG icons (Android/desktop) + separate maskable variants; SVG kept as scalable icon.
     assert 'icon-192.png' in MAN and 'icon-512.png' in MAN and '"purpose": "maskable"' in MAN

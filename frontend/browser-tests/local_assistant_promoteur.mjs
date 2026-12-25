@@ -58,7 +58,7 @@ await step(m, '03 l’assistant se connecte : mêmes modules que le Promoteur, p
 await step(m, '04 sur téléphone : même barre du bas que le Promoteur', async () => {
   await m.setViewportSize({width: 390, height: 844}); await m.waitForTimeout(1200);
   const bar = (await m.locator('.es-bottom button').allInnerTexts()).map(x => x.trim()); console.log(`      barre : ${bar.join(' | ')}`);
-  if (!bar.includes('Plus') || bar.length < 4) throw new Error(`barre inattendue : ${bar.join(', ')}`); });
+  if (!bar.includes('Moi') || bar.length < 4) throw new Error(`barre inattendue : ${bar.join(', ')}`); });
 await m.context().close(); await b.close();
 fs.writeFileSync(`${OUT}/results.json`, JSON.stringify(results, null, 1));
 console.log(`\n${results.length - failures}/${results.length} PASS · ${failures} FAIL`);

@@ -54,7 +54,7 @@ for(const vp of [{name:'desktop',width:1366,height:900},{name:'mobile',width:390
     await page.getByText('Administrateur système école').first().waitFor();
     await page.waitForTimeout(600);
     await page.screenshot({path:`${out}/${tag}-dashboard-${vp.name}.png`,fullPage:true});
-    if(vp.width<768){await page.getByRole('button',{name:'Ouvrir le menu',exact:true}).click();await page.getByRole('dialog',{name:'Menu EduSync'}).getByRole('button',{name:'Paramètres',exact:true}).click()}
+    if(vp.width<768){await page.getByRole('button',{name:'Tous les modules',exact:true}).click();await page.getByRole('dialog',{name:'Menu EduSync'}).getByRole('button',{name:'Paramètres',exact:true}).click()}
     else await page.getByRole('complementary',{name:'Navigation principale'}).getByRole('button',{name:'Paramètres',exact:true}).click();
     await page.waitForTimeout(800);
     await page.screenshot({path:`${out}/${tag}-settings-${vp.name}.png`,fullPage:true});

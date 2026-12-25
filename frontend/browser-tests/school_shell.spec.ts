@@ -42,7 +42,7 @@ for(const vp of [{name:'bureau',width:1280,height:850},{name:'mobile',width:375,
       await expect(nav.getByRole('button',{name:'Élèves & inscriptions'})).toHaveCount(0);
       await nav.getByRole('button',{name:'Accès & rôles',exact:true}).click();
     }else{
-      await page.getByRole('button',{name:'Ouvrir le menu',exact:true}).click();
+      await page.getByRole('button',{name:'Tous les modules',exact:true}).click();
       const drawer=page.getByRole('dialog',{name:'Menu EduSync'});
       await expect(drawer.getByRole('button',{name:'Centre financier'})).toHaveCount(0);
       await drawer.getByRole('button',{name:'Accès & rôles',exact:true}).click();

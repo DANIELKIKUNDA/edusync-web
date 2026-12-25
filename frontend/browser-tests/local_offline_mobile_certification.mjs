@@ -30,7 +30,7 @@ async function step(name, fn) {
 const go = async (bottom, full) => {
   const bar = p.getByRole('navigation', {name: 'Navigation rapide'});
   if (await bar.getByRole('button', {name: bottom, exact: true}).count()) await bar.getByRole('button', {name: bottom, exact: true}).click();
-  else { await bar.getByRole('button', {name: 'Tous les modules'}).click(); await p.getByRole('dialog', {name: 'Menu EduSync'}).getByRole('button', {name: full, exact: true}).click(); }
+  else { await p.getByRole('button', {name: 'Tous les modules'}).click(); await p.getByRole('dialog', {name: 'Menu EduSync'}).getByRole('button', {name: full, exact: true}).click(); }
   await p.waitForTimeout(1500); };
 const tab = async t => { await p.getByRole('button', {name: t, exact: true}).first().click(); await p.waitForTimeout(1200); };
 const outbox = () => p.evaluate(() => new Promise(res => { const r = indexedDB.open('edusync-outbox-v1'); r.onsuccess = () => { const db = r.result;
