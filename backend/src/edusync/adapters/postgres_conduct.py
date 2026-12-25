@@ -54,7 +54,7 @@ class PostgresConductDesk:
 
     # --- facts and adjustments ----------------------------------------------------------------------------------------
     def facts(self, school_id, year_id, period: str, student_id=None):
-        return self._run("""SELECT id,student_id,rule_code,rule_label,points,grave,note,occurred_on,reported_by,reported_at
+        return self._run("""SELECT id,student_id,rule_code,rule_label,points,grave,note,occurred_on,reported_by,reported_at,origin
             FROM pedagogy_conduct_facts WHERE school_id=:s AND academic_year_id=:y AND period_code=:p AND cancelled_at IS NULL
               AND (CAST(:st AS uuid) IS NULL OR student_id=CAST(:st AS uuid)) ORDER BY reported_at DESC""",
                          s=str(school_id), y=str(year_id), p=period, st=student_id).mappings()

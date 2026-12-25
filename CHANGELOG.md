@@ -16,6 +16,17 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.31.0] — 2026-12-25
+
+### Ajouté
+- **La conduite suit l'appel** (présences, étape 2) : personne ne tape rien. Un retard compte tout de suite ; une absence compte
+  seulement après 3 jours d'école complets sans justification. Les points sont ceux du barème de l'école.
+- **Justifiée plus tard, les points reviennent** tout seuls, tant que la période n'est pas clôturée.
+- **Jamais deux fois** : un retard ou une absence déjà signalé à la main ce jour-là n'est compté qu'une fois. Un élève renvoyé pour
+  les frais ne perd rien.
+- À la clôture de la période, la conduite est figée pour le bulletin ; si la période est rouverte, elle suit de nouveau l'appel.
+- L'écran Conduite marque « (appel) » sur ce qui vient de l'appel.
+
 ## [1.30.0] — 2026-12-25
 
 ### Ajouté

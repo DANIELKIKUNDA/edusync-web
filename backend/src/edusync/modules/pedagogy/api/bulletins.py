@@ -7,11 +7,13 @@ Readers: the direction (pedagogy.grades.read, within its sections) and the titul
 A column is printed once every period it adds up has marks in the class; a total only when every mark is there."""
 from __future__ import annotations
 
+from datetime import date
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
 
+from edusync.adapters.postgres_attendance_conduct import PostgresCallsForConduct
 from edusync.adapters.postgres_pedagogy_bulletins import PostgresBulletinsDesk
 from edusync.adapters.exam_frame_read_model import PostgresExamFrameReader
 from edusync.bootstrap.dependencies import get_services, require_school_actor
@@ -22,6 +24,8 @@ from edusync.modules.pedagogy.application.exam_centre import ExamFrameQuery, rea
 from edusync.modules.pedagogy.domain import conduct as cd
 from edusync.modules.pedagogy.domain import deliberation as dl
 from edusync.modules.pedagogy.domain import results as rs
+from edusync.modules.attendance.application.conduct import ConductFromCalls
+from edusync.modules.pedagogy.api.calendar import period_states
 from edusync.modules.school_modules.api.guard import require_pedagogy
 from edusync.shared.application.context import ActorContext
 
@@ -32,13 +36,18 @@ def _tx(services: AppServices, actor: ActorContext):
     return services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id)
 
 
-def _conduct(conn, school_id, year_id, class_id, periods: list[str]) -> dict[str, dict[str, int]]:
+def _conduct(conn, actor: ActorContext, year: dict, class_id, structure: str, periods: list[str]) -> dict[str, dict[str, int]]:
     """Points of the computed conduct (points licence, lot 3a) per pupil and simple period (pupils with a fact or an adjustment)."""
+    school_id, year_id = actor.school_id, year["id"]
     s = PostgresBulletinsDesk(conn).conduct_settings({"s": str(school_id)})
     settings = dict(s) if s else dict(cd.DEFAULT_SETTINGS)
     facts: dict[tuple[str, str], list[dict]] = {}
     for f in PostgresBulletinsDesk(conn).conduct_facts({"s": str(school_id), "y": str(year_id), "c": str(class_id), "p": periods}):
         facts.setdefault((str(f["student_id"]), f["period_code"]), []).append({"code": f["rule_code"], "points": f["points"]})
+    # 2026-12-25: what the roll call takes off, while the period is open (written as facts at its closure)
+    for f in ConductFromCalls(PostgresCallsForConduct(conn, actor), period_states(conn, actor, year, structure), date.today()).open_facts(str(class_id)):
+        if f["period"] in periods:
+            facts.setdefault((f["student_id"], f["period"]), []).append({"code": f["code"], "points": f["points"]})
     adjust = {(str(r[0]), r[1]): int(r[2]) for r in PostgresBulletinsDesk(conn).conduct_adjustments({"s": str(school_id), "y": str(year_id), "p": periods})}
     out: dict[str, dict[str, str]] = {}
     sids = {k[0] for k in facts} | {k[0] for k in adjust}
@@ -116,7 +125,7 @@ def class_bulletins(class_id: UUID, student_id: UUID | None = Query(default=None
         periods = [p for p in ("P1", "P2", "P3", "P4", "P5", "P6") if p in columns]
         entered = {p for marks in data["marks"].values() for course in marks.values() for p in course}
         printable = tuple(c for c in columns if set(rs.sources(structure, c)) <= entered)
-        conduct = _conduct(conn, actor.school_id, year["id"], class_id, [p for p in periods if p in printable])
+        conduct = _conduct(conn, actor, year, class_id, structure, [p for p in periods if p in printable])
         school, ident = _identity(conn, actor.school_id, class_id, year["id"])
         official = _official(conn, cls["ref_class_code"])
         rounds = {r["round"]: {p["student_id"]: p for p in r["proposals"]}

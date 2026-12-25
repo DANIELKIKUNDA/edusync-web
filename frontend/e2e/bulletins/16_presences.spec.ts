@@ -3,6 +3,7 @@
 import {join} from 'node:path';
 import type {Page} from '@playwright/test';
 import {test, expect, phoneQuality} from './fixtures';
+import {ConductPage} from './pages/conduct';
 import {PedagogyPage} from './pages/pedagogy';
 
 const shot = (page: Page, name: string) => page.screenshot({path: join(process.env.ROBOT_OUT || 'robot-bulletins', `presences-${name}.png`), fullPage: true});
@@ -133,6 +134,7 @@ test('présences — jours d\'école, appel avec et sans internet, correction, a
     await expect(report).toContainText('MUTOMBO', {timeout: 30_000}); await expect(report).toContainText(/KABAMBA[\s\S]*en retard/);
     await expect(report).toContainText(/WABTETA[\s\S]*justifié : Maladie/);
     await office.getByRole('button', {name: /Non justifiés/}).click(); await expect(report).not.toContainText('WABTETA'); await expect(report).toContainText('WABSUKA');
+    await expect(office.getByTestId('at-conduct')).toBeVisible();
     await phoneQuality(office, 'Absents et retards'); await shot(office, '8-semaine');
     await view(office, 'Registre du mois');
     await office.getByLabel('Classe').selectOption({label: '4e CG'});
@@ -145,6 +147,15 @@ test('présences — jours d\'école, appel avec et sans internet, correction, a
     if (dayOfMonth > 14) await expect(office.locator('.at-table')).toContainText(/BANGISHA ROBOT Alice\s*arrivée :/);
     if (dayOfMonth > 14) await expect(office.locator('.at-table')).toContainText(/BANMBUYU ROBOT Alice\s*autre classe jusqu’au/);
     await phoneQuality(office, 'Registre du mois'); await shot(office, '9-registre');
+  });
+  await test.step('la conduite suit l\'appel : le retard retire ses points tout seul, l\'écran dit d\'où il vient', async () => {
+    const c = new ConductPage(page); await c.open('4e CG');
+    const late = c.row('LUKUSA').first();
+    await expect(late.locator('.pcd-score b')).toHaveText('98', {timeout: 30_000});
+    await late.locator('.pcd-row').click(); await expect(late.locator('.pcd-recent')).toContainText('Retard (appel)');
+    await expect(late.locator('.pcd-recent').getByRole('button', {name: 'Annuler'})).toHaveCount(0);       // corrected in the call, not here
+    await phoneQuality(page, 'Conduite après l\'appel'); await late.scrollIntoViewIfNeeded();
+    await page.screenshot({path: join(process.env.ROBOT_OUT || 'robot-bulletins', 'presences-12-conduite.png')});
   });
   await test.step('l\'accueil dit où en est l\'appel', async () => {
     await office.getByRole('navigation', {name: 'Navigation rapide'}).getByRole('button', {name: 'Accueil', exact: true}).click();

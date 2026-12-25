@@ -109,7 +109,7 @@ function ClassConduct({token, classId}: {token: string; classId: string}) {
         <div className="pcd-rules">{data.rules.map(r => <button key={r.code} type="button" disabled={busy} className={r.points > 0 ? 'plus' : r.grave ? 'grave' : ''}
           onClick={() => void report(p, r)}><span>{r.label}</span><b>{r.points > 0 ? `+${r.points}` : r.points}</b></button>)}</div>
         {p.recent.length > 0 && <ul className="pcd-recent">{p.recent.map(f => <li key={f.id}>
-          <span>{new Date(f.occurred_on + 'T12:00:00').toLocaleDateString('fr-FR', {day: 'numeric', month: 'short'})} · {f.label} <b>{f.points > 0 ? `+${f.points}` : f.points}</b></span>
+          <span>{new Date(f.occurred_on + 'T12:00:00').toLocaleDateString('fr-FR', {day: 'numeric', month: 'short'})} · {f.label}{f.from_call && ' (appel)'} <b>{f.points > 0 ? `+${f.points}` : f.points}</b></span>
           {f.can_cancel && <button type="button" onClick={() => setCancelling({id: f.id, label: f.label})}>Annuler</button>}</li>)}</ul>}
         {data.can_manage && <button type="button" className="pcd-follow" onClick={() => setAdjusting(p)}>Ajuster les points{p.adjustment ? ` (${p.adjustment > 0 ? '+' : ''}${p.adjustment})` : ''}</button>}
       </div>}

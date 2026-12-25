@@ -268,6 +268,7 @@ function Report({token}: {token: string}) {
         <div className={s.missing_calls ? 'pg-warn' : 'pg-ok'}><b>{s.missing_calls}</b><small>{s.missing_calls > 1 ? 'appels pas faits' : 'appel pas fait'}</small></div></div>
       <div className="pg-chips" role="group" aria-label="Qui montrer">{([['all', 'Absents et retards'], ['absent', 'Absents'], ['late', 'Retards'], ['why', `Non justifiés (${s.unjustified})`]] as const).map(([k, l]) =>
         <button key={k} type="button" aria-pressed={only === k} onClick={() => setOnly(k)}>{l}</button>)}</div>
+      {only === 'why' && <p className="es-hint" data-testid="at-conduct">Une absence non justifiée après 3 jours d’école retire des points de conduite, selon le barème de l’école. Justifiée plus tard, les points reviennent, tant que la période n’est pas clôturée.</p>}
       {classes.length === 0 && <EmptyState icon="users" title="Aucune classe" text="Aucune classe avec des élèves dans votre périmètre."/>}
       <ul className="at-report">{classes.map(c => <li key={c.class_id}>
         <div className="at-report-head"><b>{c.label}</b><small>{c.rolls ? `${percent(c.presence_rate)} de présence · ${percent(c.absence_rate)} d’absence · ${percent(c.late_rate)} de retard` : 'Aucun appel'}

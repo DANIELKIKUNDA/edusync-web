@@ -287,6 +287,8 @@ def main() -> None:
             ("0150_attendance", "0150_attendance.sql"),
             # 2026-12-25: change of class — the fee of a month follows the schedule of the new class.
             ("0151_class_change_fees", "0151_class_change_fees.sql"),
+            # 2026-12-25: présences, étape 2 — the conduct follows the roll call.
+            ("0152_conduct_from_calls", "0152_conduct_from_calls.sql"),
         ]
         # CI only (rbac-contract job): stop after a given migration to snapshot the state BEFORE a later one.
         until = os.environ.get("EDUSYNC_MIGRATE_UNTIL", "").strip()

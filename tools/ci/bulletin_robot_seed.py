@@ -201,6 +201,12 @@ def school_that_calls_the_roll(c) -> dict:
                 sql(c, "UPDATE students SET status='ABANDON' WHERE id=:p", p=pid)
         if label != "4e CG":
             continue
+        # the periods of the year: the running one starts 7 days ago, so the conduct shows only what the robot does
+        sql(c, "INSERT INTO pedagogy_class_links(class_id,school_id,ref_class_code) SELECT :c,:s,code FROM ref_classes WHERE cycle='HUMANITE' AND level_order=(SELECT max(level_order) FROM ref_classes) ORDER BY code LIMIT 1", c=cls, s=sid)
+        cal = sql(c, """INSERT INTO pedagogy_calendars(school_id,academic_year_id,structure,status,validated_at) VALUES(:s,:y,'SEMESTRIEL','VALIDATED',now()) RETURNING id""", s=sid, y=yid).scalar_one()
+        for order, (period, first, last) in enumerate((("P1", 80, 8), ("P2", 7, -20), ("EX1", -21, -25), ("P3", -26, -50), ("P4", -51, -75), ("EX2", -76, -80)), 1):
+            sql(c, "INSERT INTO pedagogy_calendar_periods(calendar_id,school_id,code,sort_order,starts_on,ends_on) VALUES(:k,:s,:p,:o,CURRENT_DATE-:a,CURRENT_DATE-:b)",
+                k=cal, s=sid, p=period, o=order, a=first, b=last)
         for n in range(8, 40):                                             # Monday to Friday, before the week the robot works on
             day = sql(c, "SELECT CURRENT_DATE-:n", n=n).scalar_one()
             if day.weekday() > 4 or day.isoformat() < "2026-09-01":
