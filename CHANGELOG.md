@@ -28,6 +28,9 @@ seulement comme « compilation » pour le support.
 - **Barèmes appliqués plus tard** : chaque mois suit la classe où l'élève était ce mois-là.
 - L'écran « Changer de classe » dit, avant de confirmer, à partir de quel mois le prix change.
 
+### Corrigé
+- **Présences** : en changeant de jour, l'écran ne montre plus, même un instant, l'appel d'un autre jour sous la nouvelle date.
+
 ## [1.29.0] — 2026-12-24
 
 ### Ajouté
