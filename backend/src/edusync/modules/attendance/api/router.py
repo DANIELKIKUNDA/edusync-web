@@ -23,6 +23,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 
+from edusync.adapters.attendance_register_pdf import register_pdf
 from edusync.adapters.postgres_attendance import PostgresRegister
 from edusync.adapters.postgres_attendance_watch import PostgresWatchDesk
 from edusync.adapters.postgres_checkout_tender import PostgresAuditTrail
@@ -30,9 +31,8 @@ from edusync.adapters.postgres_idempotency import PostgresIdempotencyRepository
 from edusync.bootstrap.dependencies import AppServices, get_services, require_school_actor
 from edusync.modules.attendance.application.commands import AbsenceHandler, AlreadyCalled, CallHandler, CorrectCall, ExcusePupil, MakeCall, SchoolDaysHandler
 from edusync.modules.attendance.application.queries import AttendanceQueries
-from edusync.modules.attendance.application.register_pdf import register_pdf
-from edusync.modules.attendance.application.rights import CONFIGURE, READ, TAKE, WRITE, Member
 from edusync.modules.attendance.application.watch import ContactHandler, NoteContact, WatchQueries
+from edusync.modules.attendance.domain.rights import CONFIGURE, READ, TAKE, WRITE, Member
 from edusync.modules.documents.application.letterhead import load_school_identity
 from edusync.modules.school_modules.api.guard import require_pedagogy, school_has_module
 from edusync.modules.school_modules.domain.catalog import PARENTS
@@ -87,8 +87,6 @@ def class_call(class_id: UUID, day: date | None = None, actor: ActorContext = De
 @router.get("/report")
 def report(since: date, until: date, actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services)):
     _need(actor, TAKE, READ)
-    if not 0 <= (until - since).days <= 31:
-        raise HTTPException(422, "Choisissez un jour, une semaine ou un mois.")
     return _answer(services, actor, lambda c: _queries(c, actor, services).report(since, until))
 
 

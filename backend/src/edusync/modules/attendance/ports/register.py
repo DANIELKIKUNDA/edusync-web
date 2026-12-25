@@ -1,35 +1,14 @@
 """What the roll call needs from the outside."""
 from __future__ import annotations
 
-from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any, Mapping, Protocol
 from uuid import UUID
 
 from edusync.modules.attendance.domain.absence import Excuse
+from edusync.modules.attendance.domain.classroom import ClassRoom
 from edusync.modules.attendance.domain.roster import Pupil
 from edusync.modules.attendance.domain.school_days import DayOff, SchoolDays
-
-
-@dataclass(frozen=True, slots=True)
-class Cover:
-    id: str
-    name: str | None
-    mine: bool                      # the person asking is the replacement
-    starts_on: date
-    ends_on: date
-
-
-@dataclass(frozen=True, slots=True)
-class ClassRoom:
-    id: str
-    label: str
-    section_code: str
-    section_label: str
-    titular_name: str | None
-    mine: bool                      # the person asking is its titular
-    pupils: int
-    cover: Cover | None = None      # who replaces the titular that day
 
 
 class Register(Protocol):

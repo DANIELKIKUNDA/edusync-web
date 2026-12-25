@@ -19,6 +19,7 @@ seulement comme « compilation » pour le support.
 ## [1.35.0] — 2026-12-25
 
 - **Communiqué à tous les parents** (portail parents) : la direction l'écrit une seule fois, pour toutes les classes ou celles qu'elle choisit. Elle voit d'abord combien de parents le recevront et relit le texte. Chaque parent le reçoit une seule fois, même avec plusieurs enfants, et l'école voit combien l'ont lu.
+- **Architecture** : dans le portail parents et les présences, toutes les règles métier sont dans le domaine et les PDF dans les adaptateurs ; rien ne change à l'écran. Le contrôle automatique refuse maintenant tout fichier `application` ou `ports` qui appelle la base, le web ou un outil de dessin sans passer par un port, et tout nouveau module sans domaine.
 
 ## [1.34.0] — 2026-12-25
 

@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Iterable
 
-from edusync.modules.attendance.domain.roll import ABSENT, LATE
+from edusync.modules.attendance.domain.roll import ABSENT, LATE, Mark
 
 
 @dataclass(slots=True)
@@ -33,6 +33,13 @@ class Tally:
         return {"rolls": self.rolls, "called": self.called, "present": self.called - self.absent, "absent": self.absent, "late": self.late,
                 "presence_rate": rate(self.called - self.absent, self.called), "absence_rate": rate(self.absent, self.called),
                 "late_rate": rate(self.late, self.called), "average": whole(self.called - self.absent, self.rolls), "average_enrolled": whole(self.called, self.rolls)}
+
+
+def tally_by_roll(roll_ids: Iterable[str], marks: Iterable[Mark]) -> dict[str, Tally]:
+    out = {i: Tally(rolls=1) for i in roll_ids}
+    for m in marks:
+        out[m.roll_id].add(m.status)
+    return out
 
 
 def whole(part: int, count: int) -> int | None:

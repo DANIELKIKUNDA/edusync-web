@@ -1,10 +1,11 @@
 """The rights of the roll call and the classes they open."""
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 
+from edusync.modules.attendance.domain.classroom import ClassRoom
 from edusync.modules.attendance.domain.roll import Access
-from edusync.modules.attendance.ports.register import ClassRoom
 
 TAKE, READ, CONFIGURE = "pedagogy.attendance.take", "pedagogy.attendance.read", "pedagogy.attendance.configure"
 WRITE = "parents.message.send"          # « Écrire aux parents et les convoquer »: the same people, with or without the parents' application
@@ -33,6 +34,28 @@ class Member:
     def may_write(self, room: ClassRoom) -> bool:
         """Contact the family and see its phone number."""
         return WRITE in self.permissions and _covers(self.write_scopes, room.section_code)
+
+    def visible(self, rooms: Iterable[ClassRoom]) -> list[ClassRoom]:
+        """His own classes first."""
+        return sorted((r for r in rooms if self.access(r).may_see), key=lambda r: not r.mine)
+
+    def room(self, rooms: Iterable[ClassRoom], class_id: str) -> ClassRoom:
+        room = next((r for r in rooms if r.id == class_id and self.access(r).may_see), None)
+        if room is None:
+            raise LookupError("Classe introuvable dans votre périmètre")
+        return room
+
+    def check_justify(self, room: ClassRoom) -> None:
+        if not self.access(room).may_call:
+            raise PermissionError("L’absence est justifiée par le titulaire de la classe, son remplaçant ou la direction.")
+
+    def check_entrust(self, rooms: Iterable[ClassRoom]) -> None:
+        if not any(self.may_entrust(r) for r in rooms):
+            raise PermissionError("La direction choisit qui remplace le titulaire.")
+
+    def check_write(self, room: ClassRoom) -> None:
+        if not self.may_write(room):
+            raise PermissionError("La direction contacte les familles.")
 
 
 def _covers(scopes: Scopes, section_code: str) -> bool:

@@ -21,6 +21,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
 
+from edusync.adapters.parent_code_papers_pdf import papers_pdf
 from edusync.adapters.postgres_checkout_tender import PostgresAuditTrail
 from edusync.adapters.postgres_parent_notices import PostgresSchoolMail
 from edusync.adapters.postgres_parent_register import PostgresParentRegister
@@ -29,7 +30,6 @@ from edusync.bootstrap.dependencies import get_services
 from edusync.bootstrap.services import AppServices
 from edusync.modules.documents.application.letterhead import load_school_identity
 from edusync.modules.parents.api.session import ParentSecrets
-from edusync.modules.parents.application.code_papers import papers_pdf
 from edusync.modules.parents.application.mail import SEND, Announce, MailHandler, MailQueries, Write
 from edusync.modules.parents.application.reminders import choose, plan
 from edusync.modules.parents.application.school import CONFIGURE, MANAGE, AccessHandler, AccessQueries, HandOver

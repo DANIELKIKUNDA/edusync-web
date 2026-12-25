@@ -7,11 +7,11 @@ from datetime import date, timedelta
 import pytest
 from pypdf import PdfReader
 
-from edusync.modules.attendance.application.register_pdf import register_pdf
-from edusync.modules.attendance.application.rights import READ, TAKE, WRITE, Member
+from edusync.adapters.attendance_register_pdf import register_pdf
+from edusync.modules.attendance.domain.rights import READ, TAKE, WRITE, Member
 from edusync.modules.attendance.domain.family_letter import School, write
 from edusync.modules.attendance.domain.watch import Day, check_contact, look, say, to_contact, urgency
-from edusync.modules.attendance.ports.register import ClassRoom
+from edusync.modules.attendance.domain.classroom import ClassRoom
 
 TODAY = date(2026, 12, 18)
 

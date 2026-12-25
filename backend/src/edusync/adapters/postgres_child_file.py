@@ -15,7 +15,8 @@ from edusync.modules.attendance.application.conduct import ConductFromCalls
 from edusync.modules.attendance.domain.absence import REASONS
 from edusync.modules.parents.domain.money import Charge
 from edusync.modules.parents.domain.school_results import Course
-from edusync.modules.parents.ports.child_file import Missed, Proclaimed
+from edusync.modules.parents.domain.presence import Missed
+from edusync.modules.parents.ports.child_file import Proclaimed
 from edusync.modules.pedagogy.domain import conduct as cd
 from edusync.modules.pedagogy.domain import results as rs
 from edusync.modules.pedagogy.domain.grades import COLUMN_OF

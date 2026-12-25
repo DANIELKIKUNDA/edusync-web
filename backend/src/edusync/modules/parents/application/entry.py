@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 
-from edusync.modules.parents.domain.access import AccountExists, CodeRefused, check_password, code_digits, phone_of
+from edusync.modules.parents.domain.access import CodeRefused, check_entry, check_password, code_digits, phone_of
 from edusync.modules.parents.ports.gate import Account, ParentGate
 
 
@@ -43,14 +43,8 @@ class EntryHandler:
         if code is None:
             raise CodeRefused
         account = self.gate.account(phone)
-        if account is None:
-            check_password(c.password, phone)
-        elif c.forget_old:
-            # A code proves the family of ONE school. A new password chosen with it closes the other schools until their
-            # own code: a paper lost at one school never opens the children of another.
-            check_password(c.password, phone)
-        elif not self.secrets.matches(c.password, account.password_hash):
-            raise AccountExists
+        check_entry(c.password, phone, has_account=account is not None, forgot=c.forget_old,
+                    matches=lambda: self.secrets.matches(c.password, account.password_hash if account else None))
         if not self.gate.use_code(code.id):
             raise CodeRefused
         if account is None:

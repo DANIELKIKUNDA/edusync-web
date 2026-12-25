@@ -10,6 +10,8 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, timedelta
 
+from edusync.modules.attendance.domain.school_days import SchoolDays
+
 RECENT = 30                 # days back for « ces 30 derniers jours »
 IN_A_ROW, UNJUSTIFIED, LATES = 2, 3, 5
 OFTEN_ABSENT, OFTEN_DAYS, OFTEN_SHARE = 4, 20, 10     # absences, days called at least, per cent
@@ -41,6 +43,12 @@ class Watched:
     signs: tuple[Sign, ...]
     last_fact: date                  # the last absence or late that counts
     to_justify: tuple[date, date] | None
+
+
+def history_of(called: Iterable[tuple[date, bool, bool]], excused: list[tuple[date, date, str]], days: SchoolDays, today: date) -> list[Day]:
+    """`called`: day, absent, late. `excused`: first day, last day, reason. Only the days of class that have come."""
+    return [Day(d, absent, late, next((r for a, b, r in excused if a <= d <= b), None) if absent else None)
+            for d, absent, late in called if d <= today and days.closed(d) is None]
 
 
 def look(history: Iterable[Day], today: date) -> Watched | None:

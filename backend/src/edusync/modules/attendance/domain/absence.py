@@ -1,10 +1,11 @@
 """Why a pupil is absent, and who calls the roll when the titular is absent (owner, 2026-12-24). Pure rules."""
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date
 
-from edusync.modules.attendance.domain.school_days import AttendanceError
+from edusync.modules.attendance.domain.school_days import AttendanceError, days_between
 
 REASONS = {"SICK": "Maladie", "BEREAVEMENT": "Deuil", "FAMILY": "Raison familiale", "PERMISSION": "Permission de la direction",
            "FEES": "Renvoi pour frais", "OTHER": "Autre motif"}
@@ -40,6 +41,24 @@ def check_cover(starts_on: date, ends_on: date, today: date, year_start: date, y
 def reason_text(reason: str, note: str | None) -> str:
     label = REASONS.get(reason, reason)
     return note if reason == "OTHER" and note else f"{label} ({note})" if note else label
+
+
+@dataclass(frozen=True, slots=True)
+class Justified:
+    """The absences of a pupil these days have a reason."""
+    student_id: str
+    starts_on: date
+    ends_on: date
+    text: str
+
+
+def reasons_by_day(noted: Iterable[Justified], since: date, until: date) -> dict[tuple[str, date], str]:
+    """(pupil, day) → the reason. `noted`: the latest first; the latest one wins."""
+    out: dict[tuple[str, date], str] = {}
+    for e in noted:
+        for d in days_between(max(since, e.starts_on), min(until, e.ends_on)):
+            out.setdefault((e.student_id, d), e.text)
+    return out
 
 
 def _period(starts_on: date, ends_on: date, longest: int, year_start: date, year_end: date) -> None:

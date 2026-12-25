@@ -42,6 +42,11 @@ def time_is_up(days: SchoolDays, day: date, today: date) -> bool:
     return passed >= DAYS_TO_JUSTIFY
 
 
+def span(starts: Iterable[date], ends: Iterable[date], today: date) -> tuple[date, date]:
+    """The days to look at: from the first period to the last, never after today."""
+    return min(starts), min(today, max(ends))
+
+
 def facts(days: SchoolDays, today: date, missed: Iterable[Missed], excused: Iterable[tuple[str, date, date]],
           reported: Collection[tuple[str, date, str]]) -> list[Fact]:
     """`excused`: pupil, first day, last day. `reported`: pupil, day, kind already reported by a member."""

@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Any
 
-from edusync.modules.attendance.domain.conduct import Fact, facts
+from edusync.modules.attendance.domain.conduct import Fact, facts, span
 from edusync.modules.attendance.ports.conduct import CallsForConduct, Price
 from edusync.modules.pedagogy.domain.grades import conduct_period
 
@@ -35,7 +35,7 @@ class ConductFromCalls:
         scale = self.calls.scale()
         if not wanted or not self.periods or not scale:
             return []
-        since, until = min(p["starts_on"] for p in self.periods.values()), min(self.today, max(p["ends_on"] for p in self.periods.values()))
+        since, until = span((p["starts_on"] for p in self.periods.values()), (p["ends_on"] for p in self.periods.values()), self.today)
         missed = self.calls.missed(class_ids, since, until)
         if not missed:
             return []

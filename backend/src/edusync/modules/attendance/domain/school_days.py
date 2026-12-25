@@ -62,6 +62,13 @@ class SchoolDays:
     def moments(self, section_code: str) -> tuple[str, ...]:
         return (ENTRY, EXIT) if section_code.upper() in self.twice else (ENTRY,)
 
+    def open_days(self, since: date, until: date) -> list[date]:
+        return [d for d in days_between(since, until) if self.closed(d) is None]
+
+    def missing_calls(self, section_code: str, since: date, until: date, made: int) -> int:
+        """The calls that should have been made these days, less those made."""
+        return max(0, len(self.open_days(since, until)) * len(self.moments(section_code)) - made)
+
     def next_open(self, day: date) -> date | None:
         """The first school day after `day` (« les cours reprennent le… »)."""
         while day < self.year_end:
@@ -79,6 +86,15 @@ class SchoolDays:
                 if self.closed(day) is None:
                     out.append(DayOff(label, day, day))
         return sorted(out, key=lambda x: x.starts_on)
+
+
+def days_between(since: date, until: date) -> list[date]:
+    return [since + timedelta(days=i) for i in range((until - since).days + 1)]
+
+
+def month_of(day: date) -> tuple[date, date]:
+    first = day.replace(day=1)
+    return first, (first + timedelta(days=31)).replace(day=1) - timedelta(days=1)
 
 
 def check_twice(sections: list[str]) -> frozenset[str]:

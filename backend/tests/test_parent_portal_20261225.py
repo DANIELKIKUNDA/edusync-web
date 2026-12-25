@@ -110,10 +110,12 @@ def test_the_portal_never_keeps_a_school_alive_alone():
 from datetime import date  # noqa: E402
 from decimal import Decimal  # noqa: E402
 
-from edusync.modules.parents.application.child import ChildQueries, Closed  # noqa: E402
+from edusync.modules.parents.application.child import ChildQueries  # noqa: E402
+from edusync.modules.parents.domain.opening import Closed  # noqa: E402
 from edusync.modules.parents.domain.money import Charge, late_labels, situation  # noqa: E402
 from edusync.modules.parents.domain.school_results import Course, advice, failures  # noqa: E402
-from edusync.modules.parents.ports.child_file import Missed, Proclaimed  # noqa: E402
+from edusync.modules.parents.domain.presence import Missed  # noqa: E402
+from edusync.modules.parents.ports.child_file import Proclaimed  # noqa: E402
 
 
 def month(label, due, paid=0, currency="USD"):
@@ -184,3 +186,20 @@ def test_home_says_what_is_late_and_the_last_valid_receipt():
     news = reads(Opening()).news()
     assert [n["kind"] for n in news] == ["LATE", "PAID", "ABSENT", "RESULTS"] and news[1]["payment"]["receipt"] == "R1"
     assert reads(Opening()).presence()["unjustified"] == 1
+
+
+def test_the_doors_the_news_and_the_entry_are_rules_of_the_domain():
+    from edusync.modules.parents.domain.access import AccountExists, check_entry
+    from edusync.modules.parents.domain.news import news
+    from edusync.modules.parents.domain.opening import FREE, PAID_MONTHS, Opening
+    from edusync.modules.parents.domain.presence import presence
+    assert Opening(bulletin_rule=PAID_MONTHS).results_kept_for(lambda: ["Octobre"]) == ["Octobre"] and Opening(bulletin_rule=FREE).results_kept_for(lambda: ["Octobre"]) == []
+    days = [Missed(date(2026, 11, 3), "LATE", None), Missed(date(2026, 11, 2), "ABSENT", None), Missed(date(2026, 10, 2), "ABSENT", "Maladie")]
+    assert {k: v for k, v in presence(days, 40).items() if k != "days"} == {"days_called": 40, "absent": 2, "unjustified": 1, "late": 1}
+    told = news(money={"late": [1], "late_labels": ["Octobre"]}, payments=[{"cancelled": True}, {"cancelled": False}], missed=days, results="P1")
+    assert [n["kind"] for n in told] == ["LATE", "PAID", "LATE_DAY", "RESULTS"] and news() == []
+    never = lambda: pytest.fail("the old password is not asked")          # noqa: E731
+    check_entry("Papillon 24", "+243812345678", has_account=False, forgot=False, matches=never)
+    check_entry("Papillon 24", "+243812345678", has_account=True, forgot=True, matches=never)
+    with pytest.raises(AccountExists):
+        check_entry("autre", "+243812345678", has_account=True, forgot=False, matches=lambda: False)
