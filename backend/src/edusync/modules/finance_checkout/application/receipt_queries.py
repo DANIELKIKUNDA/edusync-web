@@ -5,7 +5,6 @@ from dataclasses import dataclass
 from typing import Any, Callable, Sequence
 from uuid import UUID
 
-from edusync.modules.finance_checkout.application.receipts import receipt_pdf
 from edusync.modules.finance_checkout.domain.receipts import ReceiptNotFound
 from edusync.modules.finance_checkout.ports.receipts import CashierDirectory, ReceiptReader
 from edusync.shared.application.context import ActorContext
@@ -21,7 +20,7 @@ class ReceiptDocuments:
     reader: ReceiptReader
     cashiers: CashierDirectory
     actor: ActorContext
-    render: Callable[..., bytes] = receipt_pdf
+    render: Callable[..., bytes]                       # school, receipts, fmt, copies → the paper
 
     def one(self, payment_id: UUID, fmt: str | None) -> tuple[str, bytes]:
         receipt = self._receipt(payment_id)

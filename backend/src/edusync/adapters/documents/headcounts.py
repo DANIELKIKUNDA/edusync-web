@@ -15,7 +15,7 @@ from reportlab.lib.units import mm
 from reportlab.platypus import Image, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from edusync.modules.effectifs.domain.models import HeadcountRow, total_headcount
-from edusync.modules.documents.application.letterhead import FitTable
+from edusync.adapters.documents.letterhead import FitTable
 
 BLUE="#175CD3"
 DARK="#123A8C"
@@ -25,7 +25,7 @@ BORDER="#D0D5DD"
 
 def _logo_path(school:dict[str,Any]):
     # Logo bytes come only from this school's object storage (never from a server file path).
-    from edusync.modules.documents.application.object_store import logo_stream
+    from edusync.adapters.document_archive import logo_stream
     return logo_stream(school)
 
 
@@ -75,7 +75,7 @@ def headcounts_pdf(*,school:dict[str,Any],rows:list[HeadcountRow],title:str,scop
     sub=["","","F","G","T","F","G","T","F","G","T","F","G","T"]
     body=_grouped_rows(rows)+[["","Total général",total.enrolled.female,total.enrolled.male,total.enrolled.total,total.abandoned.female,total.abandoned.male,total.abandoned.total,total.transferred.female,total.transferred.male,total.transferred.total,total.active.female,total.active.male,total.active.total]]
     data=[[Paragraph(str(x),h) if x else "" for x in top],[Paragraph(str(x),h) if x else "" for x in sub]]+[[Paragraph(str(x),c) for x in row] for row in body]
-    from edusync.modules.documents.application.letterhead import full_widths
+    from edusync.adapters.documents.letterhead import full_widths
     widths=full_widths([24,40]+[13.1]*12,avail)
     table=FitTable(data,colWidths=widths,repeatRows=2,hAlign="CENTER")
     cmds=[
@@ -87,7 +87,7 @@ def headcounts_pdf(*,school:dict[str,Any],rows:list[HeadcountRow],title:str,scop
       ("BACKGROUND",(0,-1),(-1,-1),colors.HexColor("#E8F0FE")),("FONTNAME",(0,-1),(-1,-1),"Helvetica-Bold"),
       ("LEFTPADDING",(0,0),(-1,-1),2),("RIGHTPADDING",(0,0),(-1,-1),2),("TOPPADDING",(0,0),(-1,-1),4),("BOTTOMPADDING",(0,0),(-1,-1),4),
     ]
-    from edusync.modules.documents.application.letterhead import footer_canvas
+    from edusync.adapters.documents.letterhead import footer_canvas
     table.setStyle(TableStyle(cmds));story.append(table);doc.build(story,canvasmaker=footer_canvas(school,title));return buf.getvalue()
 
 

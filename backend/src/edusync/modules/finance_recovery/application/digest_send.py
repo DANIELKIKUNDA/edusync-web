@@ -8,11 +8,11 @@ person and period (idempotent): sending twice the same week never sends twice.
 """
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
 from typing import Any
 
-from edusync.modules.finance_recovery.application.digest_document import digest_pdf
 from edusync.modules.finance_recovery.domain.digest import paragraphs, title
 from edusync.modules.finance_recovery.ports.recovery import LetterPost
 
@@ -37,6 +37,7 @@ def receives(reader: Any, kind: str) -> bool:
 @dataclass(slots=True)
 class SendDigestHandler:
     post: LetterPost
+    draw: Callable[..., bytes]                         # digest, greeting, classes, signature, school → the attachment
 
     def __call__(self, kind: str, as_of: date | None, currency: str) -> dict[str, list[str]]:
         people, school = [p for p in self.post.members() if receives(p, kind)], self.post.letterhead()
@@ -48,7 +49,7 @@ class SendDigestHandler:
                 skipped.append(name or str(person.user_id))
                 continue
             letter = self.post.compose(person, kind, as_of, currency)
-            pdf = digest_pdf(digest=letter.digest, greeting=letter.greeting, classes=letter.classes, signature=letter.signature, school=school)
+            pdf = self.draw(digest=letter.digest, greeting=letter.greeting, classes=letter.classes, signature=letter.signature, school=school)
             new = self.post.send(person, name=name, email=email, subject=title(letter.digest)[:120],
                                  body=letter_text(letter.greeting, paragraphs(letter.digest), letter.signature)[:2000],
                                  key=f"digest:{kind}:{letter.digest.start.isoformat()}:{person.user_id}"[:180],

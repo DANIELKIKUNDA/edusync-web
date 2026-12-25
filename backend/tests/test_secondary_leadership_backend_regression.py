@@ -267,7 +267,7 @@ NOTIFICATIONS = (ROOT / "src/edusync/modules/notifications/api/router.py").read_
 def test_current_documents_history_joins_generations_in_same_tenant():
     assert "g.id=c.latest_generation_id AND g.school_id=c.school_id" in DOCUMENT_SHELF
     assert "g.required_capability=ANY(CAST(:caps AS text[]))" in DOCUMENT_SHELF
-    assert "object_store.school_wide_capabilities(actor)" in DOCUMENTS
+    assert "school_wide_capabilities(actor)" in DOCUMENTS
 
 
 def test_notifications_are_scoped_to_actor_and_school():

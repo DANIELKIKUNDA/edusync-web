@@ -19,9 +19,10 @@ from edusync.adapters.postgres_finance_recovery import PostgresFinanceRecoveryRe
 from edusync.adapters.postgres_repositories import PostgresMembershipRepository
 from edusync.modules.alerts.application.school_alerts import _identities
 from edusync.modules.communications.application.messaging import Recipient, request_message
-from edusync.modules.documents.application.letterhead import load_school_identity
+from edusync.adapters.postgres_school_identity import load_school_identity
 from edusync.modules.finance_recovery.application.digest import DigestQuery, Letter
 from edusync.modules.finance_recovery.application.digest_schedule import reports_to_send
+from edusync.adapters.documents.recovery_digest import digest_pdf
 from edusync.modules.finance_recovery.application.digest_send import READ, SendDigestHandler
 from edusync.modules.finance_recovery.application.queries import RecoveryQueries
 from edusync.shared.application.context import ActorContext
@@ -109,7 +110,7 @@ class PostgresScheduledReports:
 def run_school(services, school_id, now: datetime) -> list[str]:
     with services.tenant_db.tenant_transaction(school_id=school_id) as conn:
         kinds = reports_to_send(PostgresScheduledReports(conn, school_id), now)
-    send = SendDigestHandler(PostgresLetterPost(services, SimpleNamespace(school_id=school_id, user_id=None)))
+    send = SendDigestHandler(PostgresLetterPost(services, SimpleNamespace(school_id=school_id, user_id=None)), digest_pdf)
     done = []
     for k in kinds:
         out = send(k, now.date(), "CDF")

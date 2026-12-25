@@ -21,7 +21,7 @@ from edusync.shared.application.context import ActorContext
 from edusync.shared.application.idempotency import IdempotentExecutor
 from edusync.shared.domain.concurrency import IdempotencyConflict, IdempotencyInProgress
 from edusync.adapters.postgres_idempotency import PostgresIdempotencyRepository
-from edusync.modules.documents.application.letterhead import FitTable
+from edusync.adapters.documents.letterhead import FitTable
 router=APIRouter(tags=['Intendance'])
 def need(a,c):
  try:a.require(c)
@@ -265,9 +265,9 @@ def count_export(count_id:UUID,actor:ActorContext=Depends(require_school_actor),
  payload=workbook_bytes('Inventaire',['Code','Article','Unité','Théorique','Compté','Écart','Justification'],[(r['code'],r['label'],r['unit'],r['theoretical_quantity'],r['counted_quantity'],r['variance'],r['reason']) for r in data])
  return Response(content=payload,media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',headers={'Content-Disposition':'attachment; filename="intendance_inventaire.xlsx"','Cache-Control':'no-store'})
 
-from edusync.modules.documents.application.letterhead import load_school_identity
+from edusync.adapters.postgres_school_identity import load_school_identity
 def _printable_table(title,headers,records,school=None):
- from edusync.modules.documents.application.letterhead import letterhead,footer_canvas
+ from edusync.adapters.documents.letterhead import letterhead,footer_canvas
  school=school or {'name':'École'}
  stream=BytesIO()
  document=SimpleDocTemplate(stream,pagesize=landscape(A4),leftMargin=24,rightMargin=24,topMargin=24,bottomMargin=38,title=title)

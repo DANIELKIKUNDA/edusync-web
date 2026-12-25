@@ -15,9 +15,10 @@ from edusync.adapters.postgres_report_desk import OfficialPdfArchive, PostgresRe
 from edusync.adapters.postgres_schooling_parity import PostgresSchoolingParityRepository
 from edusync.bootstrap.dependencies import get_services, require_school_actor
 from edusync.bootstrap.services import AppServices
-from edusync.modules.documents.application.letterhead import load_school_identity
-from edusync.modules.documents.application.object_store import archive_generated_tx, school_wide_capabilities
-from edusync.modules.finance_reports.application.documents import periodic_report_pdf, periodic_report_xlsx, student_account_pdf
+from edusync.adapters.postgres_school_identity import load_school_identity
+from edusync.adapters.document_archive import archive_generated_tx
+from edusync.modules.documents.domain.files import school_wide_capabilities
+from edusync.adapters.documents.periodic_report import periodic_report_pdf, periodic_report_xlsx, student_account_pdf
 from edusync.modules.finance_reports.application.periodic import IssueReport, IssueReportHandler, PeriodicReportQuery, name_cashiers, report_history, whole_school
 from edusync.modules.finance_reports.application.templates import CreateTemplateHandler, TemplateQueries
 from edusync.modules.finance_reports.domain.models import period_bounds

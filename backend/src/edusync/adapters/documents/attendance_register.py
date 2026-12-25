@@ -14,7 +14,7 @@ from reportlab.lib.units import mm
 from reportlab.platypus import KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from edusync.modules.attendance.domain.family_letter import MONTHS
-from edusync.modules.documents.application.letterhead import INK, MUTED, fit_text, footer_canvas, letterhead
+from edusync.adapters.documents.letterhead import INK, MUTED, fit_text, footer_canvas, letterhead
 
 SHOWN = {"ABSENT": "A", "JUSTIFIED": "J", "LATE": "R", "PRESENT": "·"}
 LINE, SOFT = colors.HexColor("#98a2b3"), colors.HexColor("#eef2f7")

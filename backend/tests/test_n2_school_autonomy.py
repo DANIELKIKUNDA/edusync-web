@@ -255,8 +255,8 @@ def test_receipt_settings_copy_the_desktop():
     checkout = (ROOT / "backend/src/edusync/adapters/postgres_finance_checkout.py").read_text(encoding="utf-8")
     assert 'return f"{prefix}-{year}-{int(n):06d}"' in checkout and "INSERT INTO finance_receipt_sequences" in checkout
     assert 'receipt=f"REC-{' not in checkout and 'receipt=f"VTE-{' not in checkout  # one sequence for every cash entry
-    receipts = (ROOT / "backend/src/edusync/modules/finance_checkout/application/receipts.py").read_text(encoding="utf-8")
-    from edusync.modules.finance_checkout.application.receipts import _size
+    receipts = (ROOT / "backend/src/edusync/adapters/documents/receipts.py").read_text(encoding="utf-8")
+    from edusync.adapters.documents.receipts import _size
     from reportlab.lib.units import mm
     assert abs(_size("80MM", 1)[0] - 72 * mm) < 0.01 and abs(_size("58MM", 1)[0] - 58 * mm) < 0.01
     assert "Copie {copy_index}/{copies}" in receipts

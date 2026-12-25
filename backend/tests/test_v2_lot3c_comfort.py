@@ -7,7 +7,7 @@ from pathlib import Path
 from pypdf import PdfReader
 
 from edusync.modules.pedagogy.application.followup import COLUMN, REMIND_DAYS_BEFORE_END
-from edusync.modules.pedagogy.application.points_sheet import points_sheet_pdf
+from edusync.adapters.documents.points_sheet import points_sheet_pdf
 from edusync.modules.pedagogy.domain import results as rs
 from _adapter_calls import with_called_methods
 

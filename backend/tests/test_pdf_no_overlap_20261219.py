@@ -6,7 +6,7 @@ from pypdf import PdfReader
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfbase.pdfmetrics import stringWidth
 
-from edusync.modules.documents.application import letterhead as L
+from edusync.adapters.documents import letterhead as L
 
 SCHOOL = {"name": "ECOLE ASDIE LA BONNE SEMENCE", "city": "Lubumbashi", "province": "Haut-Katanga"}
 LONG = "IMP-2026-75AC2671"
@@ -30,7 +30,7 @@ def laid_out(monkeypatch):
 
 
 def followup(n=24, remaining="25", missing=("Novembre",)):
-    from edusync.modules.finance_recovery.application.documents import followup_pdf
+    from edusync.adapters.documents.recovery import followup_pdf
     rows = [{"matricule": LONG, "student_name": "BAKUTUKEBI BAKWELA PARPHINO", "remaining": remaining, "missing": list(missing), "status": "PARTIAL", "status_label": "Non payé"} for _ in range(n)]
     return followup_pdf(school=SCHOOL, year_label="2026-2027", data={"rows": rows, "class_label": "1re Primaire A", "title": "Frais mensuels — jusqu’à Novembre", "currency": "USD",
                         "counts": {"in_order": 12, "not_in_order": 24, "students": 36}, "remaining": "900", "rate": 65.7})
@@ -58,8 +58,8 @@ def test_footer_texts_never_meet(monkeypatch):
 
 
 def test_other_lists_with_long_texts(laid_out):
-    from edusync.modules.personnel.application import documents as P
-    from edusync.modules.schooling.application.documents import family_directory_pdf, student_directory_pdf
+    from edusync.adapters.documents import personnel as P
+    from edusync.adapters.documents.schooling import family_directory_pdf, student_directory_pdf
     person = {"employee_no": "AGENT-2026-75AC2671", "last_name": "TSHIBANGU WA MULUMBA", "middle_name": "KABONGO", "first_name": "Marie-Antoinette", "category": "ADMINISTRATIF", "status": "ACTIVE",
               "phone": "+243 990 000 000", "email": "une.adresse.electronique.tres.longue.a.ecrire@exemple-ecole.test", "assignments": [{"function_label": "Directrice des études et de la discipline", "scope_value": "ENSEIGNEMENT SECONDAIRE", "is_primary": True}]}
     build = next(getattr(P, n) for n in dir(P) if n.startswith("build_staff") and n.endswith("pdf") and "profile" not in n)

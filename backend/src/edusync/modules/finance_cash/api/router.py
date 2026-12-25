@@ -81,12 +81,12 @@ from datetime import date as _date
 from io import BytesIO as _BytesIO
 from fastapi import Header as _Header
 from fastapi.responses import StreamingResponse as _Stream
-from edusync.modules.finance_cash.application.documents import cash_journal_pdf,daily_report_pdf
-from edusync.modules.documents.application.object_store import archive_generated_tx
+from edusync.adapters.documents.cash_desk import cash_journal_pdf,daily_report_pdf
+from edusync.adapters.document_archive import archive_generated_tx
 def _day(v):
  try:return _date.fromisoformat(v) if v else None
  except ValueError as e:raise HTTPException(422,'Date invalide') from e
-from edusync.modules.documents.application.letterhead import load_school_identity
+from edusync.adapters.postgres_school_identity import load_school_identity
 @contextmanager
 def _clash(message):
  """Two identical requests at the same moment: the database keeps the first one."""
@@ -205,7 +205,7 @@ def day_report_pdf(day:str|None=Query(None),preview:bool=Query(False),actor:Acto
 # ---------------------------------------------------------------- 2026-10-25 — owner: « voir les caisses passées et exporter la caisse »
 # (Desktop CashPage: day by day navigation, journal PDF). A cashier sees and exports HIS sessions; finance.cash.other.read
 # extends to every cashier of the school. Read-only: nothing here changes a session.
-from edusync.modules.finance_cash.application.documents import session_journal_xlsx as _session_xlsx, sessions_xlsx as _sessions_xlsx
+from edusync.adapters.documents.cash_desk import session_journal_xlsx as _session_xlsx, sessions_xlsx as _sessions_xlsx
 
 
 def _period(start, end):

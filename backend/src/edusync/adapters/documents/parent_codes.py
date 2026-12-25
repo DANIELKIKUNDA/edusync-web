@@ -9,7 +9,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas
 
-from edusync.modules.documents.application.letterhead import fit_text
+from edusync.adapters.documents.letterhead import fit_text
 
 INK, MUTED, BLUE, LINE = colors.HexColor("#101828"), colors.HexColor("#344054"), colors.HexColor("#0b4fb3"), colors.HexColor("#98a2b3")
 COLUMNS, ROWS = 2, 4

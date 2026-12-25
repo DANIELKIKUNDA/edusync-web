@@ -36,7 +36,7 @@ def test_expense_names_its_fee_and_daily_report_splits_by_fee():
     assert "Type de frais introuvable pour cette école" in (SRC / "modules/finance_cash/application/record_expense.py").read_text(encoding="utf-8")                       # a fee of another school is refused
     api = (SRC / "modules/finance_cash/api/router.py").read_text(encoding="utf-8")
     assert "@router.get('/expense-sources')" in api and "fee_type_id=b.fee_type_id" in api
-    pdf = (SRC / "modules/finance_cash/application/documents.py").read_text(encoding="utf-8")
+    pdf = (SRC / "adapters/documents/cash_desk.py").read_text(encoding="utf-8")
     assert "Répartition par type de frais" in pdf
 
 

@@ -6,7 +6,7 @@ import pytest
 from pypdf import PdfReader
 
 from edusync.modules.pedagogy.api.deliberations import repechage_allowed
-from edusync.modules.pedagogy.application import bulletin_pdf as bp
+from edusync.adapters.documents import bulletin_pdf as bp
 from test_v2_lot4b_bulletins import _lines
 
 

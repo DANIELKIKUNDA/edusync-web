@@ -333,8 +333,8 @@ def sheet_pdf(class_id: UUID, course_code: str, period: str | None = Query(defau
     empty or with the marks already entered and the computed totals. `period` is accepted for old links and ignored."""
     from fastapi.responses import Response as RawResponse
     from edusync.modules.access.api.router import _user_cards
-    from edusync.modules.pedagogy.application.documents import school_identity
-    from edusync.modules.pedagogy.application.points_sheet import points_sheet_pdf
+    from edusync.adapters.postgres_school_identity import pedagogy_school_identity
+    from edusync.adapters.documents.points_sheet import points_sheet_pdf
     from edusync.modules.pedagogy.domain import results as rs
     with _tx(services, actor) as conn:
         ctx = _context(conn, actor, class_id, course_code.strip().upper())
@@ -343,7 +343,7 @@ def sheet_pdf(class_id: UUID, course_code: str, period: str | None = Query(defau
         rows = desk.course_marks(actor.school_id, class_id, ctx["line"]["course_code"])
         people = desk.sheet_people(class_id, ctx["line"]["course_code"])
         section = desk.ref_section(ctx["class"]["ref_class_code"])
-        school = school_identity(conn, actor.school_id)
+        school = pedagogy_school_identity(conn, actor.school_id)
     cards = _user_cards(services, {str(p["user_id"]) for p in people})
     who = {r: ", ".join(sorted({cards.get(str(p["user_id"]), {}).get("full_name", "") for p in people if p["role"] == r} - {""})) for r in ("PROF", "TITULAIRE")}
     marks: dict[str, dict[str, int]] = {}

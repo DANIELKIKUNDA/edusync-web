@@ -6,7 +6,7 @@ from datetime import datetime
 from io import BytesIO
 from pathlib import Path
 from typing import Any
-from edusync.modules.documents.application.letterhead import FitTable
+from edusync.adapters.documents.letterhead import FitTable
 
 
 def _school_meta(school_name: str | None = None, school: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -35,7 +35,7 @@ def _contact_lines(school: dict[str, Any]) -> list[str]:
 
 def _logo_path(school: dict[str, Any]):
     # Logo bytes come only from this school's object storage (never from a server file path).
-    from edusync.modules.documents.application.object_store import logo_stream
+    from edusync.adapters.document_archive import logo_stream
     return logo_stream(school)
 
 
@@ -89,7 +89,7 @@ def export_schooling_pdf_bytes(*, school: dict[str, Any], title: str, filters: l
     cell = ParagraphStyle("schooling-cell", parent=center, fontSize=7.0, leading=8.4, textColor=colors.HexColor("#172033"))
     head = ParagraphStyle("schooling-head", parent=center, fontName="Helvetica-Bold", fontSize=7.1, leading=8.5, textColor=colors.white)
     doc = SimpleDocTemplate(buf, pagesize=landscape(A4), leftMargin=9*mm, rightMargin=9*mm, topMargin=9*mm, bottomMargin=13*mm, title=title)
-    from edusync.modules.documents.application.letterhead import brand_block, footer_canvas
+    from edusync.adapters.documents.letterhead import brand_block, footer_canvas
     brand = brand_block(school, landscape(A4)[0]-18*mm)
     context = " | ".join([*filters, f"Édité le {school_now():%d/%m/%Y %H:%M}", f"Total : {len(rows)}"])
     story=[brand,Spacer(1,3*mm),Paragraph(title,heading),Paragraph(context,center),Spacer(1,5*mm)]

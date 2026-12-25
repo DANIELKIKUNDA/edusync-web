@@ -1,7 +1,7 @@
 from io import BytesIO
 from openpyxl import load_workbook
 from pypdf import PdfReader
-from edusync.modules.personnel.application.documents import build_staff_profile_pdf,build_staff_register_pdf,build_staff_register_xlsx
+from edusync.adapters.documents.personnel import build_staff_profile_pdf,build_staff_register_pdf,build_staff_register_xlsx
 
 ROWS=[{'employee_no':'AG-001','last_name':'KIKUNDA','first_name':'Daniel','middle_name':'Ngwej','category':'ENSEIGNANT','status':'ACTIVE','phone':'0990000000','qualification':'G3','has_linked_access':True,'assignments':[{'function_label':'Enseignant','scope_value':'SECONDAIRE','is_primary':True,'is_titular':True,'titular_class_label':'4e H','start_date':'2026-09-01','end_date':None}]}]
 

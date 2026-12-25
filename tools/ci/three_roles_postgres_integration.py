@@ -30,7 +30,7 @@ assert "127.0.0.1" in URL or "localhost" in URL, "Remote databases forbidden"
 os.environ.setdefault("EDUSYNC_SMS_PROVIDER", "fake")   # simulated provider: refused by the settings in production
 from edusync.bootstrap.app import create_app  # noqa: E402
 from edusync.bootstrap.dependencies import require_school_actor  # noqa: E402
-from edusync.modules.documents.application import object_store  # noqa: E402
+from edusync.modules.documents.application.links import sign_link  # noqa: E402
 from edusync.shared.application.context import ActorContext  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -295,7 +295,7 @@ def documents(A: dict) -> None:
     sql("""INSERT INTO generated_documents(id,school_id,document_code,format,title,object_key,sha256,byte_size,generated_by,logical_key,required_capability)
            VALUES(:i,:s,'inventory.stock','XLSX','Stock',:k,'00',1,:g,:l,'inventory.stock.read')""",
         i=gid, s=A["id"], k=f"schools/{A['id']}/t3r/{gid}.xlsx", g=author, l=f"t3r-{gid}")
-    token, _ = object_store.sign_link(settings, document_id=str(gid), school_id=str(A["id"]), user_id=str(uid))
+    token, _ = sign_link(settings, document_id=str(gid), school_id=str(A["id"]), user_id=str(uid))
     url = f"/api/v1/documents/open?token={token}"
     first = CLIENT.get(url).status_code
     check("lien valide d'un membre autorisé : accès non refusé (200, ou 503 si l'objet est absent du stockage)", first in (200, 503), first)
@@ -306,9 +306,9 @@ def documents(A: dict) -> None:
     sql("UPDATE school_memberships SET active=true WHERE id=:m", m=mid); sql("UPDATE users SET active=false WHERE id=:u", u=uid)
     check("compte désactivé → 403", CLIENT.get(url).status_code == 403)
     sql("UPDATE users SET active=true WHERE id=:u", u=uid)
-    other, _ = object_store.sign_link(settings, document_id=str(gid), school_id=str(uuid.uuid4()), user_id=str(uid))
+    other, _ = sign_link(settings, document_id=str(gid), school_id=str(uuid.uuid4()), user_id=str(uid))
     check("lien signé pour une autre école → 403", CLIENT.get(f"/api/v1/documents/open?token={other}").status_code == 403)
-    expired, _ = object_store.sign_link(settings, document_id=str(gid), school_id=str(A["id"]), user_id=str(uid), now=1.0)
+    expired, _ = sign_link(settings, document_id=str(gid), school_id=str(A["id"]), user_id=str(uid), now=1.0)
     check("lien expiré → 403", CLIENT.get(f"/api/v1/documents/open?token={expired}").status_code == 403)
     check("signature altérée → 403", CLIENT.get(url[:-3] + ("AAA" if not url.endswith("AAA") else "BBB")).status_code == 403)
 

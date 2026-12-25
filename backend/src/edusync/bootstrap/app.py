@@ -82,7 +82,7 @@ def create_app(*, settings: Settings | None = None, services: AppServices | None
     configure_logging()
     app = FastAPI(title="EduSync Web API", version=APP_VERSION)
     app.state.services = services or AppServices.build(cfg)
-    from edusync.modules.documents.application.object_store import configure_storage
+    from edusync.adapters.document_archive import configure_storage
     configure_storage(getattr(app.state.services, "object_storage", None))
     # Resilience (N0/N1 hardening): an unavailable dependency is a 503 the client can retry, never a 500,
     # and the operator message names the component without leaking technical details.

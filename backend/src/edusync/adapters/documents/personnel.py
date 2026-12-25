@@ -3,7 +3,7 @@ from __future__ import annotations
 from edusync.shared.infrastructure.xlsx_safety import neutralize_formulas
 from io import BytesIO
 from typing import Iterable
-from edusync.modules.documents.application.letterhead import FitTable
+from edusync.adapters.documents.letterhead import FitTable
 
 
 def build_staff_register_xlsx(rows: Iterable[dict], *, school_name: str) -> bytes:
@@ -38,7 +38,7 @@ def build_staff_register_pdf(rows: Iterable[dict], *, school_name: str, title: s
     from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer
 
     data=list(rows);buf=BytesIO();doc=SimpleDocTemplate(buf,pagesize=landscape(A4),leftMargin=10*mm,rightMargin=10*mm,topMargin=9*mm,bottomMargin=13*mm,title=title)
-    from edusync.modules.documents.application.letterhead import letterhead, footer_canvas, full_widths
+    from edusync.adapters.documents.letterhead import letterhead, footer_canvas, full_widths
     school=school or {"name":school_name};usable=landscape(A4)[0]-20*mm
     styles=getSampleStyleSheet();story=letterhead(school,usable,title)
     table_data=[["Matricule","Nom complet","Catégorie","Statut","Téléphone","Fonction","Périmètre","Compte"]]
@@ -59,7 +59,7 @@ def build_staff_profile_pdf(item: dict, *, school_name: str, school: dict | None
     from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer
 
     buf=BytesIO();doc=SimpleDocTemplate(buf,pagesize=A4,leftMargin=18*mm,rightMargin=18*mm,topMargin=12*mm,bottomMargin=16*mm,title="Fiche du personnel");styles=getSampleStyleSheet()
-    from edusync.modules.documents.application.letterhead import letterhead, footer_canvas, full_widths
+    from edusync.adapters.documents.letterhead import letterhead, footer_canvas, full_widths
     school=school or {"name":school_name};usable=A4[0]-36*mm
     full=" ".join(str(x) for x in (item.get("last_name"),item.get("middle_name"),item.get("first_name")) if x)
     story=letterhead(school,usable,"Fiche du personnel")

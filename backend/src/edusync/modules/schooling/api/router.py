@@ -19,11 +19,11 @@ from edusync.adapters.postgres_schooling import PostgresSchoolingRepository
 from edusync.bootstrap.dependencies import get_services, require_school_actor
 from edusync.bootstrap.services import AppServices
 from edusync.modules.audit.domain.audit import AuditRecord
-from edusync.modules.documents.application.letterhead import load_school_identity
-from edusync.modules.documents.application.object_store import archive_generated
+from edusync.adapters.postgres_school_identity import load_school_identity
+from edusync.adapters.document_archive import archive_generated
 from edusync.modules.school_modules.application.service import finance_active
 from edusync.modules.schooling.application.benefits import BenefitCommands, BenefitQueries
-from edusync.modules.schooling.application.documents import export_schooling_pdf_bytes, export_schooling_xlsx_bytes, family_directory_pdf, family_directory_xlsx, student_directory_pdf, student_directory_xlsx, student_profile_pdf
+from edusync.adapters.documents.schooling import export_schooling_pdf_bytes, export_schooling_xlsx_bytes, family_directory_pdf, family_directory_xlsx, student_directory_pdf, student_directory_xlsx, student_profile_pdf
 from edusync.modules.schooling.application.dossiers import DossierCommands, DossierQueries
 from edusync.modules.schooling.application.enroll_family import EnrollFamily, EnrollFamilyHandler, admission_pack
 from edusync.modules.schooling.application.family_scope import require_whole_family_scope as _require_whole_family_scope
@@ -351,7 +351,7 @@ def merge_families(body:FamilyMergeBody,idempotency_key:str|None=Header(None,ali
 def offline_family_export_rows(q: str | None = None, limit: int = Query(100, ge=1, le=1000),
                                offset: int = Query(0, ge=0), actor: ActorContext = Depends(require_school_actor),
                                services: AppServices = Depends(get_services)):
-    from edusync.modules.schooling.application.documents import family_directory_rows
+    from edusync.adapters.documents.schooling import family_directory_rows
 
     _need(actor, 'families.directory.export')
     scopes = _scopes(actor, 'families.directory.export')

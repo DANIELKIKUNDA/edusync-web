@@ -13,9 +13,9 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import mm
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
-from edusync.modules.finance_recovery.application.direction_report_document import BLEU, CEL, ENT, FOND, GRIS, PETIT, T1, T2, TRAIT, TX
+from edusync.adapters.documents.direction_report import BLEU, CEL, ENT, FOND, GRIS, PETIT, T1, T2, TRAIT, TX
 from edusync.modules.finance_recovery.domain.digest import Digest, money, paragraphs, pct, title
-from edusync.modules.documents.application.letterhead import FitTable
+from edusync.adapters.documents.letterhead import FitTable
 
 
 def _cash_section(story: list[Any], cash_in: dict[str, Any] | None, cur: str, title_suffix: str = "") -> None:
@@ -57,7 +57,7 @@ def _cash_section(story: list[Any], cash_in: dict[str, Any] | None, cur: str, ti
 
 
 def digest_pdf(*, digest: Digest, greeting: str, classes: list[dict[str, Any]], signature: str, school: dict[str, Any] | None = None) -> bytes:
-    from edusync.modules.documents.application.letterhead import letterhead, footer_canvas, full_widths
+    from edusync.adapters.documents.letterhead import letterhead, footer_canvas, full_widths
     school = school or {"name": digest.school_name}
     out = BytesIO(); usable = A4[0] - 36 * mm
     doc = SimpleDocTemplate(out, pagesize=A4, leftMargin=18 * mm, rightMargin=18 * mm, topMargin=12 * mm, bottomMargin=16 * mm,

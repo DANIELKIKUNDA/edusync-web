@@ -4,7 +4,7 @@ from pathlib import Path
 from openpyxl import load_workbook
 from pypdf import PdfReader
 
-from edusync.modules.finance_recovery.application.documents import (
+from edusync.adapters.documents.recovery import (
     class_register_bundle_pdf,
     class_register_bundle_xlsx,
 )

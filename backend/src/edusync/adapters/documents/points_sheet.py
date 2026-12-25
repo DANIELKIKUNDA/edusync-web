@@ -23,7 +23,9 @@ from reportlab.pdfbase.ttfonts import TTFont
 
 from edusync.modules.pedagogy.domain import results as rs
 
-FONTS = Path(__file__).resolve().parents[1] / "reference" / "fonts"
+from edusync.modules import pedagogy
+
+FONTS = Path(pedagogy.__file__).parent / "reference" / "fonts"
 FONT, BOLD = "Carlito", "Carlito-Bold"                # paper: Calibri; Carlito is its free metric twin (OFL, owner OK 2026-11-23)
 for _name, _file in ((FONT, "Carlito-Regular.ttf"), (BOLD, "Carlito-Bold.ttf")):
     if _name not in pdfmetrics.getRegisteredFontNames():

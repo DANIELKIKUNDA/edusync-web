@@ -6,7 +6,7 @@ from reportlab.lib.pagesizes import A4, A5
 from reportlab.lib.units import mm
 from reportlab.pdfbase.pdfmetrics import stringWidth
 
-from edusync.modules.finance_checkout.application.receipts import money, receipt_pdf
+from edusync.adapters.documents.receipts import money, receipt_pdf
 
 
 def _receipt():

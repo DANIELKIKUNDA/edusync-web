@@ -9,10 +9,10 @@ from io import BytesIO
 from typing import Any
 from xml.sax.saxutils import escape
 
-from edusync.modules.documents.application.object_store import logo_stream
+from edusync.adapters.document_archive import logo_stream
 from edusync.shared.infrastructure.xlsx_safety import neutralize_formulas
 from edusync.modules.finance_reports.domain.periodic import fr_date, period_display, periodic_title
-from edusync.modules.documents.application.letterhead import FitTable, fit_text
+from edusync.adapters.documents.letterhead import FitTable, fit_text
 
 
 def _money(v: Any) -> str:
@@ -41,7 +41,7 @@ def periodic_report_pdf(*, school: dict[str, Any], report: dict[str, Any], perio
     center = ParagraphStyle("Center", parent=body_style, alignment=TA_CENTER)
     right = ParagraphStyle("Right", parent=body_style, alignment=TA_RIGHT)
     strong = ParagraphStyle("Strong", parent=body_style, fontName="Helvetica-Bold")
-    from edusync.modules.documents.application.letterhead import letterhead, footer_canvas, full_widths
+    from edusync.adapters.documents.letterhead import letterhead, footer_canvas, full_widths
     usable = A4[0] - 26 * mm
     story = letterhead(school, usable)
     story.append(Paragraph(escape(periodic_title(report["profile"], period_type)), title_style))
@@ -86,7 +86,7 @@ def periodic_report_pdf(*, school: dict[str, Any], report: dict[str, Any], perio
                                        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#F9FAFB")]),
                                        ("FONTSIZE", (0, 1), (-1, -1), 7.2), ("VALIGN", (0, 0), (-1, -1), "TOP")]))
         story += [movements, Spacer(1, 10 * mm)]
-    from edusync.modules.documents.application.identity import signatory_line
+    from edusync.modules.documents.domain.identity import signatory_line
     signer = signatory_line(school)                # Desktop save_document_settings signatory (name — title)
     signature = Table([[Paragraph("Visa / cachet de l’école", meta_style), Paragraph("Signature du responsable financier", meta_style)],
                        ["", Paragraph(escape(signer), meta_style) if signer else ""]],
@@ -147,7 +147,7 @@ def student_account_pdf(*, school: dict[str, Any], account: dict[str, Any]) -> b
     from reportlab.lib.units import mm
     from reportlab.pdfgen import canvas
     st = account["student"]; buf = BytesIO()
-    from edusync.modules.documents.application.letterhead import draw_letterhead, footer_canvas
+    from edusync.adapters.documents.letterhead import draw_letterhead, footer_canvas
     c = footer_canvas(school, f"Relevé du compte élève — {_name(st)}")(buf, pagesize=A4); c.setTitle("Relevé du compte élève")
     width, height = A4; left = 15 * mm; right = width - 15 * mm; y = height - 12 * mm
     cur_label = {"CDF": "FC", "USD": "USD"}

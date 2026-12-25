@@ -21,7 +21,7 @@ from edusync.bootstrap.services import AppServices
 from edusync.modules.school_modules.application.service import finance_active
 from edusync.modules.audit.domain.audit import AuditRecord
 from edusync.modules.personnel.application.authorize import authorize_assignment, authorize_update, destinations
-from edusync.modules.personnel.application.documents import build_staff_profile_pdf, build_staff_register_pdf, build_staff_register_xlsx
+from edusync.adapters.documents.personnel import build_staff_profile_pdf, build_staff_register_pdf, build_staff_register_xlsx
 from edusync.modules.personnel.domain.models import AssignmentScope, StaffAssignment, StaffCategory, StaffFunction, StaffMember, StaffStatus
 from edusync.modules.personnel.domain.scope import InconsistentPlace, StaffOutOfScope, require_not_left
 from edusync.modules.sync.domain.outbox import OutboxMessage
@@ -408,8 +408,8 @@ def unlink_access(staff_id:UUID,membership_id:UUID,body:UnlinkBody,idempotency_k
         return _mutate(services=services,actor=actor,key=key,operation='PERSONNEL_UNLINK_ACCESS',payload={**body.model_dump(mode='json'),'staff_id':str(staff_id),'membership_id':str(membership_id)},action=action).body
     except Exception as exc:_error(exc)
 
-from edusync.modules.documents.application.object_store import archive_generated
-from edusync.modules.documents.application.letterhead import load_school_identity
+from edusync.adapters.document_archive import archive_generated
+from edusync.adapters.postgres_school_identity import load_school_identity
 @router.get('/exports/register.pdf')
 def register_pdf(q:str|None=None,status:str|None=None,category:str|None=None,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
     _need(actor,'personnel.directory.export');scopes=_scopes(actor,'personnel.directory.export')

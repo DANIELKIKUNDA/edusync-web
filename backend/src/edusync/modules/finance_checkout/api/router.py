@@ -214,6 +214,7 @@ def sell_product(body:ProductSaleBody,idempotency_key:str|None=Header(None,alias
 # --- Receipts: printing is a separate, audited action after the payment commit (Point 5B) -------------
 from contextlib import contextmanager
 from fastapi.responses import Response
+from edusync.adapters.documents.receipts import receipt_pdf
 from edusync.adapters.postgres_receipts import PlatformCashiers,PostgresPrintQueue,PostgresReceiptReader
 from edusync.modules.finance_checkout.application.receipt_queries import ReceiptDocuments,own_receipts_only
 from edusync.modules.finance_checkout.application.receipt_queue import ChangeReceiptStatus,ReceiptQueueHandler
@@ -229,7 +230,7 @@ def _receipt_transaction(services,actor):
 @contextmanager
 def _receipt_documents(services,actor):
  with _receipt_transaction(services,actor) as conn:
-  yield ReceiptDocuments(PostgresReceiptReader(conn,actor.school_id),PlatformCashiers(getattr(services,'platform_db',None)),actor)
+  yield ReceiptDocuments(PostgresReceiptReader(conn,actor.school_id),PlatformCashiers(getattr(services,'platform_db',None)),actor,receipt_pdf)
 @contextmanager
 def _receipt_queue(services,actor):
  with _receipt_transaction(services,actor) as conn:
@@ -320,7 +321,7 @@ def put_print_settings(body:PrintSettingsBody,actor:ActorContext=Depends(require
 # ---------------------------------------------------------------- N3-D — fonds anticipés (Desktop operations.py:290-470)
 # Plan anticipé ≠ fonds anticipé: these routes never read nor write the payment plans.
 from edusync.adapters.postgres_advance_funds import PostgresAdvanceFundsRepository
-from edusync.modules.finance_cash.application.documents import advance_receipt_pdf
+from edusync.adapters.documents.cash_desk import advance_receipt_pdf
 class AdvanceFundBody(BaseModel):
  enrollment_id:UUID;amount:Decimal=Field(gt=0,max_digits=18,decimal_places=2);currency:str=Field(pattern='^(CDF|USD)$')
  mode:str='CASH';reference:str|None=Field(default=None,max_length=120)

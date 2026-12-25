@@ -4,6 +4,7 @@ Generated from committed ledger facts on demand.  No printer or browser action i
 part of the payment transaction; signature and stamp areas stay genuinely blank.
 """
 from __future__ import annotations
+from edusync.modules.finance_checkout.domain.receipts import collector_title, paid_period
 from edusync.shared.infrastructure.school_time import school_time
 
 from datetime import datetime
@@ -19,7 +20,7 @@ from reportlab.pdfgen import canvas
 from reportlab.lib.utils import ImageReader
 from reportlab.lib.utils import simpleSplit
 
-from edusync.modules.documents.application.object_store import logo_stream
+from edusync.adapters.document_archive import logo_stream
 from edusync.modules.finance_reports.domain.periodic import money_in_words
 
 
@@ -201,7 +202,7 @@ def _draw(pdf: canvas.Canvas, school: dict[str, Any], row: dict[str, Any],
     for index, line in enumerate(lines, 1):
         y -= 6.5 * mm
         fee = str(line.get("fee_label") or line.get("label") or "Frais")
-        period, period_value = _receipt_period(line, row.get("academic_year"))
+        period, period_value = paid_period(line, row.get("academic_year"))
         label = period or fee
         values = (str(index), fee, label, period_value or "—",
                   _amount(line.get("amount")))
@@ -252,7 +253,7 @@ def _draw(pdf: canvas.Canvas, school: dict[str, Any], row: dict[str, Any],
     _box(pdf, left, y, usable, sign_h)
     half = usable / 2
     pdf.line(left + half, y, left + half, y + sign_h)
-    _text(pdf, _cashier_label(row), left + half / 2, y + sign_h - 5 * mm, 5.4 if thermal else 8.2,
+    _text(pdf, collector_title(row.get("cashier_civility")), left + half / 2, y + sign_h - 5 * mm, 5.4 if thermal else 8.2,
           font="Helvetica-Bold", align="center")
     _text(pdf, row.get("cashier") or "—", left + half / 2, y + sign_h - 11 * mm,
           5.1 if thermal else 7.8, align="center", width=half - 4 * mm)
@@ -287,23 +288,6 @@ def _wrap_ticket(value: str, font: str, size: float, width: float) -> list[str]:
         if part:
             words.append(part)
     return simpleSplit(" ".join(words), font, size, width)
-
-
-def _cashier_label(row: dict[str, Any]) -> str:
-    return {"M": "CAISSIER", "MME": "CAISSIÈRE"}.get(row.get("cashier_civility"), "ENCAISSEMENT EFFECTUÉ PAR")
-
-
-def _receipt_period(item: dict[str, Any], academic_year: Any) -> tuple[str, str]:
-    label = str(item.get("period_label") or "")
-    value = str(item.get("period_value") or "")
-    if item.get("periodicity") == "INSTALLMENT":
-        number = item.get("sequence_order")
-        if number:
-            label = f"{number}{'re' if number == 1 else 'e'} tranche"
-        return (f"Paiement de la {label}" if label else "Paiement par tranche"), ""
-    if item.get("periodicity") == "MONTHLY" and label and len(value) == 7 and value[2] == "/":
-        return f"{label} {value[3:]}", ""
-    return label, value or str(academic_year or "")
 
 
 def _draw_thermal_80(pdf: canvas.Canvas, school: dict[str, Any], row: dict[str, Any],
@@ -388,7 +372,7 @@ def _draw_thermal_80(pdf: canvas.Canvas, school: dict[str, Any], row: dict[str, 
     table_row(["Frais / période"], ["Montant"], header=True)
     for item in lines:
         fee = item.get("fee_label") or item.get("label") or "Frais"
-        period, period_value = _receipt_period(item, row.get("academic_year"))
+        period, period_value = paid_period(item, row.get("academic_year"))
         period = period or fee
         details = [str(fee)]
         if period != fee or period_value:
@@ -406,7 +390,7 @@ def _draw_thermal_80(pdf: canvas.Canvas, school: dict[str, Any], row: dict[str, 
     for label, key in (("Réf.", "payment_reference"), ("Famille", "family_name")):
         if row.get(key):
             field(label, row[key])
-    field(_cashier_label(row), row.get("cashier"))
+    field(collector_title(row.get("cashier_civility")), row.get("cashier"))
     separate()
     write("Signature et CACHET DE L’ÉCOLE : __________", 8)
     write("Merci pour votre confiance.", 8, align="center")

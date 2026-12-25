@@ -19,7 +19,8 @@ from edusync.adapters.exam_frame_read_model import PostgresExamFrameReader
 from edusync.bootstrap.dependencies import get_services, require_school_actor
 from edusync.bootstrap.services import AppServices
 from edusync.modules.pedagogy.api.results import class_data
-from edusync.modules.pedagogy.application import bulletin_pdf as bp
+from edusync.adapters.documents import bulletin_pdf as bp
+from edusync.modules.pedagogy.domain.bulletin import PupilBulletin
 from edusync.modules.pedagogy.application.exam_centre import ExamFrameQuery, read_exam_frame
 from edusync.modules.pedagogy.domain import conduct as cd
 from edusync.modules.pedagogy.domain import deliberation as dl
@@ -144,7 +145,7 @@ def class_bulletins(class_id: UUID, student_id: UUID | None = Query(default=None
         who = ident.get(p["student_id"], {})
         born = who.get("birth_date")
         decision, rep_courses, rep_percent = dl.bulletin_decision(rounds.get(1, {}).get(p["student_id"]), rounds.get(2, {}).get(p["student_id"]))
-        pupils.append(bp.PupilBulletin(
+        pupils.append(PupilBulletin(
             name=p["name"], sex=p.get("sex") or "", birth_place=who.get("birth_place") or "",
             birth_date=born.strftime("%d/%m/%Y") if born else "", class_label=cls["label"], national_id=who.get("mineduc_id") or "",
             permanent_number=who.get("permanent_number") or "", marks=data["marks"].get(p["student_id"], {}),

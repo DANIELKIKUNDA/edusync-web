@@ -17,11 +17,11 @@ from edusync.adapters.postgres_finance_recovery import PostgresFinanceRecoveryRe
 from edusync.adapters.postgres_recovery_cash import PostgresCashMovements
 from edusync.bootstrap.dependencies import get_services, require_school_actor
 from edusync.bootstrap.services import AppServices
-from edusync.modules.documents.application.object_store import archive_generated_tx
-from edusync.modules.finance_recovery.application.digest_document import digest_pdf
+from edusync.adapters.document_archive import archive_generated_tx
+from edusync.adapters.documents.recovery_digest import digest_pdf
 from edusync.modules.finance_recovery.application.digest_send import SendDigestHandler
-from edusync.modules.finance_recovery.application.direction_report_document import direction_report_pdf
-from edusync.modules.finance_recovery.application.documents import (class_register_bundle_pdf, class_register_bundle_xlsx, class_register_pdf, class_register_xlsx,
+from edusync.adapters.documents.direction_report import direction_report_pdf
+from edusync.adapters.documents.recovery import (class_register_bundle_pdf, class_register_bundle_xlsx, class_register_pdf, class_register_xlsx,
                                                                     followup_pdf, followup_xlsx, monthly_pdf, monthly_xlsx, summary_pdf, summary_xlsx)
 from edusync.modules.finance_recovery.application.queries import RecoveryQueries
 from edusync.modules.finance_recovery.domain import digest as letters
@@ -279,4 +279,4 @@ def digest_send(body: DigestSendBody, actor: ActorContext = Depends(require_scho
     need(actor, READ); need(actor, 'finance.cash.other.read')
     if not any(t == 'SCHOOL' for t, _ in actor.scopes_for('finance.cash.other.read')):
         raise HTTPException(403, 'Envoi réservé aux responsables de toute l’école')
-    with _refusals(): return SendDigestHandler(PostgresLetterPost(services, actor))(body.kind, body.as_of, body.currency)
+    with _refusals(): return SendDigestHandler(PostgresLetterPost(services, actor), digest_pdf)(body.kind, body.as_of, body.currency)

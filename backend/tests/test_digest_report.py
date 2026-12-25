@@ -5,7 +5,7 @@ from pypdf import PdfReader
 from io import BytesIO
 
 from edusync.modules.finance_recovery.domain.digest import Digest, greeting, month_of, paragraphs, title, week_of
-from edusync.modules.finance_recovery.application.digest_document import digest_pdf
+from edusync.adapters.documents.recovery_digest import digest_pdf
 
 
 def school_week():

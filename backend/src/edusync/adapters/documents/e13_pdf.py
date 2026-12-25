@@ -8,7 +8,7 @@ from datetime import date
 from reportlab.lib.colors import black, white
 from reportlab.lib.pagesizes import A4
 
-from edusync.modules.pedagogy.application.proclamation_pdf import NAVY, Letterhead, _Doc
+from edusync.adapters.documents.proclamation_pdf import NAVY, Letterhead, _Doc
 
 
 def e13_pdf(school: Letterhead, class_label: str, section_label: str, year_label: str, maximum: int, items: list[dict],

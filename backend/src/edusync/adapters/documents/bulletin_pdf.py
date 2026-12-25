@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import json
 import statistics
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from functools import lru_cache
 from io import BytesIO
 from pathlib import Path
@@ -25,23 +25,21 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
 
-from edusync.modules.pedagogy.application.exam_frame import draw_exam_frame, page_without_text
+from edusync.modules import pedagogy
+from edusync.adapters.documents.exam_frame import draw_exam_frame, page_without_text
+from edusync.modules.pedagogy.domain.bulletin import (DOMAIN_MAX, PRIMARY_MAX, SEMESTER_COLUMNS, TRIMESTER_COLUMNS, PupilBulletin,
+                                                      expected_maxima, group_total)
 from edusync.modules.pedagogy.domain import results as rs
 
-ROOT = Path(__file__).resolve().parents[1] / "reference" / "bulletins" / "MINEDUC-2024-2025"
+ROOT = Path(pedagogy.__file__).parent / "reference" / "bulletins" / "MINEDUC-2024-2025"
 INK = colors.HexColor("#14286E")             # dark blue: the written values stand apart from the printed form
 RED = colors.HexColor("#C00000")
 VALUE_FONT, NAME_FONT = "Times-Bold", "Times-Bold"
-SEMESTER_COLUMNS = ("P1", "P2", "EX1", "TOT_S1", "P3", "P4", "EX2", "TOT_S2", "TG")
-TRIMESTER_COLUMNS = ("P1", "P2", "EX1", "TOT_T1", "P3", "P4", "EX2", "TOT_T2", "P5", "P6", "EX3", "TOT_T3", "TG")
 FAMILIES = {"SEM_MAXIMA": "SEMESTRIEL", "PRI_TRIM": "TRIMESTRIEL", "SEM_DOMAINS": "SEMESTRIEL"}
-PRIMARY_MAX = {"MAX_P": "P1", "MAX_EX1": "EX1", "MAX_T1": "TOT_T1", "MAX_EX2": "EX2", "MAX_T2": "TOT_T2", "MAX_EX3": "EX3", "MAX_T3": "TOT_T3",
-               "MAX_TG": "TG"}
-DOMAIN_MAX = {"MAX_P1": "P1", "MAX_EX1": "EX1", "MAX_S1": "TOT_S1", "MAX_P3": "P3", "MAX_EX2": "EX2", "MAX_S2": "TOT_S2", "MAX_TG": "TG"}
 TOTALS = ("TOT_S1", "TOT_S2", "TOT_T1", "TOT_T2", "TOT_T3", "TG")
 
 
-_CARLITO = Path(__file__).resolve().parents[1] / "reference" / "fonts" / "Carlito-Bold.ttf"
+_CARLITO = Path(pedagogy.__file__).parent / "reference" / "fonts" / "Carlito-Bold.ttf"
 if "Carlito-Bold" not in pdfmetrics.getRegisteredFontNames():
     pdfmetrics.registerFont(TTFont("Carlito-Bold", str(_CARLITO)))
 YEAR_FONT = {"TIMES": "Times-Bold", "CALIBRI": "Carlito-Bold"}      # the font of the model's title, metric twins
@@ -72,39 +70,6 @@ def layout_for(ref_class_code: str) -> dict | None:
         if ref_class_code in page["classes"]:
             return {"key": key, **page}
     return None
-
-
-@dataclass
-class PupilBulletin:
-    """Everything written on one bulletin. marks[course][P1…EX3] = value (a missing mark is absent);
-    column_results[column] = the pupil's PupilResult for that column; conduct[P1…] = mention."""
-    name: str
-    sex: str = ""
-    birth_place: str = ""
-    birth_date: str = ""
-    class_label: str = ""
-    national_id: str = ""
-    permanent_number: str = ""
-    marks: dict[str, dict[str, int]] = field(default_factory=dict)
-    column_results: dict[str, rs.PupilResult] = field(default_factory=dict)
-    participants: int = 0
-    # owner 2026-11-26: « pour le nombre d'élèves pour la place on compte seulement les élèves classés » — per column
-    classified: dict[str, int] = field(default_factory=dict)
-    conduct: dict[str, str] = field(default_factory=dict)
-    printable_columns: tuple[str, ...] = SEMESTER_COLUMNS     # the columns already reached in the year
-    # end of the year (V2, owner 2026-11-28) — the State's page: « EXAMEN DE REPÊCHAGE  % | SIGN. PROF. », the line
-    # « L'élève ne pourra passer … un examen de repêchage en ……… », « passe / double » and « (1) Biffer la mention inutile »
-    repechage: dict[str, int] = field(default_factory=dict)  # course → % obtained at the repêchage (the professor signs by hand)
-    repechage_courses: list[str] = field(default_factory=list)  # written after « examen de repêchage en »
-    decision: str = ""                                        # "" nothing decided | REPECHAGE (waiting) | PASSE | DOUBLE
-    # the « EXAMEN D'ETAT » frame of the 4e (owner 2026-12-14): the E13 of the pupil — points obtained / general maximum of
-    # the year on the « MEC » row, the same % as the fiche E13 — and the code of the centre typed once for the class
-    exetat: tuple[int, int, int] | None = None                 # (points, maximum, percent) once the E13 is applied
-    centre_code: str = ""
-
-    def ranked(self, column: str) -> int:
-        """The number after the place: the pupils CLASSÉS in that column (non classés and abandons not counted)."""
-        return self.classified.get(column, self.participants)
 
 
 @dataclass
@@ -329,36 +294,6 @@ def _overlay(layout: dict, ref_class: str, lines: list[rs.Line], school: SchoolH
     return buf.getvalue()
 
 
-def expected_maxima(layout: dict, ref_class: str, lines: list[rs.Line]) -> list[tuple[dict, int]]:
-    """Each maximum the State prints on a course or sous-total row (domain pages) with the maximum of the programme:
-    a printed maximum that differs is a misprint of the model (owner 2026-11-26, 3SC: « l'examen est toujours le double
-    de la période »)."""
-    by_code = {line.course_code: line for line in lines}
-    out = []
-    # lot 4i: the primary pages too (the State's new weighting is then simply written over the page's maxima)
-    cells, structure = (PRIMARY_MAX, "TRIMESTRIEL") if layout["family"] == "PRI_TRIM" else (DOMAIN_MAX, "SEMESTRIEL")
-
-    def maximum(members: list[rs.Line], cell: str) -> int:
-        return sum(rs.course_cell(m, structure, cells[cell], {})[1] for m in members)
-    for row, code in zip(layout["rows"], layout["courses"].get(ref_class, [])):
-        if code in by_code:
-            out += [(p, maximum([by_code[code]], p["cell"])) for p in row.get("printed", []) if p["cell"] in cells]
-    for sub in layout.get("subtotals", []):
-        members = [by_code[c] for c in sub["courses"] if c in by_code]
-        if members:
-            out += [(p, maximum(members, p["cell"])) for p in sub.get("printed", []) if p["cell"] in cells]
-    for p in layout.get("general_printed", []):                  # the primary page prints its « Maxima généraux »
-        if p["cell"] in cells:
-            out.append((p, rs.pupil_column(lines, structure, cells[p["cell"]], {})[1]))
-    # humanities pages (lot 4h): the « MAXIMA » row of each group of courses — 2HYDRO prints an exam of 10 for 100, the
-    # Coupe-couture page a TG of 40 for 400
-    for row in layout.get("maxima_rows", []):
-        first = next((by_code[c] for c in row["courses"] if c in by_code), None)
-        if first is not None:
-            out += [(p, rs.course_cell(first, "SEMESTRIEL", p["cell"], {})[1]) for p in row["printed"] if p["cell"] in SEMESTER_COLUMNS]
-    return out
-
-
 def _correct_printed_maxima(c, H: float, layout: dict, ref_class: str, lines: list[rs.Line]) -> None:
     """Cover a wrong printed maximum with the colour around it and write the right one, same place, same height."""
     for printed, right in expected_maxima(layout, ref_class, lines):
@@ -381,10 +316,9 @@ def _subtotals(layout: dict, lines: list[rs.Line], pupil: PupilBulletin, put, st
         for col in columns:
             if col not in pupil.printable_columns:
                 continue
-            cells = [rs.course_cell(m, structure, col, pupil.marks.get(m.course_code, {})) for m in members]
-            cells = [cell for cell in cells if cell[1] > 0]
-            if cells and all(v is not None for v, _ in cells):
-                total, maximum = sum(v for v, _ in cells), sum(m for _, m in cells)
+            written = group_total(members, structure, col, pupil.marks)
+            if written:
+                total, maximum = written
                 put(cols[col], sub["y"] - .3, str(total), size, RED if rs.is_red(total, maximum) else INK)
 
 

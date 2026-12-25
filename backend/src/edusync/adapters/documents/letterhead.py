@@ -17,32 +17,12 @@ from reportlab.lib.units import mm
 from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.platypus import Image, Paragraph, Spacer, Table, TableStyle
 
+from edusync.adapters.document_archive import logo_stream
+from edusync.modules.documents.domain.identity import contact_lines
 from edusync.shared.infrastructure.school_time import school_now
 
 INK = colors.HexColor("#101828")
 MUTED = colors.HexColor("#344054")
-
-
-def load_school_identity(conn, school_id) -> dict[str, Any]:
-    """Name, contacts and logo key of the school, with its document preferences (motto, signatory, logo choice)."""
-    from edusync.modules.documents.application.identity import apply_document_preferences
-    from edusync.adapters.postgres_documents import school_identity_row
-    row = school_identity_row(conn, school_id)
-    if not row:
-        return {"name": "École"}
-    return apply_document_preferences(conn, {**dict(row), "id": str(row["id"])})
-
-
-def contact_lines(school: dict[str, Any]) -> list[str]:
-    lines = []
-    address = " - ".join(str(v) for v in (school.get("address"), school.get("city"), school.get("province")) if v)
-    if address:
-        lines.append(address)
-    contacts = " | ".join(p for p in (f"Tél. : {school['phone']}" if school.get("phone") else "",
-                                      f"E-mail : {school['email']}" if school.get("email") else "") if p)
-    if contacts:
-        lines.append(contacts)
-    return lines
 
 
 def printed_at() -> str:
@@ -51,7 +31,6 @@ def printed_at() -> str:
 
 def brand_block(school: dict[str, Any], width: float, *, compact: bool = False) -> Table:
     """Logo + identity (name, address, phone and e-mail, motto) with a line below — the class register's block."""
-    from edusync.modules.documents.application.object_store import logo_stream
     esc = lambda v: html.escape(str(v if v is not None else ""))
     base = getSampleStyleSheet()["Normal"]
     size = 8 if compact else 8.5

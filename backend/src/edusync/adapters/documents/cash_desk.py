@@ -11,7 +11,8 @@ from typing import Any
 from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas
-from edusync.modules.documents.application.letterhead import FitTable, fit_text
+from edusync.adapters.documents.letterhead import FitTable, fit_text
+from edusync.modules.finance_cash.domain.school_day import cashiers_of, fee_tables, total_by_currency
 
 CURRENCY = {"CDF": "FC", "USD": "USD"}
 SOURCES = {"FONDS_ANTICIPE": "Fonds anticipé reçu", "PAIEMENT_ELEVE": "Paiement élève", "DEPENSE_JOURNALIERE": "Dépense", "REMBOURSEMENT": "Remboursement", "ANNULATION": "Annulation",
@@ -27,7 +28,7 @@ def _status(report: dict[str, Any]) -> str:
 
 
 def cash_journal_pdf(*, school_name: str, report: dict[str, Any], title: str | None = None, school: dict[str, Any] | None = None) -> bytes:
-    from edusync.modules.documents.application.letterhead import draw_letterhead, footer_canvas
+    from edusync.adapters.documents.letterhead import draw_letterhead, footer_canvas
     school = school or {"name": school_name}
     buf = BytesIO()
     doc_title = title or f"JOURNAL DE CAISSE — {report['day']}"
@@ -141,7 +142,7 @@ def daily_report_pdf(*, school_name: str, report: dict[str, Any], prepared_by: s
     ops = report.get("operations", [])
     W = A4[0] - 28 * mm
 
-    from edusync.modules.documents.application.letterhead import letterhead
+    from edusync.adapters.documents.letterhead import letterhead
     school = school or {"name": school_name}
     story: list[Any] = [*letterhead(school, W, f"RAPPORT FINANCIER JOURNALIER — {day}")]
     info = Table([[p("Journée", SMALL), p("Statut", SMALL), p("Caisses de la journée", SMALL), p("Encore ouvertes", SMALL)],
@@ -167,12 +168,10 @@ def daily_report_pdf(*, school_name: str, report: dict[str, Any], prepared_by: s
     by_fee = report.get("by_fee") or []
     story.append(Paragraph("Répartition par type de frais", SEC))
     if by_fee:
-        for cur in sorted({r["currency"] for r in by_fee}):
-            lines = [r for r in by_fee if r["currency"] == cur]
+        for cur, lines, tot in fee_tables(by_fee):
             rows = [[p(h, HEAD) for h in (f"Type de frais ({CURRENCY.get(cur, cur)})", "Entrées", "Sorties", "Solde")]]
             for r in lines:
                 rows.append([p(r["fee"]), p(_amount(r["entries"], cur), RIGHT), p(_amount(r["outflows"], cur), RIGHT), p(_amount(r["balance"], cur), BOLDR)])
-            tot = [sum(Decimal(str(r[k])) for r in lines) for k in ("entries", "outflows", "balance")]
             rows.append([Paragraph("<b>Total</b>", CELL), Paragraph(f"<b>{escape(_amount(tot[0], cur))}</b>", RIGHT),
                          Paragraph(f"<b>{escape(_amount(tot[1], cur))}</b>", RIGHT), Paragraph(f"<b>{escape(_amount(tot[2], cur))}</b>", RIGHT)])
             t = table(rows, [W * .46, W * .18, W * .18, W * .18])
@@ -207,10 +206,7 @@ def daily_report_pdf(*, school_name: str, report: dict[str, Any], prepared_by: s
             why = " — ".join(str(v) for v in (op.get("party"), op.get("class_label"), op.get("reason"), op.get("allocation_detail")) if v) or "—"
             rows.append([p(hour), p(SOURCES.get(op.get("source"), str(op.get("source") or "").replace("_", " ").title())), p(why),
                          p(op.get("reference")), p(_amount(op.get("amount"), op.get("currency")), RIGHT), p(op.get("user_name"))])
-        sums: dict[Any, Decimal] = {}
-        for op in items:
-            sums[op.get("currency")] = sums.get(op.get("currency"), Decimal("0")) + Decimal(str(op.get("amount") or 0))
-        total = " · ".join(_amount(v, k) for k, v in sums.items())
+        total = " · ".join(_amount(v, k) for k, v in total_by_currency(items).items())
         rows.append([Paragraph(f"TOTAL {heading.upper()} : {escape(total)}", BOLDR), "", "", "", "", ""])
         story.append(table(rows, [W * .08, W * .14, W * .31, W * .19, W * .15, W * .13], total_row=True))
 
@@ -219,7 +215,7 @@ def daily_report_pdf(*, school_name: str, report: dict[str, Any], prepared_by: s
 
     # Owner, 2026-11-21: « pourquoi établi par, le système ne connaît pas celui qui l'a établi ? » — the system writes
     # who generated the report and which cashiers worked that day; only the signatures stay handwritten.
-    cashiers = sorted({str(op.get("user_name")) for op in ops if op.get("user_name")})
+    cashiers = cashiers_of(ops)
     stamp = school_now().strftime("%d/%m/%Y %H:%M")
     made = [Paragraph("<b>Établi par</b>", CELL), p(f"{prepared_by or '—'}, le {stamp}", TXT),
             p("Caissier(s) de la journée : " + (", ".join(cashiers) if cashiers else "—"), SMALL)]
@@ -241,7 +237,7 @@ def daily_report_pdf(*, school_name: str, report: dict[str, Any], prepared_by: s
     buf = BytesIO()
     doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=14 * mm, rightMargin=14 * mm, topMargin=10 * mm, bottomMargin=16 * mm,
                             title=f"Rapport financier journalier — {day}", author="EduSync")
-    from edusync.modules.documents.application.letterhead import footer_canvas
+    from edusync.adapters.documents.letterhead import footer_canvas
     doc.build(story, onFirstPage=on_page, onLaterPages=on_page, canvasmaker=footer_canvas(school, f"Rapport financier journalier — {day}", stamp))
     return buf.getvalue()
 
@@ -250,7 +246,7 @@ def advance_receipt_pdf(*, school: dict[str, Any], fund: dict[str, Any]) -> byte
     """N3-D — Desktop export_advance_receipt_pdf (A5): amount received, already imputed, available."""
     from reportlab.lib.pagesizes import A5
     buf = BytesIO()
-    from edusync.modules.documents.application.letterhead import draw_letterhead, footer_canvas
+    from edusync.adapters.documents.letterhead import draw_letterhead, footer_canvas
     c = footer_canvas(school, f"Reçu fonds anticipé {fund.get('receipt_number') or ''}".strip())(buf, pagesize=A5)
     width, height = A5
     y = height - 10 * mm

@@ -16,11 +16,7 @@ from sqlalchemy import create_engine, text
 
 from edusync.adapters.postgres_periodic_reports import PostgresPeriodicReportsRepository
 from edusync.adapters.postgres_finance_checkout import PostgresFinanceCheckoutRepository
-from edusync.modules.documents.application.object_store import (
-    archive_official_pdf_strict,
-    configure_storage,
-    read_official_pdf,
-)
+from edusync.adapters.document_archive import archive_official_pdf_strict, configure_storage, read_official_pdf
 from edusync.shared.infrastructure.object_storage import LocalObjectStorage, ObjectStorageError
 
 

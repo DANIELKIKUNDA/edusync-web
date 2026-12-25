@@ -15,7 +15,7 @@ def test_document_link_revalidates_live_permissions():
     assert '"documents.open" not in permissions' in method
     assert "PostgresMembershipRepository(conn).permissions" in method
     assert "effective_capability_grants(" in method
-    assert 'doc["required_capability"] not in object_store.school_wide_capabilities(current_actor)' in method
+    assert 'doc["required_capability"] not in school_wide_capabilities(current_actor)' in method
 
 
 def test_document_link_does_not_exempt_document_creator():

@@ -6,7 +6,7 @@ from pathlib import Path
 
 from pypdf import PdfReader
 
-from edusync.modules.finance_recovery.application.direction_report_document import direction_report_pdf
+from edusync.adapters.documents.direction_report import direction_report_pdf
 from edusync.modules.finance_recovery.domain.direction_report import build_direction_report, french_date, natural_key
 
 ROOT = Path(__file__).resolve().parents[2]

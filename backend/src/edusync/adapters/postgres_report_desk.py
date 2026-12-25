@@ -6,7 +6,7 @@ import json
 from sqlalchemy import text
 
 from edusync.adapters.postgres_periodic_reports import PostgresPeriodicReportsRepository
-from edusync.modules.documents.application.object_store import archive_official_pdf_strict, discard_official_pdf, read_official_pdf
+from edusync.adapters.document_archive import archive_official_pdf_strict, discard_official_pdf, read_official_pdf
 
 
 class _School:

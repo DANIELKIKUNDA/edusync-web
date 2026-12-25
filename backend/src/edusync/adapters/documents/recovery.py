@@ -2,6 +2,7 @@ from __future__ import annotations
 from decimal import Decimal
 from edusync.shared.infrastructure.xlsx_safety import neutralize_formulas
 from io import BytesIO
+from edusync.modules.finance_recovery.domain.class_register import shown_amount
 from openpyxl import Workbook
 from openpyxl.styles import Font,Alignment,PatternFill,Border,Side
 from openpyxl.utils import get_column_letter
@@ -33,7 +34,7 @@ def monthly_xlsx(*,school,year_label,currency,rows,total):
     neutralize_formulas(wb);out=BytesIO();wb.save(out);return out.getvalue()
 def _recovery_table_pdf(*,school,title,subtitle,first,rows,total,note='',scope=''):
     """Recovery summaries (monthly follow-up, by section / class / fee): letterhead, full-width table, footer on every page."""
-    from edusync.modules.documents.application.letterhead import FitTable,letterhead,footer_canvas,full_widths
+    from edusync.adapters.documents.letterhead import FitTable,letterhead,footer_canvas,full_widths
     from reportlab.lib.units import mm
     import html
     out=BytesIO();page=landscape(A4);margin=10*mm;usable=page[0]-2*margin
@@ -86,14 +87,9 @@ def _as_date(v):
 def _rate_fr(v):
     return '' if v is None else f"{Decimal(str(v)):.1f}".replace('.',',')+' %'
 
-def _cell_amount(cell):
-    """What the pupil paid for this column (cash + outside cash + advance), as shown in the register."""
-    if not cell:return Decimal('0')
-    return Decimal(str(cell.get('paid') or 0))+Decimal(str(cell.get('advance') or 0))
-
 def _cell_text(cell):
     if cell and cell.get('status_label'):return cell['status_label']
-    v=_cell_amount(cell);return _m(v) if v>0 else ''
+    v=shown_amount(cell);return _m(v) if v>0 else ''
 
 def _footer_text(kind,v):
     if kind=='money':return _m(v)
@@ -180,7 +176,7 @@ def _register_story(school,year_label,data,printed):
     from reportlab.lib.enums import TA_CENTER,TA_LEFT
     from reportlab.platypus import Image,PageBreak
     from reportlab.pdfbase.pdfmetrics import stringWidth
-    from edusync.modules.documents.application.object_store import logo_stream
+    from edusync.adapters.document_archive import logo_stream
     import html
     esc=lambda v:html.escape(str(v if v is not None else ''))
     page_w=landscape(A4)[0];usable=page_w-10*mm
@@ -279,7 +275,7 @@ XLSX_HEADER_ROWS=(6,7)
 
 def _register_sheet(ws,*,school,year_label,data,printed):
     from openpyxl.worksheet.page import PageMargins
-    from edusync.modules.documents.application.object_store import logo_stream
+    from edusync.adapters.document_archive import logo_stream
     cols=data['columns'];f=data['footer'];by=f.get('by_column') or {};by_student=f.get('by_student') or {}
     n=3+len(cols)+1;last=get_column_letter(n)
     thin=Side(style='thin',color='000000');box=Border(left=thin,right=thin,top=thin,bottom=thin)
@@ -323,7 +319,7 @@ def _register_sheet(ws,*,school,year_label,data,printed):
             cell=st['cells'].get(col['key']);c=ws.cell(r,j)
             if cell and cell.get('status_label'):c.value=cell['status_label'];c.font=Font(italic=True,size=9);c.alignment=Alignment(horizontal='center',vertical='center')
             else:
-                v=_cell_amount(cell)
+                v=shown_amount(cell)
                 if v>0:c.value=float(v)
                 c.number_format=XLSX_MONEY;c.alignment=Alignment(horizontal='right',vertical='center')
         t=ws.cell(r,n,float(by_student.get(str(st.get('student_id')),0)));t.number_format=XLSX_MONEY;t.font=Font(bold=True);t.alignment=Alignment(horizontal='right',vertical='center')
@@ -395,7 +391,7 @@ def followup_pdf(*, school, year_label, data, only_not_in_order=True):
     out = BytesIO(); doc = SimpleDocTemplate(out, pagesize=A4, rightMargin=24, leftMargin=24, topMargin=24, bottomMargin=36); st = getSampleStyleSheet()
     small = ParagraphStyle("s", parent=st["Normal"], fontSize=8, leading=10)
     title = "ÉLÈVES NON EN ORDRE" if only_not_in_order else "SITUATION DES ÉLÈVES"
-    from edusync.modules.documents.application.letterhead import FitTable, letterhead, footer_canvas, full_widths
+    from edusync.adapters.documents.letterhead import FitTable, letterhead, footer_canvas, full_widths
     usable = A4[0] - 2 * 24
     story = letterhead(school, usable, f"{title} — {data['class_label']}",
                        f"{data['title']} · Année {year_label} · Devise {data['currency']} · {data['counts']['in_order']} en ordre, {data['counts']['not_in_order']} non en ordre sur {data['counts']['students']}")

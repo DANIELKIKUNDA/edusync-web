@@ -26,7 +26,7 @@ from edusync.bootstrap.services import AppServices
 from edusync.modules.pedagogy.api.bulletins import ascii_name
 from edusync.modules.pedagogy.api.proclamations import _direction_of, _letterhead
 from edusync.modules.pedagogy.api.results import class_data
-from edusync.modules.pedagogy.application import bulletin_pdf as bp
+from edusync.adapters.documents import bulletin_pdf as bp
 from edusync.modules.pedagogy.application.exam_centre import ExamFrameQuery, SaveExamCentreCommand, read_centre_code, save_exam_centre
 from edusync.modules.pedagogy.domain import e13 as e13d
 from edusync.modules.pedagogy.domain import results as rs
@@ -186,7 +186,7 @@ def e13_cancel(e13_id: UUID, actor: ActorContext = Depends(require_school_actor)
 @router.get("/e13/sheet.pdf")
 def e13_sheet(class_id: UUID, actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services),
               _module: ActorContext = Depends(require_pedagogy)):
-    from edusync.modules.pedagogy.application.e13_pdf import e13_pdf
+    from edusync.adapters.documents.e13_pdf import e13_pdf
     with _tx(services, actor) as conn:
         data, _, _ = _context(conn, actor, class_id)
         active = PostgresE13Desk(conn).active_e13_row({"s": str(actor.school_id), "c": str(class_id)})

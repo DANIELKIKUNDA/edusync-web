@@ -12,7 +12,8 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.pdfgen import canvas as rl_canvas
 from reportlab.platypus import CondPageBreak, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
-from edusync.modules.documents.application.letterhead import FitTable
+from edusync.modules.finance_recovery.domain.direction_report import compare_sections, in_order_rate, left_to_pay
+from edusync.adapters.documents.letterhead import FitTable
 
 BLEU = colors.HexColor("#123A8C"); BLEU2 = colors.HexColor("#175CD3"); FOND = colors.HexColor("#F2F5FB")
 GRIS = colors.HexColor("#475467"); TRAIT = colors.HexColor("#D0D5DD"); VERT = colors.HexColor("#067647")
@@ -123,7 +124,7 @@ def _canvas_class(school_name: str, header: str, footer: str):
 def direction_report_pdf(*, school: dict[str, Any], year_label: str, report: dict[str, Any]) -> bytes:
     cur = report["currency"]; m = lambda v: _money(v, cur); t = report["total"]; a = report["analysis"]
     school_name = school.get("name") or "École"; when = report["as_of_label"]; scope = report["scope_label"]
-    from edusync.modules.documents.application.letterhead import brand_block, printed_at
+    from edusync.adapters.documents.letterhead import brand_block, printed_at
     story: list = [brand_block(school, A4[0] - 72, compact=True), Spacer(1, 8),
                    Paragraph(f"Rapport de recouvrement<br/>{_e(report['title'])}", T1), Spacer(1, 4),
                    Paragraph(f"Année scolaire {_e(year_label)} · Situation au {when} · À l’attention de la Direction",
@@ -136,7 +137,7 @@ def direction_report_pdf(*, school: dict[str, Any], year_label: str, report: dic
                         _tile("Montant encaissé", m(t["collected"]), f"sur {m(t['expected'])} attendus"),
                         _tile("Reste à recouvrer", m(t["remaining"]), f"{t['not_in_order']} élèves ne sont pas à jour", ORANGE),
                         _tile("Élèves à jour", f"{t['in_order']} sur {t['concerned']}",
-                              _pct(Decimal(t["in_order"] * 100) / t["concerned"]) + " des élèves concernés")]], colWidths=[132.5] * 4)
+                              _pct(in_order_rate(t)) + " des élèves concernés")]], colWidths=[132.5] * 4)
         tiles.setStyle(TableStyle([("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 6.5)]))
         story += [tiles, Spacer(1, 14), Paragraph("Synthèse", T2)]
         partial = (f" Parmi eux, <b>{t['partial']}</b> ont payé une partie seulement." if t["partial"] else
@@ -145,10 +146,9 @@ def direction_report_pdf(*, school: dict[str, Any], year_label: str, report: dic
             f"Au {when}, l’école a encaissé <b>{m(t['collected'])}</b> pour {_e(scope)}, sur <b>{m(t['expected'])}</b> attendus, "
             f"soit un taux de recouvrement de <b>{_pct(t['rate'])}</b>. <b>{t['in_order']} élèves sur {t['concerned']}</b> sont à jour ; "
             f"<b>{t['not_in_order']}</b> ne le sont pas encore, ce qui représente <b>{m(t['remaining'])}</b> à recouvrer.{partial}", TX))
-        secs = [s for s in report["sections"] if s["expected"] > 0]
-        if len(secs) > 1:
-            top = max(secs, key=lambda s: s["remaining"]); best = max(secs, key=lambda s: s["rate"]); worst = min(secs, key=lambda s: s["rate"])
-            share = _pct(top["remaining"] * 100 / t["remaining"]) if t["remaining"] else _pct(0)
+        compared = compare_sections(report["sections"], t)
+        if compared:
+            top, best, worst, share = compared.owes_most, compared.best, compared.worst, _pct(compared.share)
             txt = (f"La section <b>{_e(top['label'])}</b> concentre la plus grande part du montant restant ({m(top['remaining'])}, soit {share} du total). "
                    if top["remaining"] > 0 else "")
             if best is not worst:
@@ -241,7 +241,7 @@ def direction_report_pdf(*, school: dict[str, Any], year_label: str, report: dic
                 if show_missing:
                     row.append(Paragraph(_e(", ".join(st["missing"])), CEL))
                 data.append(row + [m(st["remaining"])])
-            data.append(["", "", "Total", "", ""] + ([""] if show_missing else []) + [m(sum((s["remaining"] for s in unpaid), Decimal(0)))])
+            data.append(["", "", "Total", "", ""] + ([""] if show_missing else []) + [m(left_to_pay(unpaid))])
             widths = [22, 46, 125, 106, 72, 88, 64] if show_missing else [22, 50, 165, 140, 84, 62]
             story.append(_table(data, widths, [(0, "CENTER"), (len(head) - 1, "RIGHT")], total=True))
 
