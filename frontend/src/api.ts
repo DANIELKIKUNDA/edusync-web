@@ -1193,9 +1193,12 @@ export type ParentClass={id:string;label:string;section_code:string;section_labe
 export type ParentPupil={student_id:string;name:string;guardian_id:string|null;guardian:string|null;phone:string|null;state:'ACTIVE'|'WAITING'|'NONE'|'NO_PHONE'};
 export type ParentOpening={payments:boolean;bulletins:boolean;attendance:boolean;conduct:boolean;bulletin_rule:'FREE'|'PAID_MONTHS'};
 export type ParentPapers={papers:{guardian:string;children:string[]}[];without_phone:{guardian:string;children:string[]}[];pdf:string};
-export type ParentSending={id:string;kind:'MESSAGE'|'SUMMONS'|'FEES';body:string;sent_at:string;parents:number;read:number;sender:string|null;classes:string[];pupils:string[]};
+export type ParentSending={title:string;id:string;kind:'MESSAGE'|'SUMMONS'|'FEES';body:string;sent_at:string;parents:number;read:number;sender:string|null;classes:string[];pupils:string[]};
 export type ParentWriting={student_ids:string[];text:string;sending:string;meet_on?:string;meet_at?:string};
 export async function writeToParents(token:string,classId:string,input:ParentWriting):Promise<{sent:number;not_reached:string[]}>{return json(await fetch(`${API}/parents/classes/${classId}/messages`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify(input)}),'Le message n’est pas parti')}
+export type ParentAudience={parents:number;pupils_without:number};
+export async function announcementAudience(token:string,class_ids:string[]):Promise<ParentAudience>{return json(await fetch(`${API}/parents/announcements/audience`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify({class_ids})}),'Parents indisponibles')}
+export async function announceToParents(token:string,input:{class_ids:string[];text:string;sending:string}):Promise<ParentAudience>{return json(await fetch(`${API}/parents/announcements`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify(input)}),'Le communiqué n’est pas parti')}
 export async function parentSendings(token:string):Promise<{items:ParentSending[]}>{return json(await fetch(`${API}/parents/messages`,{headers:auth(token)}),'Messages indisponibles')}
 export type ParentAccess={items:ParentClass[];can_configure:boolean;can_give_codes:boolean;can_write:boolean};
 export async function parentClasses(token:string):Promise<ParentAccess>{return json(await fetch(`${API}/parents/classes`,{headers:auth(token)}),'Classes indisponibles')}

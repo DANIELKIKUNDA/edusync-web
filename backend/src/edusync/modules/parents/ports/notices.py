@@ -52,12 +52,21 @@ class PushQueue(Protocol):
     def forget_device(self, device_id: str, reason: str) -> None: ...
 
 
-class SchoolMail(Protocol):
+class Audience(Protocol):
+    def households(self, class_ids: list[str]) -> tuple[list[Reader], int]:
+        """Each parent who entered the portal, once whatever his number of children there; and the pupils nobody can be told about."""
+
+
+class SentMail(Audience, Protocol):
+    def sent(self, sections: list[str] | None) -> list[dict]: ...
+
+
+class SchoolMail(Audience, Protocol):
     def readers(self, class_id: str, student_ids: list[str]) -> list[Reader]:
         """The parents who have entered the portal, for these pupils."""
 
     def send(self, kind: str, to: Reader, words: Words, source_key: str) -> None: ...
-    def sent(self, sections: list[str] | None) -> list[dict]: ...
+    def send_all(self, kind: str, to: list[Reader], words: Words, source_key: str) -> None: ...
 
 
 class LetterBox(Protocol):

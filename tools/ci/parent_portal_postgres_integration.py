@@ -352,6 +352,17 @@ def notices(A: dict, B: dict) -> None:
     check("l’école voit qui a lu", {x["kind"]: (x["parents"], x["read"]) for x in list_} == {"SUMMONS": (1, 1), "MESSAGE": (1, 0)}, list_)
     check("une direction ne voit que les envois de sa section", as_(lead).get(BASE + "/messages").json()["items"] == [])
 
+    whole = lambda who=boss, **k: as_(who).post(BASE + "/announcements", json={"class_ids": [str(sec)], "text": "Pas de cours lundi : journée pédagogique.", "sending": str(uuid.uuid4()), **k})
+    count = lambda who=boss: as_(who).post(BASE + "/announcements/audience", json={"class_ids": [str(sec)]})
+    before = len(told("MESSAGE"))
+    r = count()
+    check("communiqué : d’abord combien de parents, sans rien envoyer", r.status_code == 200 and r.json()["parents"] == 1 and r.json()["pupils_without"] >= 1 and len(told("MESSAGE")) == before, r.text)
+    same = str(uuid.uuid4())
+    r1, r2 = whole(sending=same), whole(sending=same)
+    check("communiqué : une fois par parent, même avec deux enfants et un double envoi", r1.status_code == r2.status_code == 200 and len(told("MESSAGE")) == before + 1, (r1.text, r2.text))
+    check("le parent lit « Communiqué de l’école »", phone.get(ME + "/letters", headers=head).json()["items"][0]["title"] == "Communiqué de l’école")
+    check("ni un enseignant, ni une autre section, ni une classe d’une autre école", [whole(teacher).status_code, count(teacher).status_code, whole(lead).status_code, count(lead).status_code, whole(class_ids=[str(B["classes"]["SECONDAIRE"])]).status_code] == [403] * 5)
+
     module(B["id"])
     other = D.pupil(B, "SECONDAIRE", "AUTRE")[0]
     tel2 = number()

@@ -101,11 +101,23 @@ class PostgresSchoolMail:
         return [Reader(**r) for r in self._run(f"""SELECT {_WHO} FROM enrollments e JOIN students st ON st.id=e.student_id AND st.status='ACTIVE' {_READERS}
             WHERE e.school_id=:s AND e.class_id=:c AND e.status='VALIDATED' AND st.id=ANY(CAST(:p AS uuid[])) ORDER BY st.last_name,st.id""", c=class_id, p=student_ids).mappings()]
 
+    def households(self, class_ids):
+        found = [Reader(**r) for r in self._run(f"""SELECT DISTINCT ON (l.guardian_id) {_WHO} FROM enrollments e JOIN students st ON st.id=e.student_id AND st.status='ACTIVE' {_READERS}
+            WHERE e.school_id=:s AND e.class_id=ANY(CAST(:c AS uuid[])) AND e.status='VALIDATED' ORDER BY l.guardian_id,st.id""", c=class_ids).mappings()]
+        without = self._run(f"""SELECT count(DISTINCT st.id) FROM enrollments e JOIN students st ON st.id=e.student_id AND st.status='ACTIVE'
+            WHERE e.school_id=:s AND e.class_id=ANY(CAST(:c AS uuid[])) AND e.status='VALIDATED'
+              AND NOT EXISTS(SELECT 1 FROM family_guardians f JOIN parent_links l ON l.guardian_id=f.guardian_id AND l.school_id=f.school_id AND l.withdrawn_at IS NULL
+                             WHERE f.family_id=st.family_id AND f.school_id=st.school_id AND f.active)""", c=class_ids).scalar_one()
+        return found, without
+
+    def send_all(self, kind, to, words, source_key):
+        self.conn.execute(text(_WRITE), [{**self.ids, "g": r.guardian_id, "p": r.student_id, "k": kind, "t": words.title, "b": words.body, "key": source_key} for r in to])
+
     def send(self, kind, to, words, source_key):
         self._run(_WRITE, g=to.guardian_id, p=to.student_id, k=kind, t=words.title, b=words.body, key=source_key)
 
     def sent(self, sections):
-        return [dict(r) for r in self._run("""SELECT n.source_key AS id,n.kind,CASE WHEN n.kind='FEES' THEN min(n.title) ELSE min(n.body) END AS body,min(n.created_at) AS sent_at,count(*) AS parents,count(n.read_at) AS read,
+        return [dict(r) for r in self._run("""SELECT n.source_key AS id,n.kind,CASE WHEN n.kind='FEES' THEN min(n.title) ELSE min(n.body) END AS body,min(n.title) AS title,min(n.created_at) AS sent_at,count(*) AS parents,count(n.read_at) AS read,
                    min(u.full_name) AS sender,array_agg(DISTINCT c.label) AS classes,(array_agg(DISTINCT concat_ws(' ',st.last_name,st.middle_name,st.first_name)))[1:3] AS pupils
             FROM parent_notices n JOIN students st ON st.id=n.student_id LEFT JOIN users u ON u.id=n.sender_id
             JOIN enrollments e ON e.student_id=st.id AND e.status='VALIDATED' JOIN academic_years y ON y.id=e.academic_year_id AND y.status='ACTIVE'

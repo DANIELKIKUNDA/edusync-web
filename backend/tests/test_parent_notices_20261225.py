@@ -4,7 +4,7 @@ from decimal import Decimal
 
 import pytest
 
-from edusync.modules.parents.application.mail import MailHandler, Write
+from edusync.modules.parents.application.mail import Announce, MailHandler, MailQueries, Write
 from edusync.modules.parents.application.notices import MOST_ATTEMPTS, OVERLAP, collect, deliver_one
 from edusync.modules.parents.domain import notices as say
 from edusync.modules.parents.ports.notices import Fact, Push, Reader
@@ -106,11 +106,38 @@ def test_the_same_message_once_per_parent_but_one_invitation_per_child():
 
 
 def test_who_may_write_and_to_whom():
-    h, _ = handler(scopes=(("SECTION", "PRIMAIRE"),))
+    h, mail = handler(scopes=(("SECTION", "PRIMAIRE"),))
     with pytest.raises(PermissionError):
         h.write(Write("c", ("p1",), "Réunion", "k"))
-    assert h.sent() == [{"sections": ["PRIMAIRE"]}]
+    assert MailQueries(School(), mail, (("SECTION", "PRIMAIRE"),)).sent() == [{"sections": ["PRIMAIRE"]}]
     with pytest.raises(ValueError, match="portail"):
         handler([])[0].write(Write("c", ("p1",), "Réunion", "k"))
     with pytest.raises(ValueError, match="heure"):
         handler()[0].write(Write("c", ("p1",), "Réunion", "k", date(2026, 12, 28)))
+
+
+class Houses(Mail):
+    def households(self, class_ids): self.asked = class_ids; return self.found, 4
+    def send_all(self, kind, to, words, key): self.out += [(kind, r.guardian_id, words.title, key) for r in to]
+
+
+class TwoSections:
+    def classes(self): return [{"id": "p", "section_code": "PRIMAIRE"}, {"id": "s", "section_code": "SECONDAIRE"}]
+
+
+def test_a_communique_is_counted_first_then_sent_once_to_each_parent():
+    everywhere, primary = (("SCHOOL", None),), (("SECTION", "PRIMAIRE"),)
+    mail = Houses([Reader("s", "dad", "p1", "X"), Reader("s", "mum", "p2", "Y")])
+    read = lambda scopes=everywhere: MailQueries(TwoSections(), mail, scopes)          # noqa: E731
+    write = lambda scopes=everywhere, m=mail: MailHandler(TwoSections(), m, scopes, Trail(), TODAY)          # noqa: E731
+    assert read().audience(("p", "s", "p")) == {"parents": 2, "pupils_without": 4} and mail.out == [] and mail.asked == ["p", "s"]
+    assert write().announce(Announce(("p", "s"), "Pas de cours lundi.", "k"))["parents"] == 2
+    assert mail.out == [(say.MESSAGE, "dad", "Communiqué de l’école", "k"), (say.MESSAGE, "mum", "Communiqué de l’école", "k")]
+    assert read(primary).audience(("p",))["parents"] == 2
+    for refused in (lambda: read(primary).audience(("p", "s")), lambda: write(primary).announce(Announce(("p", "s"), "Réunion", "k3"))):
+        with pytest.raises(PermissionError):
+            refused()
+    for wrong in (lambda: read().audience(()), lambda: write().announce(Announce(("p",), " ", "k4")), lambda: write(m=Houses([])).announce(Announce(("p",), "Réunion", "k5"))):
+        with pytest.raises(ValueError):
+            wrong()
+    assert len(mail.out) == 2

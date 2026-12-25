@@ -4,9 +4,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, time
 
-from edusync.modules.parents.application.school import MOST, SchoolSide, Scopes, sections_of
+from edusync.modules.parents.application.school import MOST, SchoolSide, Scopes, covers, sections_of
 from edusync.modules.parents.domain import notices as say
-from edusync.modules.parents.ports.notices import SchoolMail
+from edusync.modules.parents.ports.notices import SchoolMail, SentMail
 from edusync.modules.parents.ports.school import AuditTrail, ParentRegister
 
 SEND = "parents.message.send"
@@ -20,6 +20,26 @@ class Write:
     sending: str                       # the same sending received twice is written once
     meet_on: date | None = None        # with a day and an hour: an invitation
     meet_at: time | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Announce:
+    """One « communiqué » for many classes."""
+    class_ids: tuple[str, ...]
+    text: str
+    sending: str
+
+
+NOBODY = "Aucun parent de ces classes n’est encore entré dans le portail. Donnez-leur d’abord un code."
+
+
+def classes_covered(register: ParentRegister, scopes: Scopes, class_ids: tuple[str, ...]) -> list[str]:
+    classes = sorted(set(class_ids))
+    if not classes:
+        raise ValueError("Choisissez au moins une classe.")
+    if not set(classes) <= {k["id"] for k in register.classes() if covers(scopes, k["section_code"])}:
+        raise PermissionError("Une de ces classes n’est pas dans votre section.")
+    return classes
 
 
 class MailHandler(SchoolSide):
@@ -48,5 +68,27 @@ class MailHandler(SchoolSide):
         self.audit.record("PARENT_MESSAGE_SENT", "Class", c.class_id, {"kind": kind, "pupils": len(reached)})
         return {"sent": len(told), "not_reached": [s for s in c.student_ids if s not in reached]}
 
+    def announce(self, c: Announce) -> dict:
+        words = say.announcement(c.text)
+        classes = classes_covered(self.register, self.scopes, c.class_ids)
+        parents, without = self.mail.households(classes)
+        if not parents:
+            raise ValueError(NOBODY)
+        self.mail.send_all(say.MESSAGE, parents, words, c.sending)
+        self.audit.record("PARENT_ANNOUNCEMENT_SENT", "ParentAnnouncement", c.sending, {"classes": len(classes), "parents": len(parents)})
+        return {"parents": len(parents), "pupils_without": without}
+
+
+class MailQueries:
+    """Reads only: who would receive, and what was sent."""
+    def __init__(self, register: ParentRegister, outbox: SentMail, scopes: Scopes):
+        self.register, self.outbox, self.scopes = register, outbox, scopes
+
+    def audience(self, class_ids: tuple[str, ...]) -> dict:
+        parents, without = self.outbox.households(classes_covered(self.register, self.scopes, class_ids))
+        if not parents:
+            raise ValueError(NOBODY)
+        return {"parents": len(parents), "pupils_without": without}
+
     def sent(self) -> list[dict]:
-        return self.mail.sent(sections_of(self.scopes))
+        return self.outbox.sent(sections_of(self.scopes))

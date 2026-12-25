@@ -84,6 +84,16 @@ test('portail parents — codes imprimés, entrée, deux enfants, paiements, ré
     await expect(mum.getByText('Messages déjà lus (1)')).toBeVisible({timeout: 30_000});
     await boss.getByRole('button', {name: 'Terminer'}).click();
     await expect(boss.getByText('Lu', {exact: true})).toBeVisible({timeout: 30_000}); await shot(boss, '14-lu');
+    await boss.getByRole('button', {name: 'Communiqué à tous les parents'}).click();                     // one text, every parent, counted before it leaves
+    await boss.getByLabel('Communiqué', {exact: true}).fill('Il n’y a pas cours lundi. Les cours reprennent mardi à 7 h 30.');
+    await phoneQuality(boss, 'Communiqué'); await shot(boss, '16-communique');
+    await boss.getByRole('button', {name: 'Relire avant d’envoyer'}).click();
+    const check = boss.getByRole('dialog', {name: 'Envoyer à 1 parent ?'});
+    await expect(check).toContainText('aucun parent dans le portail', {timeout: 30_000}); await boss.waitForTimeout(400); await boss.screenshot({path: join(process.env.ROBOT_OUT || 'robot-bulletins', 'parents-17-relire.png')});
+    await check.getByRole('button', {name: 'Envoyer', exact: true}).click();
+    await expect(boss.locator('.ps-done')).toContainText('Envoyé à 1 parent', {timeout: 30_000});
+    await mum.reload(); await expect(mum.getByRole('heading', {name: 'Communiqué de l’école'})).toBeVisible({timeout: 30_000});
+    await mum.getByRole('button', {name: 'J’ai lu'}).click(); await expect(mum.getByText('Messages déjà lus (2)')).toBeVisible({timeout: 30_000});
   });
   await test.step('l’école retient les résultats tant que les mois passés sont dus : la mère voit pourquoi', async () => {
     await desk.reload(); await openPortal(desk);

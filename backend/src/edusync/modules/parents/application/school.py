@@ -20,7 +20,7 @@ class HandOver:
     student_ids: tuple[str, ...]
 
 
-def _covers(scopes: Scopes, section: str | None) -> bool:
+def covers(scopes: Scopes, section: str | None) -> bool:
     return any(t == "SCHOOL" or (t in ("SECTION", "CYCLE") and section and str(v or "").upper() == section.upper()) for t, v in scopes)
 
 
@@ -37,13 +37,13 @@ class SchoolSide:
         section = self.register.section_of(class_id)
         if section is None:
             raise LookupError("Classe introuvable.")
-        if not _covers(self.scopes, section):
+        if not covers(self.scopes, section):
             raise PermissionError("Cette classe n’est pas dans votre section.")
 
 
 class AccessQueries(SchoolSide):
     def classes(self) -> list[dict]:
-        return [c for c in self.register.classes() if _covers(self.scopes, c["section_code"])]
+        return [c for c in self.register.classes() if covers(self.scopes, c["section_code"])]
 
     def pupils(self, class_id: str) -> list[dict]:
         self._class(class_id)

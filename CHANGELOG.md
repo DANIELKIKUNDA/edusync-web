@@ -16,6 +16,10 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.35.0] — 2026-12-25
+
+- **Communiqué à tous les parents** (portail parents) : la direction l'écrit une seule fois, pour toutes les classes ou celles qu'elle choisit. Elle voit d'abord combien de parents le recevront et relit le texte. Chaque parent le reçoit une seule fois, même avec plusieurs enfants, et l'école voit combien l'ont lu.
+
 ## [1.34.0] — 2026-12-25
 
 - **Présences, « Élèves à suivre »** : EduSync montre seul l'élève absent 2 jours de suite, celui qui a 3 absences non justifiées ou 5 retards en 30 jours, et celui qui manque un jour sur dix. Le renvoi pour frais ne compte pas.
