@@ -38,7 +38,7 @@ from edusync.modules.audit.domain.audit import AuditRecord
 from edusync.shared.application.context import ActorContext
 from edusync.shared.application.idempotency import IdempotentExecutor
 from edusync.shared.domain.concurrency import IdempotencyConflict, IdempotencyInProgress
-from edusync.modules.visibility.policy import standing_classes
+from edusync.modules.visibility.application.access import standing_classes
 from edusync.modules.school_modules.api.guard import school_module_codes
 from edusync.modules.school_modules.application.service import finance_active
 
@@ -1118,7 +1118,7 @@ def access_me(actor: ActorContext = Depends(require_school_actor), services: App
             "permissions": sorted(c for c in caps if lifecycle.get(c) in ("ACTIVE", "ALIAS")),
             "scoped": [{"capability": c, "type": t, "value": v} for c, t, v in scoped],
             # phone (2026-12-25): the work of the day in the bottom bar, the rest in the menu
-            "daily_tasks": [{"key": t.key, "label": t.label, "in_bar": t.in_bar} for t in daily_tasks(caps, calls_a_class=calls_a_class, follows_payments=follows_payments)]
+            "daily_tasks": [{"key": t.key, "label": t.label, "in_bar": t.in_bar, "target": t.target} for t in daily_tasks(caps, calls_a_class=calls_a_class, follows_payments=follows_payments)]
             if "ACADEMIC" in modules else [],
             "navigation": navigation, "widgets": projection.widgets(caps, {c for c, t, _ in actor.capability_scopes if t == "SCHOOL"}), "actions": projection.actions(caps),
             # V2 lot 0: modules of the school (the V2 menus appear only with « ACADEMIC »; the server refuses anyway)

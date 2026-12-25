@@ -33,14 +33,14 @@ export function ClassStandingCard({token}: {token: string}) {
   </section>;
 }
 
-/* « En ordre » (owner, 2026-12-25: « l'enseignant fera ses contrôles régulièrement, chaque fois qu'il faut renvoyer ») — one touch
+/* « Paiements » (owner, 2026-12-25: « l'enseignant fera ses contrôles régulièrement, chaque fois qu'il faut renvoyer ») — one touch
    in the bottom bar: his class, the pupils not in order first. Only what the school opened to him. */
 export function StandingPage({token}: {token: string}) {
   const [items, setItems] = useState<Item[] | null>(null); const [error, setError] = useState(''); const [picked, setPicked] = useState('');
   useEffect(() => { getStandingClasses(token).then(r => { setItems(r.items); setPicked(p => p || r.items[0]?.class_id || ''); }).catch(e => setError(friendlyError(e))); }, [token]);
   const item = items?.find(i => i.class_id === picked);
   return <div className="ui-page cs-page">
-    <PageHeader title="Élèves en ordre" subtitle="Qui a payé les frais demandés, qui ne les a pas encore payés."/>
+    <PageHeader title="Suivi des paiements" subtitle="Dans vos classes : qui a payé, qui n’a pas encore payé."/>
     {error && <div className="es-alert es-alert-bad" role="alert">{error}</div>}
     {!items && !error && <Skeleton lines={6}/>}
     {items && !items.length && <EmptyState icon="checkCircle" title="Aucune classe ouverte pour vous" text="Votre école choisit qui voit les paiements (Paramètres › Qui voit quoi)."/>}

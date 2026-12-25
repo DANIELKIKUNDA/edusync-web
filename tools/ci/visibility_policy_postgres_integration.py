@@ -16,7 +16,8 @@ from pedagogy_referential_postgres_integration import school_class  # noqa: E402
 from pedagogy_results_postgres_integration import pupil  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 
-from edusync.modules.visibility import policy as vp  # noqa: E402
+from edusync.modules.visibility.application.access import narrow
+from edusync.modules.visibility.domain import policy as vp  # noqa: E402
 
 
 def member(role: str, A: dict, scope=("SCHOOL", None), also: str | None = None):
@@ -34,7 +35,7 @@ def effective(actor, A) -> frozenset:
     with ENGINE.begin() as c:
         c.execute(text("SELECT set_config('app.school_id', :s, true)"), {"s": str(A["id"])})
         from edusync.adapters.postgres_repositories import PostgresMembershipRepository
-        return vp.narrow(c, A["id"], actor.user_id, PostgresMembershipRepository(c).permissions(actor.membership_id))
+        return narrow(c, A["id"], actor.user_id, PostgresMembershipRepository(c).permissions(actor.membership_id))
 
 
 def run() -> None:

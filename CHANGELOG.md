@@ -22,8 +22,12 @@ seulement comme « compilation » pour le support.
 - **Téléphone : la barre du bas suit le travail de chaque jour**, plus les modules. Titulaire : Appel, Cotes, Conduite. Enseignant
   sans classe à lui : Cotes, Conduite. Directeur de discipline : Appel, Conduite. Directeur des études : Appel, Cotes, Conduite.
   Le remplaçant voit « Appel » pendant son remplacement. Le reste est dans le menu, tâche par tâche, avec les modules.
-- **« En ordre »** : si l'école autorise une personne à voir qui a payé (Paramètres › Qui voit quoi), le bouton arrive seul dans
-  sa barre. Il ouvre un écran avec les élèves pas en ordre d'abord, et seulement ce que l'école a ouvert.
+- **Le bouton de l'argent suit le droit de chacun.** Toutes les finances : « Impayés », et « Recouvrement » si l'école a fermé cette
+  liste. Accès limité (Paramètres › Qui voit quoi) : « Paiements », ses classes, les élèves qui n'ont pas payé d'abord, et seulement
+  ce que l'école a ouvert. Aucun accès : pas de bouton.
+
+### Interne
+- « Qui voit quoi » est rangé en domaine, application et adaptateurs ; le contrôle d'architecture lit maintenant tous les fichiers des modules.
 
 ## [1.31.0] — 2026-12-25
 

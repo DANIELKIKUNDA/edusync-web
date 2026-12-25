@@ -25,15 +25,17 @@ def test_the_three_bars_the_owner_accepted():
 
 
 def test_the_school_opens_the_payments_and_the_button_comes_by_itself():
-    assert bar(TEACHER, calls=True, payments=True) == ["Appel", "Cotes", "En ordre"]
+    assert bar(TEACHER, calls=True, payments=True) == ["Appel", "Cotes", "Paiements"]
     assert menu(TEACHER, calls=True, payments=True) == ["Conduite", "Bulletins"]
-    assert bar(TEACHER, payments=True) == ["Cotes", "En ordre", "Conduite"]
-    assert bar(DISCIPLINE, payments=True) == ["Appel", "Conduite", "En ordre"]
+    assert bar(TEACHER, payments=True) == ["Cotes", "Paiements", "Conduite"]
+    assert bar(DISCIPLINE, payments=True) == ["Appel", "Conduite", "Paiements"]
 
 
 def test_the_leaders_of_a_section():
-    assert bar(PREFET, payments=True) == ["En ordre", "Présences", "Cotes"]
-    assert bar(PREFET | {"finance.recovery.monthly.read"}) == ["En ordre", "Présences", "Cotes"]
+    assert bar(PREFET, payments=True) == ["Paiements", "Présences", "Cotes"]
+    assert bar(PREFET | {"finance.recovery.monthly.read", "finance.recovery.tab.unpaid"}) == ["Impayés", "Présences", "Cotes"]
+    # the school closed the list of the unpaid to him: the recovery stays, never a button that opens nothing
+    assert bar(PREFET | {"finance.recovery.monthly.read"}) == ["Recouvrement", "Présences", "Cotes"]
     assert bar(STUDIES) == ["Appel", "Cotes", "Conduite"]
 
 
@@ -42,7 +44,7 @@ def test_the_others_keep_their_bar():
     assert daily_tasks(PREFET | {"finance.checkout.collect"}, calls_a_class=False, follows_payments=True) == []                     # also at the desk
 
 
-def test_the_in_order_screen_is_in_the_menu_only_for_whom_the_school_opened_it():
+def test_the_payments_screen_is_in_the_menu_only_for_whom_the_school_opened_it():
     keys = lambda caps, opened: [n["key"] for n in navigation(caps, follows_payments=opened)]      # noqa: E731
     assert "standing" in keys(TEACHER, True) and "standing" not in keys(TEACHER, False)
     assert "standing" not in keys(TEACHER | {"finance.recovery.monthly.read"}, True)               # he has the full list « Impayés »

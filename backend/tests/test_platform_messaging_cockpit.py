@@ -13,7 +13,7 @@ from _adapter_calls import with_called_methods
 
 ROOT = Path(__file__).resolve().parents[2]
 ROUTER = (ROOT / "backend/src/edusync/modules/communications/api/platform_router.py").read_text(encoding="utf-8")
-WORKER = (ROOT / "backend/src/edusync/modules/communications/worker.py").read_text(encoding="utf-8")
+WORKER = (ROOT / "backend/src/edusync/modules/communications/worker.py").read_text(encoding="utf-8") + (ROOT / "backend/src/edusync/adapters/postgres_delivery_queue.py").read_text(encoding="utf-8")
 MIG = (ROOT / "backend/migrations/0084_platform_messaging_cockpit.sql").read_text(encoding="utf-8")
 UI = (ROOT / "frontend/src/platform/messaging.tsx").read_text(encoding="utf-8")
 NOW = datetime(2026, 10, 20, 12, 0, tzinfo=timezone.utc)

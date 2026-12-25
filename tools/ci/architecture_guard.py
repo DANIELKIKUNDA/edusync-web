@@ -2,7 +2,7 @@
 
 Règles vérifiées sur backend/src/edusync/modules, par lecture du code (AST, rien n'est exécuté) :
   1. le domaine n'importe aucune technique (FastAPI, SQLAlchemy, Redis…) ni les couches extérieures, et n'a pas de SQL ;
-  2. pas de SQL dans `api` ni dans `application` : il vit dans un adaptateur, derrière un port ;
+  2. pas de SQL dans `api`, dans `application` ni à la racine d'un module (programmes de fond) : il vit dans un adaptateur, derrière un port ;
   3. un module a sa couche `application` ;
   4. un read model (adaptateur `*read_model*.py`) lit seulement.
 Les écarts d'avant la règle sont comptés, fichier par fichier, dans architecture_baseline.json : ils ne peuvent que
@@ -57,8 +57,6 @@ def scan(source: Path = SOURCE) -> dict:
     for path in sorted((source / "modules").rglob("*.py")):
         rel = path.relative_to(source).as_posix()
         layer = rel.split("/")[2] if rel.count("/") >= 2 else ""
-        if layer not in ("domain", "api", "application"):
-            continue
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=rel)
         found = count_sql(tree)
         if layer == "domain":
@@ -109,7 +107,7 @@ def main(argv: list[str]) -> int:
     for line in stale:
         print(f"NETTOYÉ {line} — lancer : python tools/ci/architecture_guard.py --update")
     api = sum(n for f, n in now["sql"].items() if "/api/" in f)
-    print(f"Écarts restants : {api} requêtes SQL dans api, {sum(now['sql'].values()) - api} dans application, "
+    print(f"Écarts restants : {api} requêtes SQL dans api, {sum(now['sql'].values()) - api} ailleurs dans les modules, "
           f"{len(now['without_application'])} modules sans couche application.")
     return 1 if stale else 0
 

@@ -184,7 +184,7 @@ function SchoolApp({session,onLogout,onSwitchSpace}:{session:SavedSchoolSession;
   // first): Accueil + the 3 modules where this member works most, read from what the server already projects for them
   // (home widgets weigh 2, shortcuts 1 — never a role name), then « Moi » (the account). It was the same 4 entries for everyone, so the
   // Intendant or the administrator had no work module in it.
-  const shortLabels:Record<string,string>={home:'Accueil',subscription:'Abonnement',pedagogy:'Pédagogie',students:'Élèves',finance:'Finance',documents:'Documents',stewardship:'Intendance',headcounts:'Effectifs',personnel:'Personnel',supervision:'Alertes',standing:'En ordre',communications:'Messages',settings:'Réglages',access:nav.find(x=>x.key==='access')?.label==='Journal d’audit'?'Audit':'Accès',sync:'Synchro'};
+  const shortLabels:Record<string,string>={home:'Accueil',subscription:'Abonnement',pedagogy:'Pédagogie',students:'Élèves',finance:'Finance',documents:'Documents',stewardship:'Intendance',headcounts:'Effectifs',personnel:'Personnel',supervision:'Alertes',standing:'Paiements',communications:'Messages',settings:'Réglages',access:nav.find(x=>x.key==='access')?.label==='Journal d’audit'?'Audit':'Accès',sync:'Synchro'};
   const weight=(key:string)=>2*(me?.widgets??[]).filter(w=>w.module===key).length+(me?.actions??[]).filter(a=>a.module===key).length;
   // Ordered by importance (the main work module right after Accueil); a module where the member has nothing on the home
   // comes only to fill the bar, and the school settings last (read-only for most roles, always reachable from the menu).
@@ -201,7 +201,7 @@ function SchoolApp({session,onLogout,onSwitchSpace}:{session:SavedSchoolSession;
     shortLabel:collects&&key==='finance'?'Encaisser':shortLabels[key]}));
   // « Qui n'a pas payé ? » in the phone bar (owner, 2026-11-30: « très important… préfet, directeur, caissier ») for whoever
   // follows the recovery, right after Accueil, with the number of pupils not in order today (same list, same count).
-  const followsRecovery=session.permissions.includes('finance.recovery.monthly.read')&&canOpenModule('finance');
+  const followsRecovery=session.permissions.includes('finance.recovery.monthly.read')&&session.permissions.includes('finance.recovery.tab.unpaid')&&canOpenModule('finance');
   const unpaidCount=useUnpaidCount(session.token,followsRecovery);
   // The entry stays highlighted while the list is shown (opened from the bar); any other destination clears it.
   const [unpaidOn,setUnpaidOn]=useState(false);useEffect(()=>{if(module!=='finance')setUnpaidOn(false)},[module]);
@@ -217,9 +217,11 @@ function SchoolApp({session,onLogout,onSwitchSpace}:{session:SavedSchoolSession;
     active:module==='pedagogy'&&pedagogyTab===tab,primary:t.in_bar,rank:i+1,onSelect:()=>{openPedagogyTab(tab);goModule('pedagogy')}}]});
   const taskShown=module==='pedagogy'?taskItems.find(x=>x.active)?.label:undefined;
   const payments=tasks.findIndex(t=>t.key==='payments');
+  // the money button opens the screen that matches the right: « Impayés », « Recouvrement » (list closed by the school) or « Paiements »
+  const paymentsKey=payments<0?'':tasks[payments].target==='recovery'?'finance':tasks[payments].target;
   const shellNav:ShellNavItem[]=!tasks.length?modulesNav:modulesNav.flatMap(x=>{
-    const paying=(x.key==='unpaid'||x.key==='standing')&&payments>=0;
-    const kept={...x,behindTask:x.key==='pedagogy'&&!!taskShown,primary:x.key==='home'||(paying&&tasks[payments].in_bar),rank:x.key==='home'?0:paying?payments+1:x.rank};
+    const paying=!!paymentsKey&&x.key===paymentsKey;
+    const kept={...x,...(paying&&paymentsKey==='finance'?{shortLabel:tasks[payments].label,onSelect:()=>{setFinanceTarget('recovery');x.onSelect()}}:{}),behindTask:x.key==='pedagogy'&&!!taskShown,primary:x.key==='home'||(paying&&tasks[payments].in_bar),rank:x.key==='home'?0:paying?payments+1:x.rank};
     return x.key==='home'?[kept,...taskItems]:[kept]});
   const yearLabel=selectedYear?.label;
   // Profile photo of the school account (owner request 2026-11-06), like the platform: private, object URL, initials as fallback.

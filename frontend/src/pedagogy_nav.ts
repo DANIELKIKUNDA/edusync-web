@@ -1,8 +1,8 @@
 // Pédagogie ouverte directement sur une tâche (« Appel », « Cotes »…) depuis la barre du bas ou le menu (propriétaire, 25/12/2026).
 export const PEDAGOGY_TAB_KEY = 'edusync.pedagogy.tab';
 const OPEN = 'edusync:pedagogy-open', SHOWN = 'edusync:pedagogy-shown';
-export type DailyTask = {key: 'call' | 'grades' | 'payments' | 'conduct' | 'bulletins'; label: string; in_bar: boolean};
-export const TASK_ICON: Record<DailyTask['key'], string> = {call: 'users', grades: 'doc', payments: 'checkCircle', conduct: 'shield', bulletins: 'folder'};
+export type DailyTask = {key: 'call' | 'grades' | 'payments' | 'conduct' | 'bulletins'; label: string; in_bar: boolean; target?: string};
+export const TASK_ICON: Record<DailyTask['key'], string> = {call: 'users', grades: 'doc', payments: 'finance', conduct: 'shield', bulletins: 'folder'};
 
 /** The Pédagogie tab of a task: a teacher types his marks, a direction follows them. */
 export function tabOf(key: DailyTask['key'], has: (c: string) => boolean): string | null {

@@ -212,7 +212,7 @@ def require_school_actor(
             permissions, capability_scopes = _narrow_to_role(conn, membership.id, school_id, active_role, permissions, capability_scopes)
         # « Qui voit quoi dans mon école » (owner, 2026-12-12): a public the school set below « finance complète » loses the
         # money rights that come only from its roles — the server never sends an amount the school did not open.
-        from edusync.modules.visibility.policy import narrow as _visibility_narrow
+        from edusync.modules.visibility.application.access import narrow as _visibility_narrow
         permissions, capability_scopes = _visibility_narrow(conn, school_id, user_id, permissions, capability_scopes,
                                                              active_role or None)
 

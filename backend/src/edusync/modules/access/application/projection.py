@@ -126,8 +126,8 @@ def navigation(caps: set[str], *, follows_payments: bool = False) -> list[dict]:
     out = [{"key": k, "label": nav_label(k, label, caps), "icon": nav_icon(k, icon, caps)}
            for k, label, icon, any_of in NAVIGATION if not any_of or any(c in caps for c in any_of)]
     if follows_payments and "finance.recovery.monthly.read" not in caps:
-        # the school opened « who is in order » to him (his classes, cut to the level chosen) — owner, 2026-12-25
-        out.insert(1, {"key": "standing", "label": "Élèves en ordre", "icon": "checkCircle"})
+        # the school opened the payments of his classes to him (, cut to the level chosen) — owner, 2026-12-25
+        out.insert(1, {"key": "standing", "label": "Suivi des paiements", "icon": "finance"})
     return out
 
 

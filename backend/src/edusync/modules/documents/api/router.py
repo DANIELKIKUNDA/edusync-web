@@ -175,7 +175,7 @@ def open_signed_document(token: str = Query(..., min_length=20, max_length=600),
         membership = shelf.active_membership(claim["school_id"], claim["user_id"])
         if not membership:
             raise HTTPException(403, "Lien invalide")
-        from edusync.modules.visibility.policy import narrow as _visibility_narrow
+        from edusync.modules.visibility.application.access import narrow as _visibility_narrow
         permissions, grants = _visibility_narrow(conn, UUID(claim["school_id"]), UUID(claim["user_id"]),
             PostgresMembershipRepository(conn).permissions(membership),
             PostgresAuthorizationRepository(conn).effective_capability_grants(UUID(claim["user_id"]), UUID(claim["school_id"])))
