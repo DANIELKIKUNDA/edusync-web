@@ -7,9 +7,12 @@ The parent's own sign-in is the real one (tokens, cookie, sessions); only the st
 from __future__ import annotations
 
 import base64
+import json
+import os
 import random
 import sys
 import uuid
+from datetime import date, timedelta
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -151,9 +154,93 @@ def run(A: dict, B: dict) -> None:
     check("une école ne lit jamais les comptes ni les sessions des parents", grants == set(), grants)
 
 
+def file(A: dict) -> None:
+    """What the parent reads, with the module of each part."""
+    print("\n== Portail parents : paiements, résultats, présences, conduite")
+    sec, today = A["classes"]["SECONDAIRE"], date.today()
+    sql("UPDATE academic_years SET status='ACTIVE',start_date=:a,end_date=:b WHERE id=:y", a=today - timedelta(days=120), b=today + timedelta(days=120), y=A["year"])
+    module(A["id"]); module(A["id"], "ACADEMIC")
+    child, enrollment = D.pupil(A, "SECONDAIRE", "LECTEUR")
+    other = D.pupil(A, "SECONDAIRE", "DISCRET")[0]
+    tel = number()
+    parent(A, child, "Papa LECTEUR", tel)
+    admin = actor_for("ADMIN_SYSTEME_ECOLE", A["id"])
+    code = as_(admin).post(f"{BASE}/classes/{sec}/codes", json={"student_ids": [str(child)]}).json()["papers"][0]["code"]
+    phone = phone_client()
+    head = bearer(enter(phone, tel, code))
+    get = lambda part, who=child: phone.get(f"{ME}/children/{who}/{part}", headers=head)
+    choose = lambda **k: as_(admin).put(BASE + "/settings", json={"payments": True, "bulletins": True, "attendance": True, "conduct": True, "bulletin_rule": "FREE", **k})
+
+    fee = uuid.uuid4()
+    sql("INSERT INTO fee_types(id,school_id,code,label,periodicity,default_currency,regulatory,enabled) VALUES(:i,:s,'SCOLP','Minerval','MONTHLY','CDF',false,true)", i=fee, s=A["id"])
+    past, now = (today.replace(day=1) - timedelta(days=1)), today
+    charges = {}
+    for label, due, paid, order in (("Mois passé", past, 5000, 1), ("Mois en cours", now, 0, 2)):
+        sch, charges[label] = uuid.uuid4(), uuid.uuid4()
+        sql("""INSERT INTO fee_schedules(id,school_id,academic_year_id,class_id,fee_type_id,period_code,period_label,period_order,due_date,amount,currency)
+               VALUES(:i,:s,:y,:c,:f,:p,:l,:o,:d,20000,'CDF')""", i=sch, s=A["id"], y=A["year"], c=sec, f=fee, p=f"{due.month:02d}", l=label, o=order, d=due)
+        sql("""INSERT INTO finance_charges(id,school_id,enrollment_id,label,currency,net_amount,paid_amount,periodicity,period_label,period_order,due_date,fee_type_id,schedule_id)
+               VALUES(:i,:s,:e,:l,'CDF',20000,:p,'MONTHLY',:l,:o,:d,:f,:sch)""", i=charges[label], s=A["id"], e=enrollment, l=label, p=paid, o=order, d=due, f=fee, sch=sch)
+    r = get("payments")
+    d = r.json()
+    check("paiements : le mois passé est en retard, le mois en cours non", r.status_code == 200 and d["late_labels"] == ["Mois passé"] and d["late"][0]["amount"].startswith("15000"), r.text[:500])
+    check("l’enfant d’une autre famille n’existe pas pour lui", [get(p, other).status_code for p in ("news", "payments", "results", "presence", "conduct")] == [404] * 5)
+    check("un numéro d’élève inventé non plus", get("payments", uuid.uuid4()).status_code == 404)
+
+    sql("INSERT INTO pedagogy_class_links(class_id,school_id,ref_class_code) SELECT :c,:s,code FROM ref_classes WHERE structure='SEMESTRIEL' ORDER BY code LIMIT 1", c=sec, s=A["id"])
+    ref = one("SELECT ref_class_code FROM pedagogy_class_links WHERE class_id=:c", c=sec)[0]
+    prog, courses = uuid.uuid4(), [x[0] for x in sql("SELECT code FROM ref_courses ORDER BY code LIMIT 2")]
+    sql("INSERT INTO pedagogy_programmes(id,school_id,academic_year_id,ref_class_code,structure,status,validated_at) VALUES(:i,:s,:y,:r,'SEMESTRIEL','VALIDATED',now())", i=prog, s=A["id"], y=A["year"], r=ref)
+    for n, course in enumerate(courses):
+        sql("""INSERT INTO pedagogy_programme_lines(programme_id,school_id,course_code,sort_order,source,mandatory,semester_structure,calculable,has_exam,max_p1,max_p2,max_ex1,max_p3,max_p4,max_ex2,max_p5,max_p6,max_ex3)
+               VALUES(:p,:s,:k,:n,'OFFICIEL',true,true,true,true,10,10,20,10,10,20,0,0,0)""", p=prog, s=A["id"], k=course, n=n + 1)
+        for period, value in (("P1", 3 + 5 * n), ("P2", 1)):
+            sql("""INSERT INTO pedagogy_grades(school_id,academic_year_id,class_id,student_id,course_code,period_code,status,value,max_value,entered_by)
+                   VALUES(:s,:y,:c,:p,:k,:per,'NOTE',:v,10,:m)""", s=A["id"], y=A["year"], c=sec, p=child, k=course, per=period, v=value, m=admin.membership_id)
+    check("des cotes saisies mais pas proclamées : le parent ne voit rien", get("results").json() == {"kept_back": None, "columns": []}, get("results").text[:300])
+    snap = {"results": [{"student_id": str(child), "status": "CLASSE", "total": 11, "maximum": 20, "percent": "55.0", "place": 2, "missing": [], "success": True},
+                        {"student_id": str(other), "status": "CLASSE", "total": 12, "maximum": 20, "percent": "60.0", "place": 1, "missing": [], "success": True, "name": "DISCRET"}]}
+    sql("INSERT INTO pedagogy_proclamations(school_id,academic_year_id,class_id,column_code,snapshot,classified,non_classified) VALUES(:s,:y,:c,'P1',CAST(:j AS jsonb),2,0)",
+        s=A["id"], y=A["year"], c=sec, j=json.dumps(snap))
+    r = get("results")
+    c = (r.json().get("columns") or [{}])[0]
+    check("proclamé : place, pourcentage, échec et conseils", c.get("place") == 2 and c.get("percent") == "55,0" and len(c.get("failures", [])) == 1 and len(c.get("advice", [])) == 3, r.text[:600])
+    check("la 2e période, pas proclamée, reste cachée ; aucun autre élève", len(r.json()["columns"]) == 1 and "DISCRET" not in r.text and str(other) not in r.text)
+    choose(bulletin_rule="PAID_MONTHS")
+    r = get("results").json()
+    check("école qui l’exige : résultats retenus, le parent sait pourquoi", r["columns"] == [] and r["kept_back"]["labels"] == ["Mois passé"], r)
+    sql("UPDATE finance_charges SET paid_amount=20000 WHERE id=:i", i=charges["Mois passé"])
+    check("mois passé payé : les résultats s’ouvrent seuls", len(get("results").json()["columns"]) == 1)
+
+    cal = uuid.uuid4()
+    sql("INSERT INTO pedagogy_calendars(id,school_id,academic_year_id,structure,status,validated_at) VALUES(:i,:s,:y,'SEMESTRIEL','VALIDATED',now())", i=cal, s=A["id"], y=A["year"])
+    for n, (code, a, b) in enumerate((("P1", -60, 10), ("P2", 11, 40), ("EX1", 41, 50), ("P3", 51, 80), ("P4", 81, 100), ("EX2", 101, 119)), 1):
+        sql("INSERT INTO pedagogy_calendar_periods(calendar_id,school_id,code,sort_order,starts_on,ends_on) VALUES(:c,:s,:k,:n,:a,:b)",
+            c=cal, s=A["id"], k=code, n=n, a=today + timedelta(days=a), b=today + timedelta(days=b))
+    for back, status in ((3, "LATE"), (2, "ABSENT"), (1, "PRESENT")):
+        roll = uuid.uuid4()
+        sql("INSERT INTO attendance_rolls(id,school_id,academic_year_id,class_id,day,moment,taken_by,taken_at) VALUES(:i,:s,:y,:c,:d,'ENTRY',:u,now())",
+            i=roll, s=A["id"], y=A["year"], c=sec, d=today - timedelta(days=back), u=admin.user_id)
+        sql("INSERT INTO attendance_marks(roll_id,school_id,student_id,status) VALUES(:r,:s,:p,:t),(:r,:s,:o,'ABSENT')", r=roll, s=A["id"], p=child, o=other, t=status)
+    d = get("presence").json()
+    check("présences : ses jours seulement", (d["days_called"], d["absent"], d["late"], d["unjustified"]) == (3, 1, 1, 1), d)
+    sql("""INSERT INTO pedagogy_conduct_facts(school_id,academic_year_id,class_id,student_id,period_code,rule_code,rule_label,points,note,occurred_on)
+           VALUES(:s,:y,:c,:p,'P1','TENUE','Tenue non conforme',-2,'note du personnel',:d)""", s=A["id"], y=A["year"], c=sec, p=child, d=today)
+    r = get("conduct")
+    check("conduite : les points et pourquoi, sans la note du personnel", r.status_code == 200 and r.json()["periods"][0]["points"] in (96, 98) and "note du personnel" not in r.text, r.text[:500])
+    check("accueil : l’essentiel", {"ABSENT", "RESULTS"} <= {n["kind"] for n in get("news").json()["items"]}, get("news").text[:300])
+    choose(payments=False, attendance=False)
+    check("partie fermée par l’école : refusée par le serveur", [get(p).status_code for p in ("payments", "presence", "results", "conduct")] == [403, 403, 200, 200])
+    sql("UPDATE family_guardians SET active=false WHERE guardian_id IN (SELECT guardian_id FROM parent_links WHERE school_id=:s) AND family_id=(SELECT family_id FROM students WHERE id=:p)", s=A["id"], p=child)
+    check("il n’est plus responsable de la famille : fermé tout de suite", get("results").status_code == 404)
+
+
 if __name__ == "__main__":
-    A, B = school("PA"), school("PB")
-    run(A, B)
+    part = os.environ.get("PARENT_PART", "")          # "account" or "file" to run one half; nothing = both (CI)
+    if part != "file":
+        run(school("PA"), school("PB"))
+    if part != "account":
+        file(school("PC"))
     bad = [n for s, n in H.RESULTS if s == "FAIL"]
     print(f"\n{len(H.RESULTS) - len(bad)}/{len(H.RESULTS)} contrôles réussis")
     sys.exit(1 if bad else 0)

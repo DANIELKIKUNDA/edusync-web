@@ -5,10 +5,13 @@ POST /parent/login             phone + password
 POST /parent/refresh, /logout  the session of this phone (own cookie, apart from the staff's)
 POST /parent/password          change his password
 GET  /parent/home              his children, and what each school opened
+GET  /parent/children/{id}/news | payments | results | presence | conduct      one child; a child of another family: 404
 """
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from typing import Literal
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
@@ -24,6 +27,7 @@ from edusync.modules.parents.application.family import FamilyQueries
 from edusync.modules.parents.domain.access import AccountExists, CodeRefused, phone_of
 from edusync.modules.parents.ports.gate import Account
 from edusync.shared.infrastructure.login_guard import LoginAttemptGuard
+from edusync.shared.infrastructure.school_time import school_now
 from edusync.shared.infrastructure.persistent_sessions import describe_user_agent, hash_token, new_session_token
 
 router = APIRouter(tags=["Portail parents"])
@@ -154,3 +158,15 @@ def change_password(body: PasswordInput, request: Request, response: Response, p
 def home(response: Response, parent: Parent = Depends(require_parent), family: FamilyQueries = Depends(family_of)):
     response.headers["Cache-Control"] = "no-store"
     return {"parent": {"full_name": parent.account.full_name, "phone": parent.account.phone}, "children": family.children()}
+
+
+@router.get("/children/{student_id}/{part}")
+def child(student_id: UUID, part: Literal["news", "payments", "results", "presence", "conduct"], response: Response, family: FamilyQueries = Depends(family_of)):
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        with family.child(str(student_id), school_now().date()) as file:
+            return {"items": file.news()} if part == "news" else getattr(file, part)()
+    except PermissionError as e:
+        raise HTTPException(403, str(e)) from e
+    except LookupError as e:
+        raise HTTPException(404, str(e)) from e

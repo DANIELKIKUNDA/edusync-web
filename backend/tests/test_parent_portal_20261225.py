@@ -104,3 +104,83 @@ def test_the_portal_never_keeps_a_school_alive_alone():
     check_withdrawal(PARENTS, known=known, active=known, dependents={})
     with pytest.raises(ModuleRuleError, match="seul module"):
         check_withdrawal(PEDAGOGY, known=known, active=known - set(FINANCE_BUNDLE), dependents={})
+
+
+# --- what the parent reads --------------------------------------------------------------------------------------------
+from datetime import date  # noqa: E402
+from decimal import Decimal  # noqa: E402
+
+from edusync.modules.parents.application.child import ChildQueries, Closed  # noqa: E402
+from edusync.modules.parents.domain.money import Charge, late_labels, situation  # noqa: E402
+from edusync.modules.parents.domain.school_results import Course, advice, failures  # noqa: E402
+from edusync.modules.parents.ports.child_file import Missed, Proclaimed  # noqa: E402
+
+
+def month(label, due, paid=0, currency="USD"):
+    return Charge(label, currency, Decimal(50), Decimal(paid), due)
+
+
+YEAR = [month("Octobre", date(2026, 10, 31)), month("Novembre", date(2026, 11, 5), 20), month("Décembre", date(2026, 12, 31))]
+
+
+def test_a_month_is_late_once_it_is_over():
+    """The owner's example: proclamation on 10 November → October must be paid, not November."""
+    assert late_labels(YEAR, date(2026, 11, 10)) == ["Octobre"]
+    assert late_labels(YEAR, date(2026, 12, 1)) == ["Octobre", "Novembre"]
+    assert late_labels([month("Octobre", date(2026, 10, 31), 50)], date(2026, 11, 10)) == []
+
+
+def test_two_currencies_are_never_added():
+    s = situation([*YEAR, month("Frais de l’État", date(2026, 9, 30), currency="CDF")], date(2026, 11, 10))
+    assert s["late"] == [{"currency": "CDF", "amount": "50"}, {"currency": "USD", "amount": "50"}] and s["now"] == [{"currency": "USD", "amount": "30"}]
+    assert [f["state"] for f in s["fees"]] == ["LATE", "NOW", "LATER", "LATE"] and s["fees"][1]["partial"]
+
+
+COURSES = [Course("Mathématiques", 8, 20), Course("Français", 2, 10), Course("Religion", 10, 20), Course("Anglais", 9, 20), Course("Atelier", 1, 10, counts=False)]
+
+
+def test_failures_the_weakest_first_and_half_is_a_pass():
+    assert [c.label for c in failures(COURSES)] == ["Français", "Mathématiques", "Anglais"]
+    assert "Français et Mathématiques" in advice(COURSES)[0] and "3 échecs" in advice(COURSES)[-1]
+
+
+def test_advice_without_failure_or_with_a_missing_mark():
+    assert advice([Course("Religion", 10, 20)]) == ["Aucun échec. Félicitez votre enfant : un encouragement aide à continuer."]
+    told = advice([Course("Religion", 10, 20), Course("Dessin", None, 10)])
+    assert len(told) == 1 and "Dessin" in told[0]
+
+
+class File:
+    def __init__(self, charges=YEAR): self._c = charges
+    def charges(self): return self._c
+    def payments(self): return [{"receipt": "R2", "cancelled": True}, {"receipt": "R1", "cancelled": False}]
+    def proclaimed(self): return [Proclaimed("P1", "1re période", date(2026, 11, 10), "CLASSE", 4, 30, 30, 80, "37,5", COURSES)]
+    def days_called(self): return 40
+    def missed(self): return [Missed(date(2026, 11, 9), "ABSENT", None), Missed(date(2026, 11, 3), "LATE", None), Missed(date(2026, 10, 3), "ABSENT", "Maladie")]
+    def conduct(self): return []
+
+
+def reads(opening, charges=YEAR):
+    return ChildQueries(File(charges), opening, date(2026, 11, 10))
+
+
+def test_the_bulletin_follows_the_choice_of_the_school():
+    assert reads(Opening()).results()["columns"][0]["failures"] == ["Français", "Mathématiques", "Anglais"]
+    kept = reads(Opening(bulletin_rule=PAID_MONTHS)).results()
+    assert kept["columns"] == [] and kept["kept_back"] == {"labels": ["Octobre"], "periods": ["1re période"]}
+    paid = [month("Octobre", date(2026, 10, 31), 50), *YEAR[1:]]
+    assert reads(Opening(bulletin_rule=PAID_MONTHS), paid).results()["columns"]
+
+
+def test_a_closed_door_is_closed_on_the_home_page_too():
+    closed = reads(Opening(False, False, False, False))
+    for door in (closed.payments, closed.results, closed.presence, closed.conduct):
+        with pytest.raises(Closed):
+            door()
+    assert closed.news() == []
+
+
+def test_home_says_what_is_late_and_the_last_valid_receipt():
+    news = reads(Opening()).news()
+    assert [n["kind"] for n in news] == ["LATE", "PAID", "ABSENT", "RESULTS"] and news[1]["payment"]["receipt"] == "R1"
+    assert reads(Opening()).presence()["unjustified"] == 1

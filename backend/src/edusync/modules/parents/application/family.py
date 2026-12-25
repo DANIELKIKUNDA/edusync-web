@@ -1,12 +1,14 @@
 """What a parent reads. Every read starts from HIS links: a child of another family does not exist for him."""
 from __future__ import annotations
 
-from contextlib import AbstractContextManager
+from collections.abc import Callable, Iterator
+from contextlib import AbstractContextManager, contextmanager
 from dataclasses import asdict
-from typing import Callable
+from datetime import date
 
+from edusync.modules.parents.application.child import ChildQueries
 from edusync.modules.parents.ports.gate import Link
-from edusync.modules.parents.ports.school import Child, FamilyReadModel
+from edusync.modules.parents.ports.school import FamilyReadModel
 
 OpenSchool = Callable[[str], AbstractContextManager[FamilyReadModel]]
 
@@ -24,10 +26,13 @@ class FamilyQueries:
                     out.setdefault((link.school_id, child.id), {**asdict(child), "school": {"id": link.school_id, "name": link.school_name}, "opened": opening})
         return sorted(out.values(), key=lambda c: (c["school"]["name"], c["full_name"]))
 
-    def find(self, student_id: str) -> tuple[Link, Child]:
+    @contextmanager
+    def child(self, student_id: str, today: date) -> Iterator[ChildQueries]:
+        """The file of one of HIS children; the check and the reads are made in the same transaction."""
         for link in self.links:
             with self.open_school(link.school_id) as family:
                 for child in family.children(link.guardian_id):
                     if child.id == student_id:
-                        return link, child
+                        yield ChildQueries(family.file(child, today), family.opening().with_modules(finance=link.finance, pedagogy=link.pedagogy), today)
+                        return
         raise LookupError("Élève introuvable.")

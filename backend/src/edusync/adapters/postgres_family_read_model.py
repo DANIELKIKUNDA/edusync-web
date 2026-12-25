@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from sqlalchemy import text
 
+from edusync.adapters.postgres_child_file import PostgresChildFile
 from edusync.modules.parents.domain.opening import Opening
 from edusync.modules.parents.ports.school import Child
 
@@ -29,3 +30,6 @@ class PostgresFamilyReadModel:
             JOIN academic_years y ON y.id=e.academic_year_id AND y.status='ACTIVE'
             JOIN school_classes c ON c.id=e.class_id JOIN school_sections sec ON sec.id=c.section_id
             WHERE f.school_id=:s AND f.guardian_id=:g AND f.active ORDER BY 2"""), {"s": self.school_id, "g": str(guardian_id)}).mappings()]
+
+    def file(self, child, today):
+        return PostgresChildFile(self.conn, self.school_id, child.id, child.class_id, today)
