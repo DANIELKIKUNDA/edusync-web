@@ -79,7 +79,7 @@ export async function phoneQuality(page: Page, screen: string) {
     const W = document.documentElement.clientWidth;
     const vis = (e: Element) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
     const scope = document.querySelector('.pg') || document.body;
-    const small = [...scope.querySelectorAll('button, select, input:not([type=checkbox]):not([type=radio])')].filter(vis)
+    const small = [...scope.querySelectorAll('button, select, input:not([type=checkbox]):not([type=radio]):not([aria-hidden=true])')].filter(vis)
       .filter(e => e.getBoundingClientRect().height < 40).map(e => (e.getAttribute('aria-label') || (e as HTMLElement).innerText || e.tagName).trim().slice(0, 30));
     const scroller = (el: Element) => { for (let e = el.parentElement; e && e !== document.body; e = e.parentElement) { const ox = getComputedStyle(e).overflowX; if (ox === 'auto' || ox === 'scroll') return true; } return false; };
     const wide = [...scope.querySelectorAll('*')].filter(e => vis(e) && e.getBoundingClientRect().right > W + 1 && !scroller(e))

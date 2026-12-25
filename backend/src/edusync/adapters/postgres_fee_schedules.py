@@ -26,6 +26,7 @@ from edusync.adapters.postgres_settings import PostgresSettingsRepository
 from edusync.shared.domain.fee_codes import canonical_fee_code, is_tuition_code, same_fee
 from edusync.adapters.postgres_annual_exigibility import PostgresAnnualExigibilityRepository
 from edusync.modules.finance_fee_tracking.domain.annual_charge_application import plan_charge_application
+from edusync.modules.finance_fee_tracking.domain.class_change import Moves
 from edusync.modules.finance_fee_tracking.domain.annual_exigibility import Obligation, ObligationStatus
 from edusync.adapters.charge_balance import outside_cash
 
@@ -122,8 +123,8 @@ class PostgresFeeScheduleRepository:
                 {"id": schedule_id, "sid": school_id, "y": year_id, "c": class_id, "f": fee["id"], "p": code, "l": label, "o": order,
                  "d": due, "a": amount, "cur": currency, "t": tariff_id})
         created = updated = 0
-        for (enrollment_id,) in self.connection.execute(text("""SELECT id FROM enrollments WHERE school_id=:sid AND academic_year_id=:y
-                AND class_id=:c AND status='VALIDATED'"""), {"sid": school_id, "y": year_id, "c": class_id}).all():
+        for (enrollment_id,) in self.connection.execute(text("""SELECT id FROM enrollments e WHERE school_id=:sid AND academic_year_id=:y
+                AND status='VALIDATED' AND (class_id=:c OR EXISTS(SELECT 1 FROM class_assignments a WHERE a.enrollment_id=e.id AND a.class_id=:c))"""), {"sid": school_id, "y": year_id, "c": class_id}).all():
             c, u = self.generate_charges_for_enrollment(school_id, enrollment_id, only_schedule_id=schedule_id, replace=True)
             created += c; updated += u
         return created, updated
@@ -143,44 +144,91 @@ class PostgresFeeScheduleRepository:
             return Decimal("0")
         return Decimal(str(b._mapping["configured_percent"] or 0))
 
-    def generate_charges_for_enrollment(self, school_id: UUID, enrollment_id: UUID, *, only_schedule_id: UUID | None = None,
-                                        replace: bool = False) -> tuple[int, int]:
+    def _enrollment(self, school_id: UUID, enrollment_id: UUID) -> dict[str, Any] | None:
         e = self.connection.execute(text("""SELECT e.id,e.student_id,e.academic_year_id,e.class_id,e.status,
                    COALESCE(fd.financial_entry_date,e.enrolled_on) AS financial_entry_date
               FROM enrollments e LEFT JOIN finance_enrollment_entry_dates fd
                 ON fd.enrollment_id=e.id AND fd.school_id=e.school_id
-             WHERE e.school_id=:sid AND e.id=:id"""),
-                                    {"sid": school_id, "id": enrollment_id}).first()
+             WHERE e.school_id=:sid AND e.id=:id"""), {"sid": school_id, "id": enrollment_id}).first()
         if e is None or e._mapping["status"] != "VALIDATED" or e._mapping["class_id"] is None:
-            return 0, 0
-        enrollment = dict(e._mapping)
-        rows = self.connection.execute(text("""SELECT s.id,s.period_code,s.period_label,s.period_order,s.due_date,s.amount,s.currency,s.tariff_id,
+            return None
+        return dict(e._mapping)
+
+    def _moves(self, school_id: UUID, enrollment: dict[str, Any]) -> Moves:
+        """After a change of class, each month follows the class of that month, even when the tariffs are applied later."""
+        rows = [(r[1], str(r[0])) for r in self.connection.execute(text("""SELECT class_id,effective_from FROM class_assignments
+            WHERE school_id=:sid AND enrollment_id=:e ORDER BY effective_from,created_at"""), {"sid": school_id, "e": enrollment["id"]}).all()]
+        now = str(enrollment["class_id"])
+        if not rows or rows[-1][1] != now:
+            return Moves(now)
+        return Moves(rows[0][1], tuple(new for old, new in zip(rows, rows[1:]) if new[1] != old[1]))
+
+    def _schedules(self, school_id: UUID, enrollment: dict[str, Any], classes: list[str], only_schedule_id: UUID | None = None) -> list[dict[str, Any]]:
+        return [dict(r._mapping) for r in self.connection.execute(text("""SELECT s.id,s.class_id,s.period_code,s.period_label,s.period_order,s.due_date,s.amount,s.currency,s.tariff_id,
                    f.id AS fee_type_id,f.code AS fee_code,f.label AS fee_label,f.periodicity
               FROM fee_schedules s JOIN fee_types f ON f.id=s.fee_type_id
-             WHERE s.school_id=:sid AND s.academic_year_id=:y AND s.class_id=:c AND s.active
+             WHERE s.school_id=:sid AND s.academic_year_id=:y AND s.class_id=ANY(CAST(:c AS uuid[])) AND s.active
                AND (CAST(:only AS uuid) IS NULL OR s.id=:only)"""),
-            {"sid": school_id, "y": enrollment["academic_year_id"], "c": enrollment["class_id"], "only": only_schedule_id}).all()
+            {"sid": school_id, "y": enrollment["academic_year_id"], "c": classes, "only": only_schedule_id}).all()]
+
+    def _price(self, school_id: UUID, enrollment: dict[str, Any], s: dict[str, Any], annual) -> dict[str, Any]:
+        """What this line of the schedule costs this pupil: the school's policy for the month, then his benefit."""
+        assessment, assessed_gross = None, _money(s["amount"])
+        if s["periodicity"] == "MONTHLY":
+            assessment = annual.preview_month(
+                school_id=school_id, academic_year_id=enrollment["academic_year_id"], fee_type_id=s["fee_type_id"],
+                financial_entry_date=enrollment["financial_entry_date"], period_year=s["due_date"].year,
+                period_month=s["due_date"].month, tariff=assessed_gross,
+            )
+            assessed_gross = assessment["exigible"]
+        gross, pct, discount, net = apply_discount(assessed_gross, self.benefit_percent(school_id, enrollment, s["fee_code"]))
+        label = f"{s['fee_label']} — {s['period_label']}" if s["period_label"] else s["fee_label"]
+        # N3-E / G-FIN-1 — Desktop: only the monthly tuition (SCOLARITE family, Web code MINERVAL) and the tranches are sequential.
+        scolarite = is_tuition_code(s["fee_code"])
+        group = {"MONTHLY": "MONTHLY:SCOLARITE" if scolarite else "NONE", "PERIODIC": f"TERM:{s['fee_code']}"}.get(s["periodicity"])
+        return {"assessment": assessment, "periodicity": {"MONTHLY": "MONTHLY", "PERIODIC": "PERIODIC"}.get(s["periodicity"], "ONE_OFF"),
+                "label": label[:180], "cur": s["currency"], "net": net, "gross": gross, "pct": pct, "disc": discount, "due": s["due_date"],
+                "pl": s["period_label"], "po": s["period_order"], "sg": group, "so": s["period_order"], "t": s["tariff_id"]}
+
+    @staticmethod
+    def terms_of(price: dict[str, Any]) -> dict[str, Any]:
+        return {k: price[k] for k in ("label", "cur", "net", "gross", "pct", "disc", "due", "pl", "po", "sg", "so", "t")}
+
+    def priced_schedules(self, school_id: UUID, enrollment_id: UUID) -> list[dict[str, Any]]:
+        """Every line of the pupil's class at his own price; `claimed` is false for a month the school does not claim from him."""
+        enrollment = self._enrollment(school_id, enrollment_id)
+        if enrollment is None:
+            return []
+        annual, out = PostgresAnnualExigibilityRepository(self.connection), []
+        for s in self._schedules(school_id, enrollment, [str(enrollment["class_id"])]):
+            price = self._price(school_id, enrollment, s, annual)
+            status = price["assessment"] and ObligationStatus(price["assessment"]["status"])
+            out.append({**price, "schedule_id": s["id"], "fee_type_id": s["fee_type_id"], "period_code": s["period_code"],
+                        "claimed": status not in (ObligationStatus.NOT_APPLICABLE, ObligationStatus.NOT_EXIGIBLE)})
+        return out
+
+    def _already_owed(self, school_id: UUID, enrollment: dict[str, Any]) -> set[tuple[Any, Any]]:
+        """The fees he owes already: after a change of class, none is asked a second time at the price of the other class."""
+        return {(r[0], r[1]) for r in self.connection.execute(text("""SELECT s.fee_type_id,s.period_code FROM finance_charges c JOIN fee_schedules s ON s.id=c.schedule_id
+            WHERE c.school_id=:sid AND c.enrollment_id=:e AND c.status='ACTIVE'"""),
+            {"sid": school_id, "e": enrollment["id"]}).all()}
+
+    def generate_charges_for_enrollment(self, school_id: UUID, enrollment_id: UUID, *, only_schedule_id: UUID | None = None,
+                                        replace: bool = False) -> tuple[int, int]:
+        enrollment = self._enrollment(school_id, enrollment_id)
+        if enrollment is None:
+            return 0, 0
+        moves = self._moves(school_id, enrollment)
+        owed = self._already_owed(school_id, enrollment) if moves.changes else set()
         created = updated = 0
         annual = PostgresAnnualExigibilityRepository(self.connection)
-        for row in rows:
-            s = dict(row._mapping)
-            assessment = None
-            assessed_gross = _money(s["amount"])
-            if s["periodicity"] == "MONTHLY":
-                assessment = annual.preview_month(
-                    school_id=school_id, academic_year_id=enrollment["academic_year_id"], fee_type_id=s["fee_type_id"],
-                    financial_entry_date=enrollment["financial_entry_date"], period_year=s["due_date"].year,
-                    period_month=s["due_date"].month, tariff=assessed_gross,
-                )
-                assessed_gross = assessment["exigible"]
-            gross, pct, discount, net = apply_discount(assessed_gross, self.benefit_percent(school_id, enrollment, s["fee_code"]))
-            label = f"{s['fee_label']} — {s['period_label']}" if s["period_label"] else s["fee_label"]
-            periodicity = {"MONTHLY": "MONTHLY", "PERIODIC": "PERIODIC"}.get(s["periodicity"], "ONE_OFF")
-            # N3-E / G-FIN-1 — Desktop: only the monthly tuition (SCOLARITE family, Web code MINERVAL) and the tranches are sequential.
-            scolarite = is_tuition_code(s["fee_code"])
-            group = {"MONTHLY": "MONTHLY:SCOLARITE" if scolarite else "NONE", "PERIODIC": f"TERM:{s['fee_code']}"}.get(s["periodicity"])
+        for s in self._schedules(school_id, enrollment, moves.classes, only_schedule_id):
+            price = self._price(school_id, enrollment, s, annual)
+            assessment, net = price["assessment"], price["net"]
             existing = self.connection.execute(text("""SELECT id,paid_amount,net_amount FROM finance_charges WHERE school_id=:sid AND enrollment_id=:e
                 AND schedule_id=:s FOR UPDATE"""), {"sid": school_id, "e": enrollment_id, "s": s["id"]}).first()
+            if existing is None and (str(s["class_id"]) != moves.class_for(s["due_date"]) or (s["fee_type_id"], s["period_code"]) in owed):
+                continue
             if assessment is not None:
                 self.connection.execute(text("""INSERT INTO finance_exigibility_assessments
                     (school_id,enrollment_id,schedule_id,policy_id,status,tariff_amount,exigible_amount)
@@ -197,10 +245,11 @@ class PostgresFeeScheduleRepository:
                 if planned.action in ("SKIP", "REVIEW_REQUIRED"):
                     # Policy changes never rewrite historical obligations; differences require explicit regularisation.
                     continue
-            values = {"label": label[:180], "cur": s["currency"], "net": net, "gross": gross, "pct": pct, "disc": discount, "due": s["due_date"],
-                      "pl": s["period_label"], "po": s["period_order"], "sg": group, "so": s["period_order"], "t": s["tariff_id"]}
+            values = self.terms_of(price)
             if existing is not None and replace:
                 if _money(existing._mapping["paid_amount"]) > net:
+                    if moves.changes:                                      # paid at the price of the old class: already an advance
+                        continue
                     raise ValueError("Impossible de réduire ce barème sous le montant déjà payé. Une correction financière explicite est requise.")
                 self.connection.execute(text("""UPDATE finance_charges SET label=:label,currency=:cur,net_amount=:net,gross_amount=:gross,
                     discount_percent=:pct,discount_amount=:disc,due_date=:due,period_label=:pl,period_order=:po,sequence_group=:sg,
@@ -210,7 +259,7 @@ class PostgresFeeScheduleRepository:
                 self.connection.execute(text("""INSERT INTO finance_charges(id,school_id,enrollment_id,schedule_id,fee_type_id,label,currency,
                     net_amount,gross_amount,discount_percent,discount_amount,periodicity,period_label,period_order,due_date,sequence_group,
                     sequence_order,tariff_id) VALUES (:id,:sid,:e,:s,:f,:label,:cur,:net,:gross,:pct,:disc,:per,:pl,:po,:due,:sg,:so,:t)"""),
-                    {**values, "id": uuid4(), "sid": school_id, "e": enrollment_id, "s": s["id"], "f": s["fee_type_id"], "per": periodicity})
+                    {**values, "id": uuid4(), "sid": school_id, "e": enrollment_id, "s": s["id"], "f": s["fee_type_id"], "per": price["periodicity"]})
                 created += 1
         if (created or updated) and self.connection.execute(text("""SELECT 1 FROM finance_decisions WHERE school_id=:sid AND enrollment_id=:e
                 AND status='ACTIVE' LIMIT 1"""), {"sid": school_id, "e": enrollment_id}).first():

@@ -1,4 +1,6 @@
 import {expect, type Page} from '@playwright/test';
+import {join} from 'node:path';
+import {phoneQuality} from '../fixtures';
 
 /** « Élèves »: find a pupil, open the card, change his class (new class, date, reason). */
 export class StudentsPage {
@@ -33,6 +35,11 @@ export class StudentsPage {
     await p.getByLabel('Rechercher une classe').fill(to);
     await p.getByRole('listbox', {name: 'Classes'}).getByRole('option').filter({has: p.locator('.cs-optLabel', {hasText: new RegExp(`^${to}$`)})}).first().click();
     await dlg.locator('#cc-reason').fill(reason);
+    // 2026-12-25: the fees, said before he confirms
+    await expect(dlg.getByTestId('cc-fees')).toContainText('l’élève paie le prix de la nouvelle classe');
+    await phoneQuality(p, 'Changer de classe');
+    await dlg.getByTestId('cc-fees').scrollIntoViewIfNeeded();
+    await p.screenshot({path: join(process.env.ROBOT_OUT || 'robot-bulletins', 'changer-de-classe-frais.png')});
     await dlg.getByRole('button', {name: 'Changer de classe', exact: true}).click();
     await expect(dlg).toBeHidden({timeout: 30_000});
   }

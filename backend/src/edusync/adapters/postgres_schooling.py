@@ -484,8 +484,8 @@ class PostgresSchoolingRepository:
           WHERE e.school_id=:sid AND e.student_id=:st AND ay.status='ACTIVE' AND e.status='VALIDATED'"""),{"sid":school_id,"st":student_id}).scalar_one_or_none()
         if enrollment is None:return
         if event_type=='REINTEGRATE':
-            restored=[r[0] for r in self.connection.execute(text("""DELETE FROM finance_charge_lifecycle_states l USING finance_charges c
-              WHERE l.charge_id=c.id AND c.school_id=:sid AND c.enrollment_id=:e RETURNING l.charge_id"""),{"sid":school_id,"e":enrollment}).all()]
+            restored=[r[0] for r in self.connection.execute(text("""DELETE FROM finance_charge_lifecycle_states l USING finance_charges c, student_status_events ev
+              WHERE ev.id=l.event_id AND ev.event_type<>'CLASS_CHANGE' AND l.charge_id=c.id AND c.school_id=:sid AND c.enrollment_id=:e RETURNING l.charge_id"""),{"sid":school_id,"e":enrollment}).all()]
             if restored:
                 self.connection.execute(text("UPDATE finance_charges SET status='ACTIVE' WHERE school_id=:sid AND id=ANY(:ids)"),{"sid":school_id,"ids":restored})
             return
@@ -574,22 +574,21 @@ class PostgresSchoolingRepository:
         if not enrollment:raise ValueError("Aucune inscription active pour ce changement de classe")
         e=_row(enrollment)
         if UUID(str(e['class_id']))==target_class_id:return e
-        # Desktop parity (app/db/operations.py, change of class): fail closed once due charges exist — the financial
-        # transfer policy has to be decided explicitly before this case (OWNER_DECISION_REQUIRED).
-        charged=self.connection.execute(text("SELECT count(*) FROM finance_charges WHERE school_id=:sid AND enrollment_id=:eid AND status='ACTIVE'"),
-                                        {"sid":school_id,"eid":e['id']}).scalar_one()
-        if charged:raise ValueError("Changement de classe bloqué : des frais dus existent déjà pour cette inscription. La politique de transfert financier doit être décidée explicitement avant ce cas.")
         reason=reason.strip()
         if not reason:raise ValueError("Motif obligatoire")
         self._effective_date_after_class_entry(school_id,e['student_id'],effective_date,'CLASS_CHANGE')
         self.connection.execute(text("UPDATE class_assignments SET effective_until=:d,reason=:reason WHERE school_id=:sid AND enrollment_id=:eid AND effective_until IS NULL"),{"d":effective_date,"reason":"CLASS_CHANGE: "+reason,"sid":school_id,"eid":e['id']})
         self.connection.execute(text("INSERT INTO class_assignments(school_id,student_id,enrollment_id,class_id,effective_from,reason) VALUES (:sid,:student,:eid,:class,:d,:reason)"),{"sid":school_id,"student":student_id,"eid":e['id'],"class":target_class_id,"d":effective_date,"reason":"CLASS_CHANGE: "+reason})
-        self.connection.execute(text("INSERT INTO student_status_events(school_id,student_id,event_type,effective_date,reason,destination,actor_user_id) VALUES (:sid,:student,'CLASS_CHANGE',:d,:reason,:destination,:actor)"),{"sid":school_id,"student":student_id,"d":effective_date,"reason":reason,"destination":str(target.get('label') or target.get('code')),"actor":actor_user_id})
+        event_id=self.connection.execute(text("INSERT INTO student_status_events(school_id,student_id,event_type,effective_date,reason,destination,actor_user_id) VALUES (:sid,:student,'CLASS_CHANGE',:d,:reason,:destination,:actor) RETURNING id"),{"sid":school_id,"student":student_id,"d":effective_date,"reason":reason,"destination":str(target.get('label') or target.get('code')),"actor":actor_user_id}).scalar_one()
         r=self.connection.execute(text("UPDATE enrollments SET class_id=:class WHERE school_id=:sid AND id=:eid RETURNING *"),{"class":target_class_id,"sid":school_id,"eid":e['id']}).first()
         # V2 pedagogy (owner 2026-11-26): the marks of the courses the new class also teaches follow the pupil
         from edusync.modules.pedagogy.application.class_change import follow
         follow(self.connection,school_id,student_id,e['class_id'],target_class_id)
-        return _row(r)
+        # Fees (owner 2026-12-24): the months before the change keep the old price, from its month the new class's price.
+        from edusync.adapters.postgres_class_change_fees import PostgresClassChangeFees
+        from edusync.modules.finance_fee_tracking.application.class_change import follow_fees
+        fees=follow_fees(PostgresClassChangeFees(self.connection,school_id=school_id,enrollment_id=e['id'],event_id=event_id,change=effective_date,actor_user_id=actor_user_id),effective_date)
+        return {**_row(r),"fees":fees}
 
     def list_families(self, school_id:UUID, *, scopes:tuple[tuple[str,str|None],...], q:str|None=None, contact_status:str|None=None, large_family_only:bool=False, academic_year_id:UUID|None=None, enrolled_only:bool=False, limit:int=200, offset:int=0)->list[dict[str,Any]]:
         visible=self._visible_ids(school_id,scopes)

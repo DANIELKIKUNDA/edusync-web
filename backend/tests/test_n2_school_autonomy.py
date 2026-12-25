@@ -205,7 +205,8 @@ def test_fee_schedules_and_due_charges_copy_the_desktop():
     sql = (ROOT / "backend/migrations/0061_fee_schedules_charge_generation.sql").read_text(encoding="utf-8")
     assert "uq_finance_charges_schedule" in sql and "GRANT UPDATE (label, currency, net_amount" in sql and "paid_amount" not in sql.split("GRANT UPDATE")[1]
     sch = (ROOT / "backend/src/edusync/adapters/postgres_schooling.py").read_text(encoding="utf-8")
-    assert "La politique de transfert financier doit être décidée explicitement avant ce cas." in sch
+    # 2026-12-25: the policy is decided (owner) — from the month of the change, the price of the new class; the Desktop block is gone.
+    assert "La politique de transfert financier" not in sch and "follow_fees(" in sch
     router = (ROOT / "backend/src/edusync/modules/settings/api/router.py").read_text(encoding="utf-8")
     assert "_need(actor,'settings.tariffs.apply')" in router
 
