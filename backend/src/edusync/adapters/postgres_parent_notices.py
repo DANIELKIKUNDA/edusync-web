@@ -15,6 +15,14 @@ _WHO = "st.school_id::text AS school_id,l.guardian_id::text AS guardian_id,st.id
 _PAID = f"""SELECT {_WHO},p.id::text AS source_key,p.amount,p.currency,p.receipt_number AS receipt FROM finance_payments p
             JOIN enrollments e ON e.id=p.enrollment_id JOIN students st ON st.id=e.student_id {_READERS} {_OPEN}"""
 
+_EXCUSED = "EXISTS(SELECT 1 FROM attendance_excuses x WHERE x.school_id=st.school_id AND x.student_id=st.id AND x.removed_at IS NULL AND {day} BETWEEN x.starts_on AND x.ends_on)"
+# with the count of the last 30 days, so that the words get firmer without a second notice; {status} is ours, never a value received
+_CALLED = f"""SELECT {_WHO},r.day::text AS source_key,r.day,
+              (SELECT count(DISTINCT r2.day) FROM attendance_marks k2 JOIN attendance_rolls r2 ON r2.id=k2.roll_id AND r2.moment='ENTRY'
+               WHERE k2.student_id=st.id AND k2.status='{{status}}' AND r2.school_id=st.school_id AND r2.day BETWEEN r.day-29 AND r.day AND NOT {_EXCUSED.format(day="r2.day")}) AS times
+            FROM attendance_rolls r JOIN attendance_marks k ON k.roll_id=r.id AND k.status='{{status}}' JOIN students st ON st.id=k.student_id {_READERS} {_OPEN}
+            WHERE r.created_at>:a AND r.created_at<=:b AND r.moment='ENTRY' AND r.day>current_date-4 AND coalesce(o.attendance,true) AND NOT {_EXCUSED.format(day="r.day")}"""
+
 _FRESH = {
     "PAYMENTS": [(say.PAYMENT, _PAID + " WHERE p.created_at>:a AND p.created_at<=:b AND coalesce(o.payments,true)")],
     "REVERSALS": [
@@ -22,10 +30,7 @@ _FRESH = {
         # a receipt moved to the right pupil keeps its first date: his own parent is told on the day of the correction
         (say.PAYMENT, _PAID + """ JOIN finance_payment_reversals r ON p.idempotency_key='reassign:'||r.payment_id::text AND r.school_id=p.school_id
                                   WHERE r.performed_at>:a AND r.performed_at<=:b AND coalesce(o.payments,true)""")],
-    "ABSENCES": [(say.ABSENCE, f"""SELECT {_WHO},r.day::text AS source_key,r.day FROM attendance_rolls r JOIN attendance_marks k ON k.roll_id=r.id AND k.status='ABSENT'
-            JOIN students st ON st.id=k.student_id {_READERS} {_OPEN}
-            WHERE r.created_at>:a AND r.created_at<=:b AND r.moment='ENTRY' AND r.day>current_date-4 AND coalesce(o.attendance,true)
-              AND NOT EXISTS(SELECT 1 FROM attendance_excuses x WHERE x.school_id=st.school_id AND x.student_id=st.id AND x.removed_at IS NULL AND r.day BETWEEN x.starts_on AND x.ends_on)""")],
+    "ABSENCES": [(say.ABSENCE, _CALLED.format(status="ABSENT")), (say.LATE, _CALLED.format(status="LATE"))],
     "RESULTS": [(say.RESULTS, f"""SELECT {_WHO},p.id::text AS source_key,p.column_code AS period FROM pedagogy_proclamations p
             JOIN enrollments e ON e.class_id=p.class_id AND e.academic_year_id=p.academic_year_id AND e.status='VALIDATED' JOIN students st ON st.id=e.student_id {_READERS} {_OPEN}
             WHERE p.proclaimed_at>:a AND p.proclaimed_at<=:b AND p.status='PROCLAIMED' AND coalesce(o.bulletins,true)""")],
@@ -100,12 +105,12 @@ class PostgresSchoolMail:
         self._run(_WRITE, g=to.guardian_id, p=to.student_id, k=kind, t=words.title, b=words.body, key=source_key)
 
     def sent(self, sections):
-        return [dict(r) for r in self._run("""SELECT n.source_key AS id,n.kind,min(n.body) AS body,min(n.created_at) AS sent_at,count(*) AS parents,count(n.read_at) AS read,
+        return [dict(r) for r in self._run("""SELECT n.source_key AS id,n.kind,CASE WHEN n.kind='FEES' THEN min(n.title) ELSE min(n.body) END AS body,min(n.created_at) AS sent_at,count(*) AS parents,count(n.read_at) AS read,
                    min(u.full_name) AS sender,array_agg(DISTINCT c.label) AS classes,(array_agg(DISTINCT concat_ws(' ',st.last_name,st.middle_name,st.first_name)))[1:3] AS pupils
             FROM parent_notices n JOIN students st ON st.id=n.student_id LEFT JOIN users u ON u.id=n.sender_id
             JOIN enrollments e ON e.student_id=st.id AND e.status='VALIDATED' JOIN academic_years y ON y.id=e.academic_year_id AND y.status='ACTIVE'
             JOIN school_classes c ON c.id=e.class_id JOIN school_sections sec ON sec.id=c.section_id
-            WHERE n.school_id=:s AND n.sender_id IS NOT NULL AND (CAST(:sec AS text[]) IS NULL OR upper(sec.code)=ANY(CAST(:sec AS text[])))
+            WHERE n.school_id=:s AND (n.sender_id IS NOT NULL OR n.kind='FEES') AND (CAST(:sec AS text[]) IS NULL OR upper(sec.code)=ANY(CAST(:sec AS text[])))
             GROUP BY n.source_key,n.kind ORDER BY 4 DESC LIMIT 50""", sec=sections).mappings()]
 
 
@@ -116,9 +121,13 @@ class PostgresLetterBox:
 
     def letters(self, guardian_id):
         return [dict(r) for r in self.conn.execute(text("""SELECT n.id::text AS id,n.kind,n.title,n.body,n.created_at AS sent_at,n.read_at IS NOT NULL AS read
-            FROM parent_notices n WHERE n.school_id=:s AND n.guardian_id=:g AND n.sender_id IS NOT NULL AND n.created_at>now()-interval '120 days'
+            FROM parent_notices n WHERE n.school_id=:s AND n.guardian_id=:g AND n.created_at>now()-interval '120 days' AND (n.sender_id IS NOT NULL OR n.kind='FEES'
+              -- a reminder is over as soon as the next one leaves, a payment arrives, or ten days pass
+              AND n.created_at>now()-interval '10 days' AND NOT EXISTS(SELECT 1 FROM parent_notices m WHERE m.school_id=n.school_id AND m.guardian_id=n.guardian_id
+                    AND m.student_id=n.student_id AND m.kind='FEES' AND m.created_at>n.created_at)
+              AND NOT EXISTS(SELECT 1 FROM finance_payments p JOIN enrollments e ON e.id=p.enrollment_id WHERE p.school_id=n.school_id AND e.student_id=n.student_id AND p.created_at>n.created_at))
             ORDER BY n.created_at DESC LIMIT 40"""), {"s": self.school_id, "g": guardian_id}).mappings()]
 
     def mark_read(self, guardian_id, letter_id):
-        return self.conn.execute(text("UPDATE parent_notices SET read_at=coalesce(read_at,now()) WHERE school_id=:s AND guardian_id=:g AND id=:i AND sender_id IS NOT NULL"),
+        return self.conn.execute(text("UPDATE parent_notices SET read_at=coalesce(read_at,now()) WHERE school_id=:s AND guardian_id=:g AND id=:i AND (sender_id IS NOT NULL OR kind='FEES')"),
                                  {"s": self.school_id, "g": guardian_id, "i": letter_id}).rowcount == 1

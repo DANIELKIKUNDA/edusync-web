@@ -42,6 +42,10 @@ class PostgresWatchDesk:
         names = {str(k): v for k, v in people_names(self.platform_db, {str(r[4]) for r in rows}).items()} if rows else {}
         return {str(r[0]): Contact(r[1], r[2], r[3], names.get(str(r[4]))) for r in rows}
 
+    def told(self, student_ids):
+        return {str(r[0]): r[1] for r in self._run("""SELECT student_id,CAST(max(created_at) AT TIME ZONE 'Africa/Lubumbashi' AS date) FROM parent_notices
+            WHERE school_id=:s AND kind IN ('ABSENCE','LATE') AND student_id=ANY(CAST(:p AS uuid[])) GROUP BY student_id""", p=student_ids)} if student_ids else {}
+
     def families(self, student_ids):
         if not student_ids:
             return {}

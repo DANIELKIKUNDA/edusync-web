@@ -27,6 +27,7 @@ class WatchQueries:
         found = self._watched(list(rooms))
         ids = [p.student_id for p, _ in found]
         contacts = self.desk.contacts(ids)
+        told = self.desk.told(ids) if self.portal else {}
         writes = {i for i, r in rooms.items() if self.member.may_write(r)}
         families = self.desk.families([p.student_id for p, _ in found if p.class_id in writes])      # no phone for whoever writes to nobody
         school = self.desk.school() if any(p.class_id in writes for p, _ in found) else None
@@ -35,6 +36,7 @@ class WatchQueries:
             room, seen, family = rooms[p.class_id], contacts.get(p.student_id), families.get(p.student_id)
             items.append({"student_id": p.student_id, "name": p.name, "class_id": p.class_id, "class_label": room.label, "signs": [{"code": s.code, "text": say(s)} for s in w.signs],
                           "to_contact": to_contact(w, seen.on if seen else None), "contact": _contact(seen), "may_contact": p.class_id in writes,
+                          "told_on": told[p.student_id].isoformat() if p.student_id in told else None,
                           "justify": {"from": w.to_justify[0].isoformat(), "to": w.to_justify[1].isoformat()} if w.to_justify and self.member.access(room).may_call else None,
                           "family": self._family(family), "message": write(school, today=self.today, addressee=family.name if family else "", child=p.name,
                                                                            class_label=room.label, watched=w) if school and p.class_id in writes else None})

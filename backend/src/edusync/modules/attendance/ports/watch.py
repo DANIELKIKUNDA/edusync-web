@@ -40,6 +40,9 @@ class WatchDesk(Protocol):
     def contacts(self, student_ids: list[str]) -> dict[str, Contact]:
         """The latest one of each pupil."""
 
+    def told(self, student_ids: list[str]) -> dict[str, date]:
+        """The last day EduSync itself told a parent of an absence or a late."""
+
     def families(self, student_ids: list[str]) -> dict[str, Family]: ...
     def school(self) -> School: ...
     def keep(self, student_id: str, on: date, how: str, note: str) -> str: ...

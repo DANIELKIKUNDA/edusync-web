@@ -21,6 +21,8 @@ seulement comme « compilation » pour le support.
 - **Présences, « Élèves à suivre »** : EduSync montre seul l'élève absent 2 jours de suite, celui qui a 3 absences non justifiées ou 5 retards en 30 jours, et celui qui manque un jour sur dix. Le renvoi pour frais ne compte pas.
 - **Message à la famille** déjà écrit (école, faits, demande polie) : WhatsApp, SMS, ou l'application des parents si la famille y est entrée. La personne relit et envoie elle-même.
 - **Famille contactée** : on note l'appel, le message ou la visite ; l'élève quitte la liste jusqu'à une nouvelle absence ou un nouveau retard. On peut le noter sans internet.
+- **Le système prévient le parent tout seul** (portail parents) : en plus du paiement, du reçu annulé, de l'absence et des résultats, il signale chaque **retard**. À la 3e absence sans motif ou au 3e retard en 30 jours, le message devient plus ferme.
+- **Rappels automatiques des frais** (portail parents), éteints au départ : l'école choisit le jour du premier rappel et le jour du contrôle. Trois soirs par mois au plus : le mois à payer, un rappel, puis la veille du contrôle. Seulement aux parents qui doivent encore ; les congés, les promesses, les plans de paiement et les enfants payés sur salaire sont respectés. Le rappel disparaît dès le paiement.
 - La direction voit les téléphones ; le titulaire voit ses élèves et peut justifier, sans les numéros.
 - **Registre du mois en PDF** : A4 paysage, mêmes chiffres que l'écran, calcul de la moyenne et place pour signer.
 

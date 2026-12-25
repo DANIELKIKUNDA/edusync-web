@@ -17,7 +17,7 @@ def test_the_words_are_simple_and_the_lock_screen_says_nothing_private():
     assert say.payment("Moïse KALENGA", Decimal("45000.00"), "CDF", "R-12").body == "L’école a reçu 45 000 FC pour Moïse KALENGA. Reçu R-12."
     assert say.money(Decimal("12.50"), "USD") == "12,50 USD"
     assert "ce vendredi 1er janvier" in say.absence("Moïse", date(2027, 1, 1)).body
-    assert set(say.ON_LOCK_SCREEN) == {say.PAYMENT, say.CANCELLED, say.ABSENCE, say.RESULTS, say.MESSAGE, say.SUMMONS}
+    assert set(say.ON_LOCK_SCREEN) == {say.PAYMENT, say.CANCELLED, say.ABSENCE, say.RESULTS, say.MESSAGE, say.SUMMONS, say.LATE, say.FEES}
 
 
 def test_an_invitation_is_polite_complete_and_in_the_future():

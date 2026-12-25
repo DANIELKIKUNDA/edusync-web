@@ -10,7 +10,7 @@ export type Amount = {currency: string; amount: string};
 export type Payment = {receipt: string; paid_at: string; amount: string; currency: string; cancelled: boolean; for: string[]};
 export type Fee = {label: string; currency: string; expected: string; settled: string; left: string; due_date: string | null; state: 'PAID' | 'LATE' | 'NOW' | 'LATER'; partial: boolean};
 export type Payments = {late: Amount[]; late_labels: string[]; now: Amount[]; paid: Amount[]; fees: Fee[]; payments: Payment[]};
-export type Letter = {id: string; kind: 'MESSAGE' | 'SUMMONS'; title: string; body: string; sent_at: string; read: boolean; school: string};
+export type Letter = {id: string; kind: 'MESSAGE' | 'SUMMONS' | 'FEES'; title: string; body: string; sent_at: string; read: boolean; school: string};
 export type Column = {code: string; label: string; proclaimed_on: string; status: 'CLASSE' | 'NON_CLASSE'; place: number | null; ranked: number; total: number | null; maximum: number; percent: string;
   courses: {label: string; points: number | null; maximum: number; failed: boolean}[]; failures: string[]; advice: string[]};
 export type Results = {kept_back: {labels: string[]; periods: string[]} | null; columns: Column[]};

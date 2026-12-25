@@ -1193,7 +1193,7 @@ export type ParentClass={id:string;label:string;section_code:string;section_labe
 export type ParentPupil={student_id:string;name:string;guardian_id:string|null;guardian:string|null;phone:string|null;state:'ACTIVE'|'WAITING'|'NONE'|'NO_PHONE'};
 export type ParentOpening={payments:boolean;bulletins:boolean;attendance:boolean;conduct:boolean;bulletin_rule:'FREE'|'PAID_MONTHS'};
 export type ParentPapers={papers:{guardian:string;children:string[]}[];without_phone:{guardian:string;children:string[]}[];pdf:string};
-export type ParentSending={id:string;kind:'MESSAGE'|'SUMMONS';body:string;sent_at:string;parents:number;read:number;sender:string|null;classes:string[];pupils:string[]};
+export type ParentSending={id:string;kind:'MESSAGE'|'SUMMONS'|'FEES';body:string;sent_at:string;parents:number;read:number;sender:string|null;classes:string[];pupils:string[]};
 export type ParentWriting={student_ids:string[];text:string;sending:string;meet_on?:string;meet_at?:string};
 export async function writeToParents(token:string,classId:string,input:ParentWriting):Promise<{sent:number;not_reached:string[]}>{return json(await fetch(`${API}/parents/classes/${classId}/messages`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify(input)}),'Le message n’est pas parti')}
 export async function parentSendings(token:string):Promise<{items:ParentSending[]}>{return json(await fetch(`${API}/parents/messages`,{headers:auth(token)}),'Messages indisponibles')}
@@ -1203,4 +1203,8 @@ export async function parentPupils(token:string,classId:string):Promise<{items:P
 export async function issueParentCodes(token:string,classId:string,students:string[]):Promise<ParentPapers>{return json(await fetch(`${API}/parents/classes/${classId}/codes`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify({student_ids:students})}),'Codes non créés')}
 export async function withdrawParent(token:string,classId:string,guardianId:string):Promise<void>{const r=await fetch(`${API}/parents/classes/${classId}/guardians/${guardianId}/withdraw`,{method:'POST',headers:mutationHeaders(token)});if(!r.ok)throw new Error(await errorDetail(r,'Accès non retiré'))}
 export async function parentOpening(token:string):Promise<ParentOpening&{can_configure:boolean}>{return json(await fetch(`${API}/parents/settings`,{headers:auth(token)}),'Réglages indisponibles')}
+export type ReminderChoice={on:boolean;reminder_day:number;stop_day:number;turns_away:boolean};
+export type ReminderPlan=ReminderChoice&{can_configure:boolean;next:{step:'MONTH'|'SOON'|'EVE';on:string;title:string;body:string}[]};
+export async function parentReminders(token:string,tried?:ReminderChoice):Promise<ReminderPlan>{const q=tried?`?${new URLSearchParams(Object.entries(tried).map(([k,v])=>[k,String(v)]))}`:'';return json(await fetch(`${API}/parents/reminders${q}`,{headers:auth(token)}),'Rappels indisponibles')}
+export async function saveParentReminders(token:string,input:ReminderChoice):Promise<ReminderPlan>{return json(await fetch(`${API}/parents/reminders`,{method:'PUT',headers:mutationHeaders(token),body:JSON.stringify(input)}),'Rappels non enregistrés')}
 export async function saveParentOpening(token:string,input:ParentOpening):Promise<void>{const r=await fetch(`${API}/parents/settings`,{method:'PUT',headers:mutationHeaders(token),body:JSON.stringify(input)});if(!r.ok)throw new Error(await errorDetail(r,'Réglages non enregistrés'))}

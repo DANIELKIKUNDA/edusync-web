@@ -130,7 +130,7 @@ export function toJustify(p: ReportPupil): {from: string; to: string} | null {
 export type How = 'CALL' | 'MESSAGE' | 'MEETING' | 'UNREACHABLE';
 export type FamilyMessage = {letter: string; sms: string; portal?: string};
 export type WatchedPupil = {student_id: string; name: string; class_id: string; class_label: string; signs: {code: string; text: string}[]; to_contact: boolean;
-  contact: {on: string; how: string; note: string; by: string | null; unsent?: boolean} | null; may_contact: boolean; justify: {from: string; to: string} | null;
+  contact: {on: string; how: string; note: string; by: string | null; unsent?: boolean} | null; may_contact: boolean; told_on?: string | null; justify: {from: string; to: string} | null;
   family: {name: string; phone: string; portal: boolean} | null; message: FamilyMessage | null};
 export type WatchList = {today: string; items: WatchedPupil[]};
 export type ContactInput = {class_id: string; student_id: string; how: How; note: string};

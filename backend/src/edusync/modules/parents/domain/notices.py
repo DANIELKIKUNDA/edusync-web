@@ -5,12 +5,13 @@ from dataclasses import dataclass
 from datetime import date, time
 from decimal import Decimal
 
-PAYMENT, CANCELLED, ABSENCE, RESULTS, MESSAGE, SUMMONS = "PAYMENT", "PAYMENT_CANCELLED", "ABSENCE", "RESULTS", "MESSAGE", "SUMMONS"
+PAYMENT, CANCELLED, ABSENCE, LATE, RESULTS, MESSAGE, SUMMONS, FEES = "PAYMENT", "PAYMENT_CANCELLED", "ABSENCE", "LATE", "RESULTS", "MESSAGE", "SUMMONS", "FEES"
+REPEATED = 3                    # in 30 days: the notice then asks the parent to act
 LONGEST = 600
 DAYS = ("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
 MONTHS = ("janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre")
-ON_LOCK_SCREEN = {PAYMENT: "Paiement reçu par l’école", CANCELLED: "Un reçu a été annulé", ABSENCE: "Votre enfant est noté absent", RESULTS: "Résultats disponibles",
-                  MESSAGE: "Message de l’école", SUMMONS: "L’école vous invite"}
+ON_LOCK_SCREEN = {PAYMENT: "Paiement reçu par l’école", CANCELLED: "Un reçu a été annulé", ABSENCE: "Votre enfant est noté absent", LATE: "Votre enfant est arrivé en retard", RESULTS: "Résultats disponibles",
+                  MESSAGE: "Message de l’école", SUMMONS: "L’école vous invite", FEES: "Rappel de l’école"}
 
 
 @dataclass(frozen=True, slots=True)
@@ -36,8 +37,18 @@ def cancelled(child: str, amount: Decimal, currency: str, receipt: str) -> Words
     return Words("Reçu annulé", f"Le reçu {receipt} de {money(amount, currency)} pour {child} a été annulé par l’école. Si vous ne savez pas pourquoi, passez à la caisse.")
 
 
-def absence(child: str, day: date) -> Words:
-    return Words("Absence", f"{child} est noté(e) absent(e) ce {day_text(day)}. Si vous ne le saviez pas, contactez l’école.")
+def absence(child: str, day: date, times: int = 1) -> Words:
+    said = f"{child} est noté(e) absent(e) ce {day_text(day)}, sans motif connu de l’école."
+    if times >= REPEATED:
+        return Words("Absences répétées", f"{said} C’est la {times}e absence sans motif en 30 jours. Merci de passer à l’école pour en parler.")
+    return Words("Absence", f"{said} Si vous ne le saviez pas, contactez l’école.")
+
+
+def late(child: str, day: date, times: int = 1) -> Words:
+    said = f"{child} est arrivé(e) en retard à l’école ce {day_text(day)}."
+    if times >= REPEATED:
+        return Words("Retards répétés", f"{said} C’est le {times}e retard en 30 jours. Merci d’aider l’enfant à partir plus tôt de la maison.")
+    return Words("Retard", said)
 
 
 def results(child: str, period: str) -> Words:

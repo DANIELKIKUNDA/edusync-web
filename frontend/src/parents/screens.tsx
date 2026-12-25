@@ -42,7 +42,7 @@ function Letters({stamp}: {stamp: number}) {
   const done = async (id: string) => { setError(''); try { await act(`/letters/${id}/read`, 'POST'); setItems(l => l.map(x => x.id === id ? {...x, read: true} : x)); } catch (e) { setError(said(e)); } };
   const unread = items.filter(l => !l.read), old = items.filter(l => l.read);
   return <>
-    {unread.map(l => <section key={l.id} className={`pp-card pp-letter ${l.kind === 'SUMMONS' ? 'pp-warn' : ''}`}><h2>{l.title}</h2><small>{l.school} · {day(l.sent_at)}</small><p>{l.body}</p>
+    {unread.map(l => <section key={l.id} className={`pp-card pp-letter ${l.kind !== 'MESSAGE' ? 'pp-warn' : ''}`}><h2>{l.title}</h2><small>{l.school} · {day(l.sent_at)}</small><p>{l.body}</p>
       <button type="button" className="pp-btn" onClick={() => void done(l.id)}>J’ai lu</button></section>)}
     {error && <p className="pp-error" role="alert">{error}</p>}
     {old.length > 0 && <section className="pp-card"><details><summary>Messages déjà lus ({old.length})</summary><ul className="pp-list">{old.map(l => <li key={l.id}><span className="pp-letter"><b>{l.title}</b>
@@ -54,7 +54,7 @@ function Bell({always}: {always?: boolean}) {
   useEffect(() => { if (canRing()) read<BellConfig>('/push').then(r => setCfg(r.data)).catch(() => undefined); }, []);
   if (!cfg || cfg.provider === 'disabled' || (on && !always)) return null;
   const run = async (work: () => Promise<void>, next: boolean) => { setBusy(true); setError(''); try { await work(); setOn(next); } catch (e) { setError(said(e)); } finally { setBusy(false); } };
-  return <section className="pp-card"><h2>{on ? 'Ce téléphone vous avertit' : 'Soyez averti tout de suite'}</h2><p>À chaque paiement reçu par l’école, à chaque absence et à chaque message.</p>
+  return <section className="pp-card"><h2>{on ? 'Ce téléphone vous avertit' : 'Soyez averti tout de suite'}</h2><p>À chaque paiement reçu, à chaque absence ou retard, et avant la date de paiement.</p>
     {on ? <button type="button" className="pp-btn pp-soft" disabled={busy} onClick={() => void run(async () => { await act('/push', 'DELETE'); quiet(); }, false)}>Ne plus m’avertir ici</button>
       : <button type="button" className="pp-btn" disabled={busy} onClick={() => void run(() => ring(cfg, token => act('/push', 'PUT', {token})), true)}>{busy ? 'Un instant…' : 'M’avertir sur ce téléphone'}</button>}
     {error && <p className="pp-error" role="alert">{error}</p>}</section>;

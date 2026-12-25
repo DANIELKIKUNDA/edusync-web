@@ -45,7 +45,7 @@ export function Watch({token}: {token: string}) {
     <div className="pg-chips" role="group" aria-label="Familles">
       <button type="button" aria-pressed={!done} onClick={() => { setDone(false); setShown(PAGE); }}>À contacter ({open.length})</button>
       <button type="button" aria-pressed={done} onClick={() => { setDone(true); setShown(PAGE); }}>Déjà contactées ({closed.length})</button></div>
-    <p className="at-help">EduSync montre ici l’élève absent 2 jours de suite, celui qui a 3 absences non justifiées ou 5 retards en 30 jours, et celui qui manque un jour sur dix. Le renvoi pour frais ne compte pas.</p>
+    <p className="at-help">EduSync montre ici l’élève absent 2 jours de suite, celui qui a 3 absences non justifiées ou 5 retards en 30 jours, et celui qui manque un jour sur dix. Le renvoi pour frais ne compte pas. Les parents qui ont le portail sont déjà prévenus seuls à chaque absence et à chaque retard : cette liste montre les familles à rencontrer en plus.</p>
     {rows.length === 0 && <EmptyState icon="users" title={done ? 'Aucune famille contactée' : 'Aucun élève à suivre'} text={done ? 'Les familles contactées restent ici jusqu’à une nouvelle absence ou un nouveau retard.' : 'La liste se remplit toute seule avec les appels.'}/>}
     <ul className="at-watch">{rows.slice(0, shown).map(p => <Line key={p.student_id} p={p} act={what => setDoing({what, p})}/>)}</ul>
     {rows.length > shown && <Button onClick={() => setShown(n => n + PAGE)}>Voir la suite ({rows.length - shown})</Button>}
@@ -62,6 +62,7 @@ function Line({p, act}: {p: WatchedPupil; act: (what: Doing['what']) => void}) {
   return <li aria-label={p.name}>
     <div><b>{p.name}</b><small>{p.class_label}{p.family?.name ? ` · ${p.family.name}` : ''}</small></div>
     <ul>{p.signs.map(s => <li key={s.code}>{s.text}</li>)}</ul>
+    {p.told_on && <p>Parent déjà prévenu par EduSync {longDay(p.told_on)}</p>}
     {c && <p>{c.how} {longDay(c.on)}{c.by ? `, par ${c.by}` : ''}{c.note ? ` : ${c.note}` : ''}{c.unsent ? ' · gardé sur ce téléphone' : ''}</p>}
     {(p.may_contact || p.justify) && <div className="at-watch-acts">
       {p.may_contact && (phone ? <a className="es-btn" href={`tel:+${phone}`}><NavGlyph g="phone" size={16}/>Appeler</a> : <span>Aucun numéro enregistré</span>)}

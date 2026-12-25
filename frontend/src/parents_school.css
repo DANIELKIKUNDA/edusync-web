@@ -24,3 +24,6 @@
 .ps-said{grid-column:1/-1;margin:0;color:var(--es-ink);font-size:14.5px;white-space:pre-line;overflow-wrap:anywhere}
 @media(max-width:800px){.ps-bar{bottom:calc(76px + env(safe-area-inset-bottom,0px))}}
 .ps-write .ps-bar{position:static;padding:0;border:0;background:none;box-shadow:none}
+.ps-auto{display:grid;gap:6px;padding:14px;border:1px solid var(--es-line);border-radius:14px;background:var(--es-surface)}
+.ps-auto h3,.ps-auto p{margin:0}.ps-auto ol{margin:0;padding:0;list-style:none;display:grid;gap:12px}.ps-auto li b::first-letter{text-transform:uppercase}
+.ps-opening select{width:100%;min-height:44px}
