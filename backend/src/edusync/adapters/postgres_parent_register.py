@@ -7,7 +7,7 @@ from edusync.adapters.postgres_family_read_model import opening_of
 from edusync.modules.parents.ports.school import Guardian
 
 # The first responsible of the family; without one marked, the oldest recorded.
-_FIRST = """LEFT JOIN LATERAL (SELECT g.id,g.full_name,coalesce(nullif(g.phone,''),g.normalized_phone) AS phone FROM family_guardians fg
+FIRST_RESPONSIBLE = """LEFT JOIN LATERAL (SELECT g.id,g.full_name,coalesce(nullif(g.phone,''),g.normalized_phone) AS phone FROM family_guardians fg
               JOIN guardians g ON g.id=fg.guardian_id AND g.school_id=fg.school_id
               WHERE fg.family_id=st.family_id AND fg.school_id=st.school_id AND fg.active ORDER BY fg.is_primary DESC,fg.created_at,g.id LIMIT 1) g ON true"""
 _NAME = "concat_ws(' ',st.last_name,st.middle_name,st.first_name)"
@@ -24,7 +24,7 @@ class PostgresParentRegister:
         return [dict(r) for r in self._run(f"""SELECT c.id::text AS id,c.label,upper(sec.code) AS section_code,sec.label AS section_label,count(st.id) AS pupils,
                  count(st.id) FILTER (WHERE EXISTS(SELECT 1 FROM parent_links l WHERE l.guardian_id=g.id AND l.withdrawn_at IS NULL)) AS entered
             FROM school_classes c JOIN school_sections sec ON sec.id=c.section_id JOIN academic_years y ON y.id=c.academic_year_id AND y.status='ACTIVE'
-            LEFT JOIN enrollments e ON e.class_id=c.id AND e.status='VALIDATED' LEFT JOIN students st ON st.id=e.student_id AND st.status='ACTIVE' {_FIRST}
+            LEFT JOIN enrollments e ON e.class_id=c.id AND e.status='VALIDATED' LEFT JOIN students st ON st.id=e.student_id AND st.status='ACTIVE' {FIRST_RESPONSIBLE}
             WHERE c.school_id=:s GROUP BY c.id,c.label,sec.code,sec.label HAVING count(st.id)>0 ORDER BY sec.code,c.label""").mappings()]
 
     def section_of(self, class_id):
@@ -35,7 +35,7 @@ class PostgresParentRegister:
         return [dict(r) for r in self._run(f"""SELECT st.id::text AS student_id,{_NAME} AS name,g.id::text AS guardian_id,g.full_name AS guardian,g.phone,
                  EXISTS(SELECT 1 FROM parent_links l WHERE l.guardian_id=g.id AND l.withdrawn_at IS NULL) AS linked,
                  EXISTS(SELECT 1 FROM parent_codes k WHERE k.guardian_id=g.id AND k.used_at IS NULL AND k.cancelled_at IS NULL AND k.expires_at>now()) AS waiting
-            FROM enrollments e JOIN students st ON st.id=e.student_id AND st.status='ACTIVE' {_FIRST}
+            FROM enrollments e JOIN students st ON st.id=e.student_id AND st.status='ACTIVE' {FIRST_RESPONSIBLE}
             WHERE e.school_id=:s AND e.class_id=:c AND e.status='VALIDATED' ORDER BY st.last_name,st.middle_name,st.first_name""", c=class_id).mappings()]
 
     def guardians(self, class_id, student_ids):
@@ -44,7 +44,7 @@ class PostgresParentRegister:
                     JOIN family_guardians f ON f.family_id=k.family_id AND f.guardian_id=g.id AND f.active
                     WHERE k.school_id=:s AND k.status='ACTIVE' AND EXISTS(SELECT 1 FROM enrollments e2 JOIN academic_years y ON y.id=e2.academic_year_id AND y.status='ACTIVE'
                                                                           WHERE e2.student_id=k.id AND e2.status='VALIDATED')) AS children
-            FROM enrollments e JOIN students st ON st.id=e.student_id AND st.status='ACTIVE' {_FIRST}
+            FROM enrollments e JOIN students st ON st.id=e.student_id AND st.status='ACTIVE' {FIRST_RESPONSIBLE}
             WHERE e.school_id=:s AND e.class_id=:c AND e.status='VALIDATED' AND st.id=ANY(CAST(:p AS uuid[])) AND g.id IS NOT NULL
             ORDER BY g.id,st.last_name""", c=class_id, p=student_ids).mappings().all()
         return [(Guardian(r["id"], r["full_name"], r["phone"]), list(r["children"] or [])) for r in sorted(rows, key=lambda r: r["last_name"])]

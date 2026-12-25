@@ -125,3 +125,21 @@ export function toJustify(p: ReportPupil): {from: string; to: string} | null {
   const days = [...p.absent_days, ...p.left_early].filter(d => !p.justified[d]).sort();
   return days.length ? {from: days[0], to: days[days.length - 1]} : null;
 }
+
+// ---- « Élèves à suivre » (owner, 2026-12-25)
+export type How = 'CALL' | 'MESSAGE' | 'MEETING' | 'UNREACHABLE';
+export type FamilyMessage = {letter: string; sms: string; portal?: string};
+export type WatchedPupil = {student_id: string; name: string; class_id: string; class_label: string; signs: {code: string; text: string}[]; to_contact: boolean;
+  contact: {on: string; how: string; note: string; by: string | null; unsent?: boolean} | null; may_contact: boolean; justify: {from: string; to: string} | null;
+  family: {name: string; phone: string; portal: boolean} | null; message: FamilyMessage | null};
+export type WatchList = {today: string; items: WatchedPupil[]};
+export type ContactInput = {class_id: string; student_id: string; how: How; note: string};
+export const CONTACTS_PATH = '/api/v1/pedagogy/attendance/contacts';
+export const HOW: [How, string][] = [['CALL', 'Je l’ai appelée'], ['MESSAGE', 'J’ai envoyé un message'], ['MEETING', 'Elle est venue à l’école'], ['UNREACHABLE', 'Personne n’a répondu']];
+const DONE: Record<How, string> = {CALL: 'Appelée', MESSAGE: 'Message envoyé', MEETING: 'Reçue à l’école', UNREACHABLE: 'Injoignable'};
+
+/** A contact noted without network moves the pupil at once. */
+export function watchWithUnsent(data: WatchList, unsent: ContactInput[]): WatchList {
+  return {...data, items: data.items.map(p => { const mine = unsent.filter(x => x.student_id === p.student_id).pop();
+    return mine ? {...p, to_contact: false, contact: {on: data.today, how: DONE[mine.how], note: mine.note, by: null, unsent: true}} : p; })};
+}

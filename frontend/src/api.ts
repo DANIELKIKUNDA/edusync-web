@@ -1,5 +1,5 @@
 import type {AgentFamilies,AgentTask,AnswerInput} from './finance_agent';
-import type {AttendanceReport,CallInput,ClassCall,CorrectionInput,DayCalls,ExcuseInput,MonthRegister,SchoolDaysSettings} from './attendance';
+import type {AttendanceReport,CallInput,ClassCall,ContactInput,CorrectionInput,DayCalls,ExcuseInput,MonthRegister,SchoolDaysSettings,WatchList} from './attendance';
 import type {PrintedSchool} from './offline/student_exports';
 import {namedBlob} from './document_io';
 import {studentImportTemplateCopyPath,contributionRegisterPath,enrollmentRegisterCopyPath,depositsCopyPath,headcountsCopyPath} from './offline/screen_copies';
@@ -1172,6 +1172,9 @@ export async function attendanceDay(token:string,day?:string):Promise<DayCalls>{
 export async function classCall(token:string,classId:string,day?:string):Promise<ClassCall>{return json(await fetch(`${ATT}/class/${classId}${day?`?day=${day}`:''}`,{headers:auth(token)}),'Liste de la classe indisponible')}
 export async function attendanceReport(token:string,since:string,until:string):Promise<AttendanceReport>{return json(await fetch(`${ATT}/report?since=${since}&until=${until}`,{headers:auth(token)}),'Absences indisponibles')}
 export async function attendanceRegister(token:string,classId:string,month:string):Promise<MonthRegister>{return json(await fetch(`${ATT}/register/${classId}?month=${month}`,{headers:auth(token)}),'Registre indisponible')}
+export async function attendanceRegisterPdf(token:string,classId:string,month:string):Promise<Blob>{return fetchProtectedBlob(token,`${ATT}/register/${classId}/pdf?month=${month}`,'Registre impossible à imprimer')}
+export async function attendanceWatch(token:string):Promise<WatchList>{return json(await fetch(`${ATT}/watch`,{headers:auth(token)}),'Élèves à suivre indisponibles')}
+export async function noteFamilyContact(token:string,input:ContactInput,key:string):Promise<{offline_queued?:boolean}>{return json(await fetch(`${ATT}/contacts`,{method:'POST',headers:mutationHeaders(token,{'Idempotency-Key':key}),body:JSON.stringify(input)}),'Contact non enregistré')}
 export async function attendanceSettings(token:string):Promise<SchoolDaysSettings>{return json(await fetch(`${ATT}/settings`,{headers:auth(token)}),'Jours d’école indisponibles')}
 export async function makeCall(token:string,input:CallInput,key:string):Promise<{offline_queued?:boolean}>{return json(await fetch(`${ATT}/calls`,{method:'POST',headers:mutationHeaders(token,{'Idempotency-Key':key}),body:JSON.stringify(input)}),'Appel non enregistré')}
 export async function correctCall(token:string,input:CorrectionInput):Promise<{offline_queued?:boolean}>{return json(await fetch(`${ATT}/corrections`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify(input)}),'Correction non enregistrée')}

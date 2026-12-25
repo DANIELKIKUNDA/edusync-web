@@ -191,6 +191,9 @@ def school_that_calls_the_roll(c) -> dict:
             sql(c, "INSERT INTO enrollments(id,school_id,student_id,academic_year_id,class_id,status,enrolled_on) VALUES(:i,:s,:st,:y,:c,'VALIDATED',CASE WHEN :late THEN CURRENT_DATE-10 ELSE DATE '2026-09-01' END)", i=uuid.uuid4(), s=sid, st=pid, y=yid, c=cls, late=name == "BANGISHA")
             if label == "2e B":
                 before = cls
+            if name == "NGOKOLO":                                          # to follow: absent four days, his mother has a telephone
+                g = sql(c, "INSERT INTO guardians(id,school_id,full_name,phone,normalized_phone) VALUES(gen_random_uuid(),:s,'Maman Ngokolo','+243990000077','+243990000077') RETURNING id", s=sid).scalar_one()
+                sql(c, "INSERT INTO family_guardians(school_id,family_id,guardian_id,role,is_primary) VALUES(:s,:f,:g,'MERE',true)", s=sid, f=fam, g=g)
             if name == "BANMBUYU":                                         # was in another class until 12 days ago
                 sql(c, """INSERT INTO class_assignments(school_id,student_id,enrollment_id,class_id,effective_from,effective_until,reason)
                           SELECT school_id,student_id,id,:b,enrolled_on,CURRENT_DATE-12,'CLASS_CHANGE: Robot' FROM enrollments WHERE student_id=:p""", b=before, p=pid)
@@ -217,7 +220,7 @@ def school_that_calls_the_roll(c) -> dict:
                 if (names[k] == "BANGISHA" and n > 10) or (names[k] == "BANMBUYU" and n > 12) or (names[k] == "AMANI" and n <= 8):
                     continue
                 sql(c, "INSERT INTO attendance_marks(roll_id,school_id,student_id,status) VALUES(:r,:s,:p,:x)", r=roll, s=sid, p=pid,
-                    x="ABSENT" if (n + k) % 9 == 0 else "LATE" if (n + k) % 7 == 0 else "PRESENT")
+                    x="ABSENT" if (n + k) % 9 == 0 or (names[k] == "NGOKOLO" and n < 14) else "LATE" if (n + k) % 7 == 0 else "PRESENT")
     return accounts
 
 

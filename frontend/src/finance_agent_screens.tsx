@@ -2,6 +2,7 @@ import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {toast} from 'sonner';
 import {agentFamilies, agentToday, recordFamilyAnswer} from './api';
 import {CONTACTS_PATH, isoDay, promiseDates, shortDay, withUnsent, type AgentFamilies, type AgentFamily, type AgentList, type AgentTask, type AnswerInput, type Outcome} from './finance_agent';
+import {LetterSheet} from './family_letter_sheet';
 import {hasFinance} from './finance_module';
 import {setFinanceTarget} from './finance_nav';
 import {listOutbox, subscribeOutbox} from './offline/outbox';
@@ -66,7 +67,7 @@ export function FamiliesToContact({token, live, start = 'call'}: {token: string;
     {rows.length === 0 && <p className="ag-empty" role="status">{TABS.find(t => t[0] === tab)![2]}</p>}
     <ul className="ag-list">{rows.slice(0, shown).map(f => <FamilyRow key={f.family_id} f={f} onNote={lists.may_record ? () => setNoting(f) : undefined} onWrite={f.message ? () => setWriting(f) : undefined}/>)}</ul>
     {rows.length > shown && <button type="button" className="es-btn ag-more" onClick={() => setShown(n => n + PAGE)}>Voir la suite ({rows.length - shown})</button>}
-    {writing && <LetterSheet family={writing} onClose={() => setWriting(null)}/>}
+    {writing && <LetterSheet to={writing.contact_name || writing.family_name} phone={writing.contact_phone} message={writing.message!} onClose={() => setWriting(null)}/>}
     {noting && <AnswerSheet token={token} family={noting} onClose={() => setNoting(null)} onDone={() => { setNoting(null); void load(); }}/>}
   </section>;
 }
@@ -84,26 +85,6 @@ function FamilyRow({f, onNote, onWrite}: {f: AgentFamily; onNote?: () => void; o
       {onNote && <button type="button" className="es-btn es-btn-primary" onClick={onNote}>Noter la réponse</button>}
     </div>
   </li>;
-}
-
-/* The letter of the school, already written (owner, 2026-12-23): the person reads it again, changes it if needed, and sends it
-   from his own phone. EduSync sends nothing by itself. */
-function LetterSheet({family, onClose}: {family: AgentFamily; onClose: () => void}) {
-  const [form, setForm] = useState<'letter' | 'sms'>('letter'), [text, setText] = useState({letter: family.message!.letter, sms: family.message!.sms});
-  const phone = internationalDigits(family.contact_phone), body = encodeURIComponent(text[form]);
-  const copy = () => navigator.clipboard.writeText(text[form]).then(() => toast.success('Message copié.')).catch(() => toast.error('Copie impossible : sélectionnez le texte à la main.'));
-  return <Modal title="Message à la famille" subtitle={family.contact_name || family.family_name} onClose={onClose}>
-    <div className="ag-sheet">
-      <div className="ag-dates" role="radiogroup" aria-label="Forme du message">{([['letter', 'WhatsApp'], ['sms', 'SMS court']] as const).map(([k, l]) =>
-        <button key={k} type="button" role="radio" aria-checked={form === k} aria-pressed={form === k} onClick={() => setForm(k)}>{l}</button>)}</div>
-      <label>Relisez avant d’envoyer<textarea className="ag-letter" rows={form === 'letter' ? 14 : 7} value={text[form]} onChange={e => setText(t => ({...t, [form]: e.target.value}))}/></label>
-      {phone ? <a className="es-btn es-btn-primary ag-save" aria-disabled={!text[form].trim()} href={form === 'letter' ? `https://wa.me/${phone}?text=${body}` : `sms:+${phone}?body=${body}`}
-        {...(form === 'letter' ? {target: '_blank', rel: 'noopener'} : {})}>{form === 'letter' ? 'Ouvrir dans WhatsApp' : 'Ouvrir dans les SMS'}</a>
-        : <p className="ag-hint">Aucun numéro enregistré pour cette famille : copiez le message.</p>}
-      <button type="button" className="es-btn" onClick={() => void copy()}>Copier le message</button>
-      <p className="ag-hint">EduSync n’envoie rien seul : c’est vous qui appuyez sur « Envoyer ».</p>
-    </div>
-  </Modal>;
 }
 
 const CHOICES: [Outcome, string][] = [['PROMISE', 'A promis de payer'], ['UNREACHABLE', 'Injoignable'], ['DISPUTE', 'Conteste']];

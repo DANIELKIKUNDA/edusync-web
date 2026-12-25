@@ -197,11 +197,35 @@ def run(A: dict, B: dict) -> None:
           and as_(sub).get(f"{BASE}/day?day={d1}").json()["classes"] == [])
     check("le directeur du primaire fait l’appel du primaire, pas du secondaire", call(chief, pri, d2, [kid]).status_code == 201 and call(chief, sec, back(3), P).status_code == 404)
 
+    print("\n-- élèves à suivre, famille contactée, registre en PDF")
+    delta = str(D.pupil(A, "SECONDAIRE", "DELTA", phone="0991234567")[0])
+    sql("UPDATE enrollments SET enrolled_on=:d WHERE student_id=:p", d=TODAY - timedelta(days=120), p=delta)
+    sql("""INSERT INTO attendance_marks(roll_id,school_id,student_id,status) SELECT id,school_id,:p,'ABSENT' FROM attendance_rolls WHERE class_id=:c""", p=delta, c=sec)
+    line = lambda who: next((i for i in as_(who).get(BASE + "/watch").json()["items"] if i["student_id"] == delta), None)          # noqa: E731
+    w = line(director)
+    check("absent plusieurs jours de suite : à suivre, avec la lettre prête", bool(w) and w["signs"][0]["code"] == "IN_A_ROW" and w["to_contact"] and w["may_contact"] and "DELTA" in w["message"]["letter"] and w["family"]["phone"] == "0991234567", w)
+    t = line(teacher)
+    check("le titulaire voit son élève, sans téléphone ni lettre, et peut justifier", bool(t) and not t["may_contact"] and t["family"] is None and t["message"] is None and t["justify"], t)
+    check("le promoteur lit, sans téléphone", bool(line(boss)) and line(boss)["family"] is None and not line(boss)["may_contact"])
+    check("le directeur du primaire ne le voit pas", line(chief) is None)
+    tell = lambda who, h=None, how="CALL": as_(who).post(BASE + "/contacts", headers=h or key(), json={"class_id": str(sec), "student_id": delta, "how": how, "note": "Sa mère ne savait pas"})          # noqa: E731
+    check("le titulaire et le promoteur ne notent pas un contact (403)", tell(teacher).status_code == 403 and tell(boss).status_code == 403)
+    check("moyen inconnu : refusé ; autre section : introuvable", tell(director, how="PIGEON").status_code == 422 and tell(chief).status_code in (403, 404))
+    k = key()
+    r = tell(director, k), tell(director, k)
+    check("famille contactée : notée une seule fois, même envoyée deux fois", [x.status_code for x in r] == [201, 201] and one("SELECT count(*) FROM attendance_family_contacts WHERE student_id=:p", p=delta)[0] == 1, [x.text[:150] for x in r])
+    w = line(head)
+    check("la famille n’est plus à contacter ; on lit qui, quand et la réponse", not w["to_contact"] and w["contact"]["how"] == "Appelée" and w["contact"]["by"] and w["contact"]["note"] == "Sa mère ne savait pas", w)
+    pdf = as_(teacher).get(f"{BASE}/register/{sec}/pdf?month={d1:%Y-%m}")
+    check("le registre du mois s’imprime", pdf.status_code == 200 and pdf.content[:5] == b"%PDF-", pdf.text[:200])
+    check("le registre d’une autre classe : introuvable", as_(teacher).get(f"{BASE}/register/{pri}/pdf?month={d1:%Y-%m}").status_code == 404)
+
     print("\n-- autre école, base")
     alien = actor_for("DIRECTEUR_ETUDES", B["id"])
     check("une autre école ne voit et ne fait rien ici", as_(alien).get(f"{BASE}/class/{sec}").status_code == 404 and call(alien, sec, d1, P).status_code == 404
           and as_(alien).get(BASE + "/settings").json()["days_off"] == [])
-    rights = {r[0] for r in sql("SELECT privilege_type FROM information_schema.role_table_grants WHERE table_name IN ('attendance_rolls','attendance_corrections') AND grantee='edusync_tenant'")}
+    check("ni élève à suivre, ni contact", as_(alien).get(BASE + "/watch").json()["items"] == [] and tell(alien).status_code == 404)
+    rights = {r[0] for r in sql("SELECT privilege_type FROM information_schema.role_table_grants WHERE table_name IN ('attendance_rolls','attendance_corrections','attendance_family_contacts') AND grantee='edusync_tenant'")}
     check("la base interdit d’effacer un appel ou une correction", rights == {"SELECT", "INSERT"}, rights)
 
 

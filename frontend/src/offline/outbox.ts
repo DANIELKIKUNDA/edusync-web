@@ -110,6 +110,7 @@ const OFFLINE_WRITES: Array<[RegExp, string, string]> = [
   [/^\/api\/v1\/pedagogy\/attendance\/calls$/, 'ATTENDANCE', 'Appel de la classe'],
   [/^\/api\/v1\/pedagogy\/attendance\/corrections$/, 'ATTENDANCE', 'Correction de l’appel'],
   [/^\/api\/v1\/pedagogy\/attendance\/excuses$/, 'ATTENDANCE', 'Absence justifiée'],
+  [/^\/api\/v1\/pedagogy\/attendance\/contacts$/, 'ATTENDANCE', 'Famille contactée'],
   [/^\/api\/v1\/communications\/templates$/, 'MESSAGE', 'Modèle de message'],
   [/^\/api\/v1\/settings\/(?!backups|branding)[a-z-]+(\/[^/]+){0,3}$/, 'SETTINGS', 'Paramétrage'],
 ];

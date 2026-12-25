@@ -7,6 +7,7 @@ from edusync.modules.attendance.domain.roll import Access
 from edusync.modules.attendance.ports.register import ClassRoom
 
 TAKE, READ, CONFIGURE = "pedagogy.attendance.take", "pedagogy.attendance.read", "pedagogy.attendance.configure"
+WRITE = "parents.message.send"          # « Écrire aux parents et les convoquer »: the same people, with or without the parents' application
 Scopes = tuple[tuple[str, str | None], ...]
 
 
@@ -15,6 +16,7 @@ class Member:
     permissions: frozenset[str]
     take_scopes: Scopes
     read_scopes: Scopes
+    write_scopes: Scopes = ()
 
     def access(self, room: ClassRoom) -> Access:
         """A teacher calls only the classes he is titular of or replaces the titular in; a director, the classes he follows."""
@@ -27,6 +29,10 @@ class Member:
         """The direction names who replaces the titular; a teacher does not."""
         a = self.access(room)
         return a.directs or (a.reads and CONFIGURE in self.permissions)
+
+    def may_write(self, room: ClassRoom) -> bool:
+        """Contact the family and see its phone number."""
+        return WRITE in self.permissions and _covers(self.write_scopes, room.section_code)
 
 
 def _covers(scopes: Scopes, section_code: str) -> bool:
