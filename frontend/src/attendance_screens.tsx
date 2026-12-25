@@ -60,7 +60,8 @@ function Calls({token, onDays}: {token: string; onDays?: () => void}) {
   useLive(['pedagogy'], load);
   const unsent = useUnsent(load);
   useBackLayer(!!open, () => setOpen(null));
-  const shown = useMemo(() => data && dayWithUnsent(data, unsent), [data, unsent]);
+  // never the calls of one day under the date of another (day just changed, or a late answer)
+  const shown = useMemo(() => data && data.day === day ? dayWithUnsent(data, unsent) : null, [data, day, unsent]);
   if (open) return <CallSheet token={token} classId={open.id} day={day} moment={open.moment} onClose={() => { setOpen(null); load(); }}/>;
   const s = shown?.summary;
   return <>

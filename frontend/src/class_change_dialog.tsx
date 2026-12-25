@@ -5,6 +5,7 @@ import {ClassSelect} from './class_select';
 import {Modal} from './platform/account';
 import {DateInput} from './platform/date_input';
 import {friendlyError} from './platform/errors';
+import {feesOfChange, feesDone} from './class_change_fees';
 
 /* « Changer de classe » (11/12/2026 — the server could, no screen did; found while reading every backend case). A pupil
    moves to another class of the same year: his marks of the courses the new class also teaches follow him (converted if
@@ -22,7 +23,7 @@ export function ClassChangeDialog({token, student, onClose, onDone}: {token: str
     setBusy(true); setError('');
     try { const r = await changeStudentClass(token, student.id, {class_id: classId, effective_date: date, reason: reason.trim()});
       toast.success(r?.offline_queued ? 'Changement gardé sur l’appareil : il sera fait au retour du réseau.'
-        : 'Classe changée : les cotes des cours de la nouvelle classe suivent l’élève.');
+        : `Classe changée : les cotes des cours de la nouvelle classe suivent l’élève. ${feesDone(r?.fees)}`.trim());
       await onDone(); }
     catch (e) { setError(friendlyError(e)); } finally { setBusy(false); }
   }
@@ -35,6 +36,7 @@ export function ClassChangeDialog({token, student, onClose, onDone}: {token: str
       <label htmlFor="cc-reason">Motif *</label>
       <textarea id="cc-reason" rows={3} maxLength={700} value={reason} onChange={e => setReason(e.target.value)} placeholder="Ex. : changement d’option demandé par les parents"/>
       <p className="es-hint">Les cotes des cours que la nouvelle classe enseigne aussi suivent l’élève ; les autres restent dans l’historique de l’ancienne classe.</p>
+      <p className="es-hint" data-testid="cc-fees">{feesOfChange(date)}</p>
       {error && <div className="es-alert es-alert-bad" role="alert">{error}</div>}
       <div className="es-modal-foot"><button type="button" className="es-btn es-btn-ghost" onClick={onClose}>Annuler</button>
         <button type="button" className="es-btn es-btn-primary" disabled={busy} onClick={() => void go()}>{busy ? 'Changement…' : 'Changer de classe'}</button></div>

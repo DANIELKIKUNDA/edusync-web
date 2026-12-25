@@ -16,6 +16,21 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.30.0] — 2026-12-25
+
+### Ajouté
+- **Changer de classe quand des frais existent déjà** : ce n'est plus bloqué. Les mois passés dans l'ancienne classe gardent
+  son prix ; dès le mois du changement, l'élève paie le prix de la nouvelle classe. Rien n'est recalculé.
+- **Ce qui est payé reste payé** : si la nouvelle classe coûte plus cher, la caisse demande la différence ; si elle coûte
+  moins cher, le trop-payé devient une avance de la famille.
+- **Frais propres à une classe** : ceux de l'ancienne classe, encore à venir et non payés, s'arrêtent ; ceux de la nouvelle
+  classe arrivent. Un frais déjà payé dans une autre monnaie n'est jamais converti.
+- **Barèmes appliqués plus tard** : chaque mois suit la classe où l'élève était ce mois-là.
+- L'écran « Changer de classe » dit, avant de confirmer, à partir de quel mois le prix change.
+
+### Corrigé
+- **Présences** : en changeant de jour, l'écran ne montre plus, même un instant, l'appel d'un autre jour sous la nouvelle date.
+
 ## [1.29.0] — 2026-12-24
 
 ### Ajouté
