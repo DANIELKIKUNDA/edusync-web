@@ -317,13 +317,15 @@ def notices(A: dict, B: dict) -> None:
     W.tell_parents(cfg, engine)
     check("absence : dix minutes pour corriger l’appel, puis l’avis ; le motif connu n’alarme pas", len(told("ABSENCE")) == 1, told("ABSENCE"))
     sql("UPDATE attendance_marks SET status='LATE' WHERE roll_id=:r", r=fresh)
+    sql("UPDATE attendance_rolls SET created_at=now()-interval '11 minutes' WHERE id=:r", r=fresh)
     sql("""INSERT INTO pedagogy_proclamations(school_id,academic_year_id,class_id,column_code,snapshot,classified,non_classified,proclaimed_at)
            VALUES(:s,:y,:c,'P1','{"results":[]}',2,0,now()-interval '11 minutes')""", s=A["id"], y=A["year"], c=sec)
     W.tell_parents(cfg, engine)
     check("proclamation : un avis par enfant, sans les points", len(told("RESULTS")) == 2 and all("sortis" in b for b in told("RESULTS")), told("RESULTS"))
+    check("retard : le parent est averti par le système, une seule fois", len(told("LATE")) == 1 and "en retard" in told("LATE")[0] and len(told("ABSENCE")) == 1, told())
     allowed = lambda q: _refused(engine, sqltext(q))
     check("le service d’envoi ne lit ni cotes, ni téléphones, ni mots de passe", all(allowed(q) for q in ("SELECT value FROM pedagogy_grades", "SELECT phone FROM guardians",
-          "SELECT password_hash FROM parent_accounts", "SELECT snapshot FROM pedagogy_proclamations", "UPDATE finance_payments SET amount=1")))
+          "SELECT password_hash FROM parent_accounts", "SELECT snapshot FROM pedagogy_proclamations", "UPDATE finance_payments SET amount=1", "SELECT note FROM finance_family_contacts", "UPDATE finance_charges SET paid_amount=1", "SELECT reason FROM finance_decisions")))
 
     boss, teacher = actor_for("DIRECTEUR_DISCIPLINE", A["id"]), actor_for("ENSEIGNANT", A["id"])
     url = f"{BASE}/classes/{sec}/messages"
@@ -369,6 +371,76 @@ def notices(A: dict, B: dict) -> None:
     check("déconnecté : ce téléphone se tait", len(rung) == before)
 
 
+def reminders(A: dict, B: dict) -> None:
+    """« C'est le système lui-même qui signale » : the fees, on the evenings the school chose."""
+    print("\n== Portail parents : rappels automatiques des frais")
+    from datetime import datetime
+
+    from edusync.bootstrap.settings import Settings, worker_url
+    from edusync.modules.communications import parents as W
+    from sqlalchemy import create_engine
+    engine, sec = create_engine(worker_url(Settings())), A["classes"]["SECONDAIRE"]
+    sql("UPDATE academic_years SET status='ACTIVE',start_date=current_date-100,end_date=current_date+200 WHERE id IN (:a,:b)", a=A["year"], b=B["year"])
+    module(A["id"]); module(A["id"], "ACADEMIC")
+    admin, boss = actor_for("ADMIN_SYSTEME_ECOLE", A["id"]), actor_for("DIRECTEUR_DISCIPLINE", A["id"])
+    fee, start = uuid.uuid4(), date.today().replace(day=1)
+    before, later = start - timedelta(days=1), (start + timedelta(days=95)).replace(day=1)
+    sql("INSERT INTO fee_types(id,school_id,code,label,periodicity,default_currency,regulatory,enabled) VALUES(:i,:s,'RAPPEL','Minerval','MONTHLY','CDF',false,true)", i=fee, s=A["id"])
+    schedules = {}
+
+    def owes(enrollment, label, due, amount=45000, paid=0):
+        i = uuid.uuid4()
+        if (label, due) not in schedules:
+            schedules[label, due] = uuid.uuid4()
+            sql("""INSERT INTO fee_schedules(id,school_id,academic_year_id,class_id,fee_type_id,period_code,period_label,period_order,due_date,amount,currency)
+                   VALUES(:i,:s,:y,:c,:f,:p,:l,:o,:d,45000,'CDF')""", i=schedules[label, due], s=A["id"], y=A["year"], c=sec, f=fee, p=f"{due.month:02d}", l=label, o=len(schedules), d=due)
+        sql("""INSERT INTO finance_charges(id,school_id,enrollment_id,label,currency,net_amount,paid_amount,periodicity,period_label,period_order,due_date,fee_type_id,schedule_id)
+               VALUES(:i,:s,:e,:l,'CDF',:a,:p,'MONTHLY',:l,1,:d,:f,:sch)""", i=i, s=A["id"], e=enrollment, l=label, a=amount, p=paid, d=due, f=fee, sch=schedules[label, due])
+        return i
+    pupils, phones = {}, {}
+    for name in ("DOIT", "PAYE", "PROMIS", "PLUSTARD"):
+        student, enrollment = D.pupil(A, "SECONDAIRE", name)
+        phones[name] = number(); g = parent(A, student, f"Maman {name}", phones[name])
+        code = as_(admin).post(f"{BASE}/classes/{sec}/codes", json={"student_ids": [str(student)]}).json()["papers"][0]["code"]
+        c = phone_client(); pupils[name] = (student, enrollment, g, c, bearer(enter(c, phones[name], code)))
+    owes(pupils["DOIT"][1], "Mois passé", before); owes(pupils["DOIT"][1], "Plus tard", later)
+    owes(pupils["PAYE"][1], "Mois passé", before, paid=45000)
+    owes(pupils["PROMIS"][1], "Mois passé", before); owes(pupils["PLUSTARD"][1], "Plus tard", later)
+    sql("""INSERT INTO finance_family_contacts(school_id,academic_year_id,family_id,outcome,promised_on,created_by)
+           SELECT :s,:y,family_id,'PROMISE',current_date+190,:u FROM students WHERE id=:p""", s=A["id"], y=A["year"], u=admin.user_id, p=pupils["PROMIS"][0])
+
+    got = as_(admin).get(BASE + "/reminders").json()
+    check("éteint au départ, avec les dates habituelles et les phrases à relire", got["on"] is False and (got["reminder_day"], got["stop_day"]) == (25, 5) and got["next"] and "Moïse KALENGA" in got["next"][0]["body"], got)
+    choice = {"on": True, "reminder_day": 20, "stop_day": 5, "turns_away": True}
+    check("la discipline ne règle pas les rappels", as_(boss).put(BASE + "/reminders", json=choice).status_code == 403)
+    check("jour impossible refusé", as_(admin).put(BASE + "/reminders", json={**choice, "reminder_day": 31}).status_code == 422)
+    tried = as_(admin).get(BASE + "/reminders", params={"stop_day": 8}).json()
+    check("essayer une date ne l’enregistre pas", tried["stop_day"] == 8 and as_(admin).get(BASE + "/reminders").json()["stop_day"] == 5)
+    at = lambda on, hour=17: datetime.fromisoformat(f"{on}T{hour:02d}:30:00")
+    sent = lambda: sorted(r[0] for r in sql("SELECT st.last_name FROM parent_notices n JOIN students st ON st.id=n.student_id WHERE n.school_id=:s AND n.kind='FEES'", s=A["id"]))
+    first = got["next"][0]["on"]
+    check("tant que l’école n’a pas allumé, rien ne part", W.remind_schools(engine, at(first)) == 0 and sent() == [])
+    r = as_(admin).put(BASE + "/reminders", json=choice)
+    check("l’école allume", r.status_code == 200 and r.json()["on"], r.text)
+    eve = next(n["on"] for n in r.json()["next"] if n["step"] == "EVE")
+    check("jamais le matin ni la nuit", W.remind_schools(engine, at(eve, 9)) == W.remind_schools(engine, at(eve, 22)) == 0 and sent() == [])
+    n = W.remind_schools(engine, at(eve)), W.remind_schools(engine, at(eve))
+    check("la veille au soir : celui qui doit, et lui seul ; une seule fois", n == (1, 0) and sent() == ["DOIT"], (n, sent()))
+    c, head = pupils["DOIT"][3:]
+    box = c.get(ME + "/letters", headers=head).json()["items"]
+    check("le parent lit le mois, le montant et quoi faire, sans le mois à venir", len(box) == 1 and all(p in box[0]["body"] for p in ("Mois passé (45 000 FC)", "garder l’enfant à la maison", "régulariser")) and "Plus tard" not in box[0]["body"], box)
+    check("« J’ai lu » marche aussi pour un rappel", c.post(f"{ME}/letters/{box[0]['id']}/read", headers=head).status_code == 204)
+    seen = [m for m in as_(boss).get(BASE + "/messages").json()["items"] if m["kind"] == "FEES"]
+    check("l’école voit le rappel parti et combien ont lu, sans la dette d’une famille", len(seen) == 1 and (seen[0]["parents"], seen[0]["read"], seen[0]["sender"]) == (1, 1, None) and "45" not in seen[0]["body"], seen)
+    cash, pay = uuid.uuid4(), uuid.uuid4()
+    sql("INSERT INTO finance_cash_sessions(id,school_id,membership_id,business_date) VALUES(:i,:s,:m,current_date)", i=cash, s=A["id"], m=admin.membership_id)
+    sql("""INSERT INTO finance_payments(id,school_id,enrollment_id,cash_session_id,actor_user_id,amount,currency,receipt_number,idempotency_key)
+           VALUES(:i,:s,:e,:c,:u,45000,'CDF','R-RAPPEL',:k)""", i=pay, s=A["id"], e=pupils["DOIT"][1], c=cash, u=admin.user_id, k=str(pay))
+    check("dès le paiement, le rappel disparaît du téléphone", c.get(ME + "/letters", headers=head).json()["items"] == [])
+    module(B["id"])
+    check("une autre école garde ses propres choix", as_(actor_for("ADMIN_SYSTEME_ECOLE", B["id"])).get(BASE + "/reminders").json()["on"] is False)
+
+
 def _refused(engine, query) -> bool:
     from sqlalchemy.exc import ProgrammingError
     try:
@@ -380,13 +452,15 @@ def _refused(engine, query) -> bool:
 
 
 if __name__ == "__main__":
-    part = os.environ.get("PARENT_PART", "")          # "account", "file" or "notices" to run one part; nothing = all (CI)
+    part = os.environ.get("PARENT_PART", "")          # "account", "file", "notices" or "reminders" to run one part; nothing = all (CI)
     if part in ("", "account"):
         run(school("PA"), school("PB"))
     if part in ("", "file"):
         file(school("PC"))
     if part in ("", "notices"):
         notices(school("PD"), school("PE"))
+    if part in ("", "reminders"):
+        reminders(school("PF"), school("PG"))
     bad = [n for s, n in H.RESULTS if s == "FAIL"]
     print(f"\n{len(H.RESULTS) - len(bad)}/{len(H.RESULTS)} contrôles réussis")
     sys.exit(1 if bad else 0)

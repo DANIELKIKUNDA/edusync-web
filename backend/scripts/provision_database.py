@@ -292,6 +292,8 @@ def main() -> None:
             # 2026-12-25: portail parents, étape 1 — the parents' own accounts, the codes the school hands over.
             ("0153_parent_portal", "0153_parent_portal.sql"),
             ("0154_parent_notices", "0154_parent_notices.sql"),
+            ("0155_attendance_family_contacts", "0155_attendance_family_contacts.sql"),
+            ("0156_parent_reminders", "0156_parent_reminders.sql"),
         ]
         # CI only (rbac-contract job): stop after a given migration to snapshot the state BEFORE a later one.
         until = os.environ.get("EDUSYNC_MIGRATE_UNTIL", "").strip()

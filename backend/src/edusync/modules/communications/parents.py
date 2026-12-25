@@ -6,7 +6,10 @@ import logging
 from contextlib import contextmanager
 
 from edusync.adapters.postgres_parent_notices import PostgresNoticeWork
+from edusync.adapters.postgres_parent_reminders import PostgresReminderWork
 from edusync.modules.parents.application.notices import collect, deliver_one
+from edusync.modules.parents.application.reminders import remind
+from edusync.shared.infrastructure.school_time import school_now
 from edusync.shared.messaging import ports
 from edusync.shared.messaging.factory import build_push_provider
 from edusync.shared.messaging.sealing import PUSH_TOKEN, cipher
@@ -32,9 +35,24 @@ class _EachStepApart:
         return step
 
 
+def remind_schools(engine, now=None) -> int:
+    """One school, one transaction: a school that fails never silences the others."""
+    now, told = now or school_now(), 0
+    with engine.begin() as conn:
+        waiting = PostgresReminderWork(conn).waiting(now)
+    for school_id in waiting:
+        try:
+            with engine.begin() as conn:
+                told += remind(PostgresReminderWork(conn), school_id, now)
+        except Exception as e:  # noqa: BLE001 — tried again at the next turn
+            log.warning("parent reminders failed school=%s error=%s", school_id, type(e).__name__)
+    return told
+
+
 def tell_parents(cfg, engine) -> int:
     with engine.begin() as conn:
         collect(PostgresNoticeWork(conn))
+    remind_schools(engine)
     provider = build_push_provider(cfg)
     if provider is None:          # not configured here: the notices wait, the application still shows the news
         return 0

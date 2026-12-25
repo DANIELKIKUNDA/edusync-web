@@ -1,8 +1,11 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {toast} from 'sonner';
-import {addDayOff, addLegalHolidays, attendanceCallers, attendanceDay, attendanceRegister, attendanceReport, attendanceSettings, classCall, correctCall, entrustCalls, justifyAbsence, makeCall, saveSchoolDays, takeCallsBack, withdrawDayOff, withdrawExcuse} from './api';
+import {addDayOff, addLegalHolidays, attendanceCallers, attendanceDay, attendanceRegister, attendanceRegisterPdf, attendanceReport, attendanceSettings, classCall, correctCall, entrustCalls, justifyAbsence, makeCall, saveSchoolDays, takeCallsBack, withdrawDayOff, withdrawExcuse} from './api';
 import {MOMENT_LABEL, REASONS, dayWithUnsent, expected, findPupils, forToday, his, howComputed, isoDay, longDay, many, monthName, percent, sheetWithUnsent, shift, shiftMonth, shortDay, toCallFirst, toJustify, unsentOf, weekOf, whatHappened,
   type AttendanceReport, type ClassCall, type DayCalls, type DayClass, type ExcuseReason, type Mark, type Moment, type MonthRegister, type Numbered, type SchoolDaysSettings, type Unsent} from './attendance';
+import {JustifyForm} from './attendance_justify';
+import {Watch} from './attendance_watch';
+import {previewPdf} from './document_io';
 import {listOutbox, subscribeOutbox} from './offline/outbox';
 import {Modal} from './platform/account';
 import {friendlyError} from './platform/errors';
@@ -30,13 +33,14 @@ function useUnsent(sent: () => void): Unsent {
 const Failed = ({text, retry}: {text: string; retry: () => void}) => <div className="sc-error" role="alert"><NavGlyph g="alert" size={18}/>
   <div><b>Présences indisponibles</b><small>{text}</small></div><Button onClick={retry}>Réessayer</Button></div>;
 
-type View = 'call' | 'report' | 'register' | 'days';
+type View = 'call' | 'watch' | 'report' | 'register' | 'days';
 export function AttendanceArea({token, follows, configures}: {token: string; follows: boolean; configures: boolean}) {
   const [view, setView] = useState<View>('call');
-  const views: [View, string][] = [['call', 'Appel'], ['report', follows ? 'Absents et retards' : 'Ma semaine'], ['register', 'Registre du mois'], ...(configures ? [['days', 'Jours d’école'] as [View, string]] : [])];
+  const views: [View, string][] = [['call', 'Appel'], ['watch', 'Élèves à suivre'], ['report', follows ? 'Absents et retards' : 'Ma semaine'], ['register', 'Registre du mois'], ...(configures ? [['days', 'Jours d’école'] as [View, string]] : [])];
   return <div className="at">
     <div className="pg-chips at-views" role="group" aria-label="Présences">{views.map(([k, l]) => <button key={k} type="button" aria-pressed={view === k} onClick={() => setView(k)}>{l}</button>)}</div>
     {view === 'call' && <Calls token={token} onDays={configures ? () => setView('days') : undefined}/>}
+    {view === 'watch' && <Watch token={token}/>}
     {view === 'report' && <Report token={token}/>}
     {view === 'register' && <Register token={token}/>}
     {view === 'days' && <SchoolDays token={token}/>}
@@ -227,17 +231,6 @@ function FixSheet({pupil, moment, day, excuse, onClose, onFix, onJustify, onUnju
 }
 
 /** Why he is absent: one touch for the reason, the days are already filled. */
-function JustifyForm({from, to, onSave}: {from: string; to: string; onSave: (r: ExcuseReason, note: string, until: string) => void}) {
-  const [reason, setReason] = useState<ExcuseReason | ''>(''), [note, setNote] = useState(''), [until, setUntil] = useState(to);
-  return <form className="at-fix" noValidate onSubmit={e => { e.preventDefault(); if (reason) onSave(reason, note.trim(), until || to); }}>
-    <h4>Justifier l’absence</h4>
-    <div className="at-choices" role="radiogroup" aria-label="Motif de l’absence">{REASONS.map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={reason === k} onClick={() => setReason(k)}>{l}</button>)}</div>
-    {reason && <><label>{reason === 'OTHER' ? 'Quel motif ?' : 'Précision (facultatif)'}<input value={note} maxLength={200} onChange={e => setNote(e.target.value)} placeholder="Ex. : billet du médecin"/></label>
-      <label>Absent jusqu’au<input type="date" min={from} value={until} onChange={e => setUntil(e.target.value)}/></label>
-      <Button type="submit" variant="primary" disabled={reason === 'OTHER' && note.trim().length < 3}>Justifier l’absence</Button></>}
-  </form>;
-}
-
 // ------------------------------------------------------------------------------------------------ absent and late pupils
 function Report({token}: {token: string}) {
   const [span, setSpan] = useState<'day' | 'week'>('day'), [day, setDay] = useState(today()), [only, setOnly] = useState<'all' | 'absent' | 'late' | 'why'>('all');
@@ -285,12 +278,16 @@ function Report({token}: {token: string}) {
 // ------------------------------------------------------------------------------------------------ the register of a month
 function Register({token}: {token: string}) {
   const [classes, setClasses] = useState<DayClass[] | null>(null), [classId, setClassId] = useState(''), [month, setMonth] = useState(today().slice(0, 7));
-  const [data, setData] = useState<MonthRegister | null>(null), [error, setError] = useState('');
+  const [data, setData] = useState<MonthRegister | null>(null), [error, setError] = useState(''), [printing, setPrinting] = useState(false);
   useEffect(() => { attendanceDay(token).then(d => { setClasses(d.classes); setClassId(d.classes[0]?.class_id ?? ''); }).catch(e => setError(friendlyError(e))); }, [token]);
   const load = useCallback(() => { if (classId) attendanceRegister(token, classId, month).then(d => { setData(d); setError(''); }).catch(e => setError(friendlyError(e))); }, [token, classId, month]);
   useEffect(() => { setData(null); load(); }, [load]);
   if (classes && !classes.length) return <EmptyState icon="users" title="Aucune classe pour vous" text="Le registre s’ouvre pour le titulaire de la classe et pour la direction."/>;
   const f = data?.figures;
+  async function print() {
+    setPrinting(true);
+    try { previewPdf(await attendanceRegisterPdf(token, classId, month), `Registre d’appel ${data!.class.label} ${monthName(month)}`); } catch (e) { toast.error(friendlyError(e)); } finally { setPrinting(false); }
+  }
   /** Where his marks stop: from the day he left, the line only says why. */
   const stops = (p: MonthRegister['pupils'][number]) => p.left ? data!.columns.filter(c => c.day < p.left!.day).length : data!.columns.length;
   return <>
@@ -304,6 +301,7 @@ function Register({token}: {token: string}) {
       {f.rolls > 0 && <p className="at-help at-how"><b>Calcul du mois.</b> {howComputed(f, data.twice)}
         {data.before_arrival > 0 && `. Absences comptées avant l’arrivée des nouveaux élèves : ${data.before_arrival}`}
         {data.not_counted > 0 && `. ${many(data.not_counted, 'élève parti', 'élèves partis')} ce mois, pas ${data.not_counted > 1 ? 'comptés' : 'compté'}`}.</p>}
+      {data.columns.length > 0 && <Button icon="print" disabled={printing} onClick={() => void print()}>{printing ? 'Préparation…' : 'Imprimer le registre (PDF)'}</Button>}
       {data.missing_calls > 0 && <p className="at-help" role="status">{many(data.missing_calls, 'appel')} pas {data.missing_calls > 1 ? 'faits' : 'fait'} ce mois : la moyenne compte seulement les jours où l’appel est fait.</p>}
       {data.columns.length === 0 ? <EmptyState icon="calendar" title="Aucun appel ce mois" text="Le registre se remplit tout seul avec les appels."/> : <>
         <div className="at-table" tabIndex={0} role="region" aria-label={`Registre de ${data.class.label}, défilement horizontal`}><table data-keep-table>

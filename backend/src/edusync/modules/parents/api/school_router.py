@@ -5,13 +5,14 @@ GET  /parents/classes/{id}                     its pupils: parent, phone, access
 POST /parents/classes/{id}/codes               new codes → the papers to print (the codes are shown this once, never kept)
 POST /parents/classes/{id}/guardians/{g}/withdraw   the parent no longer enters
 GET|PUT /parents/settings                      what the parents see
+GET|PUT /parents/reminders                     the fees reminders EduSync sends by itself, and when (GET with choices = a preview)
 POST /parents/classes/{id}/messages            write to the parents of a class, or invite them
 GET  /parents/messages                         what was sent, and how many read it
 """
 from __future__ import annotations
 
 import base64
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import date, datetime, time, timezone
 from uuid import UUID
 
@@ -21,14 +22,17 @@ from pydantic import BaseModel, Field
 from edusync.adapters.postgres_checkout_tender import PostgresAuditTrail
 from edusync.adapters.postgres_parent_notices import PostgresSchoolMail
 from edusync.adapters.postgres_parent_register import PostgresParentRegister
+from edusync.adapters.postgres_parent_reminders import PostgresReminderChoices
 from edusync.bootstrap.dependencies import get_services
 from edusync.bootstrap.services import AppServices
 from edusync.modules.documents.application.letterhead import load_school_identity
 from edusync.modules.parents.api.session import ParentSecrets
 from edusync.modules.parents.application.code_papers import papers_pdf
 from edusync.modules.parents.application.mail import SEND, MailHandler, Write
+from edusync.modules.parents.application.reminders import choose, plan
 from edusync.modules.parents.application.school import CONFIGURE, MANAGE, AccessHandler, AccessQueries, HandOver
 from edusync.modules.parents.domain.opening import Opening
+from edusync.modules.parents.domain.reminders import Rhythm
 from edusync.modules.school_modules.api.guard import require_parents
 from edusync.shared.application.context import ActorContext
 from edusync.shared.infrastructure.school_time import school_now
@@ -54,6 +58,13 @@ class SettingsInput(BaseModel):
     attendance: bool
     conduct: bool
     bulletin_rule: str = Field(max_length=12)
+
+
+class RemindersInput(BaseModel):
+    on: bool
+    reminder_day: int
+    stop_day: int
+    turns_away: bool
 
 
 def _need(actor: ActorContext, *rights: str) -> None:
@@ -140,3 +151,23 @@ def settings(actor: ActorContext = Depends(require_parents), services: AppServic
 def save_settings(body: SettingsInput, actor: ActorContext = Depends(require_parents), services: AppServices = Depends(get_services)):
     _need(actor, CONFIGURE)
     _work(services, actor, lambda conn, r: _handler(services, actor, conn, r).open(str(actor.school_id), Opening(**body.model_dump())))
+
+
+@router.get("/reminders")
+def reminders(on: bool | None = None, reminder_day: int | None = None, stop_day: int | None = None, turns_away: bool | None = None,
+              actor: ActorContext = Depends(require_parents), services: AppServices = Depends(get_services)):
+    _need(actor, CONFIGURE, MANAGE)
+    tried = {k: v for k, v in (("on", on), ("reminder_day", reminder_day), ("stop_day", stop_day), ("turns_away", turns_away)) if v is not None}
+
+    def read(conn, _):
+        choices = PostgresReminderChoices(conn, actor.school_id, actor.user_id)
+        return plan(replace(choices.rhythm(), **tried), choices, school_now().date())
+    return {**_work(services, actor, read), "can_configure": CONFIGURE in actor.permissions}
+
+
+@router.put("/reminders")
+def save_reminders(body: RemindersInput, actor: ActorContext = Depends(require_parents), services: AppServices = Depends(get_services)):
+    _need(actor, CONFIGURE)
+    out = _work(services, actor, lambda conn, r: choose(Rhythm(**body.model_dump()), PostgresReminderChoices(conn, actor.school_id, actor.user_id),
+                                                        PostgresAuditTrail(conn, actor), str(actor.school_id), school_now().date()))
+    return {**out, "can_configure": True}

@@ -1,5 +1,5 @@
 import type {AgentFamilies,AgentTask,AnswerInput} from './finance_agent';
-import type {AttendanceReport,CallInput,ClassCall,CorrectionInput,DayCalls,ExcuseInput,MonthRegister,SchoolDaysSettings} from './attendance';
+import type {AttendanceReport,CallInput,ClassCall,ContactInput,CorrectionInput,DayCalls,ExcuseInput,MonthRegister,SchoolDaysSettings,WatchList} from './attendance';
 import type {PrintedSchool} from './offline/student_exports';
 import {namedBlob} from './document_io';
 import {studentImportTemplateCopyPath,contributionRegisterPath,enrollmentRegisterCopyPath,depositsCopyPath,headcountsCopyPath} from './offline/screen_copies';
@@ -1172,6 +1172,9 @@ export async function attendanceDay(token:string,day?:string):Promise<DayCalls>{
 export async function classCall(token:string,classId:string,day?:string):Promise<ClassCall>{return json(await fetch(`${ATT}/class/${classId}${day?`?day=${day}`:''}`,{headers:auth(token)}),'Liste de la classe indisponible')}
 export async function attendanceReport(token:string,since:string,until:string):Promise<AttendanceReport>{return json(await fetch(`${ATT}/report?since=${since}&until=${until}`,{headers:auth(token)}),'Absences indisponibles')}
 export async function attendanceRegister(token:string,classId:string,month:string):Promise<MonthRegister>{return json(await fetch(`${ATT}/register/${classId}?month=${month}`,{headers:auth(token)}),'Registre indisponible')}
+export async function attendanceRegisterPdf(token:string,classId:string,month:string):Promise<Blob>{return fetchProtectedBlob(token,`${ATT}/register/${classId}/pdf?month=${month}`,'Registre impossible à imprimer')}
+export async function attendanceWatch(token:string):Promise<WatchList>{return json(await fetch(`${ATT}/watch`,{headers:auth(token)}),'Élèves à suivre indisponibles')}
+export async function noteFamilyContact(token:string,input:ContactInput,key:string):Promise<{offline_queued?:boolean}>{return json(await fetch(`${ATT}/contacts`,{method:'POST',headers:mutationHeaders(token,{'Idempotency-Key':key}),body:JSON.stringify(input)}),'Contact non enregistré')}
 export async function attendanceSettings(token:string):Promise<SchoolDaysSettings>{return json(await fetch(`${ATT}/settings`,{headers:auth(token)}),'Jours d’école indisponibles')}
 export async function makeCall(token:string,input:CallInput,key:string):Promise<{offline_queued?:boolean}>{return json(await fetch(`${ATT}/calls`,{method:'POST',headers:mutationHeaders(token,{'Idempotency-Key':key}),body:JSON.stringify(input)}),'Appel non enregistré')}
 export async function correctCall(token:string,input:CorrectionInput):Promise<{offline_queued?:boolean}>{return json(await fetch(`${ATT}/corrections`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify(input)}),'Correction non enregistrée')}
@@ -1190,7 +1193,7 @@ export type ParentClass={id:string;label:string;section_code:string;section_labe
 export type ParentPupil={student_id:string;name:string;guardian_id:string|null;guardian:string|null;phone:string|null;state:'ACTIVE'|'WAITING'|'NONE'|'NO_PHONE'};
 export type ParentOpening={payments:boolean;bulletins:boolean;attendance:boolean;conduct:boolean;bulletin_rule:'FREE'|'PAID_MONTHS'};
 export type ParentPapers={papers:{guardian:string;children:string[]}[];without_phone:{guardian:string;children:string[]}[];pdf:string};
-export type ParentSending={id:string;kind:'MESSAGE'|'SUMMONS';body:string;sent_at:string;parents:number;read:number;sender:string|null;classes:string[];pupils:string[]};
+export type ParentSending={id:string;kind:'MESSAGE'|'SUMMONS'|'FEES';body:string;sent_at:string;parents:number;read:number;sender:string|null;classes:string[];pupils:string[]};
 export type ParentWriting={student_ids:string[];text:string;sending:string;meet_on?:string;meet_at?:string};
 export async function writeToParents(token:string,classId:string,input:ParentWriting):Promise<{sent:number;not_reached:string[]}>{return json(await fetch(`${API}/parents/classes/${classId}/messages`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify(input)}),'Le message n’est pas parti')}
 export async function parentSendings(token:string):Promise<{items:ParentSending[]}>{return json(await fetch(`${API}/parents/messages`,{headers:auth(token)}),'Messages indisponibles')}
@@ -1200,4 +1203,8 @@ export async function parentPupils(token:string,classId:string):Promise<{items:P
 export async function issueParentCodes(token:string,classId:string,students:string[]):Promise<ParentPapers>{return json(await fetch(`${API}/parents/classes/${classId}/codes`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify({student_ids:students})}),'Codes non créés')}
 export async function withdrawParent(token:string,classId:string,guardianId:string):Promise<void>{const r=await fetch(`${API}/parents/classes/${classId}/guardians/${guardianId}/withdraw`,{method:'POST',headers:mutationHeaders(token)});if(!r.ok)throw new Error(await errorDetail(r,'Accès non retiré'))}
 export async function parentOpening(token:string):Promise<ParentOpening&{can_configure:boolean}>{return json(await fetch(`${API}/parents/settings`,{headers:auth(token)}),'Réglages indisponibles')}
+export type ReminderChoice={on:boolean;reminder_day:number;stop_day:number;turns_away:boolean};
+export type ReminderPlan=ReminderChoice&{can_configure:boolean;next:{step:'MONTH'|'SOON'|'EVE';on:string;title:string;body:string}[]};
+export async function parentReminders(token:string,tried?:ReminderChoice):Promise<ReminderPlan>{const q=tried?`?${new URLSearchParams(Object.entries(tried).map(([k,v])=>[k,String(v)]))}`:'';return json(await fetch(`${API}/parents/reminders${q}`,{headers:auth(token)}),'Rappels indisponibles')}
+export async function saveParentReminders(token:string,input:ReminderChoice):Promise<ReminderPlan>{return json(await fetch(`${API}/parents/reminders`,{method:'PUT',headers:mutationHeaders(token),body:JSON.stringify(input)}),'Rappels non enregistrés')}
 export async function saveParentOpening(token:string,input:ParentOpening):Promise<void>{const r=await fetch(`${API}/parents/settings`,{method:'PUT',headers:mutationHeaders(token),body:JSON.stringify(input)});if(!r.ok)throw new Error(await errorDetail(r,'Réglages non enregistrés'))}

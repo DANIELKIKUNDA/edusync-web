@@ -149,6 +149,38 @@ test('présences — jours d\'école, appel avec et sans internet, correction, a
     if (dayOfMonth > 14) await expect(office.locator('.at-table')).toContainText(/BANMBUYU ROBOT Alice\s*autre classe jusqu’au/);
     await phoneQuality(office, 'Registre du mois'); await shot(office, '9-registre');
   });
+  await test.step('le registre du mois s\'imprime', async () => {
+    await office.getByRole('button', {name: 'Imprimer le registre (PDF)'}).click();
+    const paper = office.getByRole('dialog', {name: /Registre d’appel 4e CG/});
+    await expect(paper.getByLabel(/^Page 1 sur/)).toBeVisible({timeout: 60_000});
+    await office.waitForTimeout(800); await office.screenshot({path: join(process.env.ROBOT_OUT || 'robot-bulletins', 'presences-14-registre-pdf.png')});
+    await paper.getByRole('button', {name: 'Retour'}).click(); await expect(paper).toBeHidden();
+  });
+  await test.step('élèves à suivre : la direction lit pourquoi, relit la lettre, note la famille contactée', async () => {
+    await view(office, 'Élèves à suivre');
+    const pupil = office.getByRole('listitem', {name: 'NGOKOLO ROBOT Alice'});
+    await expect(pupil).toContainText(/absences non justifiées depuis/, {timeout: 30_000}); await expect(pupil).toContainText('4e CG · Maman Ngokolo');
+    await expect(pupil.getByRole('link', {name: 'Appeler'})).toHaveAttribute('href', 'tel:+243990000077');
+    await phoneQuality(office, 'Élèves à suivre'); await shot(office, '15-a-suivre');
+    await pupil.getByRole('button', {name: 'Écrire'}).click();
+    const letter = office.getByRole('dialog', {name: 'Message à la famille'});
+    await expect(letter.getByLabel('Relisez avant d’envoyer')).toHaveValue(/^ÉCOLE ROBOT DES PRÉSENCES[\s\S]*Absences de votre enfant[\s\S]*Maman Ngokolo[\s\S]*NGOKOLO ROBOT Alice \(4e CG\)/);
+    await expect(letter.getByRole('link', {name: 'Ouvrir dans WhatsApp'})).toHaveAttribute('href', /wa\.me\/243990000077/);
+    await office.waitForTimeout(400); await office.screenshot({path: join(process.env.ROBOT_OUT || 'robot-bulletins', 'presences-16-lettre.png')});
+    await letter.getByRole('button', {name: /Fermer/}).first().click();
+    await pupil.getByRole('button', {name: 'Famille contactée'}).click();
+    const sheet = office.getByRole('dialog', {name: 'Famille contactée'});
+    await sheet.getByRole('radio', {name: 'Elle est venue à l’école'}).click(); await sheet.getByLabel(/Ce que la famille a dit/).fill('Elle ne savait pas');
+    await office.waitForTimeout(400); await office.screenshot({path: join(process.env.ROBOT_OUT || 'robot-bulletins', 'presences-17-contactee.png')});
+    await sheet.getByRole('button', {name: 'Enregistrer'}).click();
+    await expect(pupil).toHaveCount(0, {timeout: 30_000});
+    await office.getByRole('button', {name: /Déjà contactées \(1\)/}).click();
+    await expect(pupil).toContainText(/Reçue à l’école .* : Elle ne savait pas/); await shot(office, '18-deja');
+    await view(page, 'Élèves à suivre');                                                         // the titular reads and justifies, without any telephone
+    const his = page.getByRole('listitem', {name: 'NGOKOLO ROBOT Alice'});
+    await page.getByRole('button', {name: /Déjà contactées/}).click(); await expect(his).toBeVisible({timeout: 30_000});
+    await expect(his.getByRole('link', {name: 'Appeler'})).toHaveCount(0); await expect(his.getByRole('button', {name: 'Justifier'})).toBeVisible();
+  });
   await test.step('la conduite suit l\'appel : le retard retire ses points tout seul, l\'écran dit d\'où il vient', async () => {
     const c = new ConductPage(page); await c.open('4e CG');
     const late = c.row('LUKUSA').first();

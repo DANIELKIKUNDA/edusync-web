@@ -97,6 +97,19 @@ test('portail parents — codes imprimés, entrée, deux enfants, paiements, ré
     await expect(mum.locator('main')).toContainText('Novembre'); await expect(mum.locator('main')).not.toContainText('échec');
     await shot(mum, '9-retenus');
   });
+  await test.step('l’école allume les rappels automatiques des frais, après avoir lu les phrases', async () => {
+    await desk.getByRole('button', {name: 'Rappels', exact: true}).click();
+    await expect(desk.locator('.ps-opening')).toContainText('sans que personne n’écrive');
+    await desk.getByRole('checkbox', {name: /Rappeler les frais non payés/}).check();
+    await desk.getByLabel(/Contrôle, le mois suivant/).selectOption('8');
+    await expect(desk.locator('.ps-auto ol > li').first()).toContainText('Moïse KALENGA', {timeout: 30_000});
+    await expect(desk.locator('.ps-auto ol')).toContainText('garder l’enfant à la maison');
+    await phoneQuality(desk, 'Rappels automatiques'); await shot(desk, '15-rappels');
+    await desk.getByRole('button', {name: 'Enregistrer'}).click();
+    await expect(desk.getByRole('button', {name: 'Enregistrer'})).toBeDisabled({timeout: 30_000});
+    await desk.reload(); await openPortal(desk); await desk.getByRole('button', {name: 'Rappels', exact: true}).click();
+    await expect(desk.getByRole('checkbox', {name: /Rappeler les frais non payés/})).toBeChecked({timeout: 30_000}); await expect(desk.getByLabel(/Contrôle, le mois suivant/)).toHaveValue('8');
+  });
   await test.step('sans internet : la page se rouvre avec les dernières informations', async () => {
     await menu(mum, 'Paiements'); await expect(mum.locator('.pp-sum')).toContainText('En retard');
     await mum.waitForFunction(async () => (await navigator.serviceWorker.getRegistration('/parents'))?.active?.state === 'activated' && (await caches.keys()).some(k => k.startsWith('parents-')));
