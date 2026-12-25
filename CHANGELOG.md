@@ -16,6 +16,15 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.32.0] — 2026-12-25
+
+### Ajouté
+- **Téléphone : la barre du bas suit le travail de chaque jour**, plus les modules. Titulaire : Appel, Cotes, Conduite. Enseignant
+  sans classe à lui : Cotes, Conduite. Directeur de discipline : Appel, Conduite. Directeur des études : Appel, Cotes, Conduite.
+  Le remplaçant voit « Appel » pendant son remplacement. Le reste est dans le menu, tâche par tâche, avec les modules.
+- **« En ordre »** : si l'école autorise une personne à voir qui a payé (Paramètres › Qui voit quoi), le bouton arrive seul dans
+  sa barre. Il ouvre un écran avec les élèves pas en ordre d'abord, et seulement ce que l'école a ouvert.
+
 ## [1.31.0] — 2026-12-25
 
 ### Ajouté

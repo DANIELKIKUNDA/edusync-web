@@ -148,6 +148,12 @@ class PostgresAccessAdminDesk:
     def rename_user(self, params):
         return self.connection.execute(text("UPDATE users SET full_name=:n WHERE id=:u"), params)
 
+    def calls_a_class(self, params) -> bool:
+        """Titular of a class, or replacing a titular today: the call is his work of the day."""
+        return bool(self.connection.execute(text("""SELECT EXISTS(SELECT 1 FROM pedagogy_class_titulars WHERE school_id=:s AND membership_id=:m)
+            OR EXISTS(SELECT 1 FROM attendance_covers WHERE school_id=:s AND membership_id=:m AND removed_at IS NULL
+                        AND CURRENT_DATE BETWEEN starts_on AND ends_on)"""), params).scalar())
+
     def member_civility(self, params):
         return self.connection.execute(text("SELECT civility FROM school_memberships WHERE id=:m AND school_id=:s"), params).scalar()
 

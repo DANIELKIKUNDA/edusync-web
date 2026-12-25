@@ -1,7 +1,9 @@
 // « Qui voit quoi dans mon école » (propriétaire, 12/12/2026) — joué en DERNIER (il change les droits du préfet).
 // La personne qui gère les accès choisit « Collaboratif » ; le titulaire voit alors qui est en ordre dans ses classes,
 // sans aucun montant ; le préfet ne voit plus la finance mais suit qui est en ordre dans sa section.
+import {join} from 'node:path';
 import {test, expect, school, phoneQuality} from './fixtures';
+import {bar, expectBar} from './pages/bar';
 
 test('qui voit quoi — « Collaboratif » : le titulaire voit qui est en ordre, le préfet ne voit plus l\'argent', async ({phone}) => {
   const admin = await phone('admin', 'qui-voit-quoi-admin');
@@ -37,14 +39,37 @@ test('qui voit quoi — « Collaboratif » : le titulaire voit qui est en ordre,
     await expect(sheet.getByText(school.deliberation.owes_fees)).toBeVisible();
   });
 
+  await test.step('l\'école l\'autorise : « En ordre » est dans la barre du bas ; il ouvre sa classe, les pas en ordre d\'abord', async () => {
+    await titular.getByRole('dialog').getByRole('button', {name: /Fermer/}).first().click();
+    await expectBar(titular, ['Accueil', 'Appel', 'Cotes', 'En ordre', 'Moi']);
+    await bar(titular).getByRole('button', {name: 'En ordre'}).click();
+    await titular.getByLabel('Classe', {exact: true}).selectOption({label: school.deliberation.class});
+    const show = titular.getByRole('group', {name: 'Qui montrer'});
+    await expect(show.getByRole('button', {name: /^Pas en ordre \(\d+\)$/})).toHaveAttribute('aria-pressed', 'true', {timeout: 30_000});
+    await expect(titular.locator('.cs-pay-rows')).toContainText(school.deliberation.owes_fees);
+    await expect(titular.locator('.cs-page').getByText(/FC|reste/), 'aucun montant').toHaveCount(0);
+    await phoneQuality(titular, 'Élèves en ordre');
+    await titular.screenshot({path: join(process.env.ROBOT_OUT || 'robot-bulletins', 'barre-1-en-ordre.png')});
+    await show.getByRole('button', {name: /^En ordre/}).click();
+    await expect(titular.locator('.cs-pay-rows')).not.toContainText(school.deliberation.owes_fees);
+    await titular.getByRole('button', {name: 'Tous les modules'}).click();
+    const menu = titular.getByRole('dialog', {name: 'Menu EduSync'});
+    for (const name of ['Appel', 'Cotes', 'Conduite', 'Bulletins', 'Élèves en ordre', 'Pédagogie']) await expect(menu.getByRole('button', {name, exact: true})).toBeVisible();
+    await titular.screenshot({path: join(process.env.ROBOT_OUT || 'robot-bulletins', 'barre-2-menu.png')});
+    await menu.getByRole('button', {name: 'Bulletins', exact: true}).click();
+    await expect(titular.getByRole('tab', {name: 'Bulletins'})).toHaveAttribute('aria-selected', 'true', {timeout: 30_000});
+  });
+
   const discipline = await phone('discipline', 'accueil-discipline');
   await test.step('le directeur de discipline : la carte « Conduite de la semaine »', async () => {
     await expect(discipline.getByRole('region', {name: 'Conduite de la semaine'})).toBeVisible({timeout: 30_000});
+    await expectBar(discipline, ['Accueil', 'Appel', 'Conduite', 'En ordre', 'Moi']);
   });
 
   const prefet = await phone('prefet', 'qui-voit-quoi-prefet');
   await test.step('le préfet : plus de « Finance » dans son menu, mais qui est en ordre dans sa section', async () => {
     await expect(prefet.getByRole('region', {name: 'Paiements de mes classes'})).toBeVisible({timeout: 30_000});
+    await expectBar(prefet, ['Accueil', 'En ordre', 'Présences', 'Cotes', 'Moi']);
     const more = prefet.getByRole('button', {name: 'Tous les modules'});
     if (await more.isVisible().catch(() => false)) await more.click();
     await expect(prefet.getByRole('button', {name: /^Finances?$/})).toHaveCount(0);

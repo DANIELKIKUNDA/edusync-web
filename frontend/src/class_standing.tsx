@@ -3,6 +3,7 @@ import {getConductWeek, getMyClasses, getMyGradesTodo, getStanding, type Conduct
 import {Modal} from './platform/account';
 import {friendlyError} from './platform/errors';
 import {NavGlyph} from './platform/nav_icons';
+import {EmptyState, PageHeader, Skeleton} from './platform/ui';
 import './visibility_policy.css';
 
 /* « Paiements de ma classe » (owner, 2026-12-12: « si l'école lui permet, il doit chaque jour savoir combien d'élèves sont en
@@ -32,13 +33,38 @@ export function ClassStandingCard({token}: {token: string}) {
   </section>;
 }
 
+/* « En ordre » (owner, 2026-12-25: « l'enseignant fera ses contrôles régulièrement, chaque fois qu'il faut renvoyer ») — one touch
+   in the bottom bar: his class, the pupils not in order first. Only what the school opened to him. */
+export function StandingPage({token}: {token: string}) {
+  const [items, setItems] = useState<Item[] | null>(null); const [error, setError] = useState(''); const [picked, setPicked] = useState('');
+  useEffect(() => { getStandingClasses(token).then(r => { setItems(r.items); setPicked(p => p || r.items[0]?.class_id || ''); }).catch(e => setError(friendlyError(e))); }, [token]);
+  const item = items?.find(i => i.class_id === picked);
+  return <div className="ui-page cs-page">
+    <PageHeader title="Élèves en ordre" subtitle="Qui a payé les frais demandés, qui ne les a pas encore payés."/>
+    {error && <div className="es-alert es-alert-bad" role="alert">{error}</div>}
+    {!items && !error && <Skeleton lines={6}/>}
+    {items && !items.length && <EmptyState icon="checkCircle" title="Aucune classe ouverte pour vous" text="Votre école choisit qui voit les paiements (Paramètres › Qui voit quoi)."/>}
+    {items && items.length > 1 && <label className="cs-pay-pick"><span>Classe</span><select aria-label="Classe" value={picked} onChange={e => setPicked(e.target.value)}>
+      {items.map(i => <option key={i.class_id} value={i.class_id}>{i.label}</option>)}</select></label>}
+    {item && <StandingBody key={item.class_id} token={token} item={item} filter/>}
+  </div>;
+}
+
 function StandingSheet({token, item, onClose}: {token: string; item: Item; onClose: () => void}) {
+  const [title, setTitle] = useState<string | undefined>();
+  return <Modal title={`Paiements · ${item.label}`} subtitle={title} onClose={onClose}><StandingBody token={token} item={item} onTitle={setTitle}/></Modal>;
+}
+
+function StandingBody({token, item, filter = false, onTitle}: {token: string; item: Item; filter?: boolean; onTitle?: (t: string | undefined) => void}) {
+  const [only, setOnly] = useState<'no' | 'ok' | 'all'>(filter ? 'no' : 'all');
   const [s, setS] = useState<Standing | null>(null); const [error, setError] = useState(''); const [column, setColumn] = useState<string | undefined>();
   useEffect(() => { getStanding(token, item.class_id, column).then(setS).catch(e => setError(friendlyError(e))); }, [token, item.class_id, column]);
   const d = s?.data;
-  return <Modal title={`Paiements · ${item.label}`} subtitle={d?.title} onClose={onClose}>
-    <div className="cs-pay-sheet">
+  useEffect(() => onTitle?.(d?.title), [d?.title]);
+  const rows = (d?.rows ?? []).filter(r => only === 'all' || r.in_order === (only === 'ok'));
+  return <div className="cs-pay-sheet">
       {error && <div className="es-alert es-alert-bad" role="alert">{error}</div>}
+      {!s && !error && <Skeleton lines={6}/>}
       {s && s.fees.length > 0 && <label className="cs-pay-pick"><span>Frais et mois</span>
         <select value={d?.column ?? ''} onChange={e => setColumn(e.target.value)}>
           {s.fees.map(f => <optgroup key={f.key} label={f.label}>{f.periods.map(p => <option key={p.key} value={p.key}>{p.label === f.label || p.label.startsWith(f.label) ? p.label : `${f.label} · ${p.label}`}</option>)}</optgroup>)}
@@ -46,15 +72,17 @@ function StandingSheet({token, item, onClose}: {token: string; item: Item; onClo
       {d && <>
         <p className="cs-pay-sum"><b>{d.counts.in_order}</b> élève{d.counts.in_order > 1 ? 's' : ''} sur {d.counts.students} en ordre
           {d.remaining && d.currency ? <> · reste {Number(d.remaining).toLocaleString('fr-FR')} {d.currency === 'USD' ? '$' : 'FC'}</> : null}</p>
-        <ul className="cs-pay-rows">{d.rows.map(r => <li key={r.student_id} className={r.in_order ? 'ok' : 'no'}>
+        {filter && <div className="pg-chips" role="group" aria-label="Qui montrer">{([['no', `Pas en ordre (${d.counts.not_in_order})`], ['ok', `En ordre (${d.counts.in_order})`], ['all', 'Tous']] as const).map(([k, l]) =>
+          <button key={k} type="button" aria-pressed={only === k} onClick={() => setOnly(k)}>{l}</button>)}</div>}
+        {!rows.length && <p className="vp-foot">{only === 'no' ? 'Tous les élèves sont en ordre.' : 'Aucun élève en ordre pour ce frais.'}</p>}
+        <ul className="cs-pay-rows">{rows.map(r => <li key={r.student_id} className={r.in_order ? 'ok' : 'no'}>
           <span>{r.student_name}</span>
           <small>{r.in_order ? 'En ordre' : r.late ? `${r.late} mois de retard` : 'Pas en ordre'}{r.remaining && !r.in_order ? ` · ${Number(r.remaining).toLocaleString('fr-FR')}` : ''}</small>
         </li>)}</ul>
         {s!.level === 1 && <p className="vp-foot">Votre école montre seulement qui est en ordre.</p>}
       </>}
       {s && !d && <p className="vp-foot">Aucun frais n’est encore généré pour cette classe.</p>}
-    </div>
-  </Modal>;
+    </div>;
 }
 
 /* « Ma classe » (owner, 2026-12-12: « dans ma classe j'ai 49 élèves, filles autant, garçons autant, abandons ») — the

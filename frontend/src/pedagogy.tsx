@@ -16,6 +16,7 @@ import {BulletinsTab} from './pedagogy_bulletins';
 import {PEDAGOGY_COPY_EVENT} from './api';
 import {ConductArea} from './pedagogy_conduct';
 import {AttendanceArea} from './attendance_screens';
+import {onOpenPedagogyTab, tellPedagogyTab} from './pedagogy_nav';
 import './pedagogy_grades.css';
 import './pedagogy_teachers.css';
 import './pedagogy.css';
@@ -81,6 +82,9 @@ export default function PedagogyPage({token, permissions = []}: {token: string; 
   useEffect(() => { getReferential(token).then(setRef).catch(e => setError(friendlyError(e))); }, [token]);
   useBackLayer(!!entry, () => setEntry(null));   // marking a class: phone back / top-bar « ‹ » returns to « Mes classes » (2026-12-06)
   const go = (t: Tab) => { setEntry(null); setRepechage(null); setTab(t); try { sessionStorage.setItem('edusync.pedagogy.tab', t); } catch { /* private mode */ } window.scrollTo({top: 0}); };
+  const latest = useRef(go); latest.current = go;
+  useEffect(() => onOpenPedagogyTab(t => { if (tabs.some(([k]) => k === t)) latest.current(t as Tab); }), [tabs.length]);     // a task touched in the bottom bar
+  useEffect(() => tellPedagogyTab(tab), [tab]);                                                                                // … which shows where we are
   const changed = () => setNonce(n => n + 1);
   // the tab bar wider than the phone: a soft edge shows there is more on the right; the chosen tab is brought into view
   const bar = useRef<HTMLDivElement>(null); const [more, setMore] = useState(false);

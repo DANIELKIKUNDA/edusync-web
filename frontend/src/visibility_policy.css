@@ -48,3 +48,8 @@
 .mc-done{display:flex;gap:8px;align-items:center;margin:0;color:var(--es-ok,#16794a)}
 .mc-go{min-height:48px}
 .conduct-week .my-class-figs{grid-template-columns:repeat(3,1fr)}
+/* « En ordre », the page (2026-12-25): the page scrolls, not a box inside it */
+.cs-page .cs-pay-rows{max-height:none}.cs-page .pg-chips{display:flex;flex-wrap:wrap;gap:6px}
+.cs-page .pg-chips button{all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:999px;border:1px solid var(--es-line);background:var(--es-surface);font-size:14px;font-weight:600}
+.cs-page .pg-chips button[aria-pressed=true]{background:var(--es-brand);border-color:var(--es-brand);color:#fff}
+.cs-page .pg-chips button:focus-visible{outline:2px solid var(--es-brand);outline-offset:2px}

@@ -814,6 +814,8 @@ export type AccessMe={membership_id:string;school_id:string;role_label:string;pe
   navigation:AccessNav[];widgets:AccessWidget[];actions:AccessAction[];
   /** V2 lot 0: modules of the school (« ACADEMIC » = pédagogie, sold apart). Older servers do not send it. */
   modules?:string[];
+  /** 2026-12-25: the work of the day, in the phone's bottom bar first, the rest in the menu. Older servers do not send it. */
+  daily_tasks?:import('./pedagogy_nav').DailyTask[];
   /** 2026-12-23: false = the school does not have the finance module. */
   finance_module?:boolean};
 export async function getAccessMe(token:string):Promise<AccessMe>{const r=await fetch(`${API}/access/me`,{headers:auth(token)});if(!r.ok)throw new Error(await errorDetail(r,'Espace indisponible'));return r.json()}
