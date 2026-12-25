@@ -1,6 +1,7 @@
 // The parent's phone talks to its own doors (/api/v1/parent): own session, never the staff's one. What was read is kept on
 // this phone, so the screens open without Internet; it is erased when the parent signs out.
 import {friendlyHttpMessage, isHumanMessage} from '../platform/errors';
+import {quiet} from './bell';
 
 export type Opened = {payments: boolean; bulletins: boolean; attendance: boolean; conduct: boolean; bulletin_rule: 'FREE' | 'PAID_MONTHS'};
 export type Child = {id: string; full_name: string; matricule: string; class_label: string; section_label: string; school: {id: string; name: string}; opened: Opened};
@@ -9,6 +10,7 @@ export type Amount = {currency: string; amount: string};
 export type Payment = {receipt: string; paid_at: string; amount: string; currency: string; cancelled: boolean; for: string[]};
 export type Fee = {label: string; currency: string; expected: string; settled: string; left: string; due_date: string | null; state: 'PAID' | 'LATE' | 'NOW' | 'LATER'; partial: boolean};
 export type Payments = {late: Amount[]; late_labels: string[]; now: Amount[]; paid: Amount[]; fees: Fee[]; payments: Payment[]};
+export type Letter = {id: string; kind: 'MESSAGE' | 'SUMMONS'; title: string; body: string; sent_at: string; read: boolean; school: string};
 export type Column = {code: string; label: string; proclaimed_on: string; status: 'CLASSE' | 'NON_CLASSE'; place: number | null; ranked: number; total: number | null; maximum: number; percent: string;
   courses: {label: string; points: number | null; maximum: number; failed: boolean}[]; failures: string[]; advice: string[]};
 export type Results = {kept_back: {labels: string[]; periods: string[]} | null; columns: Column[]};
@@ -22,6 +24,9 @@ let refreshing: Promise<boolean> | null = null;
 
 export class Refused extends Error { constructor(public status: number, message: string, public code = '') { super(message); } }
 export class NoNetwork extends Error { constructor() { super('Pas d’Internet pour le moment. Vérifiez vos données mobiles, puis réessayez.'); } }
+
+/** What the parent reads when something fails: our own sentences, never the words of the browser. */
+export const said = (e: unknown): string => e instanceof Error && !(e instanceof TypeError) && isHumanMessage(e.message) ? e.message : 'Un problème est arrivé. Réessayez dans un instant.';
 
 async function send(path: string, init: RequestInit = {}): Promise<Response> {
   const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 20_000);
@@ -61,7 +66,7 @@ export async function changePassword(current: string, next: string): Promise<voi
 }
 export async function signOut(): Promise<void> {
   await answer(await send('/logout', {method: 'POST'}));        // refused without network: the session would stay open on the server
-  token = ''; forget();
+  token = ''; forget(); quiet();
 }
 
 export type Read<T> = {data: T; at: number; old: boolean};
@@ -85,6 +90,14 @@ export async function read<T>(path: string): Promise<Read<T>> {
     if (e instanceof Refused && [403, 404].includes(e.status)) { try { localStorage.removeItem(COPY + path); } catch { /* private mode */ } }
     throw e;
   }
+}
+
+/** A small gesture of the parent (« J’ai lu », the notifications): never kept for later, so it is said when it did not leave. */
+export async function act(path: string, method: 'POST' | 'PUT' | 'DELETE', body?: object): Promise<void> {
+  const go = () => send(path, {method, ...(body ? {body: JSON.stringify(body)} : {})});
+  let r = await go();
+  if (r.status === 401 && await reopen()) r = await go();
+  await answer<void>(r);
 }
 
 /** /parents#243812345678-12345678, printed as a QR code. What follows « # » never leaves the phone by itself. */

@@ -4,6 +4,7 @@ from __future__ import annotations
 from sqlalchemy import text
 
 from edusync.adapters.postgres_child_file import PostgresChildFile
+from edusync.adapters.postgres_parent_notices import PostgresLetterBox
 from edusync.modules.parents.domain.opening import Opening
 from edusync.modules.parents.ports.school import Child
 
@@ -17,6 +18,7 @@ def opening_of(conn, school_id) -> Opening:
 class PostgresFamilyReadModel:
     def __init__(self, conn, school_id):
         self.conn, self.school_id = conn, str(school_id)
+        self.box = PostgresLetterBox(conn, school_id)
 
     def opening(self):
         return opening_of(self.conn, self.school_id)

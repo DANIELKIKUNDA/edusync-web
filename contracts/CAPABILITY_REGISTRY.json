@@ -11,7 +11,7 @@
  },
  "owner_decides_roles_and_assignments": true,
  "role_assignments_finalized": true,
- "capability_count": 330,
+ "capability_count": 333,
  "capabilities": [
   {
    "code": "access.grants.exception",
@@ -4348,6 +4348,7 @@
   {"code":"pedagogy.calendar.manage","domain":"Pédagogie","group":"Calendrier","label":"Préparer, valider et clôturer le calendrier pédagogique","action":"manage","risk":"MEDIUM","offline_policy":"SERVER_ONLY","audit_required":true,"scope_types":["SCHOOL"],"source_status":"OWNER_APPROVED","prerequisites":["pedagogy.referential.read"],"outputs":[],"sensitive":false,"notes":"V2 lot 2 (22/11/2026) : module Pédagogie requis ; validation par le préfet ou le directeur des études.","role_assignment":"OWNER_DECIDED","lifecycle":"ACTIVE","alias_of":null,"replaced_by":null,"school_adjustable":true},
   {"code":"pedagogy.class_links.manage","domain":"Pédagogie","group":"Référentiel","label":"Relier les classes de l’école aux classes officielles","action":"manage","risk":"MEDIUM","offline_policy":"SERVER_ONLY","audit_required":true,"scope_types":["SCHOOL","SECTION"],"source_status":"OWNER_APPROVED","prerequisites":["pedagogy.referential.read"],"outputs":[],"sensitive":false,"notes":"V2 lot 1 (22/11/2026) : module Pédagogie requis.","role_assignment":"OWNER_DECIDED","lifecycle":"ACTIVE","alias_of":null,"replaced_by":null,"school_adjustable":true},
   {"code":"parents.access.manage","domain":"Portail parents","group":"Accès des parents","label":"Donner et retirer l'accès des parents (codes imprimés)","action":"manage","risk":"HIGH","offline_policy":"SERVER_ONLY","audit_required":true,"scope_types":["SCHOOL","SECTION"],"source_status":"OWNER_APPROVED","prerequisites":["students.read"],"outputs":["PDF"],"sensitive":true,"notes":"Portail parents (25/12/2026) : le code est remis en main propre au parent.","role_assignment":"OWNER_DECIDED","lifecycle":"ACTIVE","alias_of":null,"replaced_by":null,"school_adjustable":true},
+  {"code":"parents.message.send","domain":"Portail parents","group":"Messages","label":"Écrire aux parents et les convoquer","action":"send","risk":"MEDIUM","offline_policy":"SERVER_ONLY","audit_required":true,"scope_types":["SCHOOL","SECTION"],"source_status":"OWNER_APPROVED","prerequisites":["students.read"],"outputs":[],"sensitive":true,"notes":"Portail parents (25/12/2026) : le parent le reçoit sur son téléphone.","role_assignment":"OWNER_DECIDED","lifecycle":"ACTIVE","alias_of":null,"replaced_by":null,"school_adjustable":true},
   {"code":"parents.settings.configure","domain":"Portail parents","group":"Réglages","label":"Choisir ce que les parents voient","action":"configure","risk":"MEDIUM","offline_policy":"SERVER_ONLY","audit_required":true,"scope_types":["SCHOOL"],"source_status":"OWNER_APPROVED","prerequisites":[],"outputs":[],"sensitive":false,"notes":"Portail parents (25/12/2026) : chaque école choisit.","role_assignment":"OWNER_DECIDED","lifecycle":"ACTIVE","alias_of":null,"replaced_by":null,"school_adjustable":true},
   {"code":"pedagogy.conduct.configure","domain":"Pédagogie","group":"Conduite","label":"Régler le barème de conduite de l’école","action":"configure","risk":"MEDIUM","offline_policy":"SERVER_ONLY","audit_required":true,"scope_types":["SCHOOL"],"source_status":"OWNER_APPROVED","prerequisites":["pedagogy.referential.read"],"outputs":[],"sensitive":false,"notes":"V2 lot 3a (22/11/2026) : conduite calculée (permis à points).","role_assignment":"OWNER_DECIDED","lifecycle":"ACTIVE","alias_of":null,"replaced_by":null,"school_adjustable":true},
   {"code":"pedagogy.conduct.manage","domain":"Pédagogie","group":"Conduite","label":"Signaler les faits graves, annuler un fait, ajuster une conduite","action":"manage","risk":"MEDIUM","offline_policy":"SERVER_ONLY","audit_required":true,"scope_types":["SCHOOL","SECTION"],"source_status":"OWNER_APPROVED","prerequisites":["pedagogy.conduct.report"],"outputs":[],"sensitive":true,"notes":"V2 lot 3b (22/11/2026) : directeur de discipline, préfet ; motif obligatoire.","role_assignment":"OWNER_DECIDED","lifecycle":"ACTIVE","alias_of":null,"replaced_by":null,"school_adjustable":true},
@@ -7326,7 +7327,8 @@
     "sync.finance.quarantine.read",
     "sync.status.read",
     "pedagogy.attendance.configure",
-    "pedagogy.attendance.read"
+    "pedagogy.attendance.read",
+    "parents.message.send"
    ],
    "locked": [
     "access.users.read",
@@ -7497,7 +7499,9 @@
     "sync.finance.arm",
     "sync.finance.quarantine.read",
     "sync.finance.reconcile",
-    "sync.status.read"
+    "sync.status.read",
+    "parents.access.manage",
+    "parents.message.send"
    ],
    "locked": []
   },
@@ -7555,7 +7559,8 @@
     "students.read",
     "pedagogy.attendance.configure",
     "pedagogy.attendance.read",
-    "pedagogy.attendance.take"
+    "pedagogy.attendance.take",
+    "parents.message.send"
    ],
    "locked": []
   },
@@ -7622,7 +7627,8 @@
     "students.read",
     "pedagogy.attendance.configure",
     "pedagogy.attendance.read",
-    "pedagogy.attendance.take"
+    "pedagogy.attendance.take",
+    "parents.message.send"
    ],
    "locked": []
   },
@@ -7742,7 +7748,8 @@
     "students.profile.print_pdf",
     "students.read",
     "pedagogy.attendance.read",
-    "pedagogy.attendance.take"
+    "pedagogy.attendance.take",
+    "parents.message.send"
    ],
    "locked": []
   },
@@ -8058,7 +8065,8 @@
     "students.profile.print_pdf",
     "students.read",
     "pedagogy.attendance.read",
-    "pedagogy.attendance.configure"
+    "pedagogy.attendance.configure",
+    "parents.message.send"
    ],
    "locked": []
   },
@@ -8330,7 +8338,8 @@
     "students.directory.print_pdf",
     "students.profile.complete",
     "students.profile.print_pdf",
-    "students.read"
+    "students.read",
+    "parents.message.send"
    ],
    "locked": []
   },

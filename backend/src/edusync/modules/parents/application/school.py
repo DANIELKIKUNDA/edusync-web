@@ -24,6 +24,11 @@ def _covers(scopes: Scopes, section: str | None) -> bool:
     return any(t == "SCHOOL" or (t in ("SECTION", "CYCLE") and section and str(v or "").upper() == section.upper()) for t, v in scopes)
 
 
+def sections_of(scopes: Scopes) -> list[str] | None:
+    """None: the whole school."""
+    return None if any(t == "SCHOOL" for t, _ in scopes) else sorted({str(v).upper() for t, v in scopes if t in ("SECTION", "CYCLE") and v})
+
+
 class SchoolSide:
     def __init__(self, register: ParentRegister, scopes: Scopes):
         self.register, self.scopes = register, scopes

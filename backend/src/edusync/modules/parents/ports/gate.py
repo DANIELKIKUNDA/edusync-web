@@ -1,6 +1,7 @@
 """What the door of the parents needs: accounts, sessions, codes and links, whatever the school."""
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -52,3 +53,10 @@ class ParentGate(Protocol):
     def session(self, token_hash: str) -> Session | None: ...
     def session_by_id(self, session_id: str) -> Session | None: ...
     def close_session(self, token_hash: str) -> None: ...
+
+
+class DeviceBook(Protocol):
+    def keep_device(self, session_id: str, fingerprint: str, seal: Callable[[str], str]) -> None:
+        """seal(device id) → the token, unreadable. The same phone kept by another session moves to this one."""
+
+    def silence_devices(self, session_id: str) -> None: ...

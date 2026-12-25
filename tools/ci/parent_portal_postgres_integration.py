@@ -74,7 +74,7 @@ def run(A: dict, B: dict) -> None:
     r = as_(admin).get(BASE + "/classes")
     check("sans le module : refusé même à l’administrateur", r.status_code == 403 and r.json()["detail"]["code"] == "MODULE_NOT_ACTIVE", r.text)
     module(A["id"])
-    check("un caissier ne donne pas d’accès", as_(actor_for("CAISSIER", A["id"])).get(BASE + "/classes").status_code == 403)
+    check("la caisse, souvent secrétariat aussi, donne les codes", as_(actor_for("CAISSIER", A["id"])).get(BASE + "/classes").json().get("can_give_codes") is True)
     check("un enseignant non plus", as_(actor_for("ENSEIGNANT", A["id"])).post(f"{BASE}/classes/{sec}/codes", json={"student_ids": [str(mine)]}).status_code == 403)
     lead = actor_for("DIRECTION_SECTION", A["id"], scope=("SECTION", "PRIMAIRE"))
     check("un directeur de section : sa section seulement", [c["section_code"] for c in as_(lead).get(BASE + "/classes").json()["items"]] == ["PRIMAIRE"]
@@ -235,12 +235,157 @@ def file(A: dict) -> None:
     check("il n’est plus responsable de la famille : fermé tout de suite", get("results").status_code == 404)
 
 
+def notices(A: dict, B: dict) -> None:
+    """The worker tells the parents by itself, with its own least-privilege connection; the school writes and invites."""
+    print("\n== Portail parents : avis, messages, convocations")
+    from edusync.bootstrap.settings import Settings, worker_url
+    from edusync.modules.communications import parents as W
+    from sqlalchemy import create_engine
+    from sqlalchemy import text as sqltext
+    os.environ["EDUSYNC_PUSH_PROVIDER"] = "fake"
+    cfg, sec = Settings(), A["classes"]["SECONDAIRE"]
+    engine = create_engine(worker_url(cfg))
+    rung = []
+
+    class Phones:
+        async def send_push(self, *, token, title, body, link, data):
+            from edusync.shared.messaging.ports import INVALID_TOKEN, SENT, SendResult
+            rung.append((token, title, body, link))
+            return SendResult(INVALID_TOKEN if token.startswith("dead-") else SENT, provider_message_id="x")
+    W.build_push_provider = lambda _: Phones()
+    sql("UPDATE academic_years SET status='ACTIVE',start_date=current_date-100,end_date=current_date+100 WHERE id IN (:a,:b)", a=A["year"], b=B["year"])
+    module(A["id"]); module(A["id"], "ACADEMIC")
+    child, enrollment = D.pupil(A, "SECONDAIRE", "PAYEUR")
+    brother = D.pupil(A, "SECONDAIRE", "FRERE")[0]
+    stranger, stranger_enrollment = D.pupil(A, "SECONDAIRE", "SANSPORTAIL")
+    sql("UPDATE students SET family_id=(SELECT family_id FROM students WHERE id=:a) WHERE id=:b", a=child, b=brother)
+    tel = number()
+    g = parent(A, child, "Papa PAYEUR", tel)
+    admin = actor_for("ADMIN_SYSTEME_ECOLE", A["id"])
+    code = as_(admin).post(f"{BASE}/classes/{sec}/codes", json={"student_ids": [str(child)]}).json()["papers"][0]["code"]
+    phone = phone_client()
+    head = bearer(enter(phone, tel, code))
+
+    cash = uuid.uuid4()
+    sql("INSERT INTO finance_cash_sessions(id,school_id,membership_id,business_date) VALUES(:i,:s,:m,current_date)", i=cash, s=A["id"], m=admin.membership_id)
+
+    def pay(who, receipt, key=None, at="now()"):
+        i = uuid.uuid4()
+        sql(f"""INSERT INTO finance_payments(id,school_id,enrollment_id,cash_session_id,actor_user_id,amount,currency,receipt_number,idempotency_key,created_at)
+                VALUES(:i,:s,:e,:c,:u,45000,'CDF',:r,:k,{at})""", i=i, s=A["id"], e=who, c=cash, u=admin.user_id, r=receipt, k=key or str(i))
+        return i
+    told = lambda kind=None: [r[0] for r in sql("SELECT body FROM parent_notices WHERE guardian_id=:g AND (CAST(:k AS text) IS NULL OR kind=:k) ORDER BY created_at", g=g, k=kind)]
+    pay(enrollment, "R-ANCIEN")
+    W.tell_parents(cfg, engine)
+    check("mise en route : aucun ancien paiement n’est annoncé", told() == [], told())
+    check("configuration des notifications pour ce téléphone", phone.get(ME + "/push", headers=head).json()["provider"] in ("fake", "disabled"))
+    token = "tel-" + "a" * 40
+    r = phone.put(ME + "/push", headers=head, json={"token": token})
+    check("le téléphone accepte les notifications", r.status_code == 204, r.text)
+    check("le jeton du téléphone est illisible dans la base", token not in str(one("SELECT to_jsonb(d) FROM parent_devices d WHERE revoked_at IS NULL")))
+
+    first = pay(enrollment, "R-0001"); pay(stranger_enrollment, "R-0002")
+    W.tell_parents(cfg, engine)
+    check("paiement validé : le parent est averti tout de suite", any("45 000 FC" in b and "R-0001" in b for b in told("PAYMENT")), told())
+    check("seulement son enfant", "R-0002" not in str(told()) and one("SELECT count(*) FROM parent_notices WHERE student_id=:p", p=stranger)[0] == 0)
+    check("le téléphone sonne, sans nom ni montant sur l’écran verrouillé", rung and rung[-1][0] == token and rung[-1][3] == "/parents" and not any("45" in t + b or "PAYEUR" in t + b for _, t, b, _ in rung), rung)
+    n, rings = len(told()), len(rung)
+    W.tell_parents(cfg, engine); W.tell_parents(cfg, engine)
+    check("jamais deux fois le même avis", (len(told()), len(rung)) == (n, rings), (told(), rung))
+    sql("""INSERT INTO finance_payment_reversals(school_id,payment_id,reversal_type,amount,currency,reason,authority,business_date,performed_by)
+           VALUES(:s,:p,'ANNULATION',45000,'CDF','mauvais élève','SUPERVISOR',current_date,:u)""", s=A["id"], p=first, u=admin.user_id)
+    W.tell_parents(cfg, engine)
+    check("reçu annulé : le parent le sait", len(told("PAYMENT_CANCELLED")) == 1, told())
+    wrong = pay(stranger_enrollment, "R-0003")
+    pay(enrollment, "R-0004", key=f"reassign:{wrong}", at="now()-interval '3 days'")
+    sql("""INSERT INTO finance_payment_reversals(school_id,payment_id,reversal_type,amount,currency,reason,authority,business_date,performed_by)
+           VALUES(:s,:p,'ANNULATION',45000,'CDF','mauvais élève','SUPERVISOR',current_date,:u)""", s=A["id"], p=wrong, u=admin.user_id)
+    W.tell_parents(cfg, engine)
+    check("reçu remis au bon élève : son parent est averti", any("R-0004" in b for b in told("PAYMENT")), told())
+
+    def call(back, marks, ago):
+        roll = uuid.uuid4()
+        sql(f"""INSERT INTO attendance_rolls(id,school_id,academic_year_id,class_id,day,moment,taken_by,taken_at,created_at)
+               VALUES(:i,:s,:y,:c,current_date-{back},'ENTRY',:u,now(),now()-interval '{ago} minutes')""", i=roll, s=A["id"], y=A["year"], c=sec, u=admin.user_id)
+        for who, status in marks.items():
+            sql("INSERT INTO attendance_marks(roll_id,school_id,student_id,status) VALUES(:r,:s,:p,:t)", r=roll, s=A["id"], p=who, t=status)
+        return roll
+    sql("INSERT INTO attendance_excuses(school_id,student_id,starts_on,ends_on,reason,created_by) VALUES(:s,:p,current_date-1,current_date-1,'SICK',:u)", s=A["id"], p=brother, u=admin.user_id)
+    fresh = call(0, {child: "ABSENT"}, 1)
+    call(1, {child: "ABSENT", brother: "ABSENT"}, 12)
+    W.tell_parents(cfg, engine)
+    check("absence : dix minutes pour corriger l’appel, puis l’avis ; le motif connu n’alarme pas", len(told("ABSENCE")) == 1, told("ABSENCE"))
+    sql("UPDATE attendance_marks SET status='LATE' WHERE roll_id=:r", r=fresh)
+    sql("""INSERT INTO pedagogy_proclamations(school_id,academic_year_id,class_id,column_code,snapshot,classified,non_classified,proclaimed_at)
+           VALUES(:s,:y,:c,'P1','{"results":[]}',2,0,now()-interval '11 minutes')""", s=A["id"], y=A["year"], c=sec)
+    W.tell_parents(cfg, engine)
+    check("proclamation : un avis par enfant, sans les points", len(told("RESULTS")) == 2 and all("sortis" in b for b in told("RESULTS")), told("RESULTS"))
+    allowed = lambda q: _refused(engine, sqltext(q))
+    check("le service d’envoi ne lit ni cotes, ni téléphones, ni mots de passe", all(allowed(q) for q in ("SELECT value FROM pedagogy_grades", "SELECT phone FROM guardians",
+          "SELECT password_hash FROM parent_accounts", "SELECT snapshot FROM pedagogy_proclamations", "UPDATE finance_payments SET amount=1")))
+
+    boss, teacher = actor_for("DIRECTEUR_DISCIPLINE", A["id"]), actor_for("ENSEIGNANT", A["id"])
+    url = f"{BASE}/classes/{sec}/messages"
+    both = [str(child), str(brother)]
+    msg = lambda who=boss, **k: as_(who).post(url, json={"student_ids": both, "text": "La réunion des parents commence à 9 h.", "sending": str(uuid.uuid4()), **k})
+    r = as_(boss).get(BASE + "/classes").json()
+    check("directeur de discipline : écrit, mais ne donne pas de code", r["can_write"] and not r["can_give_codes"] and as_(boss).post(f"{BASE}/classes/{sec}/codes", json={"student_ids": both}).status_code == 403)
+    check("un enseignant n’écrit pas aux parents", msg(teacher).status_code == 403)
+    lead = actor_for("DIRECTION_SECTION", A["id"], scope=("SECTION", "PRIMAIRE"))
+    check("un directeur de section : ses classes seulement", msg(lead).status_code == 403)
+    same = str(uuid.uuid4())
+    r1, r2 = msg(sending=same), msg(sending=same)
+    check("message : une fois par parent, même avec deux enfants ou un double envoi", r1.status_code == r2.status_code == 200 and r1.json()["sent"] == 1 and len(told("MESSAGE")) == 1, r1.text)
+    soon = str(date.today() + timedelta(days=2))
+    r = msg(student_ids=[str(child)], text="retards répétés", meet_on=soon, meet_at="09:30")
+    check("convocation : jour, heure, motif, formule polie", r.status_code == 200 and "9 h 30" in told("SUMMONS")[0] and "Nous vous prions" in told("SUMMONS")[0], r.text)
+    check("date passée ou heure oubliée : refusé", [msg(text="retards", meet_on=str(date.today() - timedelta(days=1)), meet_at="09:30").status_code, msg(text="retards", meet_on=soon).status_code] == [422, 422])
+    r = msg(student_ids=[str(stranger)])
+    check("parent pas encore entré : on le dit, rien n’est envoyé", r.status_code == 422 and "portail" in r.text, r.text)
+    got = phone.get(ME + "/letters", headers=head).json()["items"]
+    check("le parent lit le message et la convocation, avec le nom de l’école", [x["kind"] for x in got] == ["SUMMONS", "MESSAGE"] and all(x["school"] and not x["read"] for x in got), got)
+    check("« J’ai lu »", phone.post(f"{ME}/letters/{got[0]['id']}/read", headers=head).status_code == 204 and phone.get(ME + "/letters", headers=head).json()["items"][0]["read"])
+    list_ = as_(boss).get(BASE + "/messages").json()["items"]
+    check("l’école voit qui a lu", {x["kind"]: (x["parents"], x["read"]) for x in list_} == {"SUMMONS": (1, 1), "MESSAGE": (1, 0)}, list_)
+    check("une direction ne voit que les envois de sa section", as_(lead).get(BASE + "/messages").json()["items"] == [])
+
+    module(B["id"])
+    other = D.pupil(B, "SECONDAIRE", "AUTRE")[0]
+    tel2 = number()
+    parent(B, other, "Maman AUTRE", tel2)
+    c2 = as_(actor_for("ADMIN_SYSTEME_ECOLE", B["id"])).post(f"{BASE}/classes/{B['classes']['SECONDAIRE']}/codes", json={"student_ids": [str(other)]}).json()["papers"][0]["code"]
+    p2 = phone_client(); h2 = bearer(enter(p2, tel2, c2))
+    check("le message d’une autre famille n’existe pas", p2.get(ME + "/letters", headers=h2).json()["items"] == [] and p2.post(f"{ME}/letters/{got[1]['id']}/read", headers=h2).status_code == 404)
+    p2.put(ME + "/push", headers=h2, json={"token": token})
+    before = len(rung); pay(enrollment, "R-0005"); W.tell_parents(cfg, engine)
+    check("un téléphone passé à un autre parent ne reçoit plus rien du premier", len(rung) == before and any("R-0005" in b for b in told()), rung[before:])
+    phone.put(ME + "/push", headers=head, json={"token": "dead-" + "b" * 40})
+    pay(enrollment, "R-0006"); W.tell_parents(cfg, engine)
+    check("téléphone disparu : oublié", one("SELECT count(*) FROM parent_devices WHERE revoked_reason='INVALID_TOKEN'")[0] >= 1)
+    phone.put(ME + "/push", headers=head, json={"token": "neuf-" + "c" * 40})
+    phone.post(ME + "/logout")
+    before = len(rung); pay(enrollment, "R-0007"); W.tell_parents(cfg, engine)
+    check("déconnecté : ce téléphone se tait", len(rung) == before)
+
+
+def _refused(engine, query) -> bool:
+    from sqlalchemy.exc import ProgrammingError
+    try:
+        with engine.connect() as c:
+            c.execute(query)
+        return False
+    except ProgrammingError:
+        return True
+
+
 if __name__ == "__main__":
-    part = os.environ.get("PARENT_PART", "")          # "account" or "file" to run one half; nothing = both (CI)
-    if part != "file":
+    part = os.environ.get("PARENT_PART", "")          # "account", "file" or "notices" to run one part; nothing = all (CI)
+    if part in ("", "account"):
         run(school("PA"), school("PB"))
-    if part != "account":
+    if part in ("", "file"):
         file(school("PC"))
+    if part in ("", "notices"):
+        notices(school("PD"), school("PE"))
     bad = [n for s, n in H.RESULTS if s == "FAIL"]
     print(f"\n{len(H.RESULTS) - len(bad)}/{len(H.RESULTS)} contrôles réussis")
     sys.exit(1 if bad else 0)

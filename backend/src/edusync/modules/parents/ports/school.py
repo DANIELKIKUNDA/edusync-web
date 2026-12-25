@@ -7,6 +7,7 @@ from typing import Protocol
 
 from edusync.modules.parents.domain.opening import Opening
 from edusync.modules.parents.ports.child_file import ChildFile
+from edusync.modules.parents.ports.notices import LetterBox
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,6 +45,8 @@ class ParentRegister(Protocol):
 
 class FamilyReadModel(Protocol):
     """The parent's side: read only, and only the children of the families this guardian answers for."""
+    box: LetterBox
+
     def children(self, guardian_id: str) -> list[Child]: ...
     def file(self, child: Child, today: date) -> ChildFile: ...
     def opening(self) -> Opening: ...

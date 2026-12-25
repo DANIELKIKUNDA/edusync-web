@@ -115,7 +115,7 @@ UPDATE capability_catalog SET school_adjustable=true WHERE code IN ('parents.acc
 
 WITH grants(role_code, capability_code) AS (VALUES
   ('ADMIN_SYSTEME_ECOLE','parents.access.manage'), ('SECRETARIAT','parents.access.manage'), ('PREFET_ETUDES','parents.access.manage'),
-  ('DIRECTION_SECTION','parents.access.manage'),
+  ('DIRECTION_SECTION','parents.access.manage'), ('CAISSIER','parents.access.manage'),          -- the cashier is often the secretary (0090)
   ('ADMIN_SYSTEME_ECOLE','parents.settings.configure'), ('PREFET_ETUDES','parents.settings.configure')
 )
 INSERT INTO rbac_role_capabilities(role_id, capability_code)

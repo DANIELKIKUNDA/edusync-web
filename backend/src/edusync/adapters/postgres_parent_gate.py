@@ -1,6 +1,8 @@
 """Accounts, sessions, codes and links of the parents (platform connection: a phone may belong to several schools)."""
 from __future__ import annotations
 
+from uuid import uuid4
+
 from sqlalchemy import text
 
 from edusync.modules.parents.domain.access import WaitingCode
@@ -84,3 +86,11 @@ class PostgresParentGate:
 
     def close_session(self, token_hash):
         self._run("UPDATE parent_sessions SET revoked_at=now(),revoked_reason='LOGOUT' WHERE token_hash=:t AND revoked_at IS NULL", t=token_hash)
+
+    def keep_device(self, session_id, fingerprint, seal):
+        self._run("UPDATE parent_devices SET revoked_at=now(),revoked_reason='REPLACED' WHERE (token_hash=:h OR session_id=:s) AND revoked_at IS NULL", h=fingerprint, s=session_id)
+        device_id = str(uuid4())
+        self._run("INSERT INTO parent_devices(id,session_id,token_hash,token_ciphertext) VALUES(:i,:s,:h,:c)", i=device_id, s=session_id, h=fingerprint, c=seal(device_id))
+
+    def silence_devices(self, session_id):
+        self._run("UPDATE parent_devices SET revoked_at=now(),revoked_reason='PARENT' WHERE session_id=:s AND revoked_at IS NULL", s=session_id)

@@ -30,6 +30,7 @@ from edusync.modules.communications.application.messaging import sms_units
 from edusync.modules.communications.application.wallet import wallet_apply
 from edusync.modules.communications.domain.email_templates import render as render_email
 from edusync.modules.communications.domain.policy import decide
+from edusync.modules.communications.parents import tell_parents
 from edusync.shared.infrastructure.heartbeat import beat
 from edusync.shared.messaging import health as provider_health
 from edusync.shared.messaging import ports
@@ -315,6 +316,7 @@ def run():
     throttle = SmsThrottle(cfg.orange_sms_max_tps)
     last_receipts = 0.0
     last_health = -1e9
+    last_parents = 0.0
     while True:
         try:
             beat(r, 'communications')
@@ -329,6 +331,12 @@ def run():
             if time.monotonic() - last_receipts >= 10:
                 process_receipts(engine)
                 last_receipts = time.monotonic()
+            if time.monotonic() - last_parents >= 3:
+                last_parents = time.monotonic()
+                try:
+                    tell_parents(cfg, engine)
+                except Exception:  # noqa: BLE001 — the other messages leave whatever happens here
+                    log.exception('parents notices failed')
             dispatched = dispatch_pending(cfg, engine)
             if not run_once(cfg, r, engine, throttle) and not dispatched:
                 time.sleep(.5)

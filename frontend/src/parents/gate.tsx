@@ -1,5 +1,5 @@
 import React, {useState} from 'react';
-import {activate, Refused, signIn} from './api';
+import {activate, Refused, said, signIn} from './api';
 
 /* The door. With the paper of the school: everything is filled in, only the password is left to choose. */
 export function Gate({paper, onIn}: {paper: {phone: string; code: string} | null; onIn: () => void}) {
@@ -17,7 +17,7 @@ export function Gate({paper, onIn}: {paper: {phone: string; code: string} | null
       onIn();
     } catch (e) {
       if (e instanceof Refused && e.code === 'ACCOUNT_EXISTS' && !known) { setKnown(true); setPassword(''); }
-      setError((e as Error).message);
+      setError(said(e));
     } finally { setBusy(false); }
   }
   const swap = (v: boolean) => { setWithCode(v); setKnown(false); setPassword(''); setError(''); };

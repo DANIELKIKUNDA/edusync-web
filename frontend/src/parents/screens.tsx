@@ -1,7 +1,8 @@
 import React, {useEffect, useState} from 'react';
 import {installApp, useInstallPrompt} from '../platform/install_prompt';
-import {changePassword, type Child, type Column, type Conduct, count, day, type Fee, kept, money, type News, type Payment, type Payments, type Presence, read, type Read, Refused, type Results, signOut, sums} from './api';
+import {act, changePassword, type Child, type Column, type Conduct, count, day, type Fee, kept, type Letter, money, type News, type Payment, type Payments, type Presence, read, type Read, Refused, type Results, said, signOut, sums} from './api';
 import {firstName, type Tab} from './app';
+import {type BellConfig, canRing, quiet, ring, rings} from './bell';
 
 type Page = {child: Child; stamp: number; onOut: () => void};
 
@@ -13,7 +14,7 @@ function Part<T>({child, part, stamp, onOut, children}: Page & {part: string; ch
     let live = true; setError('');
     read<T>(path).then(r => { if (live) setGot(r); }).catch(e => {
       if (!live) return;
-      if (e instanceof Refused && e.status === 401) onOut(); else { if (e instanceof Refused) setGot(null); setError((e as Error).message); }
+      if (e instanceof Refused && e.status === 401) onOut(); else { if (e instanceof Refused) setGot(null); setError(said(e)); }
     });
     return () => { live = false; };
   }, [path, stamp, again, onOut]);
@@ -25,14 +26,40 @@ function Part<T>({child, part, stamp, onOut, children}: Page & {part: string; ch
 export function HomeTab({go, ...page}: Page & {go: (t: Tab) => void}) {
   const name = firstName(page.child.full_name);
   return <><h1>Comment va {name} ?</h1>
+    <Letters stamp={page.stamp}/>
     <Part<{items: News[]}> {...page} part="news">{({items}) => items.length === 0
       ? <section className="pp-card"><h2>Rien de nouveau</h2><p>Les nouvelles de l’école s’afficheront ici.</p></section>
       : <div className="pp-news">{items.map((n, i) => n.kind === 'LATE' ? <Line key={i} tone="bad" title={`À payer : ${sums(n.amounts)}`} text={n.labels.join(', ')} onOpen={() => go('payments')}/>
         : n.kind === 'PAID' ? <Line key={i} tone="good" title={`Reçu par l’école : ${money(n.payment)}`} text={`${day(n.payment.paid_at)} · ${n.payment.for.join(', ')}`} onOpen={() => go('payments')}/>
         : n.kind === 'RESULTS' ? <Line key={i} tone="info" title={`Résultats : ${n.label}`} text="Voir les points et les conseils" onOpen={() => go('results')}/>
         : <Line key={i} tone={n.justified ? 'info' : 'warn'} title={n.kind === 'ABSENT' ? `${name} était absent(e) ${day(n.day)}` : `${name} est arrivé(e) en retard ${day(n.day)}`}
-            text={n.justified ? 'Motif connu de l’école' : n.kind === 'ABSENT' ? 'L’école ne connaît pas le motif. Dites-le au secrétariat.' : 'Aidez votre enfant à partir plus tôt.'} onOpen={() => go('presence')}/>)}</div>}</Part></>;
+            text={n.justified ? 'Motif connu de l’école' : n.kind === 'ABSENT' ? 'L’école ne connaît pas le motif. Dites-le au secrétariat.' : 'Aidez votre enfant à partir plus tôt.'} onOpen={() => go('presence')}/>)}</div>}</Part><Bell/></>;
 }
+/** What a person of the school wrote: shown whole, whichever child is chosen, until the parent says he read it. */
+function Letters({stamp}: {stamp: number}) {
+  const [items, setItems] = useState<Letter[]>(() => kept<{items: Letter[]}>('/letters')?.data.items ?? []), [error, setError] = useState('');
+  useEffect(() => { let live = true; read<{items: Letter[]}>('/letters').then(r => { if (live) setItems(r.data.items); }).catch(() => undefined); return () => { live = false; }; }, [stamp]);
+  const done = async (id: string) => { setError(''); try { await act(`/letters/${id}/read`, 'POST'); setItems(l => l.map(x => x.id === id ? {...x, read: true} : x)); } catch (e) { setError(said(e)); } };
+  const unread = items.filter(l => !l.read), old = items.filter(l => l.read);
+  return <>
+    {unread.map(l => <section key={l.id} className={`pp-card pp-letter ${l.kind === 'SUMMONS' ? 'pp-warn' : ''}`}><h2>{l.title}</h2><small>{l.school} · {day(l.sent_at)}</small><p>{l.body}</p>
+      <button type="button" className="pp-btn" onClick={() => void done(l.id)}>J’ai lu</button></section>)}
+    {error && <p className="pp-error" role="alert">{error}</p>}
+    {old.length > 0 && <section className="pp-card"><details><summary>Messages déjà lus ({old.length})</summary><ul className="pp-list">{old.map(l => <li key={l.id}><span className="pp-letter"><b>{l.title}</b>
+      <small>{l.school} · {day(l.sent_at)}</small><p>{l.body}</p></span></li>)}</ul></details></section>}</>;
+}
+
+function Bell({always}: {always?: boolean}) {
+  const [cfg, setCfg] = useState<BellConfig | null>(null), [on, setOn] = useState(rings), [busy, setBusy] = useState(false), [error, setError] = useState('');
+  useEffect(() => { if (canRing()) read<BellConfig>('/push').then(r => setCfg(r.data)).catch(() => undefined); }, []);
+  if (!cfg || cfg.provider === 'disabled' || (on && !always)) return null;
+  const run = async (work: () => Promise<void>, next: boolean) => { setBusy(true); setError(''); try { await work(); setOn(next); } catch (e) { setError(said(e)); } finally { setBusy(false); } };
+  return <section className="pp-card"><h2>{on ? 'Ce téléphone vous avertit' : 'Soyez averti tout de suite'}</h2><p>À chaque paiement reçu par l’école, à chaque absence et à chaque message.</p>
+    {on ? <button type="button" className="pp-btn pp-soft" disabled={busy} onClick={() => void run(async () => { await act('/push', 'DELETE'); quiet(); }, false)}>Ne plus m’avertir ici</button>
+      : <button type="button" className="pp-btn" disabled={busy} onClick={() => void run(() => ring(cfg, token => act('/push', 'PUT', {token})), true)}>{busy ? 'Un instant…' : 'M’avertir sur ce téléphone'}</button>}
+    {error && <p className="pp-error" role="alert">{error}</p>}</section>;
+}
+
 const Line = ({tone, title, text, onOpen}: {tone: string; title: string; text: string; onOpen: () => void}) =>
   <button type="button" className={`pp-line pp-${tone}`} onClick={onOpen}><b>{title}</b><span>{text}</span><em>Voir</em></button>;
 
@@ -97,19 +124,20 @@ export function PresenceTab(page: Page) {
 }
 
 export function MeTab({parent, schools, onOut}: {parent: {full_name: string; phone: string}; schools: string[]; onOut: () => void}) {
-  const [editing, setEditing] = useState(false), [now, setNow] = useState(''), [next, setNext] = useState(''), [said, setSaid] = useState(''), [error, setError] = useState(''), [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState(false), [now, setNow] = useState(''), [next, setNext] = useState(''), [done, setDone] = useState(''), [error, setError] = useState(''), [busy, setBusy] = useState(false);
   const installable = useInstallPrompt();
-  async function run(work: () => Promise<void>) { setBusy(true); setError(''); setSaid(''); try { await work(); } catch (e) { setError((e as Error).message); } finally { setBusy(false); } }
+  async function run(work: () => Promise<void>) { setBusy(true); setError(''); setDone(''); try { await work(); } catch (e) { setError(said(e)); } finally { setBusy(false); } }
   return <><h1>Moi</h1>
     <section className="pp-card"><h2>{parent.full_name}</h2><p>{parent.phone}</p>{schools.map(s => <p key={s}>{s}</p>)}</section>
     {installable && <button type="button" className="pp-btn" onClick={() => void installApp()}>Installer sur ce téléphone</button>}
+    <Bell always/>
     <section className="pp-card"><h2>Mot de passe</h2>
-      {editing ? <form onSubmit={e => { e.preventDefault(); void run(async () => { await changePassword(now, next); setEditing(false); setNow(''); setNext(''); setSaid('Mot de passe changé.'); }); }}>
+      {editing ? <form onSubmit={e => { e.preventDefault(); void run(async () => { await changePassword(now, next); setEditing(false); setNow(''); setNext(''); setDone('Mot de passe changé.'); }); }}>
         <label>Mot de passe actuel<input type="password" autoComplete="current-password" value={now} onChange={e => setNow(e.target.value)}/></label>
         <label>Nouveau mot de passe<input type="password" autoComplete="new-password" value={next} onChange={e => setNext(e.target.value)}/></label>
         <button className="pp-btn" disabled={busy || !now || !next}>Enregistrer</button></form>
         : <button type="button" className="pp-btn pp-soft" onClick={() => setEditing(true)}>Changer mon mot de passe</button>}
-      {said && <p role="status">{said}</p>}</section>
+      {done && <p role="status">{done}</p>}</section>
     {error && <p className="pp-error" role="alert">{error}</p>}
     <p className="pp-note">Un numéro ou un nom est faux ? Le secrétariat de l’école peut le corriger.</p>
     <button type="button" className="pp-btn pp-soft" disabled={busy} onClick={() => void run(async () => { await signOut(); onOut(); })}>Se déconnecter de ce téléphone</button></>;

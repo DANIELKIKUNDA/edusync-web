@@ -1,6 +1,6 @@
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {toast} from 'sonner';
-import {issueParentCodes, parentClasses, parentOpening, parentPupils, saveParentOpening, withdrawParent, type ParentClass, type ParentOpening, type ParentPapers, type ParentPupil} from './api';
+import {issueParentCodes, parentClasses, parentOpening, parentPupils, saveParentOpening, withdrawParent, type ParentAccess, type ParentClass, type ParentOpening, type ParentPapers, type ParentPupil} from './api';
 import {previewPdf} from './document_io';
 import {Modal} from './platform/account';
 import {friendlyError} from './platform/errors';
@@ -8,6 +8,7 @@ import {useBackLayer} from './platform/mobile_back';
 import {NavGlyph} from './platform/nav_icons';
 import {OnlineActionButton} from './platform/online_action';
 import {Button, EmptyState, PageHeader, Skeleton, StatusBadge, type Tone} from './platform/ui';
+import ParentWriter, {Sendings} from './parents_writer';
 import './parents_school.css';
 
 /* « Portail parents » (owner, 2026-12-25), the school's side: a class, its parents, one paper each. The codes exist only on
@@ -16,21 +17,28 @@ import './parents_school.css';
 const STATE: Record<ParentPupil['state'], [string, Tone]> = {ACTIVE: ['Déjà entré', 'ok'], WAITING: ['Papier donné', 'brand'], NONE: ['Pas de code', 'neutral'], NO_PHONE: ['Téléphone manquant', 'warn']};
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n > 1 ? many : one}`;
 
+type View = 'write' | 'codes' | 'opening';
+
 export default function ParentsPage({token}: {token: string}) {
-  const [data, setData] = useState<{items: ParentClass[]; can_configure: boolean} | null>(null), [error, setError] = useState('');
-  const [open, setOpen] = useState<ParentClass | null>(null), [view, setView] = useState<'codes' | 'opening'>('codes');
+  const [data, setData] = useState<ParentAccess | null>(null), [error, setError] = useState('');
+  const [open, setOpen] = useState<ParentClass | null>(null), [view, setView] = useState<View | null>(null);
   const load = useCallback(() => { parentClasses(token).then(d => { setData(d); setError(''); }).catch(e => setError(friendlyError(e))); }, [token]);
   useEffect(load, [load]);
-  if (open) return <ClassParents token={token} cls={open} onBack={() => { setOpen(null); load(); }}/>;
-  const pupils = data?.items.reduce((n, c) => n + c.pupils, 0) ?? 0, entered = data?.items.reduce((n, c) => n + c.entered, 0) ?? 0;
+  const views: [View, string][] = data ? [...(data.can_write ? [['write', 'Écrire'] as [View, string]] : []), ...(data.can_give_codes ? [['codes', 'Donner les codes'], ['opening', 'Ce qu’ils voient']] as [View, string][] : [])] : [];
+  const back = () => { setOpen(null); load(); };
+  const entered = data?.items.reduce((n, c) => n + c.entered, 0) ?? 0, pupils = data?.items.reduce((n, c) => n + c.pupils, 0) ?? 0;
+  // a school that starts gives the papers first; once parents are there, it writes to them
+  const shown = view ?? (data?.can_write && (entered > 0 || !data.can_give_codes) ? 'write' : 'codes');
+  if (open) return shown === 'write' ? <ParentWriter token={token} cls={open} onBack={back}/> : <ClassParents token={token} cls={open} onBack={back}/>;
   return <div className="ps">
     <PageHeader title="Portail parents" subtitle={data ? `Le parent de ${plural(entered, 'élève')} sur ${pupils} suit déjà son enfant sur son téléphone.` : 'Chaque parent suit son enfant sur son téléphone.'}/>
-    <div className="ps-views" role="group" aria-label="Portail parents"><button type="button" aria-pressed={view === 'codes'} onClick={() => setView('codes')}>Donner les codes</button>
-      <button type="button" aria-pressed={view === 'opening'} onClick={() => setView('opening')}>Ce que les parents voient</button></div>
-    {view === 'opening' ? <Opening token={token}/> : error ? <p className="ps-error" role="alert">{error} <Button onClick={load}>Réessayer</Button></p> : !data ? <Skeleton block/>
+    {views.length > 1 && <div className="ps-views" role="group" aria-label="Portail parents">{views.map(([key, label]) => <button key={key} type="button" aria-pressed={shown === key} onClick={() => setView(key)}>{label}</button>)}</div>}
+    {shown === 'write' && data && <p className="ps-note">Choisissez la classe. Le parent reçoit le message sur son téléphone, et vous voyez s’il l’a lu.</p>}
+    {shown === 'opening' ? <Opening token={token}/> : error ? <p className="ps-error" role="alert">{error} <Button onClick={load}>Réessayer</Button></p> : !data ? <Skeleton block/>
       : data.items.length === 0 ? <EmptyState icon="users" title="Aucune classe avec des élèves"/>
       : <ul className="ps-classes">{data.items.map(c => <li key={c.id}><button type="button" onClick={() => setOpen(c)}><span><b>{c.label}</b><small>{c.section_label}</small></span>
         <span className="ps-count"><b>{c.entered}</b> sur {c.pupils}<small>parents entrés</small></span><NavGlyph g="chevronRight" size={18}/></button></li>)}</ul>}
+    {shown === 'write' && data && <Sendings token={token}/>}
   </div>;
 }
 

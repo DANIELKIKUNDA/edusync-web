@@ -12,14 +12,14 @@ UP = (F / "src/platform/updates.ts").read_text(encoding="utf-8")
 def test_new_version_waits_and_downloads_before_it_is_offered():
     install = SW.split("self.addEventListener('install'", 1)[1].split("});\n", 1)[0]
     assert "precacheInto(cache)" in install                                  # the whole new app is downloaded first
-    assert "if(!self.registration.active)await self.skipWaiting()" in install  # only the very first install takes over
+    assert "if(PARENTS||!self.registration.active)await self.skipWaiting()" in install  # staff: only the very first install takes over (parents: one single file)
     assert "self.skipWaiting();" not in install.replace("await self.skipWaiting()", "")
     assert "EDUSYNC_SKIP_WAITING" in SW                                      # the user decides the moment
 
 
 def test_the_app_opens_from_the_device_and_old_copies_go_only_on_activation():
     nav = SW.split("request.mode==='navigate'", 1)[1].split("return;", 1)[0]
-    assert "caches.open(CACHE).then(cache=>cache.match('/'))" in nav and "fetch(request)" in nav
+    assert "COPY=PARENTS?`parents-${CACHE}`:CACHE" in SW and "caches.open(COPY).then(cache=>cache.match('/'))" in nav and "fetch(request)" in nav
     assert "'/icons/edusync-mark.svg'" in SW.split("const SHELL=", 1)[1].split(";", 1)[0]
     activate = SW.split("self.addEventListener('activate'", 1)[1].split("});", 1)[0]
     assert "caches.delete" in activate

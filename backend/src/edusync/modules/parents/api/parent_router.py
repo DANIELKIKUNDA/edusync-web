@@ -1,10 +1,12 @@
-"""The parent's phone (owner, 2026-12-25). Read only, except his own password.
+"""The parent's phone (owner, 2026-12-25). Read only, except his own password, his phone and « J’ai lu ».
 
 POST /parent/activate          phone + code of the school + password chosen → signed in
 POST /parent/login             phone + password
 POST /parent/refresh, /logout  the session of this phone (own cookie, apart from the staff's)
 POST /parent/password          change his password
 GET  /parent/home              his children, and what each school opened
+GET  /parent/letters, POST /parent/letters/{id}/read           what the school wrote to him; the school knows it was read
+GET  /parent/push, PUT|DELETE /parent/push                     the notifications of this phone
 GET  /parent/children/{id}/news | payments | results | presence | conduct      one child; a child of another family: 404
 """
 from __future__ import annotations
@@ -22,6 +24,7 @@ from edusync.bootstrap.services import AppServices
 from edusync.bootstrap.settings import is_protected_env
 from edusync.modules.iam.api.router import _assert_same_origin
 from edusync.modules.parents.api.session import Parent, ParentSecrets, access_token, client_ip, family_of, require_parent
+from edusync.modules.parents.application.devices import DeviceHandler
 from edusync.modules.parents.application.entry import Activate, EntryHandler, SignIn
 from edusync.modules.parents.application.family import FamilyQueries
 from edusync.modules.parents.domain.access import AccountExists, CodeRefused, phone_of
@@ -29,6 +32,8 @@ from edusync.modules.parents.ports.gate import Account
 from edusync.shared.infrastructure.login_guard import LoginAttemptGuard
 from edusync.shared.infrastructure.school_time import school_now
 from edusync.shared.infrastructure.persistent_sessions import describe_user_agent, hash_token, new_session_token
+from edusync.shared.messaging.public_config import public_push_config
+from edusync.shared.messaging.sealing import PUSH_TOKEN, cipher, token_hash
 
 router = APIRouter(tags=["Portail parents"])
 COOKIE, PATH = "edusync_parent", "/api/v1/parent"
@@ -45,6 +50,10 @@ class ActivateInput(BaseModel):
 class LoginInput(BaseModel):
     phone: str = Field(min_length=6, max_length=24)
     password: str = Field(min_length=1, max_length=128)
+
+
+class PushInput(BaseModel):
+    token: str = Field(min_length=20, max_length=4096)
 
 
 class PasswordInput(BaseModel):
@@ -65,8 +74,8 @@ def _enter(gate: PostgresParentGate, services: AppServices, request: Request, re
     old = request.cookies.get(COOKIE)
     if old:
         gate.close_session(hash_token(old))
-    raw, token_hash = new_session_token()
-    session_id = gate.open_session(account, token_hash, describe_user_agent(request.headers.get("user-agent", "")))
+    raw, kept = new_session_token()
+    session_id = gate.open_session(account, kept, describe_user_agent(request.headers.get("user-agent", "")))
     response.set_cookie(COOKIE, raw, max_age=services.settings.session_cookie_max_age_days * 86400, httponly=True,
                         secure=is_protected_env(services.settings.env), samesite="lax", path=PATH)
     return _answer(services, account, session_id)
@@ -158,6 +167,44 @@ def change_password(body: PasswordInput, request: Request, response: Response, p
 def home(response: Response, parent: Parent = Depends(require_parent), family: FamilyQueries = Depends(family_of)):
     response.headers["Cache-Control"] = "no-store"
     return {"parent": {"full_name": parent.account.full_name, "phone": parent.account.phone}, "children": family.children()}
+
+
+@router.get("/letters")
+def letters(response: Response, family: FamilyQueries = Depends(family_of)):
+    response.headers["Cache-Control"] = "no-store"
+    return {"items": family.letters()}
+
+
+@router.post("/letters/{letter_id}/read", status_code=204)
+def read_letter(letter_id: UUID, family: FamilyQueries = Depends(family_of)):
+    try:
+        family.read_letter(str(letter_id))
+    except LookupError as e:
+        raise HTTPException(404, str(e)) from e
+
+
+def _devices(conn, services: AppServices) -> DeviceHandler:
+    box = cipher(services.settings, PUSH_TOKEN)
+    return DeviceHandler(PostgresParentGate(conn), lambda token, device_id: box.encrypt(token, owner=device_id), token_hash)
+
+
+@router.get("/push")
+def push_config(_: Parent = Depends(require_parent), services: AppServices = Depends(get_services)):
+    return public_push_config(services.settings)
+
+
+@router.put("/push", status_code=204)
+def accept_push(body: PushInput, parent: Parent = Depends(require_parent), services: AppServices = Depends(get_services)):
+    if public_push_config(services.settings)["provider"] == "disabled":
+        raise HTTPException(409, "Les notifications ne sont pas encore ouvertes. Les nouvelles restent visibles dans l’application.")
+    with services.platform_db.platform_transaction() as conn:
+        _devices(conn, services).accept(parent.session_id, body.token)
+
+
+@router.delete("/push", status_code=204)
+def silence(parent: Parent = Depends(require_parent), services: AppServices = Depends(get_services)):
+    with services.platform_db.platform_transaction() as conn:
+        _devices(conn, services).silence(parent.session_id)
 
 
 @router.get("/children/{student_id}/{part}")

@@ -2,21 +2,14 @@
 // "Activer les notifications" action: the browser permission prompt is never shown at page load. The registration
 // token is obtained with the existing EduSync service worker (/sw.js) — no second service worker — and sent once to
 // the server, which stores it encrypted. The token is never kept in localStorage or shown on screen.
-import {pushConfig, pushRevoke, pushSubscribe, type PushConfig} from './messaging_api';
+import {pushConfig, pushRevoke, pushSubscribe} from './messaging_api';
+import {fcmToken, pushSupport} from './platform/fcm';
 import {UserFacingError} from './platform/errors';
+export {pushSupport, type PushSupport} from './platform/fcm';
 
 export const PUSH_ACTIVATION_MESSAGE = 'Impossible d’activer les notifications sur cet appareil. Vérifiez votre connexion ou les autorisations de notification, puis réessayez.';
 
 const LOCAL_KEY = 'edusync.push.subscription';     // only the server-side subscription id, never the token
-
-export type PushSupport = {supported: boolean; permission: NotificationPermission | 'unsupported'; reason?: string};
-
-export function pushSupport(): PushSupport {
-  if (!('serviceWorker' in navigator) || !('Notification' in window) || !('PushManager' in window)) {
-    return {supported: false, permission: 'unsupported', reason: 'Ce navigateur ne gère pas les notifications web (sur iPhone : ajoutez d’abord EduSync à l’écran d’accueil).'};
-  }
-  return {supported: true, permission: Notification.permission};
-}
 
 function deviceLabel(): {label: string; platform: string; browser: string} {
   const ua = navigator.userAgent;
@@ -30,17 +23,6 @@ function remember(scope: string, id: string | null) {
 }
 export function rememberedSubscription(scope: string): string | null {
   try { return localStorage.getItem(`${LOCAL_KEY}:${scope}`); } catch { return null; }
-}
-
-async function fcmToken(cfg: PushConfig): Promise<string> {
-  if (!cfg.web_config || !cfg.vapid_public_key) throw new Error('Notifications : configuration Firebase incomplète sur la plateforme');
-  const [{initializeApp, getApps}, {getMessaging, getToken, isSupported}] = await Promise.all([import('@firebase/app'), import('@firebase/messaging')]);
-  if (!(await isSupported())) throw new Error('Ce navigateur ne permet pas les notifications Firebase');
-  const app = getApps()[0] ?? initializeApp(cfg.web_config);
-  const registration = await navigator.serviceWorker.ready;           // the existing EduSync service worker
-  const token = await getToken(getMessaging(app), {vapidKey: cfg.vapid_public_key, serviceWorkerRegistration: registration});
-  if (!token) throw new Error('Jeton de notification indisponible');
-  return token;
 }
 
 /** Explicit user action: permission prompt, token, registration on the server. `scope` = school id or "platform". */

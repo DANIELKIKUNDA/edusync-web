@@ -5,34 +5,47 @@ GET  /parents/classes/{id}                     its pupils: parent, phone, access
 POST /parents/classes/{id}/codes               new codes → the papers to print (the codes are shown this once, never kept)
 POST /parents/classes/{id}/guardians/{g}/withdraw   the parent no longer enters
 GET|PUT /parents/settings                      what the parents see
+POST /parents/classes/{id}/messages            write to the parents of a class, or invite them
+GET  /parents/messages                         what was sent, and how many read it
 """
 from __future__ import annotations
 
 import base64
 from dataclasses import asdict
-from datetime import datetime, timezone
+from datetime import date, datetime, time, timezone
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
 
 from edusync.adapters.postgres_checkout_tender import PostgresAuditTrail
+from edusync.adapters.postgres_parent_notices import PostgresSchoolMail
 from edusync.adapters.postgres_parent_register import PostgresParentRegister
 from edusync.bootstrap.dependencies import get_services
 from edusync.bootstrap.services import AppServices
 from edusync.modules.documents.application.letterhead import load_school_identity
 from edusync.modules.parents.api.session import ParentSecrets
 from edusync.modules.parents.application.code_papers import papers_pdf
+from edusync.modules.parents.application.mail import SEND, MailHandler, Write
 from edusync.modules.parents.application.school import CONFIGURE, MANAGE, AccessHandler, AccessQueries, HandOver
 from edusync.modules.parents.domain.opening import Opening
 from edusync.modules.school_modules.api.guard import require_parents
 from edusync.shared.application.context import ActorContext
+from edusync.shared.infrastructure.school_time import school_now
 
 router = APIRouter(tags=["Portail parents — école"])
 
 
 class CodesInput(BaseModel):
     student_ids: list[UUID] = Field(min_length=1, max_length=200)
+
+
+class MessageInput(BaseModel):
+    student_ids: list[UUID] = Field(min_length=1, max_length=200)
+    text: str = Field(max_length=700)
+    sending: UUID
+    meet_on: date | None = None
+    meet_at: time | None = None
 
 
 class SettingsInput(BaseModel):
@@ -60,20 +73,29 @@ def _work(services: AppServices, actor: ActorContext, work):
             raise HTTPException(422, str(e)) from e
 
 
+def _reads(actor: ActorContext):
+    return tuple(scope for right in (MANAGE, SEND) if right in actor.permissions for scope in actor.scopes_for(right))
+
+
+def _mail(actor, conn, register) -> MailHandler:
+    return MailHandler(register, PostgresSchoolMail(conn, actor.school_id, actor.user_id), actor.scopes_for(SEND), PostgresAuditTrail(conn, actor), school_now().date())
+
+
 def _handler(services, actor, conn, register) -> AccessHandler:
     return AccessHandler(register, actor.scopes_for(MANAGE), PostgresAuditTrail(conn, actor), ParentSecrets(services).fingerprint, datetime.now(timezone.utc))
 
 
 @router.get("/classes")
 def classes(actor: ActorContext = Depends(require_parents), services: AppServices = Depends(get_services)):
-    _need(actor, MANAGE)
-    return {"items": _work(services, actor, lambda conn, r: AccessQueries(r, actor.scopes_for(MANAGE)).classes()), "can_configure": CONFIGURE in actor.permissions}
+    _need(actor, MANAGE, SEND)
+    return {"items": _work(services, actor, lambda conn, r: AccessQueries(r, _reads(actor)).classes()), "can_configure": CONFIGURE in actor.permissions,
+            "can_give_codes": MANAGE in actor.permissions, "can_write": SEND in actor.permissions}
 
 
 @router.get("/classes/{class_id}")
 def pupils(class_id: UUID, actor: ActorContext = Depends(require_parents), services: AppServices = Depends(get_services)):
-    _need(actor, MANAGE)
-    return {"items": _work(services, actor, lambda conn, r: AccessQueries(r, actor.scopes_for(MANAGE)).pupils(str(class_id)))}
+    _need(actor, MANAGE, SEND)
+    return {"items": _work(services, actor, lambda conn, r: AccessQueries(r, _reads(actor)).pupils(str(class_id)))}
 
 
 @router.post("/classes/{class_id}/codes")
@@ -93,6 +115,19 @@ def codes(class_id: UUID, body: CodesInput, response: Response, actor: ActorCont
 def withdraw(class_id: UUID, guardian_id: UUID, actor: ActorContext = Depends(require_parents), services: AppServices = Depends(get_services)):
     _need(actor, MANAGE)
     _work(services, actor, lambda conn, r: _handler(services, actor, conn, r).withdraw(str(class_id), str(guardian_id)))
+
+
+@router.post("/classes/{class_id}/messages")
+def write(class_id: UUID, body: MessageInput, actor: ActorContext = Depends(require_parents), services: AppServices = Depends(get_services)):
+    _need(actor, SEND)
+    command = Write(str(class_id), tuple(str(s) for s in body.student_ids), body.text, str(body.sending), body.meet_on, body.meet_at)
+    return _work(services, actor, lambda conn, r: _mail(actor, conn, r).write(command))
+
+
+@router.get("/messages")
+def sent(actor: ActorContext = Depends(require_parents), services: AppServices = Depends(get_services)):
+    _need(actor, SEND)
+    return {"items": _work(services, actor, lambda conn, r: _mail(actor, conn, r).sent())}
 
 
 @router.get("/settings")

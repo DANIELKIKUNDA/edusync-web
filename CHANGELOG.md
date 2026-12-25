@@ -16,6 +16,15 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.33.0] — 2026-12-25
+
+- **Portail parents** (module vendu à part, activé école par école) : l'école imprime un papier par parent (code à usage unique, 30 jours) ; le parent entre avec son téléphone et ne voit que ses enfants, même dans plusieurs écoles.
+- Le parent lit les paiements et les mois qui restent dus, les résultats proclamés (échecs et conseils simples), les présences et la conduite, même sans internet. L'école choisit ce qu'elle ouvre, et si les résultats attendent le paiement des mois passés.
+- **Avis automatiques** au parent : chaque paiement validé, chaque reçu annulé, chaque absence sans motif connu, chaque proclamation. L'écran verrouillé ne montre ni nom ni montant.
+- **L'école écrit aux parents** d'une classe ou convoque un parent (jour, heure, motif) et voit qui a lu.
+- Le caissier, souvent secrétaire, peut aussi donner les codes ; chaque école peut le changer.
+- Copie hors ligne : elle s'installe maintenant même quand la page est déjà chargée au démarrage.
+
 ## [1.32.0] — 2026-12-25
 
 ### Ajouté

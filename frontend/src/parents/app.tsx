@@ -1,7 +1,8 @@
 import React, {useCallback, useEffect, useState} from 'react';
 import {dismissBoot} from '../platform/boot';
 import {NavGlyph} from '../platform/nav_icons';
-import {type Child, day, forget, type Home, kept, read, type Read, Refused} from './api';
+import {act, type Child, day, forget, type Home, kept, read, type Read, Refused, said} from './api';
+import {type BellConfig, isOld, ring} from './bell';
 import {Gate} from './gate';
 import {HomeTab, MeTab, PaymentsTab, PresenceTab, ResultsTab} from './screens';
 
@@ -25,15 +26,17 @@ export function ParentApp({paper}: {paper: {phone: string; code: string} | null}
   const load = useCallback(async () => {
     setError('');
     try { setHome(await read<Home>('/home')); setOut(false); }
-    catch (e) { if (e instanceof Refused && e.status === 401) leave(); else setError((e as Error).message); }
+    catch (e) { if (e instanceof Refused && e.status === 401) leave(); else setError(said(e)); }
   }, [leave]);
   useEffect(() => { if (!paper) void load(); }, [load, paper]);
   useEffect(() => { if (home || out || error) dismissBoot(); }, [home, out, error]);
   useEffect(() => {        // back on the screen, or the network is back: the news of the school
     const again = () => { if (document.visibilityState === 'visible' && !out) void load(); };
-    document.addEventListener('visibilitychange', again); window.addEventListener('online', again);
-    return () => { document.removeEventListener('visibilitychange', again); window.removeEventListener('online', again); };
+    const rung = (e: MessageEvent) => { if (String(e.data?.type).startsWith('edusync-push')) again(); };
+    document.addEventListener('visibilitychange', again); window.addEventListener('online', again); navigator.serviceWorker?.addEventListener('message', rung);
+    return () => { document.removeEventListener('visibilitychange', again); window.removeEventListener('online', again); navigator.serviceWorker?.removeEventListener('message', rung); };
   }, [load, out]);
+  useEffect(() => { if (isOld()) void read<BellConfig>('/push').then(c => ring(c.data, token => act('/push', 'PUT', {token}))).catch(() => undefined); }, []);
   // Android's back button returns to « Accueil » first, instead of leaving the application
   useEffect(() => { const back = () => setTab('home'); window.addEventListener('popstate', back); return () => window.removeEventListener('popstate', back); }, []);
 

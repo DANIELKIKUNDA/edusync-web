@@ -63,3 +63,4 @@ input{width:100%;min-height:52px;border:1px solid #b9c4d6;border-radius:12px;pad
 .pp-secret{display:flex;gap:8px;margin-top:-7px}.pp-secret button{flex:none;min-width:74px;border:1px solid #b9c4d6;border-radius:12px;background:#fff;font-weight:650}
 .pp-wait{display:grid;gap:12px}.pp-wait i{height:84px;border-radius:16px;background:#e5eaf3}
 @media(prefers-reduced-motion:no-preference){.pp-wait i{animation:pp-wait 1.2s ease-in-out infinite alternate}@keyframes pp-wait{to{opacity:.5}}}
+.pp-letter p{white-space:pre-line;overflow-wrap:anywhere;margin:8px 0 12px}

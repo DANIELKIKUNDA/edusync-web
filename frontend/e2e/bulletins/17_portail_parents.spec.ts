@@ -64,9 +64,30 @@ test('portail parents — codes imprimés, entrée, deux enfants, paiements, ré
     await expect(mum.locator('main')).toContainText('Motif inconnu'); await expect(mum.locator('main')).toContainText('sur 100');
     await phoneQuality(mum, 'Présences du parent'); await shot(mum, '7-presences');
   });
+  await test.step('le directeur de discipline convoque la mère ; elle le lit sur son téléphone, il voit qu’elle l’a lu', async () => {
+    const boss = await phone('pa_discipline', 'parents-discipline');
+    await openPortal(boss);
+    await expect(boss.getByRole('button', {name: 'Donner les codes'})).toHaveCount(0);
+    await boss.getByRole('button', {name: /1re CG/}).click();
+    await expect(boss.locator('.ps-pupils > li')).toHaveCount(1);
+    await boss.getByRole('checkbox', {name: /KALENGA/}).check();
+    await boss.getByRole('button', {name: 'Convoquer', exact: true}).click();
+    await boss.getByLabel('Motif').fill('absences répétées');
+    await phoneQuality(boss, 'Convoquer un parent'); await shot(boss, '12-convoquer');
+    await boss.getByRole('button', {name: 'Convoquer 1 parent'}).click();
+    await expect(boss.locator('.ps-done')).toContainText('Envoyé à 1 parent', {timeout: 30_000});
+    await mum.reload();
+    await expect(mum.getByRole('heading', {name: 'Invitation à l’école'})).toBeVisible({timeout: 30_000});
+    await expect(mum.locator('.pp-letter')).toContainText('Motif : absences répétées.');
+    await phoneQuality(mum, 'Convocation reçue'); await shot(mum, '13-convocation');
+    await mum.getByRole('button', {name: 'J’ai lu'}).click();
+    await expect(mum.getByText('Messages déjà lus (1)')).toBeVisible({timeout: 30_000});
+    await boss.getByRole('button', {name: 'Terminer'}).click();
+    await expect(boss.getByText('Lu', {exact: true})).toBeVisible({timeout: 30_000}); await shot(boss, '14-lu');
+  });
   await test.step('l’école retient les résultats tant que les mois passés sont dus : la mère voit pourquoi', async () => {
     await desk.reload(); await openPortal(desk);
-    await desk.getByRole('button', {name: 'Ce que les parents voient'}).click();
+    await desk.getByRole('button', {name: 'Ce qu’ils voient'}).click();
     await desk.getByRole('radio', {name: /Ceux qui ont payé/}).check();
     await phoneQuality(desk, 'Ce que les parents voient'); await shot(desk, '8-choix');
     await desk.getByRole('button', {name: 'Enregistrer'}).click();
