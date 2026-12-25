@@ -40,7 +40,7 @@ async function prepare(page:Page,ambiguous=false){
   });
   await page.goto('/');
   if((page.viewportSize()?.width??0)<900){
-    const menu=page.getByRole('button',{name:'Ouvrir le menu',exact:true});
+    const menu=page.getByRole('button',{name:'Tous les modules',exact:true});
     await expect(menu).toBeVisible();
     await menu.click();
     await page.getByRole('dialog',{name:'Menu EduSync'}).getByRole('button',{name:'Centre financier'}).click();

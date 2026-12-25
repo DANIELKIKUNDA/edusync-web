@@ -38,7 +38,7 @@ for (const [role, extras] of [
       return route.fulfill({json});
     });
     await page.goto('/');
-    await page.getByRole('button',{name:'Ouvrir le menu',exact:true}).or(page.getByRole('button',{name:'Tous les modules',exact:true})).first().click();
+    await page.getByRole('button',{name:'Tous les modules',exact:true}).click();
     await page.getByRole('dialog',{name:'Menu EduSync'}).getByRole('button',{name:'Centre financier',exact:true}).click();
     await page.locator('button.cd-sess').first().tap();
     const dialog=page.getByRole('dialog',{name:/Caisse du/});

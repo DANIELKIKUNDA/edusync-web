@@ -185,7 +185,7 @@ function SchoolApp({session,onLogout,onSwitchSpace}:{session:SavedSchoolSession;
   const shortLabels:Record<string,string>={home:'Accueil',subscription:'Abonnement',pedagogy:'Pédagogie',students:'Élèves',finance:'Finance',documents:'Documents',stewardship:'Intendance',headcounts:'Effectifs',personnel:'Personnel',supervision:'Alertes',communications:'Messages',settings:'Réglages',access:nav.find(x=>x.key==='access')?.label==='Journal d’audit'?'Audit':'Accès',sync:'Synchro'};
   const weight=(key:string)=>2*(me?.widgets??[]).filter(w=>w.module===key).length+(me?.actions??[]).filter(a=>a.module===key).length;
   // Ordered by importance (the main work module right after Accueil); a module where the member has nothing on the home
-  // comes only to fill the bar, and the school settings last (read-only for most roles, always reachable from the menu « ☰ »).
+  // comes only to fill the bar, and the school settings last (read-only for most roles, always reachable from the menu).
   // Executive home (owner, 2026-11-08): the promoteur / gestionnaire / responsable financier work on the money, the
   // headcounts and the pupils — never the stock first, even if a stock card exists for them.
   const execBar=(me?.widgets??[]).some(w=>w.id==='finance.pilotage')?['finance','headcounts','students'].filter(k=>nav.some(x=>x.key===k)):null;

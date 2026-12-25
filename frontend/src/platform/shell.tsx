@@ -247,7 +247,7 @@ export function AppShell({orgLabel, orgCode, nav, title, context, tools, drawerT
       {accountDock && <VerticalNavigation/>}
     </div>
     {/* Phone navigation bar (2026-10-31, Material 3 / Apple HIG): the role's destinations with an active « pill » behind
-        the icon, labels always shown, safe-area aware; « Moi » opens the account; the menu « ☰ » of the top bar, on every screen, opens every module. */}
+        the icon, labels always shown, safe-area aware; « Moi » opens the account; the menu of the top bar, on every screen, opens every module. */}
     <nav className="es-bottom" aria-label="Navigation rapide">
       {primary.map(n => <button key={n.key} className={n.active ? 'es-active' : ''} aria-current={n.active ? 'page' : undefined} onClick={n.onSelect}
         aria-label={badgeText(n.badge) ? `${n.label} : ${n.badge}` : undefined}>

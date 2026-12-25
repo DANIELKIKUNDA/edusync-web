@@ -119,7 +119,7 @@ def test_sidebar_collapse_is_an_icon_button_with_rail_overlay_and_pin():
     assert "aria-label={collapseLabel}" in shell and "'Épingler le menu'" in shell
     assert "(hover:hover) and (pointer:fine)" in shell and "schedulePeek(true, 280)" in shell  # mouse only, after a delay
     assert ":focus-visible" in shell and "e.key === 'Escape' && peek" in shell  # keyboard opens it, Esc closes it
-    assert "if (mq.matches) setDrawer(false)" in shell  # the phone drawer closes when the layout becomes desktop
+    assert "if (mq.matches) { setDrawer(false); setMe(false); }" in shell  # the phone menu and « Moi » close when the layout becomes desktop
 
 
 def test_enrollment_rules_screen_matches_what_the_schooling_module_enforces():

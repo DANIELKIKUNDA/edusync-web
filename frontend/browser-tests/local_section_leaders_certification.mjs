@@ -68,7 +68,7 @@ for (const L of LEADERS) {
     const bad = [];
     for (const w of [320, 390, 768, 1024, 1440]) { await p.setViewportSize({width: w, height: w < 768 ? 844 : 900});
       for (const m of ['Accueil', 'Élèves & inscriptions', 'Personnel']) {
-        if (w < 1024) { const burger = p.getByRole('button', {name: /Ouvrir le menu|Menu/}).first(); if (await burger.count() && !(await nav().isVisible().catch(() => false))) { await burger.click(); await p.waitForTimeout(400); } }
+        if (w < 1024) { const burger = p.getByRole('button', {name: /Tous les modules/}).first(); if (await burger.count() && !(await nav().isVisible().catch(() => false))) { await burger.click(); await p.waitForTimeout(400); } }
         await nav().getByRole('button', {name: m, exact: true}).click({timeout: 8000}).catch(async () => { await p.keyboard.press('Escape'); });
         await p.waitForTimeout(1100); const o = await overflow(); if (o > 1) bad.push(`${m} ${w}px +${o}px`);
         if (w === 390 && m === 'Accueil') await p.screenshot({path: `${OUT}/${L.short}_07_mobile.png`, fullPage: true});

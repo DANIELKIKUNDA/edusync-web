@@ -40,7 +40,7 @@ for (const R of ROLES.filter(r => !only || only.includes(r.folder))) {
     if (status !== 'PASS') failures++; results.push({role: R.label, name, status, detail}); console.log(`${status.padEnd(5)} [${R.label}] ${name}${detail ? ` — ${detail}` : ''}`);
     await p.screenshot({path: `${OUT}/${R.folder}_${name.replace(/[^a-z0-9]+/gi, '_').toLowerCase()}.png`}).catch(() => {}); };
   const openModule = async () => { const bar = p.getByRole('navigation', {name: 'Navigation rapide'});
-    await bar.getByRole('button', {name: 'Tous les modules'}).click(); await p.getByRole('dialog', {name: 'Menu EduSync'}).getByRole('button', {name: R.menu, exact: true}).click(); await p.waitForTimeout(1500); };
+    await p.getByRole('button', {name: 'Tous les modules'}).click(); await p.getByRole('dialog', {name: 'Menu EduSync'}).getByRole('button', {name: R.menu, exact: true}).click(); await p.waitForTimeout(1500); };
   const outbox = () => p.evaluate(() => new Promise(res => { const r = indexedDB.open('edusync-outbox-v1'); r.onsuccess = () => {
     const q = r.result.transaction('requests').objectStore('requests').getAll(); q.onsuccess = () => res(q.result.map(x => ({label: x.label, status: x.status, error: x.lastError}))); }; r.onerror = () => res([]); }));
 
