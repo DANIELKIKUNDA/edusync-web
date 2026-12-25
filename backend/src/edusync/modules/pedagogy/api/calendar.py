@@ -14,11 +14,13 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+from edusync.adapters.postgres_attendance_conduct import PostgresCallsForConduct
 from edusync.adapters.postgres_pedagogy_calendar import PostgresCalendarDesk
 from edusync.adapters.postgres_repositories import PostgresAuditRepository
 from edusync.bootstrap.dependencies import get_services, require_school_actor
 from edusync.bootstrap.services import AppServices
 from edusync.modules.audit.domain.audit import AuditRecord
+from edusync.modules.attendance.application.conduct import ConductFromCalls
 from edusync.modules.pedagogy.domain import calendar as cal
 from edusync.modules.school_modules.api.guard import require_pedagogy
 from edusync.shared.application.context import ActorContext
@@ -182,9 +184,14 @@ def _entry(structure: str, code: str, reason: str | None, close: bool, actor: Ac
         row = _existing(conn, actor, year, structure)
         if row["status"] != "VALIDATED":
             raise HTTPException(409, "Validez d’abord le calendrier.")
+        before = period_states(conn, actor, year, structure)
         n = PostgresCalendarDesk(conn).set_entry_closed({"c": str(row["id"]), "code": code, "close": close, "u": str(actor.user_id)})
         if not n:
             raise HTTPException(404, "Période inconnue")
+        if before[code]["closed"] != close and not code.startswith("EX"):
+            # 2026-12-25: what the roll call takes off the conduct is written at the closure, computed again after a reopening
+            conduct = ConductFromCalls(PostgresCallsForConduct(conn, actor), before, date.today())
+            conduct.freeze(structure, code) if close else conduct.reopen(structure, code)
         _audit(conn, actor, "PEDAGOGY_ENTRY_CLOSED" if close else "PEDAGOGY_ENTRY_REOPENED", row["id"], clean or None,
                new={"structure": structure, "period": code})
         return _calendar(conn, actor, year, structure)

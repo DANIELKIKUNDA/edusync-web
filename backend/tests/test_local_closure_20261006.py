@@ -193,7 +193,7 @@ def test_sms_sent_requires_provider_proof_and_delivered_requires_a_report():
     from edusync.shared.messaging.ports import SendResult
     with pytest.raises(ValueError):
         SendResult("SENT")                     # no provider proof -> cannot be SENT
-    w = (SRC / "modules/communications/worker.py").read_text(encoding="utf-8")
+    w = (SRC / "modules/communications/worker.py").read_text(encoding="utf-8") + (SRC / "adapters/postgres_delivery_queue.py").read_text(encoding="utf-8")
     assert "result.outcome == ports.SENT" in w
     assert "status='DELIVERED', delivered_at=coalesce(delivered_at, now())" in w and "def apply_receipt" in w
 

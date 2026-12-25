@@ -32,7 +32,7 @@ from three_roles_postgres_integration import APP, CLIENT, RESULTS, ROOT, actor_f
 from edusync.bootstrap.dependencies import require_platform_actor  # noqa: E402
 from edusync.modules.alerts.application.supervision import evaluate_school  # noqa: E402
 from edusync.modules.school_modules.domain.catalog import is_finance_right  # noqa: E402
-from edusync.modules.visibility.policy import narrow  # noqa: E402
+from edusync.modules.visibility.application.access import narrow  # noqa: E402
 from edusync.shared.application.context import ActorContext  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 

@@ -5,8 +5,9 @@ from uuid import uuid4
 
 from edusync.adapters.postgres_repositories import PostgresAuditRepository
 from edusync.adapters.postgres_visibility import PostgresVisibilityDesk
+from edusync.adapters.postgres_visibility_read_model import PostgresVisibilityReadModel
 from edusync.modules.audit.domain.audit import AuditRecord
-from edusync.modules.visibility import policy as vp
+from edusync.modules.visibility.domain import policy as vp
 from edusync.shared.application.context import ActorContext
 from edusync.shared.application.errors import Refused
 
@@ -26,7 +27,7 @@ def wanted_levels(template: str | None, levels: dict[str, int] | None) -> dict[s
 
 
 def change_policy(conn, actor: ActorContext, wanted: dict[str, int], *, template: str | None) -> None:
-    before = vp.chosen_levels(conn, actor.school_id)
+    before = PostgresVisibilityReadModel(conn).chosen_levels(actor.school_id)
     for audience, level in wanted.items():
         PostgresVisibilityDesk(conn).insert_school_visibility_policies({"s": str(actor.school_id), "a": audience, "l": level,
                                                                        "u": str(actor.user_id)})

@@ -9,7 +9,7 @@ import './shell.css';
 import './theme.css';
 import {announceIfJustUpdated, applyUpdate, useUpdateNotice, versionLabel} from './updates';
 
-export type ShellNavItem = {key: string; label: string; icon: string; active: boolean; onSelect: () => void; primary?: boolean; shortLabel?: string; rank?: number;
+export type ShellNavItem = {key: string; label: string; icon: string; active: boolean; onSelect: () => void; primary?: boolean; /** a task, not a module: phone only (the computer shows the module and its tabs) */ phoneOnly?: boolean; /** its task is already lit on the phone */ behindTask?: boolean; shortLabel?: string; rank?: number;
   /** Count shown on the icon (Material 3 badge), e.g. pupils not in order on « Impayés » (owner, 2026-11-30). */ badge?: number};
 const badgeText = (n?: number) => !n || n <= 0 ? '' : n > 99 ? '99+' : String(n);
 export type ShellMenuItem = {key: string; label: string; icon: string; onSelect: () => void; danger?: boolean};
@@ -226,7 +226,7 @@ export function AppShell({orgLabel, orgCode, nav, title, context, tools, drawerT
         </button>
       </div>
       <nav className="es-nav">
-        {nav.map(n => <button key={n.key} className={n.active ? 'es-active' : ''} aria-current={n.active ? 'page' : undefined}
+        {nav.filter(n => !n.phoneOnly).map(n => <button key={n.key} className={n.active ? 'es-active' : ''} aria-current={n.active ? 'page' : undefined}
           aria-label={n.label} onClick={() => { n.onSelect(); setPeek(false); }}
           onMouseEnter={showTip(n.label)} onMouseLeave={() => setTip(null)} onFocus={showTip(n.label)} onBlur={() => setTip(null)}>
           <NavGlyph g={n.icon} size={19}/><span className="es-nav-label">{n.label}</span>{badgeText(n.badge) && <i className="es-badge es-badge-side">{badgeText(n.badge)}</i>}
@@ -266,7 +266,7 @@ export function AppShell({orgLabel, orgCode, nav, title, context, tools, drawerT
         <div className="es-drawer-status"><StatusChip/>{drawerTools}</div>
         <span className="es-sheet-grip" aria-hidden="true"/>
         <nav className="es-drawer-nav">
-          {nav.map(n => <button key={n.key} className={n.active ? 'es-active' : ''} aria-current={n.active ? 'page' : undefined} onClick={() => go(n)}>
+          {nav.map(n => <button key={n.key} className={n.active && !n.behindTask ? 'es-active' : ''} aria-current={n.active && !n.behindTask ? 'page' : undefined} onClick={() => go(n)}>
             <span className="es-tile-ico" aria-hidden="true"><NavGlyph g={n.icon} size={20}/></span><span>{n.label}</span>
           </button>)}
         </nav>

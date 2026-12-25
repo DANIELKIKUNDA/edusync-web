@@ -4,7 +4,9 @@ from __future__ import annotations
 from uuid import UUID
 
 from edusync.adapters.postgres_visibility import PostgresVisibilityDesk
-from edusync.modules.visibility import policy as vp
+from edusync.adapters.postgres_visibility_read_model import PostgresVisibilityReadModel
+from edusync.modules.visibility.application import access
+from edusync.modules.visibility.domain import policy as vp
 from edusync.shared.application.context import ActorContext
 from edusync.shared.application.errors import NotFound, Refused
 
@@ -12,7 +14,7 @@ MANAGE = "access.roles.manage"
 
 
 def policy_view(conn, actor: ActorContext) -> dict:
-    chosen = vp.chosen_levels(conn, actor.school_id)
+    chosen = PostgresVisibilityReadModel(conn).chosen_levels(actor.school_id)
     return {"audiences": [{"code": a, "label": vp.LABELS[a], "level": chosen.get(a, vp.UNCHOSEN[a]), "chosen": a in chosen,
                            "max": vp.MAX_LEVEL[a]} for a in vp.AUDIENCES],
             "levels": [{"level": k, "label": v} for k, v in vp.LEVELS.items()],
@@ -23,7 +25,7 @@ def policy_view(conn, actor: ActorContext) -> dict:
 def my_classes(conn, actor: ActorContext) -> list[dict]:
     """The titular's own classes, counted with the SAME rules as « Effectifs ». No money here."""
     from edusync.adapters.postgres_effectifs import PostgresEffectifsRepository
-    ids = vp.titular_classes(conn, actor.school_id, actor.membership_id)
+    ids = PostgresVisibilityReadModel(conn).titular_classes(actor.school_id, actor.membership_id)
     if not ids:
         return []
     year = PostgresVisibilityDesk(conn).select_academic_years({"s": str(actor.school_id)})
@@ -35,7 +37,7 @@ def my_classes(conn, actor: ActorContext) -> list[dict]:
 
 
 def standing_classes(conn, actor: ActorContext) -> list[dict]:
-    allowed = vp.standing_classes(conn, actor.school_id, actor.user_id, actor.membership_id)
+    allowed = access.standing_classes(conn, actor.school_id, actor.user_id, actor.membership_id)
     if not allowed:
         return []
     rows = PostgresVisibilityDesk(conn).select_school_classes({"s": str(actor.school_id), "ids": list(allowed)})
@@ -48,7 +50,7 @@ def standing(conn, actor: ActorContext, *, class_id: UUID, column: str | None, c
     """Who is in order in a class, cut to the level the school opened to this person."""
     from edusync.adapters.postgres_finance_recovery import PostgresFinanceRecoveryRepository
     from edusync.modules.finance_recovery.domain.followup import class_followup, default_column, fee_groups
-    level = vp.standing_classes(conn, actor.school_id, actor.user_id, actor.membership_id).get(str(class_id), 0)
+    level = access.standing_classes(conn, actor.school_id, actor.user_id, actor.membership_id).get(str(class_id), 0)
     if level <= 0:
         raise Refused("Votre école n'a pas ouvert la situation des paiements de cette classe pour vous.", 403)
     repo = PostgresFinanceRecoveryRepository(conn)

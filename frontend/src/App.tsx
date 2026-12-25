@@ -6,6 +6,8 @@ import {usePedagogyCopies} from './offline/pedagogy_sync';
 import {setFinanceTarget} from './finance_nav';
 import {startLive,useLive} from './platform/live';
 import {openUnpaid} from './unpaid_nav';
+import {TASK_ICON,onPedagogyTab,openPedagogyTab,tabOf} from './pedagogy_nav';
+import {StandingPage} from './class_standing';
 import {activeRoleId,rememberActiveRole,setActiveMembership} from './platform/active_role';
 import {installApp,useInstallPrompt} from './platform/install_prompt';
 import {setSchoolCurrency} from './school_currency';
@@ -182,7 +184,7 @@ function SchoolApp({session,onLogout,onSwitchSpace}:{session:SavedSchoolSession;
   // first): Accueil + the 3 modules where this member works most, read from what the server already projects for them
   // (home widgets weigh 2, shortcuts 1 — never a role name), then « Moi » (the account). It was the same 4 entries for everyone, so the
   // Intendant or the administrator had no work module in it.
-  const shortLabels:Record<string,string>={home:'Accueil',subscription:'Abonnement',pedagogy:'Pédagogie',students:'Élèves',finance:'Finance',documents:'Documents',stewardship:'Intendance',headcounts:'Effectifs',personnel:'Personnel',supervision:'Alertes',communications:'Messages',settings:'Réglages',access:nav.find(x=>x.key==='access')?.label==='Journal d’audit'?'Audit':'Accès',sync:'Synchro'};
+  const shortLabels:Record<string,string>={home:'Accueil',subscription:'Abonnement',pedagogy:'Pédagogie',students:'Élèves',finance:'Finance',documents:'Documents',stewardship:'Intendance',headcounts:'Effectifs',personnel:'Personnel',supervision:'Alertes',standing:'Paiements',communications:'Messages',settings:'Réglages',access:nav.find(x=>x.key==='access')?.label==='Journal d’audit'?'Audit':'Accès',sync:'Synchro'};
   const weight=(key:string)=>2*(me?.widgets??[]).filter(w=>w.module===key).length+(me?.actions??[]).filter(a=>a.module===key).length;
   // Ordered by importance (the main work module right after Accueil); a module where the member has nothing on the home
   // comes only to fill the bar, and the school settings last (read-only for most roles, always reachable from the menu).
@@ -199,14 +201,28 @@ function SchoolApp({session,onLogout,onSwitchSpace}:{session:SavedSchoolSession;
     shortLabel:collects&&key==='finance'?'Encaisser':shortLabels[key]}));
   // « Qui n'a pas payé ? » in the phone bar (owner, 2026-11-30: « très important… préfet, directeur, caissier ») for whoever
   // follows the recovery, right after Accueil, with the number of pupils not in order today (same list, same count).
-  const followsRecovery=session.permissions.includes('finance.recovery.monthly.read')&&canOpenModule('finance');
+  const followsRecovery=session.permissions.includes('finance.recovery.monthly.read')&&session.permissions.includes('finance.recovery.tab.unpaid')&&canOpenModule('finance');
   const unpaidCount=useUnpaidCount(session.token,followsRecovery);
   // The entry stays highlighted while the list is shown (opened from the bar); any other destination clears it.
   const [unpaidOn,setUnpaidOn]=useState(false);useEffect(()=>{if(module!=='finance')setUnpaidOn(false)},[module]);
-  const shellNav:ShellNavItem[]=followsRecovery?[...shellNavBase.map(x=>({...x,active:x.active&&!unpaidOn,onSelect:()=>{setUnpaidOn(false);x.onSelect()},
+  const modulesNav:ShellNavItem[]=followsRecovery?[...shellNavBase.map(x=>({...x,active:x.active&&!unpaidOn,onSelect:()=>{setUnpaidOn(false);x.onSelect()},
       rank:x.primary&&(x.rank??0)>=1?(x.rank??0)+1:x.rank})),
     {key:'unpaid',label:'Qui n’a pas payé ?',shortLabel:'Impayés',icon:'alert',active:unpaidOn,primary:true,rank:1,badge:unpaidCount,
      onSelect:()=>{setUnpaidOn(true);openUnpaid({});goModule('finance')}}]:shellNavBase;
+  // The work of the day, not the modules (owner, 2026-12-25): « Appel », « Cotes », « Conduite »… straight from the bar; the
+  // server says which ones this member has and which take the three places. The others and the modules are in the menu.
+  const [pedagogyTab,setPedagogyTab]=useState('');useEffect(()=>onPedagogyTab(setPedagogyTab),[]);
+  const tasks=me?.daily_tasks??[];const held=(c:string)=>session.permissions.includes(c);
+  const taskItems:ShellNavItem[]=tasks.flatMap((t,i)=>{const tab=tabOf(t.key,held);return tab===null?[]:[{key:`task-${t.key}`,label:t.label,icon:TASK_ICON[t.key],phoneOnly:true,
+    active:module==='pedagogy'&&pedagogyTab===tab,primary:t.in_bar,rank:i+1,onSelect:()=>{openPedagogyTab(tab);goModule('pedagogy')}}]});
+  const taskShown=module==='pedagogy'?taskItems.find(x=>x.active)?.label:undefined;
+  const payments=tasks.findIndex(t=>t.key==='payments');
+  // the money button opens the screen that matches the right: « Impayés », « Recouvrement » (list closed by the school) or « Paiements »
+  const paymentsKey=payments<0?'':tasks[payments].target==='recovery'?'finance':tasks[payments].target;
+  const shellNav:ShellNavItem[]=!tasks.length?modulesNav:modulesNav.flatMap(x=>{
+    const paying=!!paymentsKey&&x.key===paymentsKey;
+    const kept={...x,...(paying&&paymentsKey==='finance'?{shortLabel:tasks[payments].label,onSelect:()=>{setFinanceTarget('recovery');x.onSelect()}}:{}),behindTask:x.key==='pedagogy'&&!!taskShown,primary:x.key==='home'||(paying&&tasks[payments].in_bar),rank:x.key==='home'?0:paying?payments+1:x.rank};
+    return x.key==='home'?[kept,...taskItems]:[kept]});
   const yearLabel=selectedYear?.label;
   // Profile photo of the school account (owner request 2026-11-06), like the platform: private, object URL, initials as fallback.
   const [schoolAvatar,setSchoolAvatar]=useState<string|undefined>();
@@ -229,8 +245,8 @@ function SchoolApp({session,onLogout,onSwitchSpace}:{session:SavedSchoolSession;
   // account menu, breadcrumb back to the home, one local boundary per screen (decision 11).
   return <AppShell accountDock onBack={module!=='home'?()=>{replaceMobileRoot('school','home');setModule('home');window.scrollTo(0,0)}:undefined} orgLabel={session.school.name} orgCode={session.school.code} drawerTools={yearSelect('drawer')} nav={shellNav} title={currentLabel} context={`${session.school.name}${yearLabel?` · ${yearLabel}`:''}`} tools={tools} account={account}>
     <OfflineAdminBanner school/>
-    {module!=='home'&&module!=='settings'&&<PageTrail parents={[{label:'Accueil',onSelect:()=>goModule('home')}]} current={currentLabel}/>}
-    <ScreenBoundary resetKey={module} label={module}><Suspense fallback={<ModuleLoader/>}>{module==='settings'?<SettingsPage session={session} onHome={()=>goModule('home')} links={nav.filter(x=>['access','sync','documents'].includes(x.key))} onNavigate={goModule}/>:module==='subscription'?<SchoolSubscriptionPage token={session.token}/>:module==='pedagogy'?<PedagogyPage token={session.token} permissions={session.permissions}/>:module==='personnel'?<PersonnelPage token={session.token} permissions={session.permissions} schoolName={session.school.name}/>:module==='students'?<SchoolingPage token={session.token} permissions={session.permissions} schoolName={session.school.name} onNavigate={goModule}/>:module==='headcounts'?<EffectifsPage token={session.token} permissions={session.permissions} schoolName={session.school.name} yearId={selectedYearId||undefined}/>:module==='finance'?<FinancePage yearId={selectedYearId || undefined} token={session.token} permissions={session.permissions} schoolName={session.school.name}/>:module==='documents'?<DocumentsPage token={session.token} permissions={session.permissions} schoolName={session.school.name}/>:module==='stewardship'?<StewardshipPage token={session.token} permissions={session.permissions}/>:module==='sync'?<SyncAdminPage token={session.token} permissions={session.permissions}/>:module==='access'?<AccessPage token={session.token} permissions={session.permissions} userName={session.user.full_name}/>:module==='supervision'?<SupervisionCenter token={session.token} canEvaluate={session.permissions.includes('notifications.internal.configure')}/>:module==='communications'?<CommunicationsPage token={session.token} permissions={session.permissions} schoolId={session.school.id} schoolName={session.school.name} onNavigate={goModule}/>:module==='home'?(me?<HomePage token={session.token} me={me} schoolName={session.school.name} userName={session.user.full_name} onNavigate={goModule} yearId={selectedYearId||undefined} yearLabel={selectedYear?.label}/>:meError?<ScreenError error={meError} onRetry={()=>setMeAttempt(a=>a+1)}/>:<ModuleLoader/>):<Panel title="Module" subtitle="Ce module sera activé lorsqu’il disposera de ses contrats métier certifiés."><div/></Panel>}</Suspense></ScreenBoundary>
+    {module!=='home'&&module!=='settings'&&<PageTrail parents={[{label:'Accueil',onSelect:()=>goModule('home')}]} current={taskShown??currentLabel}/>}
+    <ScreenBoundary resetKey={module} label={module}><Suspense fallback={<ModuleLoader/>}>{module==='settings'?<SettingsPage session={session} onHome={()=>goModule('home')} links={nav.filter(x=>['access','sync','documents'].includes(x.key))} onNavigate={goModule}/>:module==='subscription'?<SchoolSubscriptionPage token={session.token}/>:module==='standing'?<StandingPage token={session.token}/>:module==='pedagogy'?<PedagogyPage token={session.token} permissions={session.permissions}/>:module==='personnel'?<PersonnelPage token={session.token} permissions={session.permissions} schoolName={session.school.name}/>:module==='students'?<SchoolingPage token={session.token} permissions={session.permissions} schoolName={session.school.name} onNavigate={goModule}/>:module==='headcounts'?<EffectifsPage token={session.token} permissions={session.permissions} schoolName={session.school.name} yearId={selectedYearId||undefined}/>:module==='finance'?<FinancePage yearId={selectedYearId || undefined} token={session.token} permissions={session.permissions} schoolName={session.school.name}/>:module==='documents'?<DocumentsPage token={session.token} permissions={session.permissions} schoolName={session.school.name}/>:module==='stewardship'?<StewardshipPage token={session.token} permissions={session.permissions}/>:module==='sync'?<SyncAdminPage token={session.token} permissions={session.permissions}/>:module==='access'?<AccessPage token={session.token} permissions={session.permissions} userName={session.user.full_name}/>:module==='supervision'?<SupervisionCenter token={session.token} canEvaluate={session.permissions.includes('notifications.internal.configure')}/>:module==='communications'?<CommunicationsPage token={session.token} permissions={session.permissions} schoolId={session.school.id} schoolName={session.school.name} onNavigate={goModule}/>:module==='home'?(me?<HomePage token={session.token} me={me} schoolName={session.school.name} userName={session.user.full_name} onNavigate={goModule} yearId={selectedYearId||undefined} yearLabel={selectedYear?.label}/>:meError?<ScreenError error={meError} onRetry={()=>setMeAttempt(a=>a+1)}/>:<ModuleLoader/>):<Panel title="Module" subtitle="Ce module sera activé lorsqu’il disposera de ses contrats métier certifiés."><div/></Panel>}</Suspense></ScreenBoundary>
     {dialog==='profile'&&<ProfileDialog name={session.user.full_name} email={session.user.email} context={`${session.school.name} · ${session.school.code}`} detail={yearLabel} onClose={()=>setDialog('')} avatarUrl={schoolAvatar} onPhotoUpload={async f=>{await uploadSchoolAvatar(session.token,f);await loadSchoolAvatar()}} onPhotoRemove={async()=>{await deleteSchoolAvatar(session.token);setSchoolAvatar(undefined)}}/>}
     {dialog==='security'&&<SecurityDialog token={session.token} onClose={()=>setDialog('')} onPasswordChanged={onLogout}/>}
     {dialog==='preferences'&&<PreferencesDialog reducedMotion={reducedMotion} onReducedMotion={setReducedMotion} token={session.token} pushScope={session.school.id} platform={false} canPush={session.permissions.includes('notifications.internal.read')} onClose={()=>setDialog('')}/>}

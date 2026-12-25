@@ -22,8 +22,9 @@ import time
 from uuid import uuid4
 
 import redis
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine
 
+from edusync.adapters.postgres_delivery_queue import PostgresDeliveryQueue
 from edusync.bootstrap.settings import Settings, worker_url
 from edusync.modules.communications.application.messaging import sms_units
 from edusync.modules.communications.application.wallet import wallet_apply
@@ -55,50 +56,38 @@ def dispatch_pending(cfg, engine, limit: int = DISPATCH_BATCH) -> int:
     done = 0
     for _ in range(limit):
         with engine.begin() as c:
-            ev = c.execute(text("""
-                SELECT o.id AS event_id, m.id, m.school_id, m.kind, m.channels, m.sms_segments_reserved, m.body
-                FROM outbox_events o JOIN communication_messages m ON m.id=o.aggregate_id
-                WHERE o.event_type='COMMUNICATION_REQUESTED' AND m.dispatched_at IS NULL
-                ORDER BY o.created_at, o.id FOR UPDATE OF m SKIP LOCKED LIMIT 1""")).mappings().first()
+            ev = PostgresDeliveryQueue(c).next_message_to_dispatch()
             if not ev:
                 return done
             settings = None
             if ev['school_id']:
-                settings = c.execute(text("SELECT * FROM communication_settings WHERE school_id=:s"), {'s': str(ev['school_id'])}).mappings().first()
+                settings = PostgresDeliveryQueue(c).school_settings({'s': str(ev['school_id'])})
                 settings = dict(settings) if settings else None
-            recipients = c.execute(text("""SELECT id, recipient_kind, recipient_ref, user_id, phone_e164, email, target_school_id FROM communication_recipients
-                WHERE message_id=:m ORDER BY created_at, id"""), {'m': str(ev['id'])}).mappings().all()
+            recipients = PostgresDeliveryQueue(c).recipients({'m': str(ev['id'])})
             units_each = 0
             sms_recipients = 0
             seen: set[str] = set()
             for r in recipients:
                 devices = []
                 if 'PUSH' in ev['channels'] and r['user_id']:
-                    devices = [str(x[0]) for x in c.execute(text("""SELECT id FROM push_subscriptions WHERE user_id=:u AND revoked_at IS NULL
-                        AND token_ciphertext IS NOT NULL AND school_id IS NOT DISTINCT FROM :s"""),
-                        {'u': str(r['user_id']), 's': str(ev['school_id'] or r['target_school_id']) if (ev['school_id'] or r['target_school_id']) else None}).all()]
+                    devices = [str(x[0]) for x in PostgresDeliveryQueue(c).push_devices({'u': str(r['user_id']), 's': str(ev['school_id'] or r['target_school_id']) if (ev['school_id'] or r['target_school_id']) else None})]
                 decisions = decide(channels=list(ev['channels']), kind=ev['kind'], settings=settings, phone=r['phone_e164'],
                                    email=r['email'], sms_reserved=ev['sms_segments_reserved'] > 0, push_devices=devices, seen_phones=seen)
                 for d in decisions:
                     if d.channel == 'SMS' and d.send:
                         sms_recipients += 1
-                    c.execute(text("""INSERT INTO communication_deliveries(school_id, message_id, recipient_id, channel, recipient_ref, destination,
-                            status, estimated_segments, wallet_state, last_error_code, cancelled_at, queued_at)
-                        VALUES (:s, :m, :r, :ch, :ref, :dest, :st, :seg, :ws, :err, :cancel, now())
-                        ON CONFLICT (message_id, channel, destination) DO NOTHING"""),
-                        {'s': str(ev['school_id']) if ev['school_id'] else None, 'm': str(ev['id']), 'r': str(r['id']), 'ch': d.channel,
+                    PostgresDeliveryQueue(c).add_delivery({'s': str(ev['school_id']) if ev['school_id'] else None, 'm': str(ev['id']), 'r': str(r['id']), 'ch': d.channel,
                          'ref': str(r['recipient_ref']), 'dest': d.destination or f"skip:{r['id']}", 'st': 'QUEUED' if d.send else 'CANCELLED',
                          'seg': None, 'ws': None, 'err': d.reason, 'cancel': None if d.send else 'now'})
             if sms_recipients:
                 units_each = sms_units(ev['body'])
-                c.execute(text("""UPDATE communication_deliveries SET estimated_segments=:u, wallet_state='RESERVED'
-                    WHERE message_id=:m AND channel='SMS' AND status='QUEUED'"""), {'u': units_each, 'm': str(ev['id'])})
+                PostgresDeliveryQueue(c).reserve_sms({'u': units_each, 'm': str(ev['id'])})
             # Credits reserved but not used by the policy (setting switched off, duplicate, invalid number) go back.
             unused = ev['sms_segments_reserved'] - units_each * sms_recipients
             if unused > 0 and ev['school_id']:
                 wallet_apply(c, school_id=ev['school_id'], movement='RELEASE', quantity=unused, key=f"release-dispatch:{ev['id']}",
                              source_type='communication_message', source_id=ev['id'], reason="Crédits non utilisés par la politique d'envoi")
-            c.execute(text("UPDATE communication_messages SET dispatched_at=now() WHERE id=:m"), {'m': str(ev['id'])})
+            PostgresDeliveryQueue(c).mark_dispatched({'m': str(ev['id'])})
             done += 1
     return done
 
@@ -112,27 +101,14 @@ def _claim(engine, delivery_id=None):
         if delivery_id:
             extra = ' AND d.id=:did'
             params['did'] = delivery_id
-        row = c.execute(text(f"""SELECT d.id, d.school_id, d.destination, d.attempts, d.channel, d.estimated_segments, d.wallet_state,
-                d.recipient_id, d.message_id, m.body, m.subject, m.kind, m.template_code, m.link_path, m.correlation_id,
-                r.display_name, r.secret_ciphertext, r.target_school_id, s.enabled, s.sms_enabled, s.email_enabled, s.push_enabled
-            FROM communication_deliveries d
-            JOIN communication_messages m ON m.id=d.message_id
-            LEFT JOIN communication_recipients r ON r.id=d.recipient_id
-            LEFT JOIN communication_settings s ON s.school_id=d.school_id
-            WHERE (d.status IN ('QUEUED','FAILED_RETRYABLE') OR (d.status='PROCESSING' AND d.locked_until<now()))
-              AND (d.next_attempt_at IS NULL OR d.next_attempt_at<=now())
-              AND (d.locked_until IS NULL OR d.locked_until<now()) {extra}
-              AND (d.school_id IS NULL OR EXISTS (SELECT 1 FROM schools sc WHERE sc.id=d.school_id AND sc.status='ACTIVE'))
-            ORDER BY d.created_at, d.id FOR UPDATE OF d SKIP LOCKED LIMIT 1"""), params).mappings().first()
+        row = PostgresDeliveryQueue(c).next_due_delivery(params, extra=extra)
         if not row:
             return None
-        c.execute(text("""UPDATE communication_deliveries SET processing_token=:token, locked_until=now()+(:lease||' seconds')::interval,
-            status='PROCESSING', last_attempt_at=now(), first_attempt_at=coalesce(first_attempt_at, now()) WHERE id=:id"""),
-            {'token': token, 'lease': LEASE_SECONDS, 'id': row['id']})
+        PostgresDeliveryQueue(c).lease({'token': token, 'lease': LEASE_SECONDS, 'id': row['id']})
         school = None
         school_ref = row['school_id'] or row.get('target_school_id')
         if school_ref:
-            school = c.execute(text("SELECT name FROM schools WHERE id=:s"), {'s': str(school_ref)}).scalar_one_or_none()
+            school = PostgresDeliveryQueue(c).school_name({'s': str(school_ref)})
         out = dict(row)
         out['school_name'] = school
         return out, token
@@ -166,9 +142,7 @@ async def _send(cfg, engine, row) -> ports.SendResult | None:
         content = render_email(row['template_code'], recipient_name=row.get('display_name'), school_name=row.get('school_name'),
                                subject=row.get('subject'), body=row['body'], link=link, ttl_label=ttl)
         with engine.begin() as c:
-            files = [(r[0], r[1], bytes(r[2])) for r in c.execute(text(
-                "SELECT file_name, content_type, data FROM communication_attachments WHERE message_id=:m ORDER BY created_at, id"),
-                {'m': str(row['message_id'])}).all()]
+            files = [(r[0], r[1], bytes(r[2])) for r in PostgresDeliveryQueue(c).attachments({'m': str(row['message_id'])})]
         if files:
             from dataclasses import replace as _replace
             content = _replace(content, attachments=files)
@@ -179,8 +153,7 @@ async def _send(cfg, engine, row) -> ports.SendResult | None:
         if not p:
             return None
         with engine.begin() as c:
-            sub = c.execute(text("SELECT id, token_ciphertext FROM push_subscriptions WHERE id=:id AND revoked_at IS NULL"),
-                            {'id': row['destination']}).mappings().first()
+            sub = PostgresDeliveryQueue(c).push_token({'id': row['destination']})
         if not sub or not sub['token_ciphertext']:
             return ports.SendResult(ports.INVALID_TOKEN, error_code='PUSH_DEVICE_REVOKED')
         token = cipher(cfg, PUSH_TOKEN).decrypt(sub['token_ciphertext'], owner=str(sub['id']))
@@ -197,15 +170,12 @@ def _wallet(c, row, movement: str, quantity: int | None) -> None:
         return
     wallet_apply(c, school_id=row['school_id'], movement=movement, quantity=quantity, key=f"{movement.lower()}:{row['id']}",
                  source_type='communication_delivery', source_id=row['id'], provider_message_id=row.get('provider_message_id'))
-    c.execute(text("UPDATE communication_deliveries SET wallet_state=:w WHERE id=:id"),
-              {'w': 'CONSUMED' if movement == 'CONSUMPTION' else 'RELEASED', 'id': row['id']})
+    PostgresDeliveryQueue(c).set_wallet_state({'w': 'CONSUMED' if movement == 'CONSUMPTION' else 'RELEASED', 'id': row['id']})
 
 
 def _wipe_secret_if_final(c, row) -> None:
     if row.get('recipient_id') and row.get('secret_ciphertext'):
-        c.execute(text("""UPDATE communication_recipients SET secret_ciphertext=NULL WHERE id=:r AND NOT EXISTS (
-            SELECT 1 FROM communication_deliveries d WHERE d.recipient_id=:r AND d.status IN ('QUEUED','PROCESSING','FAILED_RETRYABLE'))"""),
-                  {'r': str(row['recipient_id'])})
+        PostgresDeliveryQueue(c).wipe_secret({'r': str(row['recipient_id'])})
 
 
 def _finish(engine, row, token, result) -> str:
@@ -213,15 +183,11 @@ def _finish(engine, row, token, result) -> str:
     with engine.begin() as c:
         if result is not None and result.outcome == ports.SENT:
             row = {**row, 'provider_message_id': result.provider_message_id}
-            n = c.execute(text("""UPDATE communication_deliveries SET status='SENT', attempts=:a, sent_at=now(), provider_message_id=:pm,
-                provider_code=:pc, segments_billed=CASE WHEN channel='SMS' THEN estimated_segments END,
-                last_error_code=NULL, last_error_detail=NULL, next_attempt_at=NULL, locked_until=NULL, processing_token=NULL
-                WHERE id=:id AND processing_token=:t"""),
-                {'a': attempts, 'pm': result.provider_message_id, 'pc': row['channel'].lower(), 'id': row['id'], 't': token}).rowcount
+            n = PostgresDeliveryQueue(c).mark_sent({'a': attempts, 'pm': result.provider_message_id, 'pc': row['channel'].lower(), 'id': row['id'], 't': token})
             if n:
                 _wallet(c, row, 'CONSUMPTION', row.get('estimated_segments'))
                 if row['channel'] == 'PUSH':
-                    c.execute(text("UPDATE push_subscriptions SET last_used_at=now(), last_error_code=NULL WHERE id=:id"), {'id': row['destination']})
+                    PostgresDeliveryQueue(c).push_used({'id': row['destination']})
                 _wipe_secret_if_final(c, row)
             return 'SENT'
         code = 'PROVIDER_NOT_CONFIGURED' if result is None else ports.safe_error(result.error_code or result.outcome)
@@ -229,27 +195,21 @@ def _finish(engine, row, token, result) -> str:
         retryable = result is None or result.outcome == ports.RETRYABLE
         if retryable and attempts < MAX_ATTEMPTS:
             delay = backoff_seconds(attempts, None if result is None else result.retry_after_seconds)
-            c.execute(text("""UPDATE communication_deliveries SET status='FAILED_RETRYABLE', attempts=:a,
-                next_attempt_at=now()+(:d||' seconds')::interval, last_error_code=:e, last_error_detail=:x, locked_until=NULL, processing_token=NULL
-                WHERE id=:id AND processing_token=:t"""), {'a': attempts, 'd': delay, 'e': code, 'x': detail, 'id': row['id'], 't': token})
+            PostgresDeliveryQueue(c).mark_retryable({'a': attempts, 'd': delay, 'e': code, 'x': detail, 'id': row['id'], 't': token})
             return 'FAILED_RETRYABLE'
-        n = c.execute(text("""UPDATE communication_deliveries SET status='FAILED_PERMANENT', attempts=:a, failed_at=now(), last_error_code=:e,
-            last_error_detail=:x, next_attempt_at=NULL, locked_until=NULL, processing_token=NULL WHERE id=:id AND processing_token=:t"""),
-            {'a': attempts, 'e': code, 'x': detail, 'id': row['id'], 't': token}).rowcount
+        n = PostgresDeliveryQueue(c).mark_failed({'a': attempts, 'e': code, 'x': detail, 'id': row['id'], 't': token})
         if n:
             _wallet(c, row, 'RELEASE', row.get('estimated_segments'))
             if row['channel'] == 'PUSH' and result is not None and result.outcome == ports.INVALID_TOKEN:
                 # A token declared invalid by the provider is deactivated; the user's other devices are untouched.
-                c.execute(text("""UPDATE push_subscriptions SET revoked_at=coalesce(revoked_at, now()), revoked_reason=coalesce(revoked_reason, 'PROVIDER_INVALID_TOKEN'),
-                    last_error_code=:e, last_error_at=now() WHERE id=:id"""), {'e': code, 'id': row['destination']})
+                PostgresDeliveryQueue(c).revoke_push_device({'e': code, 'id': row['destination']})
             _wipe_secret_if_final(c, row)
         return 'FAILED_PERMANENT'
 
 
 def _cancel(engine, row, token, reason: str) -> str:
     with engine.begin() as c:
-        n = c.execute(text("""UPDATE communication_deliveries SET status='CANCELLED', cancelled_at=now(), last_error_code=:e,
-            locked_until=NULL, processing_token=NULL WHERE id=:id AND processing_token=:t"""), {'e': reason, 'id': row['id'], 't': token}).rowcount
+        n = PostgresDeliveryQueue(c).cancel({'e': reason, 'id': row['id'], 't': token})
         if n:
             _wallet(c, row, 'RELEASE', row.get('estimated_segments'))
             _wipe_secret_if_final(c, row)
@@ -324,13 +284,9 @@ def apply_receipt(engine, provider_code: str, receipt) -> int:
     (Orange: DeliveryImpossible may be followed by delivery). Idempotent: replaying the same receipt changes nothing."""
     with engine.begin() as c:
         if receipt.status == 'DELIVERED':
-            return c.execute(text("""UPDATE communication_deliveries SET status='DELIVERED', delivered_at=coalesce(delivered_at, now()), last_error_code=NULL
-                WHERE provider_code=:p AND provider_message_id=:m AND (status='SENT' OR (status='FAILED_PERMANENT' AND last_error_code='UNDELIVERABLE'))"""),
-                {'p': provider_code, 'm': receipt.provider_message_id}).rowcount
+            return PostgresDeliveryQueue(c).receipt_delivered({'p': provider_code, 'm': receipt.provider_message_id})
         if receipt.status == 'FAILED':
-            return c.execute(text("""UPDATE communication_deliveries SET status='FAILED_PERMANENT', failed_at=now(), last_error_code=:e
-                WHERE provider_code=:p AND provider_message_id=:m AND status='SENT'"""),
-                {'p': provider_code, 'm': receipt.provider_message_id, 'e': receipt.error_code or 'UNDELIVERABLE'}).rowcount
+            return PostgresDeliveryQueue(c).receipt_failed({'p': provider_code, 'm': receipt.provider_message_id, 'e': receipt.error_code or 'UNDELIVERABLE'})
     return 0
 
 
@@ -338,8 +294,7 @@ def process_receipts(engine, limit: int = 200) -> int:
     """Applies the receipts stored by the provider webhook (provider_receipts), oldest first, exactly once."""
     from edusync.shared.messaging.ports import DeliveryReceipt
     with engine.begin() as c:
-        rows = c.execute(text("""SELECT id, provider_code, provider_message_id, provider_status, status FROM provider_receipts
-            WHERE applied_at IS NULL ORDER BY received_at, id FOR UPDATE SKIP LOCKED LIMIT :n"""), {'n': limit}).mappings().all()
+        rows = PostgresDeliveryQueue(c).receipts_to_apply({'n': limit})
         ids = [str(r['id']) for r in rows]
     changed = 0
     for r in rows:
@@ -348,7 +303,7 @@ def process_receipts(engine, limit: int = 200) -> int:
                                                                                  'UNDELIVERABLE' if r['status'] == 'FAILED' else None))
     if ids:
         with engine.begin() as c:
-            c.execute(text("UPDATE provider_receipts SET applied_at=now() WHERE id = ANY(CAST(:ids AS uuid[]))"), {'ids': ids})
+            PostgresDeliveryQueue(c).receipts_applied({'ids': ids})
     return changed
 
 

@@ -16,6 +16,30 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.32.0] — 2026-12-25
+
+### Ajouté
+- **Téléphone : la barre du bas suit le travail de chaque jour**, plus les modules. Titulaire : Appel, Cotes, Conduite. Enseignant
+  sans classe à lui : Cotes, Conduite. Directeur de discipline : Appel, Conduite. Directeur des études : Appel, Cotes, Conduite.
+  Le remplaçant voit « Appel » pendant son remplacement. Le reste est dans le menu, tâche par tâche, avec les modules.
+- **Le bouton de l'argent suit le droit de chacun.** Toutes les finances : « Impayés », et « Recouvrement » si l'école a fermé cette
+  liste. Accès limité (Paramètres › Qui voit quoi) : « Paiements », ses classes, les élèves qui n'ont pas payé d'abord, et seulement
+  ce que l'école a ouvert. Aucun accès : pas de bouton.
+
+### Interne
+- « Qui voit quoi » est rangé en domaine, application et adaptateurs ; le contrôle d'architecture lit maintenant tous les fichiers des modules.
+
+## [1.31.0] — 2026-12-25
+
+### Ajouté
+- **La conduite suit l'appel** (présences, étape 2) : personne ne tape rien. Un retard compte tout de suite ; une absence compte
+  seulement après 3 jours d'école complets sans justification. Les points sont ceux du barème de l'école.
+- **Justifiée plus tard, les points reviennent** tout seuls, tant que la période n'est pas clôturée.
+- **Jamais deux fois** : un retard ou une absence déjà signalé à la main ce jour-là n'est compté qu'une fois. Un élève renvoyé pour
+  les frais ne perd rien.
+- À la clôture de la période, la conduite est figée pour le bulletin ; si la période est rouverte, elle suit de nouveau l'appel.
+- L'écran Conduite marque « (appel) » sur ce qui vient de l'appel.
+
 ## [1.30.0] — 2026-12-25
 
 ### Ajouté

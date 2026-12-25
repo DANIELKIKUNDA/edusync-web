@@ -814,6 +814,8 @@ export type AccessMe={membership_id:string;school_id:string;role_label:string;pe
   navigation:AccessNav[];widgets:AccessWidget[];actions:AccessAction[];
   /** V2 lot 0: modules of the school (« ACADEMIC » = pédagogie, sold apart). Older servers do not send it. */
   modules?:string[];
+  /** 2026-12-25: the work of the day, in the phone's bottom bar first, the rest in the menu. Older servers do not send it. */
+  daily_tasks?:import('./pedagogy_nav').DailyTask[];
   /** 2026-12-23: false = the school does not have the finance module. */
   finance_module?:boolean};
 export async function getAccessMe(token:string):Promise<AccessMe>{const r=await fetch(`${API}/access/me`,{headers:auth(token)});if(!r.ok)throw new Error(await errorDetail(r,'Espace indisponible'));return r.json()}
@@ -967,7 +969,7 @@ export async function putGradeCell(token:string,body:{class_id:string;course_cod
 export async function pasteGrades(token:string,body:{class_id:string;course_code:string;period:string;text:string}){return json<GradeSheet&{pasted:{filled:number;kept:number;lines:number}}>(await fetch(`${API}/pedagogy/grades/paste`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify(body)}),'Liste non collée')}
 export type GradeProgress={year:{id:string;label:string};current:Record<string,string|null>;items:{class_id:string;label:string;section_label:string;section_code?:string;structure?:string|null;period:string|null;pupils:number;courses:number;complete:number;started:number}[]};
 export async function getGradeProgress(token:string){return json<GradeProgress>(await fetch(`${API}/pedagogy/grades/progress`,{headers:auth(token)}),'Suivi indisponible')}
-export type ConductFact={id:string;label:string;points:number;grave:boolean;note:string|null;occurred_on:string;can_cancel:boolean};
+export type ConductFact={id:string;label:string;points:number;grave:boolean;note:string|null;occurred_on:string;can_cancel:boolean;from_call?:boolean};
 export type ConductPupil={student_id:string;name:string;suspended?:boolean;points:number;mention:string;mention_label:string;facts:number;lates:number;repeated_late_penalties:number;to_follow:boolean;adjustment:number;recent:ConductFact[]};
 export type ConductClass={class:{id:string;label:string};period:{code:string;label:string;current:boolean;closed:boolean};periods:{code:string;label:string}[];
   rules:{code:string;label:string;points:number;grave:boolean}[];settings:{late_threshold:number;late_penalty:number;alert_below:number};can_manage:boolean;pupils:ConductPupil[];

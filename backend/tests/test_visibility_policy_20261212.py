@@ -1,5 +1,5 @@
 """« Qui voit quoi dans mon école » (owner, 2026-12-12) — the « in order » view is cut to the level the school opened."""
-from edusync.modules.visibility import policy as vp
+from edusync.modules.visibility.domain import policy as vp
 
 FOLLOWUP = {"fee_label": "Frais mensuels", "period_label": "Octobre", "title": "Frais mensuels — jusqu’à Octobre", "column": "MONTH:2:Octobre",
             "currency": "CDF", "remaining": "45000", "expected": "90000", "rate": 50.0,

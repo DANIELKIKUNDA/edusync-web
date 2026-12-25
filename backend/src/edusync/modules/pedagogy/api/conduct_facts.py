@@ -6,6 +6,7 @@ POST /pedagogy/conduct/facts                      report a fact in 3 taps (Idemp
 POST /pedagogy/conduct/facts/{id}/cancel          the author the same day, or the discipline director (motif)
 POST /pedagogy/conduct/adjust                     exceptional adjustment by the discipline director (motif)
 A fact belongs to the simple period of its day (exam session → the period before); a closed period is frozen.
+2026-12-25: the roll call gives the lates and the unjustified absences by itself (attendance/domain/conduct.py).
 A serious fact alerts at once the members who manage conduct (bell + notification).
 """
 from __future__ import annotations
@@ -16,11 +17,13 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 
+from edusync.adapters.postgres_attendance_conduct import PostgresCallsForConduct
 from edusync.adapters.postgres_conduct import PostgresConductDesk
 from edusync.adapters.postgres_idempotency import PostgresIdempotencyRepository
 from edusync.adapters.postgres_repositories import PostgresAuditRepository
 from edusync.bootstrap.dependencies import get_services, require_school_actor
 from edusync.bootstrap.services import AppServices
+from edusync.modules.attendance.application.conduct import ConductFromCalls
 from edusync.modules.audit.domain.audit import AuditRecord
 from edusync.modules.pedagogy.api.calendar import active_year, period_states
 from edusync.modules.pedagogy.domain import conduct as cd
@@ -132,16 +135,22 @@ def _conducts(conn, actor: ActorContext, cls: dict, period: str, student_id: str
     desk = PostgresConductDesk(conn)
     for f in desk.facts(actor.school_id, cls["year"]["id"], period, student_id):
         facts.setdefault(str(f["student_id"]), []).append(f)
+    called: dict[str, list] = {}
+    periods = period_states(conn, actor, cls["year"], cls["structure"])
+    for f in ConductFromCalls(PostgresCallsForConduct(conn, actor), periods, date.today()).open_facts(str(cls["id"])):
+        if f["period"] == period:
+            called.setdefault(f["student_id"], []).append(f)
     adjust = desk.adjustments(actor.school_id, cls["year"]["id"], period)
     out = {}
     for sid in ({student_id} if student_id else {p["student_id"] for p in _pupils(conn, actor, cls)}):
-        mine = facts.get(sid, [])
-        result = cd.compute([{"code": f["rule_code"], "points": f["points"]} for f in mine], adjustment=adjust.get(sid, 0), **settings)
+        mine, calls = facts.get(sid, []), called.get(sid, [])
+        result = cd.compute([{"code": f["rule_code"], "points": f["points"]} for f in mine] + [{"code": f["code"], "points": f["points"]} for f in calls], adjustment=adjust.get(sid, 0), **settings)
         today = date.today()
         out[sid] = {**result, "adjustment": adjust.get(sid, 0),
-                    "recent": [{"id": str(f["id"]), "label": f["rule_label"], "points": f["points"], "grave": f["grave"], "note": f["note"],
+                    "recent": [{"id": f"appel-{f['day']}-{f['code']}", "label": f["label"], "points": f["points"], "grave": False, "note": None,
+                                "occurred_on": f["day"].isoformat(), "can_cancel": False, "from_call": True} for f in calls[:10]] + [{"id": str(f["id"]), "label": f["rule_label"], "points": f["points"], "grave": f["grave"], "note": f["note"],
                                 "occurred_on": f["occurred_on"].isoformat(),
-                                "can_cancel": (str(f["reported_by"]) == str(actor.membership_id) and f["reported_at"].date() == today) or _manages(actor, cls["section_code"])}
+                                "from_call": f["origin"] == "ATTENDANCE", "can_cancel": (str(f["reported_by"]) == str(actor.membership_id) and f["reported_at"].date() == today) or _manages(actor, cls["section_code"])}
                                for f in mine[:10]]}
     return out
 

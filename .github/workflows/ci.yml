@@ -175,6 +175,11 @@ jobs:
         env:
           CI: "true"
         run: python ../tools/ci/class_change_fees_postgres_integration.py
+      - name: Présences — la conduite suit l'appel (propriétaire, 2026-12-25)
+        working-directory: backend
+        env:
+          CI: "true"
+        run: python ../tools/ci/attendance_conduct_postgres_integration.py
       - name: Avantage pour un élève déjà inscrit (famille nombreuse, enfant d'agent) — PostgreSQL réel
         working-directory: backend
         env:

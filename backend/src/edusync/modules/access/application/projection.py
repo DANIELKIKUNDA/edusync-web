@@ -122,9 +122,13 @@ def _allowed(entry: dict, caps: set[str]) -> bool:
     return all(c in caps for c in entry.get("all", ())) and (not entry.get("any") or any(c in caps for c in entry["any"]))
 
 
-def navigation(caps: set[str]) -> list[dict]:
-    return [{"key": k, "label": nav_label(k, label, caps), "icon": nav_icon(k, icon, caps)}
-            for k, label, icon, any_of in NAVIGATION if not any_of or any(c in caps for c in any_of)]
+def navigation(caps: set[str], *, follows_payments: bool = False) -> list[dict]:
+    out = [{"key": k, "label": nav_label(k, label, caps), "icon": nav_icon(k, icon, caps)}
+           for k, label, icon, any_of in NAVIGATION if not any_of or any(c in caps for c in any_of)]
+    if follows_payments and "finance.recovery.monthly.read" not in caps:
+        # the school opened the payments of his classes to him (, cut to the level chosen) — owner, 2026-12-25
+        out.insert(1, {"key": "standing", "label": "Suivi des paiements", "icon": "finance"})
+    return out
 
 
 def widgets(caps: set[str], school_caps: set[str] | None = None) -> list[dict]:

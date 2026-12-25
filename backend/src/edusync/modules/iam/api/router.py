@@ -101,7 +101,7 @@ def _school_currency(services: AppServices, school_id) -> str:
 
 def _issue_school_session(conn, services: AppServices, request: Request, response: Response, user, school, membership, *,
                           mfa_method: str | None, mfa_required: bool = False, mfa_verified_at: datetime | None = None) -> dict:
-    from edusync.modules.visibility.policy import narrow as _visibility_narrow
+    from edusync.modules.visibility.application.access import narrow as _visibility_narrow
     permissions = _visibility_narrow(conn, school.id, user.id, PostgresMembershipRepository(conn).permissions(membership.id))
     _retire_browser_session(conn, request, services, user.id)
     raw_session, session_id, session_expires = _new_device_session(conn, services.settings, user=user, school=school, membership=membership, user_agent=request.headers.get("user-agent", ""),
@@ -711,7 +711,7 @@ def refresh_session(request:Request,response:Response,services:AppServices=Depen
         result={'access_token':token,'token_type':'bearer','expires_in':services.settings.access_token_minutes*60,'scope':claims['scope'].upper(),'user':dict(user_row)}
         if row['school_id']:
             school_row=PostgresIamSessionDesk(conn).session_school({'id':row['school_id']})
-            from edusync.modules.visibility.policy import narrow as _visibility_narrow
+            from edusync.modules.visibility.application.access import narrow as _visibility_narrow
             permissions=_visibility_narrow(conn,row['school_id'],row['user_id'],PostgresMembershipRepository(conn).permissions(row['membership_id']))
             result.update({'school':{**dict(school_row),'currency':_school_currency(services,row['school_id'])},'permissions':sorted(permissions)})   # 2026-12-15 : la devise survit au renouvellement de session (ouverture, rechargement)
         return result

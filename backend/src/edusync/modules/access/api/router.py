@@ -26,6 +26,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.exc import DBAPIError
 
 from edusync.adapters.postgres_access_admin import PostgresAccessAdminDesk
+from edusync.modules.access.domain.daily_tasks import daily_tasks
 from edusync.modules.access.domain.titles import role_title
 from edusync.modules.access.application import policies, projection
 from edusync.modules.iam.application import account_links
@@ -37,6 +38,7 @@ from edusync.modules.audit.domain.audit import AuditRecord
 from edusync.shared.application.context import ActorContext
 from edusync.shared.application.idempotency import IdempotentExecutor
 from edusync.shared.domain.concurrency import IdempotencyConflict, IdempotencyInProgress
+from edusync.modules.visibility.application.access import standing_classes
 from edusync.modules.school_modules.api.guard import school_module_codes
 from edusync.modules.school_modules.application.service import finance_active
 
@@ -1097,10 +1099,12 @@ def access_me(actor: ActorContext = Depends(require_school_actor), services: App
         civility = PostgresAccessAdminDesk(conn).member_civility({"m": str(actor.membership_id), "s": str(actor.school_id)})
         labels = _section_labels(conn, actor.school_id)
         finance = finance_active(conn, actor.school_id)
+        calls_a_class = PostgresAccessAdminDesk(conn).calls_a_class({"m": str(actor.membership_id), "s": str(actor.school_id)})
+        follows_payments = bool(standing_classes(conn, actor.school_id, actor.user_id, actor.membership_id))
     titles = [_titled(r["code"], r["kind"], r["label"], civility, r["scopes"] if isinstance(r["scopes"], list) else [], labels) for r in roles]
     caps = set(actor.permissions)
     scoped = sorted({(c, t, v) for c, t, v in actor.capability_scopes if t != "SCHOOL" and lifecycle.get(c) == "ACTIVE"})
-    navigation = projection.navigation(caps)
+    navigation = projection.navigation(caps, follows_payments=follows_payments)
     if any(n["key"] == "subscription" for n in navigation) and not _has_subscription(services, actor.school_id):
         # A school outside the subscription system (APN: direct contract, owner 2026-11-21) never sees an empty page.
         navigation = [n for n in navigation if n["key"] != "subscription"]
@@ -1113,6 +1117,9 @@ def access_me(actor: ActorContext = Depends(require_school_actor), services: App
             "role_label": " · ".join(dict.fromkeys(titles)) or "Membre", "civility": civility,
             "permissions": sorted(c for c in caps if lifecycle.get(c) in ("ACTIVE", "ALIAS")),
             "scoped": [{"capability": c, "type": t, "value": v} for c, t, v in scoped],
+            # phone (2026-12-25): the work of the day in the bottom bar, the rest in the menu
+            "daily_tasks": [{"key": t.key, "label": t.label, "in_bar": t.in_bar, "target": t.target} for t in daily_tasks(caps, calls_a_class=calls_a_class, follows_payments=follows_payments)]
+            if "ACADEMIC" in modules else [],
             "navigation": navigation, "widgets": projection.widgets(caps, {c for c, t, _ in actor.capability_scopes if t == "SCHOOL"}), "actions": projection.actions(caps),
             # V2 lot 0: modules of the school (the V2 menus appear only with « ACADEMIC »; the server refuses anyway)
             "modules": modules,

@@ -271,5 +271,5 @@ def test_account_links_are_hashed_single_use_and_in_fragment():
 def test_webhook_requires_secret_and_is_idempotent():
     s = (SRC / "modules/communications/api/webhooks.py").read_text(encoding="utf-8")
     assert "hmac.compare_digest" in s and "len(expected) < 24" in s and "ON CONFLICT (provider_code, provider_message_id, provider_status) DO NOTHING" in with_called_methods(s)
-    w = (SRC / "modules/communications/worker.py").read_text(encoding="utf-8")
+    w = (SRC / "modules/communications/worker.py").read_text(encoding="utf-8") + (SRC / "adapters/postgres_delivery_queue.py").read_text(encoding="utf-8")
     assert "def process_receipts" in w and "FOR UPDATE SKIP LOCKED" in w

@@ -113,7 +113,7 @@ def test_school_suspension_has_real_effects_everywhere():
     docs = (ROOT / "backend/src/edusync/adapters/postgres_documents.py").read_text(encoding="utf-8")
     assert "m.active AND s.status='ACTIVE'" in docs
     worker = (ROOT / "backend/src/edusync/modules/communications/worker.py").read_text(encoding="utf-8")
-    assert "sc.status='ACTIVE'" in worker
+    assert "sc.status='ACTIVE'" in worker + (ROOT / "backend/src/edusync/adapters/postgres_delivery_queue.py").read_text(encoding="utf-8")
     prov = (ROOT / "backend/scripts/provision_database.py").read_text(encoding="utf-8")
     assert 'GRANT SELECT (id, status) ON schools TO {WORKER_ROLE}' in prov and '"0053_school_suspension_effects.sql"' in prov
 
