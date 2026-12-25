@@ -17,6 +17,7 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
+os.environ["EDUSYNC_PUSH_PROVIDER"] = "fake"          # before the application reads its settings, once for all the parts
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import direction_report_postgres_integration as D  # noqa: E402
 import three_roles_postgres_integration as H  # noqa: E402
@@ -242,7 +243,6 @@ def notices(A: dict, B: dict) -> None:
     from edusync.modules.communications import parents as W
     from sqlalchemy import create_engine
     from sqlalchemy import text as sqltext
-    os.environ["EDUSYNC_PUSH_PROVIDER"] = "fake"
     cfg, sec = Settings(), A["classes"]["SECONDAIRE"]
     engine = create_engine(worker_url(cfg))
     rung = []
@@ -275,6 +275,7 @@ def notices(A: dict, B: dict) -> None:
                 VALUES(:i,:s,:e,:c,:u,45000,'CDF',:r,:k,{at})""", i=i, s=A["id"], e=who, c=cash, u=admin.user_id, r=receipt, k=key or str(i))
         return i
     told = lambda kind=None: [r[0] for r in sql("SELECT body FROM parent_notices WHERE guardian_id=:g AND (CAST(:k AS text) IS NULL OR kind=:k) ORDER BY created_at", g=g, k=kind)]
+    sql("DELETE FROM parent_notice_progress")          # as on the day the service starts
     pay(enrollment, "R-ANCIEN")
     W.tell_parents(cfg, engine)
     check("mise en route : aucun ancien paiement n’est annoncé", told() == [], told())
