@@ -26,6 +26,26 @@ class Access:
         return self.may_call or self.reads
 
 
+@dataclass(frozen=True, slots=True)
+class Roll:
+    id: str
+    class_id: str
+    day: date
+    moment: str
+
+
+@dataclass(frozen=True, slots=True)
+class Mark:
+    roll_id: str
+    student_id: str
+    name: str
+    status: str
+
+
+def too_late(access: Access, day: date, today: date) -> bool:
+    return not access.directs and (today - day).days > TITULAR_DAYS_BACK
+
+
 def check_moment(days: SchoolDays, section_code: str, day: date, moment: str, today: date, access: Access) -> None:
     if not access.may_call:
         raise PermissionError("L’appel est fait par le titulaire de la classe, son remplaçant ou la direction.")
@@ -36,7 +56,7 @@ def check_moment(days: SchoolDays, section_code: str, day: date, moment: str, to
         raise AttendanceError(f"Pas d’appel ce jour : {why}.")
     if moment not in days.moments(section_code):
         raise AttendanceError("Cette classe fait un seul appel par jour." if moment == EXIT else "Moment inconnu.")
-    if not access.directs and (today - day).days > TITULAR_DAYS_BACK:
+    if too_late(access, day, today):
         raise AttendanceError(f"Plus de {TITULAR_DAYS_BACK} jours : demandez à la direction.")
 
 

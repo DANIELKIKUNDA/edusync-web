@@ -5,15 +5,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Protocol
 
+from edusync.modules.parents.domain.letters import Reader
 from edusync.modules.parents.domain.notices import Words
-
-
-@dataclass(frozen=True, slots=True)
-class Reader:
-    school_id: str
-    guardian_id: str
-    student_id: str
-    child: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,12 +45,21 @@ class PushQueue(Protocol):
     def forget_device(self, device_id: str, reason: str) -> None: ...
 
 
-class SchoolMail(Protocol):
+class Households(Protocol):
+    def households(self, class_ids: list[str]) -> tuple[list[Reader], int]:
+        """The parents who entered the portal, for the pupils of these classes; and the pupils nobody can be told about."""
+
+
+class SentMail(Households, Protocol):
+    def sent(self, sections: list[str] | None) -> list[dict]: ...
+
+
+class SchoolMail(Households, Protocol):
     def readers(self, class_id: str, student_ids: list[str]) -> list[Reader]:
         """The parents who have entered the portal, for these pupils."""
 
     def send(self, kind: str, to: Reader, words: Words, source_key: str) -> None: ...
-    def sent(self, sections: list[str] | None) -> list[dict]: ...
+    def send_all(self, kind: str, to: list[Reader], words: Words, source_key: str) -> None: ...
 
 
 class LetterBox(Protocol):

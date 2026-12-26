@@ -6,6 +6,7 @@ from datetime import date
 from typing import Protocol
 
 from edusync.modules.parents.domain.money import Charge
+from edusync.modules.parents.domain.presence import Missed
 from edusync.modules.parents.domain.school_results import Course
 
 
@@ -22,13 +23,6 @@ class Proclaimed:
     maximum: int
     percent: str
     courses: list[Course]
-
-
-@dataclass(frozen=True, slots=True)
-class Missed:
-    day: date
-    kind: str                        # ABSENT | LATE
-    reason: str | None               # None = not justified yet
 
 
 class ChildFile(Protocol):

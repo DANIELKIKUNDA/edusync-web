@@ -59,6 +59,10 @@ def message(text: str) -> Words:
     return Words("Message de l’école", _clean(text, "Écrivez le message."))
 
 
+def announcement(text: str) -> Words:
+    return Words("Communiqué de l’école", _clean(text, "Écrivez le communiqué."))
+
+
 def summons(child: str, day: date, at: time, about: str, today: date) -> Words:
     if day < today:
         raise ValueError("Choisissez une date à venir.")

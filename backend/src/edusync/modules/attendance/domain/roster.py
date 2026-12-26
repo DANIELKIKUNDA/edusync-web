@@ -64,6 +64,16 @@ class Pupil:
         return Line(here[0].start if here[0].start > first else None, left, LEFT_LABELS.get(here[-1].why, "Parti") if left else "")
 
 
+def on_list(members: Iterable[Pupil], day: date) -> dict[str, Pupil]:
+    return {p.student_id: p for p in members if p.present_on_list(day)}
+
+
+def check_on_list(members: Iterable[Pupil], student_id: str, day: date) -> str:
+    if student_id not in on_list(members, day):
+        raise LookupError("Élève introuvable dans cette classe")
+    return student_id
+
+
 Call = tuple[date, str]                     # day, moment
 
 

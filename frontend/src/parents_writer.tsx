@@ -57,7 +57,7 @@ export function Sendings({token}: {token: string}) {
   useEffect(() => { parentSendings(token).then(d => setItems(d.items)).catch(() => undefined); }, [token]);
   if (!items.length) return null;
   return <section className="ps"><h3 className="ps-title">Déjà envoyés</h3><ul className="ps-pupils">{items.map(m => <li key={m.id + m.kind}>
-    <span><b>{m.kind === 'FEES' ? 'Rappel des frais' : `${m.kind === 'SUMMONS' ? 'Convocation' : 'Message'} · ${m.classes.join(', ')}`}</b><small>{new Date(m.sent_at).toLocaleDateString('fr-FR', {day: 'numeric', month: 'long'})}{m.kind === 'FEES' ? ' · envoyé seul par EduSync' : m.sender ? ` · ${m.sender}` : ''}{m.parents <= 3 && m.kind !== 'FEES' ? ` · ${m.pupils.join(', ')}` : ''}</small></span>
+    <span><b>{m.kind === 'FEES' ? 'Rappel des frais' : `${m.kind === 'SUMMONS' ? 'Convocation' : m.title.startsWith('Communiqué') ? 'Communiqué' : 'Message'} · ${m.classes.length > 4 ? `${m.classes.length} classes` : m.classes.join(', ')}`}</b><small>{new Date(m.sent_at).toLocaleDateString('fr-FR', {day: 'numeric', month: 'long'})}{m.kind === 'FEES' ? ' · envoyé seul par EduSync' : m.sender ? ` · ${m.sender}` : ''}{m.parents <= 3 && m.kind !== 'FEES' ? ` · ${m.pupils.join(', ')}` : ''}</small></span>
     <StatusBadge tone={m.read === m.parents ? 'ok' : 'neutral'}>{m.parents === 1 ? (m.read ? 'Lu' : 'Pas encore lu') : `Lu par ${m.read} sur ${m.parents}`}</StatusBadge>
     <p className="ps-said">{m.body}</p></li>)}</ul></section>;
 }

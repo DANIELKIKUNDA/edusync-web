@@ -4,9 +4,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, time
 
-from edusync.modules.parents.application.school import MOST, SchoolSide, Scopes, sections_of
-from edusync.modules.parents.domain import notices as say
-from edusync.modules.parents.ports.notices import SchoolMail
+from edusync.modules.parents.application.school import SchoolSide
+from edusync.modules.parents.domain.letters import Audience, Letter
+from edusync.modules.parents.domain.notices import MESSAGE, announcement
+from edusync.modules.parents.domain.reach import Reach, Scopes, check_pupils
+from edusync.modules.parents.ports.notices import SchoolMail, SentMail
 from edusync.modules.parents.ports.school import AuditTrail, ParentRegister
 
 SEND = "parents.message.send"
@@ -22,6 +24,18 @@ class Write:
     meet_at: time | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class Announce:
+    """One « communiqué » for many classes."""
+    class_ids: tuple[str, ...]
+    text: str
+    sending: str
+
+
+def _classes(register: ParentRegister, reach: Reach, wanted: tuple[str, ...]) -> list[str]:
+    return reach.choose(wanted, {k["id"]: k["section_code"] for k in register.classes()})
+
+
 class MailHandler(SchoolSide):
     def __init__(self, register: ParentRegister, mail: SchoolMail, scopes: Scopes, audit: AuditTrail, today: date):
         super().__init__(register, scopes)
@@ -29,24 +43,31 @@ class MailHandler(SchoolSide):
 
     def write(self, c: Write) -> dict:
         self._class(c.class_id)
-        if not c.student_ids or len(c.student_ids) > MOST:
-            raise ValueError(f"Choisissez entre 1 et {MOST} élèves.")
-        if (c.meet_on is None) != (c.meet_at is None):
-            raise ValueError("Choisissez le jour et l’heure.")
-        kind = say.SUMMONS if c.meet_on else say.MESSAGE
+        check_pupils(c.student_ids)
+        letter = Letter(c.text, c.meet_on, c.meet_at)
         readers = self.mail.readers(c.class_id, list(c.student_ids))
-        if not readers:
-            raise ValueError("Aucun de ces parents n’est encore entré dans le portail. Donnez-leur d’abord un code, ou appelez-les.")
-        told: set[str] = set()
-        for to in readers:
-            if kind == say.MESSAGE and to.guardian_id in told:        # brothers and sisters in the class: the same message once
-                continue
-            told.add(to.guardian_id)
-            words = say.summons(to.child, c.meet_on, c.meet_at, c.text, self.today) if c.meet_on and c.meet_at else say.message(c.text)
-            self.mail.send(kind, to, words, c.sending)
+        for to, words in letter.addressed(readers, self.today):
+            self.mail.send(letter.kind, to, words, c.sending)
         reached = {r.student_id for r in readers}
-        self.audit.record("PARENT_MESSAGE_SENT", "Class", c.class_id, {"kind": kind, "pupils": len(reached)})
-        return {"sent": len(told), "not_reached": [s for s in c.student_ids if s not in reached]}
+        self.audit.record("PARENT_MESSAGE_SENT", "Class", c.class_id, {"kind": letter.kind, "pupils": len(reached)})
+        return {"sent": len({r.guardian_id for r in readers}), "not_reached": [s for s in c.student_ids if s not in reached]}
+
+    def announce(self, c: Announce) -> dict:
+        words = announcement(c.text)
+        classes = _classes(self.register, self.reach, c.class_ids)
+        audience = Audience.of(*self.mail.households(classes))
+        self.mail.send_all(MESSAGE, audience.parents, words, c.sending)
+        self.audit.record("PARENT_ANNOUNCEMENT_SENT", "ParentAnnouncement", c.sending, {"classes": len(classes), "parents": len(audience.parents)})
+        return audience.summary()
+
+
+class MailQueries:
+    """Reads only: who would receive, and what was sent."""
+    def __init__(self, register: ParentRegister, outbox: SentMail, scopes: Scopes):
+        self.register, self.outbox, self.reach = register, outbox, Reach(scopes)
+
+    def audience(self, class_ids: tuple[str, ...]) -> dict:
+        return Audience.of(*self.outbox.households(_classes(self.register, self.reach, class_ids))).summary()
 
     def sent(self) -> list[dict]:
-        return self.mail.sent(sections_of(self.scopes))
+        return self.outbox.sent(self.reach.sections())

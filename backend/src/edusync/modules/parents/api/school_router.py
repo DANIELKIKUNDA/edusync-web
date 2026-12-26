@@ -7,6 +7,8 @@ POST /parents/classes/{id}/guardians/{g}/withdraw   the parent no longer enters
 GET|PUT /parents/settings                      what the parents see
 GET|PUT /parents/reminders                     the fees reminders EduSync sends by itself, and when (GET with choices = a preview)
 POST /parents/classes/{id}/messages            write to the parents of a class, or invite them
+POST /parents/announcements                    one « communiqué » for the whole school or some classes
+POST /parents/announcements/audience           a read: how many parents it would reach (POST for the long list of classes)
 GET  /parents/messages                         what was sent, and how many read it
 """
 from __future__ import annotations
@@ -19,6 +21,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
 
+from edusync.adapters.parent_code_papers_pdf import papers_pdf
 from edusync.adapters.postgres_checkout_tender import PostgresAuditTrail
 from edusync.adapters.postgres_parent_notices import PostgresSchoolMail
 from edusync.adapters.postgres_parent_register import PostgresParentRegister
@@ -27,8 +30,7 @@ from edusync.bootstrap.dependencies import get_services
 from edusync.bootstrap.services import AppServices
 from edusync.modules.documents.application.letterhead import load_school_identity
 from edusync.modules.parents.api.session import ParentSecrets
-from edusync.modules.parents.application.code_papers import papers_pdf
-from edusync.modules.parents.application.mail import SEND, MailHandler, Write
+from edusync.modules.parents.application.mail import SEND, Announce, MailHandler, MailQueries, Write
 from edusync.modules.parents.application.reminders import choose, plan
 from edusync.modules.parents.application.school import CONFIGURE, MANAGE, AccessHandler, AccessQueries, HandOver
 from edusync.modules.parents.domain.opening import Opening
@@ -50,6 +52,15 @@ class MessageInput(BaseModel):
     sending: UUID
     meet_on: date | None = None
     meet_at: time | None = None
+
+
+class AudienceInput(BaseModel):
+    class_ids: list[UUID] = Field(min_length=1, max_length=300)
+
+
+class AnnouncementInput(AudienceInput):
+    text: str = Field(max_length=700)
+    sending: UUID
 
 
 class SettingsInput(BaseModel):
@@ -90,6 +101,10 @@ def _reads(actor: ActorContext):
 
 def _mail(actor, conn, register) -> MailHandler:
     return MailHandler(register, PostgresSchoolMail(conn, actor.school_id, actor.user_id), actor.scopes_for(SEND), PostgresAuditTrail(conn, actor), school_now().date())
+
+
+def _sent_mail(actor, conn, register) -> MailQueries:
+    return MailQueries(register, PostgresSchoolMail(conn, actor.school_id, actor.user_id), actor.scopes_for(SEND))
 
 
 def _handler(services, actor, conn, register) -> AccessHandler:
@@ -135,10 +150,23 @@ def write(class_id: UUID, body: MessageInput, actor: ActorContext = Depends(requ
     return _work(services, actor, lambda conn, r: _mail(actor, conn, r).write(command))
 
 
+@router.post("/announcements/audience")
+def audience(body: AudienceInput, actor: ActorContext = Depends(require_parents), services: AppServices = Depends(get_services)):
+    _need(actor, SEND)
+    return _work(services, actor, lambda conn, r: _sent_mail(actor, conn, r).audience(tuple(str(c) for c in body.class_ids)))
+
+
+@router.post("/announcements")
+def announce(body: AnnouncementInput, actor: ActorContext = Depends(require_parents), services: AppServices = Depends(get_services)):
+    _need(actor, SEND)
+    command = Announce(tuple(str(c) for c in body.class_ids), body.text, str(body.sending))
+    return _work(services, actor, lambda conn, r: _mail(actor, conn, r).announce(command))
+
+
 @router.get("/messages")
 def sent(actor: ActorContext = Depends(require_parents), services: AppServices = Depends(get_services)):
     _need(actor, SEND)
-    return {"items": _work(services, actor, lambda conn, r: _mail(actor, conn, r).sent())}
+    return {"items": _work(services, actor, lambda conn, r: _sent_mail(actor, conn, r).sent())}
 
 
 @router.get("/settings")

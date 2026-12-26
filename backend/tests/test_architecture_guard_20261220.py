@@ -13,7 +13,7 @@ NOTHING = {"sql": {}, "without_application": []}
 
 
 def module(tmp_path, files: dict[str, str]) -> dict:
-    for name, code in {"modules/caisse/application/commands.py": "", **files}.items():
+    for name, code in {"modules/caisse/application/commands.py": "", "modules/caisse/domain/rules.py": "", **files}.items():
         path = tmp_path / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(code, encoding="utf-8")
@@ -57,7 +57,7 @@ def test_le_domaine_reste_pur(tmp_path, code):
 
 def test_un_module_sans_application_est_refuse(tmp_path):
     bad, _ = guard.compare(module(tmp_path, {"modules/cantine/api/router.py": "x = 1"}), NOTHING)
-    assert bad == ["modules/cantine : pas de couche application (command ou query)"]
+    assert bad == ["modules/cantine : pas de couche application (command ou query)", "modules/cantine : pas de couche domain (règles métier)"]
 
 
 def test_un_read_model_lit_seulement(tmp_path):
@@ -69,3 +69,17 @@ def test_un_read_model_lit_seulement(tmp_path):
 def test_une_phrase_n_est_pas_du_sql(tmp_path):
     code = 'a = "Select a class"\nb = "Sélectionner un élève"\nc = "UPDATE"\nd = "WITH"'
     assert guard.compare(module(tmp_path, {"modules/caisse/api/router.py": code}), NOTHING) == ([], [])
+
+
+@pytest.mark.parametrize("layer", ["application", "ports"])
+@pytest.mark.parametrize("code", ["from edusync.adapters.postgres_schooling import X", "from sqlalchemy import text", "from reportlab.lib import colors",
+                                  "import openpyxl", "from edusync.modules.caisse.api.router import r", "from edusync.shared.infrastructure.school_time import school_now"])
+def test_l_application_ne_sort_que_par_un_port(tmp_path, layer, code):
+    bad, _ = guard.compare(module(tmp_path, {f"modules/caisse/{layer}/x.py": code}), NOTHING)
+    assert len(bad) == 1 and "imports vers l'extérieur" in bad[0]
+
+
+def test_ce_qui_est_ecrit_depuis_la_regle_n_a_aucun_ecart():
+    """Portail parents et présences : jamais dans la liste des écarts permis (propriétaire, 25/12/2026)."""
+    kept = json.loads(guard.BASELINE.read_text(encoding="utf-8"))
+    assert not [f for key in ("sql", "outward") for f in kept[key] if f.startswith(("modules/parents/", "modules/attendance/"))]

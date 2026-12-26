@@ -5,13 +5,13 @@ from datetime import date
 
 import pytest
 
-from edusync.modules.attendance.application.rights import CONFIGURE, READ, TAKE, Member
+from edusync.modules.attendance.domain.rights import CONFIGURE, READ, TAKE, Member
 from edusync.modules.attendance.domain.absence import Excuse, check_cover, reason_text
 from edusync.modules.attendance.domain.averages import Tally, together
 from edusync.modules.attendance.domain.roll import Access, check_moment, correction, marks_of
 from edusync.modules.attendance.domain.roster import Line, Pupil, Stay, counted_marks, month_tally
 from edusync.modules.attendance.domain.school_days import AttendanceError, DayOff, SchoolDays, check_twice
-from edusync.modules.attendance.ports.register import ClassRoom, Cover
+from edusync.modules.attendance.domain.classroom import ClassRoom, Cover
 
 START, END = date(2026, 9, 1), date(2027, 7, 2)
 NOEL = DayOff("Congé de Noël", date(2026, 12, 22), date(2027, 1, 9))
@@ -168,3 +168,36 @@ def test_the_average_of_the_month_and_since_the_start_of_the_year():
     assert (both["present"], both["rolls"], both["average"]) == (950, 25, 38)                              # (740 + 210) ÷ (20 + 5), not (37 + 42) ÷ 2
     assert Tally(2, 10, 5, 0).figures()["average"] == 3 and Tally().figures()["average"] is None           # 2,5 → 3
     assert Tally().figures()["presence_rate"] is None
+
+
+# --- the report and the register of a month: rules of the domain (2026-12-25) ------------------------------------------
+from edusync.modules.attendance.domain.absence import Justified, reasons_by_day  # noqa: E402
+from edusync.modules.attendance.domain.month_register import lines_of, months_of, moves_of, since_start  # noqa: E402
+from edusync.modules.attendance.domain.report import by_class, check_span  # noqa: E402
+from edusync.modules.attendance.domain.roll import Mark, Roll  # noqa: E402
+
+MON, TUE = date(2026, 9, 7), date(2026, 9, 8)
+ROLLS = [Roll("r1", "C", MON, "ENTRY"), Roll("r2", "C", MON, "EXIT"), Roll("r3", "C", TUE, "ENTRY")]
+
+
+def test_the_report_counts_a_day_once_and_an_early_leaving_apart():
+    x = by_class(ROLLS, [Mark("r1", "a", "Anna", "ABSENT"), Mark("r2", "a", "Anna", "ABSENT"), Mark("r1", "b", "Ben", "LATE"), Mark("r2", "b", "Ben", "ABSENT"), Mark("r3", "b", "Ben", "PRESENT")])["C"]
+    reasons = reasons_by_day([Justified("a", MON, TUE, "Maladie"), Justified("a", MON, MON, "ancien motif")], MON, TUE)
+    for p in x.pupils:
+        p.justify(reasons)
+    anna, ben = x.pupils
+    assert anna.absent == {MON} and not anna.left_early and anna.justified == {MON: "Maladie"} and anna.unjustified == 0
+    assert ben.late == ben.left_early == {MON} and ben.unjustified == 1 and x.unjustified == 1 and x.tally.rolls == 3
+    with pytest.raises(AttendanceError):
+        check_span(MON, date(2026, 11, 7))
+
+
+def test_the_register_shows_a_justified_absence_and_never_changes_the_average():
+    members = [Pupil("a", "Anna", "F", (Stay(START),)), Pupil("b", "Ben", "M", (Stay(TUE),)), Pupil("c", "Carl", "M", (Stay(START, TUE, "ABANDON"),))]
+    rolls = [ROLLS[0], ROLLS[2]]
+    marks = {("a", "r1"): "ABSENT", ("a", "r3"): "PRESENT", ("b", "r3"): "LATE", ("c", "r1"): "PRESENT"}
+    anna, ben, carl = lines_of(members, rolls, marks, {("a", MON)}, moves_of(members, "C", []), date(2026, 9, 1), date(2026, 9, 30))
+    assert anna.marks == ["JUSTIFIED", "PRESENT"] and anna.tally.absent == 1
+    assert ben.marks == [None, "LATE"] and ben.before_arrival == 1 and ben.tally.absent == 1 and carl.marks == ["PRESENT", None] and not carl.line.counted
+    rows = months_of(members, rolls, {("2026-09", "a"): (1, 0), ("2026-09", "b"): (1, 1)}, {})
+    assert rows[0].tally.figures()["average"] == 1 and since_start(rows, "2026-12") == rows[0].tally and since_start(rows, "2026-08").rolls == 0

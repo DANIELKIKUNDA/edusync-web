@@ -7,10 +7,10 @@ from sqlalchemy import text
 
 from edusync.adapters.postgres_report_desk import people_names
 from edusync.adapters.postgres_teaching import PostgresTeachingDesk
+from edusync.modules.attendance.domain.classroom import ClassRoom, Cover
 from edusync.modules.attendance.domain.absence import Excuse
 from edusync.modules.attendance.domain.roster import Pupil, Stay
 from edusync.modules.attendance.domain.school_days import DayOff, SchoolDays
-from edusync.modules.attendance.ports.register import ClassRoom, Cover
 from edusync.shared.infrastructure.school_time import school_time
 
 _NAME = "concat_ws(' ',nullif(st.last_name,''),nullif(st.middle_name,''),nullif(st.first_name,''))"

@@ -7,10 +7,11 @@ from datetime import date
 from typing import Any
 from uuid import UUID
 
-from edusync.modules.attendance.application.rights import Member
 from edusync.modules.attendance.domain.family_letter import write
-from edusync.modules.attendance.domain.watch import HOW, Day, Watched, check_contact, look, say, to_contact, urgency
-from edusync.modules.attendance.ports.register import ClassRoom, Register, Trail
+from edusync.modules.attendance.domain.rights import Member
+from edusync.modules.attendance.domain.roster import check_on_list
+from edusync.modules.attendance.domain.watch import HOW, Watched, check_contact, history_of, look, say, to_contact, urgency
+from edusync.modules.attendance.ports.register import Register, Trail
 from edusync.modules.attendance.ports.watch import Called, Contact, Family, WatchDesk
 
 
@@ -50,9 +51,7 @@ class WatchQueries:
             spans[student].append((a, b, reason))
         out = []
         for p in called:
-            history = [Day(d, absent, late, next((r for a, b, r in spans[p.student_id] if a <= d <= b), None) if absent else None)
-                       for d, absent, late in p.days if d <= self.today and days.closed(d) is None]
-            if w := look(history, self.today):
+            if w := look(history_of(p.days, spans[p.student_id], days, self.today), self.today):
                 out.append((p, w))
         return out
 
@@ -82,18 +81,9 @@ class ContactHandler:
 
     def note(self, c: NoteContact) -> dict[str, Any]:
         note = check_contact(c.how, c.note)
-        room = self._room(str(c.class_id))
-        student = str(c.student_id)
-        if student not in {p.student_id for p in self.register.members(room.id) if p.present_on_list(self.today)}:
-            raise LookupError("Élève introuvable dans cette classe")
+        room = self.member.room(self.register.classes(self.today), str(c.class_id))
+        self.member.check_write(room)
+        student = check_on_list(self.register.members(room.id), str(c.student_id), self.today)
         kept = self.desk.keep(student, self.today, c.how, note)
         self.trail.record("ATTENDANCE_FAMILY_CONTACTED", "AttendanceContact", kept, {"student_id": student, "class": room.label, "how": c.how})
         return {"id": kept, "student_id": student}
-
-    def _room(self, class_id: str) -> ClassRoom:
-        room = next((r for r in self.register.classes(self.today) if r.id == class_id and self.member.access(r).may_see), None)
-        if room is None:
-            raise LookupError("Classe introuvable dans votre périmètre")
-        if not self.member.may_write(room):
-            raise PermissionError("La direction contacte les familles.")
-        return room

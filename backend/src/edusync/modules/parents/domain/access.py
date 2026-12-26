@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 import secrets
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -85,3 +86,19 @@ def check_password(password: str, phone: str) -> str:
     if len(digits) >= 8 and digits[-8:] == phone[-8:]:
         raise ValueError("N’utilisez pas votre numéro de téléphone comme mot de passe.")
     return password
+
+
+def check_entry(password: str, phone: str, *, has_account: bool, forgot: bool, matches: Callable[[], bool]) -> None:
+    """The first entry chooses a password; an account that exists is proven by its own, or given a new one knowingly.
+
+    A code proves the family of ONE school. A new password chosen with it closes the other schools until their own code: a paper
+    lost at one school never opens the children of another."""
+    if not has_account or forgot:
+        check_password(password, phone)
+    elif not matches():
+        raise AccountExists
+
+
+def access_state(phone: str | None, linked: bool, waiting: bool) -> str:
+    """Where a pupil's parent stands: already in the portal, no usable phone, holding a code, or nothing yet."""
+    return "ACTIVE" if linked else "NO_PHONE" if phone_of(phone) is None else "WAITING" if waiting else "NONE"

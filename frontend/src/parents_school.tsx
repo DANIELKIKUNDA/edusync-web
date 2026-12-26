@@ -8,6 +8,7 @@ import {useBackLayer} from './platform/mobile_back';
 import {NavGlyph} from './platform/nav_icons';
 import {OnlineActionButton} from './platform/online_action';
 import {Button, EmptyState, PageHeader, Skeleton, StatusBadge, type Tone} from './platform/ui';
+import Announcement from './parents_announcement';
 import {Reminders} from './parents_reminders';
 import ParentWriter, {Sendings} from './parents_writer';
 import './parents_school.css';
@@ -22,7 +23,7 @@ type View = 'write' | 'codes' | 'reminders' | 'opening';
 
 export default function ParentsPage({token}: {token: string}) {
   const [data, setData] = useState<ParentAccess | null>(null), [error, setError] = useState('');
-  const [open, setOpen] = useState<ParentClass | null>(null), [view, setView] = useState<View | null>(null);
+  const [open, setOpen] = useState<ParentClass | null>(null), [view, setView] = useState<View | null>(null), [announcing, setAnnouncing] = useState(false);
   const load = useCallback(() => { parentClasses(token).then(d => { setData(d); setError(''); }).catch(e => setError(friendlyError(e))); }, [token]);
   useEffect(load, [load]);
   const views: [View, string][] = data ? [...(data.can_write ? [['write', 'Écrire'] as [View, string]] : []), ...(data.can_give_codes ? [['codes', 'Donner les codes'], ['reminders', 'Rappels'], ['opening', 'Ce qu’ils voient']] as [View, string][] : [])] : [];
@@ -30,11 +31,13 @@ export default function ParentsPage({token}: {token: string}) {
   const entered = data?.items.reduce((n, c) => n + c.entered, 0) ?? 0, pupils = data?.items.reduce((n, c) => n + c.pupils, 0) ?? 0;
   // a school that starts gives the papers first; once parents are there, it writes to them
   const shown = view ?? (data?.can_write && (entered > 0 || !data.can_give_codes) ? 'write' : 'codes');
+  if (announcing && data) return <Announcement token={token} classes={data.items} onBack={() => { setAnnouncing(false); load(); }}/>;
   if (open) return shown === 'write' ? <ParentWriter token={token} cls={open} onBack={back}/> : <ClassParents token={token} cls={open} onBack={back}/>;
   return <div className="ps">
     <PageHeader title="Portail parents" subtitle={data ? `Le parent de ${plural(entered, 'élève')} sur ${pupils} suit déjà son enfant sur son téléphone.` : 'Chaque parent suit son enfant sur son téléphone.'}/>
     {views.length > 1 && <div className="ps-views" role="group" aria-label="Portail parents">{views.map(([key, label]) => <button key={key} type="button" aria-pressed={shown === key} onClick={() => setView(key)}>{label}</button>)}</div>}
-    {shown === 'write' && data && <p className="ps-note">Choisissez la classe. Le parent reçoit le message sur son téléphone, et vous voyez s’il l’a lu.</p>}
+    {shown === 'write' && data && data.items.length > 0 && <Button variant="primary" icon="message" onClick={() => setAnnouncing(true)}>Communiqué à tous les parents</Button>}
+    {shown === 'write' && data && <p className="ps-note">Pour une seule famille ou une seule classe, choisissez la classe. Le parent reçoit le message sur son téléphone, et vous voyez s’il l’a lu.</p>}
     {shown === 'reminders' ? <Reminders token={token}/> : shown === 'opening' ? <Opening token={token}/> : error ? <p className="ps-error" role="alert">{error} <Button onClick={load}>Réessayer</Button></p> : !data ? <Skeleton block/>
       : data.items.length === 0 ? <EmptyState icon="users" title="Aucune classe avec des élèves"/>
       : <ul className="ps-classes">{data.items.map(c => <li key={c.id}><button type="button" onClick={() => setOpen(c)}><span><b>{c.label}</b><small>{c.section_label}</small></span>

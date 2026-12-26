@@ -6,11 +6,13 @@ from datetime import date, datetime
 from typing import Any
 from uuid import UUID
 
-from edusync.modules.attendance.application.rights import Member
 from edusync.modules.attendance.domain.absence import Excuse, check_cover, reason_text
+from edusync.modules.attendance.domain.classroom import ClassRoom
+from edusync.modules.attendance.domain.rights import Member
 from edusync.modules.attendance.domain.roll import check_moment, correction, marks_of
+from edusync.modules.attendance.domain.roster import check_on_list, on_list
 from edusync.modules.attendance.domain.school_days import AttendanceError, DayOff, check_twice
-from edusync.modules.attendance.ports.register import ClassRoom, Register, Trail
+from edusync.modules.attendance.ports.register import Register, Trail
 
 
 class AlreadyCalled(ValueError):
@@ -48,13 +50,6 @@ class ExcusePupil:
     note: str
 
 
-def _room(register: Register, member: Member, class_id: UUID, day: date) -> ClassRoom:
-    room = next((r for r in register.classes(day) if r.id == str(class_id)), None)
-    if room is None or not member.access(room).may_see:
-        raise LookupError("Classe introuvable dans votre périmètre")
-    return room
-
-
 @dataclass(slots=True)
 class CallHandler:
     register: Register
@@ -63,9 +58,9 @@ class CallHandler:
     today: date
 
     def make(self, c: MakeCall) -> dict[str, Any]:
-        room = _room(self.register, self.member, c.class_id, c.day)
+        room = self.member.room(self.register.classes(c.day), str(c.class_id))
         check_moment(self.register.days(), room.section_code, c.day, c.moment, self.today, self.member.access(room))
-        marks = marks_of(c.moment, c.shown, c.absent, c.late, {p.student_id for p in self.register.members(room.id) if p.present_on_list(c.day)})
+        marks = marks_of(c.moment, c.shown, c.absent, c.late, set(on_list(self.register.members(room.id), c.day)))
         roll_id = self.register.keep(room.id, c.day, c.moment, marks, c.taken_at)
         if roll_id is None:
             by = (self.register.roll(room.id, c.day, c.moment) or {}).get("taken_by") or "une autre personne"
@@ -76,7 +71,7 @@ class CallHandler:
                 "present": counts["PRESENT"], "absent": counts["ABSENT"], "late": counts["LATE"]}
 
     def correct(self, c: CorrectCall) -> dict[str, Any]:
-        room = _room(self.register, self.member, c.class_id, c.day)
+        room = self.member.room(self.register.classes(c.day), str(c.class_id))
         check_moment(self.register.days(), room.section_code, c.day, c.moment, self.today, self.member.access(room))
         roll = self.register.roll(room.id, c.day, c.moment)
         if roll is None:
@@ -130,17 +125,13 @@ class AbsenceHandler:
         self.trail.record("ATTENDANCE_CALLS_TAKEN_BACK", "AttendanceCover", cover_id, {"class": room.label})
 
     def _pupil(self, class_id: UUID, student_id: UUID) -> tuple[ClassRoom, str]:
-        room = _room(self.register, self.member, class_id, self.today)
-        if not self.member.access(room).may_call:
-            raise PermissionError("L’absence est justifiée par le titulaire de la classe, son remplaçant ou la direction.")
-        if str(student_id) not in {p.student_id for p in self.register.members(room.id) if p.present_on_list(self.today)}:
-            raise LookupError("Élève introuvable dans cette classe")
-        return room, str(student_id)
+        room = self.member.room(self.register.classes(self.today), str(class_id))
+        self.member.check_justify(room)
+        return room, check_on_list(self.register.members(room.id), str(student_id), self.today)
 
     def _entrusted(self, class_id: UUID) -> ClassRoom:
-        room = _room(self.register, self.member, class_id, self.today)
-        if not self.member.may_entrust(room):
-            raise PermissionError("La direction choisit qui remplace le titulaire.")
+        room = self.member.room(self.register.classes(self.today), str(class_id))
+        self.member.check_entrust([room])
         return room
 
 
