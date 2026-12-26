@@ -37,3 +37,25 @@ def reopening_reason(reason: str) -> str:
     if len(reason) < 5:
         raise ValueError("Un motif explicite est obligatoire pour rouvrir la caisse")
     return reason
+
+
+def total_by_currency(operations: Iterable[Mapping[str, Any]]) -> dict[Any, Decimal]:
+    """FC and USD are never added together."""
+    out: dict[Any, Decimal] = {}
+    for op in operations:
+        out[op.get("currency")] = out.get(op.get("currency"), Decimal("0")) + Decimal(str(op.get("amount") or 0))
+    return out
+
+
+def fee_tables(rows: Iterable[Mapping[str, Any]]) -> list[tuple[str, list[Mapping[str, Any]], tuple[Decimal, ...]]]:
+    """Per currency: its fees, then (entries, outflows, balance) of all of them."""
+    rows = list(rows)
+    out = []
+    for currency in sorted({r["currency"] for r in rows}):
+        lines = [r for r in rows if r["currency"] == currency]
+        out.append((currency, lines, tuple(sum((Decimal(str(r[k])) for r in lines), Decimal(0)) for k in ("entries", "outflows", "balance"))))
+    return out
+
+
+def cashiers_of(operations: Iterable[Mapping[str, Any]]) -> list[str]:
+    return sorted({str(op.get("user_name")) for op in operations if op.get("user_name")})

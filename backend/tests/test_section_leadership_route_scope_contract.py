@@ -4,7 +4,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 SCHOOLING = (ROOT / "backend/src/edusync/modules/schooling/api/router.py").read_text(encoding="utf-8")
 EFFECTIFS = (ROOT / "backend/src/edusync/modules/effectifs/api/router.py").read_text(encoding="utf-8")
-MESSAGING = (ROOT / "backend/src/edusync/modules/communications/application/messaging.py").read_text(encoding="utf-8")
 COMMUNICATIONS = (ROOT / "backend/src/edusync/modules/communications/api/router.py").read_text(encoding="utf-8")
 
 
@@ -38,5 +37,7 @@ def test_headcount_exports_cannot_expand_read_scope():
 def test_parent_messages_require_audience_specific_capability_and_scope():
     assert "'SCHOOL': 'communications.send.all_parents'" in COMMUNICATIONS
     assert "resolve_audience(c, actor, actor.school_id, b.audience_type, b.audience_ref, cap)" in COMMUNICATIONS
-    assert "actor.scope_allows(cap, \"SECTION\"" in MESSAGING
-    assert "raise PermissionError(\"Destinataires hors de votre périmètre de section\")" in MESSAGING
+    from edusync.modules.communications.domain.outbound import SenderReach      # the sections of the sender decide
+    import pytest
+    with pytest.raises(PermissionError, match="périmètre de section"):
+        SenderReach.of([("SECTION", "SECONDAIRE")]).check_recipients([{"section_codes": ["SECONDAIRE", "PRIMAIRE"]}])

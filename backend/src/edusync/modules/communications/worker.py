@@ -25,10 +25,10 @@ import redis
 from sqlalchemy import create_engine
 
 from edusync.adapters.postgres_delivery_queue import PostgresDeliveryQueue
+from edusync.adapters.postgres_messaging import PostgresSmsWallet
 from edusync.bootstrap.settings import Settings, worker_url
-from edusync.modules.communications.application.messaging import sms_units
-from edusync.modules.communications.application.wallet import wallet_apply
 from edusync.modules.communications.domain.email_templates import render as render_email
+from edusync.modules.communications.domain.outbound import sms_units
 from edusync.modules.communications.domain.policy import decide
 from edusync.modules.communications.parents import tell_parents
 from edusync.shared.infrastructure.heartbeat import beat
@@ -86,7 +86,7 @@ def dispatch_pending(cfg, engine, limit: int = DISPATCH_BATCH) -> int:
             # Credits reserved but not used by the policy (setting switched off, duplicate, invalid number) go back.
             unused = ev['sms_segments_reserved'] - units_each * sms_recipients
             if unused > 0 and ev['school_id']:
-                wallet_apply(c, school_id=ev['school_id'], movement='RELEASE', quantity=unused, key=f"release-dispatch:{ev['id']}",
+                PostgresSmsWallet(c).apply(school_id=ev['school_id'], movement='RELEASE', quantity=unused, key=f"release-dispatch:{ev['id']}",
                              source_type='communication_message', source_id=ev['id'], reason="Crédits non utilisés par la politique d'envoi")
             PostgresDeliveryQueue(c).mark_dispatched({'m': str(ev['id'])})
             done += 1
@@ -169,7 +169,7 @@ async def _send(cfg, engine, row) -> ports.SendResult | None:
 def _wallet(c, row, movement: str, quantity: int | None) -> None:
     if row['channel'] != 'SMS' or row.get('wallet_state') != 'RESERVED' or not row['school_id'] or not quantity:
         return
-    wallet_apply(c, school_id=row['school_id'], movement=movement, quantity=quantity, key=f"{movement.lower()}:{row['id']}",
+    PostgresSmsWallet(c).apply(school_id=row['school_id'], movement=movement, quantity=quantity, key=f"{movement.lower()}:{row['id']}",
                  source_type='communication_delivery', source_id=row['id'], provider_message_id=row.get('provider_message_id'))
     PostgresDeliveryQueue(c).set_wallet_state({'w': 'CONSUMED' if movement == 'CONSUMPTION' else 'RELEASED', 'id': row['id']})
 

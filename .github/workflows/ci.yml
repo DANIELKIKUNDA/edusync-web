@@ -381,6 +381,11 @@ jobs:
         env:
           CI: "true"
         run: python ../tools/ci/payment_reassignment_postgres_integration.py
+      - name: Intégration — console plateforme, deuxième étape, équipe, annonces, imports, rôles (PostgreSQL réel)
+        working-directory: backend
+        env:
+          CI: "true"
+        run: python ../tools/ci/platform_console_imports_postgres_integration.py
       - name: Arrêt PostgreSQL isolé
         if: always()
         run: docker rm -f "$PG_CONTAINER" 2>/dev/null || true

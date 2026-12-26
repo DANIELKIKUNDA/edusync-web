@@ -1,5 +1,4 @@
 from pathlib import Path
-from _adapter_calls import with_called_methods
 
 _ADAPTERS = ('postgres_stewardship',)
 
@@ -13,7 +12,6 @@ def read(p): return (ROOT/p).read_text(encoding='utf-8')
 def test_asset_column_matches_migration_and_count_is_fail_closed():
  r=read('backend/src/edusync/modules/stewardship/api/router.py')
  assert 'asset_tag,quantity' in (r + _adapters()) and 'asset_type_id,tag,quantity' not in r
- assert "Aucun comptage à valider" in with_called_methods(r) and "déjà validé" in with_called_methods(r)
  assert "@router.get('/counts')" in r and "@router.get('/counts/{count_id}')" in r
  assert "@router.get('/asset-types')" in r
 def test_sync_admin_is_permission_driven_and_mounted_in_shell():

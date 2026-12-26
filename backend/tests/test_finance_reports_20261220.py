@@ -231,14 +231,13 @@ def test_who_receives_the_letter():
 def test_a_person_without_address_is_named_and_a_letter_never_leaves_twice(monkeypatch):
     people = [reader(digest_send.READ, "finance.cash.other.read") for _ in range(3)]
     names = {str(people[0].user_id): ("a@example.test", "Aline"), str(people[1].user_id): (None, "Benoît"), str(people[2].user_id): ("c@example.test", "Chantal")}
-    monkeypatch.setattr(digest_send, "digest_pdf", lambda **_: b"%PDF")
     monkeypatch.setattr(digest_send, "paragraphs", lambda d: [])
     monkeypatch.setattr(digest_send, "title", lambda d: "Votre mois")
     keys = []
     post = N(members=lambda: people, letterhead=dict, addresses=lambda ids: names,
              compose=lambda *_: N(digest=N(start=DAY), greeting="Bonjour", classes=[], signature="EduSync", file_name="rapport.pdf"),
              send=lambda person, **k: keys.append(k["key"]) or person is people[0])
-    assert digest_send.SendDigestHandler(post)("MONTH", None, "CDF") == {"sent": ["Aline"], "already_sent": ["Chantal"], "without_email": ["Benoît"]}
+    assert digest_send.SendDigestHandler(post, lambda **_: b"%PDF")("MONTH", None, "CDF") == {"sent": ["Aline"], "already_sent": ["Chantal"], "without_email": ["Benoît"]}
     assert keys[0] == f"digest:MONTH:2026-12-19:{people[0].user_id}"
 
 

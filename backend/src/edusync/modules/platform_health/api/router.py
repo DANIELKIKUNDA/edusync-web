@@ -403,20 +403,14 @@ def remove_alert_recipient(recipient_id: str, actor: ActorContext = Depends(requ
 def test_alert(actor: ActorContext = Depends(require_platform_actor), services: AppServices = Depends(get_services)):
     """Sends a test e-mail to every recipient: proves the alert chain end to end (outbox → worker → provider)."""
     actor.require("platform.collaborators.manage")
-    from edusync.modules.platform_health.application.alerts import recipients
-    from edusync.modules.communications.application.messaging import Recipient, request_message
+    from edusync.adapters.postgres_platform_health_alerts import alert_mail
+    from edusync.modules.platform_health.domain.incidents import TEST_LETTER
     with services.platform_db.platform_transaction() as conn:
-        people = recipients(conn)
+        people = alert_mail(conn).send(TEST_LETTER, f"platform-alert-test:{uuid.uuid4()}", actor.user_id)
         if not people:
             raise HTTPException(status_code=409, detail="Aucun destinataire d’alerte.")
-        request_message(conn, school_id=None, kind="PLATFORM", channels=["EMAIL"], template_code="PLATFORM_ALERT",
-                        subject="[EduSync] Test des alertes", created_by=actor.user_id,
-                        body="Ceci est un test : si vous lisez ce message, les alertes de la plateforme EduSync vous parviennent.",
-                        recipients=[Recipient("USER", p["user_id"] or uuid.uuid5(uuid.NAMESPACE_URL, "alert:" + p["email"]), p["name"],
-                                              email=p["email"], user_id=p["user_id"]) for p in people],
-                        idempotency_key=f"platform-alert-test:{uuid.uuid4()}")
-        _audit(conn, actor, "PLATFORM_ALERT_TEST_SENT", actor.user_id, {"recipients": len(people)})
-    return {"recipients": len(people)}
+        _audit(conn, actor, "PLATFORM_ALERT_TEST_SENT", actor.user_id, {"recipients": people})
+    return {"recipients": people}
 
 
 def _audit(conn, actor, action: str, entity_id, detail: dict) -> None:

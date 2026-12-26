@@ -3,7 +3,7 @@
 Platform accounts, PLATFORM_CUSTOM roles, assignments, individual capabilities, suspension, platform access removal,
 invitations, sessions and password reset.
 
-Anti-escalation rules (enforced here, and partly in the database by migration 0052):
+Anti-escalation rules (domain/team.py, and partly in the database by migration 0052):
   * every team mutation requires `platform.collaborators.manage` (reserved capability, never delegable);
   * a role can only be given capabilities the actor holds, never a reserved one, only PLATFORM-scoped ones;
   * nobody changes their own roles, status or password through these routes (self-service is /auth/platform/*);
@@ -21,30 +21,21 @@ from __future__ import annotations
 
 import base64
 import json
-import re
-import secrets
-from datetime import datetime, timezone
+from datetime import datetime
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Response
 from pydantic import BaseModel, Field
-from sqlalchemy.exc import IntegrityError
 
-from edusync.modules.platform_team.application import commands, queries
-from edusync.shared.application.errors import NotFound, Refused
-from edusync.modules.platform_team.application.commands import TEAM_CAP, _PENDING, _audit, _guard_target, _replayed, _revoke_platform_sessions, _user_roles
-from edusync.adapters.postgres_platform_team import PostgresPlatformTeamDesk
-from edusync.adapters.postgres_repositories import PostgresAuditRepository
-from edusync.bootstrap.dependencies import get_services, platform_permissions, require_platform_actor, require_recent_mfa
+from edusync.adapters.postgres_account_links import email_available
+from edusync.adapters.postgres_platform_team import member_commands, rescue_commands, role_commands, team_queries
+from edusync.bootstrap.dependencies import get_services, require_platform_actor, require_recent_mfa
 from edusync.bootstrap.services import AppServices
-from edusync.modules.audit.domain.audit import AuditRecord
-from edusync.modules.iam.application import platform_mfa
+from edusync.modules.platform_team.domain.team import TEAM_CAP, TeamFilter, candidate_words
 from edusync.shared.application.context import ActorContext
-from edusync.shared.infrastructure.security import hash_password, new_temporary_password
+from edusync.shared.infrastructure.realtime import publish_inbox_changed
 
 router = APIRouter(tags=["Plateforme EduSync — équipe"])
-
-CODE_RE = re.compile(r"^[A-Z][A-Z0-9_]{2,63}$")
 
 # Menu entries of the EduSync platform and the capability that opens each one (the server decides, the UI only renders).
 MENU = (
@@ -130,40 +121,20 @@ def _key(value: str | None) -> str:
     return key
 
 
+def _cursor_out(row) -> str:
+    return base64.urlsafe_b64encode(json.dumps([row["full_name"].lower(), str(row["id"])]).encode()).decode().rstrip("=")
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-_INVITATION_STATE = """(SELECT CASE WHEN bool_or(t.used_at IS NOT NULL) THEN 'ACCEPTED'
-           WHEN bool_or(t.used_at IS NULL AND t.revoked_at IS NULL AND t.expires_at>now()) THEN 'PENDING'
-           WHEN count(*)>0 THEN 'EXPIRED' END
-      FROM account_tokens t WHERE t.user_id={u} AND t.purpose='INVITATION' AND t.school_id IS NULL)"""
-
-
-
-
+def _cursor_in(cursor: str | None) -> tuple[str, UUID] | None:
+    if not cursor:
+        return None
+    try:
+        name, user_id = json.loads(base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4)))
+        if not isinstance(name, str):
+            raise ValueError
+        return name, UUID(str(user_id))
+    except Exception as exc:  # noqa: BLE001 — forged or stale cursor
+        raise HTTPException(422, "Curseur de pagination invalide") from exc
 
 
 # ---------------------------------------------------------------- me / menu
@@ -171,188 +142,95 @@ _INVITATION_STATE = """(SELECT CASE WHEN bool_or(t.used_at IS NOT NULL) THEN 'AC
 @router.get("/me")
 def team_me(actor: ActorContext = Depends(require_platform_actor), services: AppServices = Depends(get_services)):
     """Who am I on the EduSync platform: roles, effective capabilities and the menu they open (server-computed)."""
-    try:
-        with services.platform_db.platform_transaction() as c:
-            avatar, managers, roles, user = queries.team_me(c, actor=actor)
-        perms = sorted(actor.permissions)
-        return {"user": dict(user), "roles": [dict(r) for r in roles], "permissions": perms,
-                "menu": [{"key": k, "label": label, "capability": cap} for k, label, cap in MENU if cap in actor.permissions],
-                "active_managers": managers, "recommended_managers": 2, "avatar_version": avatar[:16] if avatar else None}
-    except (NotFound, Refused) as e:
-        raise HTTPException(404 if isinstance(e, NotFound) else e.status, str(e)) from e
+    with services.platform_db.platform_transaction() as c:
+        me = team_queries(c, services.settings).me(actor)
+    return {**me, "menu": [{"key": k, "label": label, "capability": cap} for k, label, cap in MENU if cap in actor.permissions]}
 
 
 # ---------------------------------------------------------------- capabilities & roles
 
 @router.get("/capabilities")
 def team_capabilities(actor: ActorContext = Depends(require_platform_actor), services: AppServices = Depends(get_services)):
-    try:
-        actor.require(TEAM_CAP)
-        with services.platform_db.platform_transaction() as c:
-            catalog = queries.team_capabilities(c)
-        return {"items": [{**v, "held": k in actor.permissions, "delegable": (not v["reserved"]) and k in actor.permissions} for k, v in catalog.items()]}
-    except (NotFound, Refused) as e:
-        raise HTTPException(404 if isinstance(e, NotFound) else e.status, str(e)) from e
+    actor.require(TEAM_CAP)
+    with services.platform_db.platform_transaction() as c:
+        return {"items": team_queries(c, services.settings).capabilities(actor)}
 
 
 @router.get("/roles")
 def team_roles(actor: ActorContext = Depends(require_platform_actor), services: AppServices = Depends(get_services)):
-    try:
-        actor.require(TEAM_CAP)
-        with services.platform_db.platform_transaction() as c:
-            rows = queries.team_roles(c)
-        return {"items": [dict(r) for r in rows]}
-    except (NotFound, Refused) as e:
-        raise HTTPException(404 if isinstance(e, NotFound) else e.status, str(e)) from e
+    actor.require(TEAM_CAP)
+    with services.platform_db.platform_transaction() as c:
+        return {"items": team_queries(c, services.settings).roles.overview()}
 
 
 @router.post("/roles", status_code=201)
-def team_create_role(body: RoleInput, idempotency_key: str | None = Header(default=None), actor: ActorContext = Depends(require_platform_actor),
-                     services: AppServices = Depends(get_services)):
-    try:
-        actor.require(TEAM_CAP)
-        key = _key(idempotency_key)
-        code = body.code.strip().upper()
-        if not CODE_RE.match(code):
-            raise HTTPException(422, "Code de rôle : majuscules, chiffres et _ (3 à 64 caractères), commençant par une lettre.")
-        try:
-            with services.platform_db.platform_transaction() as c:
-                return commands.team_create_role(c, actor=actor, body=body, code=code, key=key)
-        except IntegrityError as exc:
-            raise HTTPException(409, "Un rôle plateforme porte déjà ce code.") from exc
-    except (NotFound, Refused) as e:
-        raise HTTPException(404 if isinstance(e, NotFound) else e.status, str(e)) from e
+def team_create_role(body: RoleInput, idempotency_key: str | None = Header(default=None),
+                     actor: ActorContext = Depends(require_platform_actor), services: AppServices = Depends(get_services)):
+    actor.require(TEAM_CAP)
+    key = _key(idempotency_key)
+    with services.platform_db.platform_transaction() as c:
+        return role_commands(c).create(actor, code=body.code, label=body.label, description=body.description, capabilities=body.capabilities, key=key)
 
 
 @router.put("/roles/{role_id}")
 def team_update_role(role_id: UUID, body: RoleUpdate, idempotency_key: str | None = Header(default=None),
                      actor: ActorContext = Depends(require_platform_actor), services: AppServices = Depends(get_services)):
-    try:
-        actor.require(TEAM_CAP)
-        key = _key(idempotency_key)
-        with services.platform_db.platform_transaction() as c:
-            new = commands.team_update_role(c, actor=actor, body=body, key=key, role_id=role_id)
-        return {"id": str(role_id), **new}
-    except (NotFound, Refused) as e:
-        raise HTTPException(404 if isinstance(e, NotFound) else e.status, str(e)) from e
-
-
-def _set_role_status(role_id: UUID, target: str, action: str, body: ReasonInput, key: str, actor: ActorContext, services: AppServices):
-    try:
-        with services.platform_db.platform_transaction() as c:
-            return commands.set_role_status(c, action=action, actor=actor, body=body, key=key, role_id=role_id, target=target)
-    except (NotFound, Refused) as e:
-        raise HTTPException(404 if isinstance(e, NotFound) else e.status, str(e)) from e
-    
+    actor.require(TEAM_CAP)
+    key = _key(idempotency_key)
+    with services.platform_db.platform_transaction() as c:
+        return role_commands(c).update(actor, role_id, label=body.label, description=body.description, capabilities=body.capabilities,
+                                       version=body.version, reason=body.reason, key=key)
 
 
 @router.post("/roles/{role_id}/activate")
 def team_activate_role(role_id: UUID, body: ReasonInput, idempotency_key: str | None = Header(default=None),
                        actor: ActorContext = Depends(require_platform_actor), services: AppServices = Depends(get_services)):
     actor.require(TEAM_CAP)
-    return _set_role_status(role_id, "ACTIVE", "PLATFORM_ROLE_ACTIVATED", body, _key(idempotency_key), actor, services)
+    key = _key(idempotency_key)
+    with services.platform_db.platform_transaction() as c:
+        return role_commands(c).activate(actor, role_id, reason=body.reason, key=key)
 
 
 @router.post("/roles/{role_id}/archive")
 def team_archive_role(role_id: UUID, body: ReasonInput, idempotency_key: str | None = Header(default=None),
                       actor: ActorContext = Depends(require_platform_actor), services: AppServices = Depends(get_services)):
     actor.require(TEAM_CAP)
-    return _set_role_status(role_id, "ARCHIVED", "PLATFORM_ROLE_ARCHIVED", body, _key(idempotency_key), actor, services)
+    key = _key(idempotency_key)
+    with services.platform_db.platform_transaction() as c:
+        return role_commands(c).archive(actor, role_id, reason=body.reason, key=key)
 
 
 @router.post("/roles/{role_id}/clone", status_code=201)
 def team_clone_role(role_id: UUID, body: CloneInput, idempotency_key: str | None = Header(default=None),
                     actor: ActorContext = Depends(require_platform_actor), services: AppServices = Depends(get_services)):
-    try:
-        actor.require(TEAM_CAP)
-        key = _key(idempotency_key)
-        code = body.code.strip().upper()
-        if not CODE_RE.match(code):
-            raise HTTPException(422, "Code de rôle invalide.")
-        try:
-            with services.platform_db.platform_transaction() as c:
-                return commands.team_clone_role(c, actor=actor, body=body, code=code, key=key, role_id=role_id)
-        except IntegrityError as exc:
-            raise HTTPException(409, "Un rôle plateforme porte déjà ce code.") from exc
-    except (NotFound, Refused) as e:
-        raise HTTPException(404 if isinstance(e, NotFound) else e.status, str(e)) from e
+    actor.require(TEAM_CAP)
+    key = _key(idempotency_key)
+    with services.platform_db.platform_transaction() as c:
+        return role_commands(c).clone(actor, role_id, code=body.code, label=body.label, key=key)
 
 
 # ---------------------------------------------------------------- users
-
-
-
-_MEMBER = """EXISTS (SELECT 1 FROM rbac_assignments ma JOIN rbac_roles mr ON mr.id=ma.role_id
-                WHERE ma.user_id=u.id AND ma.school_id IS NULL AND ma.active AND mr.level='PLATFORM')"""
-_SUSPENDED = "EXISTS (SELECT 1 FROM platform_account_status ss WHERE ss.user_id=u.id AND ss.status='SUSPENDED')"
-_MEMBER_STATUS = {"SUSPENDED": _SUSPENDED, "PENDING": "NOT " + _SUSPENDED + " AND " + _PENDING,
-                  "ACTIVE": "u.active AND NOT " + _SUSPENDED + " AND NOT " + _PENDING}
-_SEARCH_KEY = "edusync_search_key(u.full_name || ' ' || u.email::text)"
-
-
-def _search(q: str | None) -> tuple[list[str], dict]:
-    words = [w for w in re.split(r"[\s\-'’.,;:/]+", (q or "").strip()) if w][:5]
-    return ([_SEARCH_KEY + f" LIKE '%' || edusync_search_key(CAST(:w{i} AS text)) || '%'" for i in range(len(words))],
-            {f"w{i}": w for i, w in enumerate(words)})
-
-
-def _cursor_out(row) -> str:
-    return base64.urlsafe_b64encode(json.dumps([row["full_name"].lower(), str(row["id"])]).encode()).decode().rstrip("=")
-
-
-
-
-
 
 @router.get("/users")
 def team_users(q: str | None = None, status: str | None = None, role: str | None = None, cursor: str | None = None, limit: int = 25,
                actor: ActorContext = Depends(require_platform_actor), services: AppServices = Depends(get_services)):
     """Members of the platform team (active platform role assignment): instant server-side search on name and e-mail
     (trigram index), status (ACTIVE / PENDING first sign-in not done / SUSPENDED), role, keyset pagination."""
-    try:
-        actor.require(TEAM_CAP)
-        if (status and status not in _MEMBER_STATUS) or (role and not CODE_RE.match(role)) or (q and len(q) > 80):
-            raise HTTPException(422, "Filtre inconnu")
-        limit = max(1, min(limit, 100))
-        where, params = _search(q)
-        where.append(_MEMBER)
-        if status:
-            where.append(_MEMBER_STATUS[status])
-        if role:
-            where.append("""EXISTS (SELECT 1 FROM rbac_assignments fa JOIN rbac_roles fr ON fr.id=fa.role_id AND fr.code=:role
-                             WHERE fa.user_id=u.id AND fa.school_id IS NULL AND fa.active)""")
-            params["role"] = role
-        from edusync.modules.iam.application import account_links
-        with services.platform_db.platform_transaction() as c:
-            managers, rows, total = queries.team_users(c, cursor=cursor, limit=limit, params=params, where=where)
-        more = len(rows) > limit
-        rows = rows[:limit]
-        return {"items": [{**r, "roles": list(r["roles"]), "role_labels": list(r["role_labels"]), "grants_count": int(r["grants_count"]),
-                           "is_me": r["id"] == actor.user_id} for r in rows],
-                "total": total, "has_more": more, "next_cursor": _cursor_out(rows[-1]) if more and rows else None, "limit": limit,
-                "active_managers": managers, "email_invitations_available": account_links.email_available(services.settings)}
-    except (NotFound, Refused) as e:
-        raise HTTPException(404 if isinstance(e, NotFound) else e.status, str(e)) from e
+    actor.require(TEAM_CAP)
+    wanted, after = TeamFilter.of(q, status, role), _cursor_in(cursor)
+    with services.platform_db.platform_transaction() as c:
+        page = team_queries(c, services.settings).page(actor, wanted, after, limit)
+    return {**page, "next_cursor": _cursor_out(page["items"][-1]) if page["has_more"] else None, "email_invitations_available": email_available(services.settings)}
 
 
 @router.get("/candidates")
-def team_candidates(q: str, actor: ActorContext = Depends(require_platform_actor), services: AppServices = Depends(get_services)):
+def team_candidates(q: str,
+                    actor: ActorContext = Depends(require_platform_actor), services: AppServices = Depends(get_services)):
     """« Utilisateur existant »: accounts already present in EduSync that are not platform members (no duplicate is
     ever created: the same identity, the same user_id, receives the platform access)."""
-    try:
-        actor.require(TEAM_CAP)
-        if len((q or "").strip()) < 2 or len(q) > 80:
-            raise HTTPException(422, "Saisissez au moins 2 caractères.")
-        where, params = _search(q)
-        with services.platform_db.platform_transaction() as c:
-            rows = queries.team_candidates(c, params=params, where=where)
-        return {"items": [dict(r) for r in rows]}
-    except (NotFound, Refused) as e:
-        raise HTTPException(404 if isinstance(e, NotFound) else e.status, str(e)) from e
-
-
-
-
+    actor.require(TEAM_CAP)
+    with services.platform_db.platform_transaction() as c:
+        return {"items": team_queries(c, services.settings).candidates(candidate_words(q))}
 
 
 @router.post("/users", status_code=201)
@@ -361,25 +239,13 @@ def team_create_user(body: UserCreate, response: Response, idempotency_key: str 
     """« Nouvelle identité »: e-mail invitation (the person chooses the password, then enrols the second factor) when
     e-mail is available; otherwise a temporary password generated by the server, returned once, never stored in clear,
     never audited, to be replaced at the first sign-in. A replay (same Idempotency-Key) never returns the password."""
-    try:
-        from edusync.modules.iam.application import account_links
-        actor.require(TEAM_CAP)
-        require_recent_mfa(services, actor)  # step-up: code confirmed in the last minutes
-        key = _key(idempotency_key)
-        response.headers["Cache-Control"] = "no-store"
-        email = body.email.strip().lower()
-        invite = body.delivery == "INVITATION"
-        if invite and not account_links.email_available(services.settings):
-            raise HTTPException(422, "L’envoi d’e-mails n’est pas configuré : choisissez le mot de passe provisoire.")
-        issued: dict = {}
-        try:
-            with services.platform_db.platform_transaction() as c:
-                return commands.team_create_user(c, account_links=account_links, actor=actor, body=body, email=email, invite=invite, issued=issued, key=key, services=services)
-        except IntegrityError as exc:   # two simultaneous creations of the same address: the unique e-mail index decides
-            raise HTTPException(409, "Un compte EduSync existe déjà avec cette adresse : ajoutez-le comme « Utilisateur existant ».") from exc
-    except (NotFound, Refused) as e:
-        raise HTTPException(404 if isinstance(e, NotFound) else e.status, str(e)) from e
-    
+    actor.require(TEAM_CAP)
+    require_recent_mfa(services, actor)  # step-up: code confirmed in the last minutes
+    key = _key(idempotency_key)
+    response.headers["Cache-Control"] = "no-store"
+    with services.platform_db.platform_transaction() as c:
+        return member_commands(c, services.settings).create(actor, email=body.email, full_name=body.full_name, role_codes=body.role_codes, reason=body.reason,
+                                                                  delivery=body.delivery, key=key)
 
 
 @router.post("/users/{user_id}/platform-access", status_code=201)
@@ -387,15 +253,11 @@ def team_add_existing(user_id: UUID, body: MemberAdd, idempotency_key: str | Non
                       actor: ActorContext = Depends(require_platform_actor), services: AppServices = Depends(get_services)):
     """« Utilisateur existant »: the same identity (same user_id) receives platform roles. Its school memberships, local
     roles and data are untouched; no account is created."""
-    try:
-        actor.require(TEAM_CAP)
-        require_recent_mfa(services, actor)
-        key = _key(idempotency_key)
-        with services.platform_db.platform_transaction() as c:
-            return commands.team_add_existing(c, actor=actor, body=body, key=key, user_id=user_id)
-    except (NotFound, Refused) as e:
-        raise HTTPException(404 if isinstance(e, NotFound) else e.status, str(e)) from e
-    
+    actor.require(TEAM_CAP)
+    require_recent_mfa(services, actor)  # step-up: code confirmed in the last minutes
+    key = _key(idempotency_key)
+    with services.platform_db.platform_transaction() as c:
+        return member_commands(c, services.settings).add_existing(actor, user_id, role_codes=body.role_codes, reason=body.reason, key=key)
 
 
 @router.post("/users/{user_id}/platform-access/revoke")
@@ -404,32 +266,21 @@ def team_remove_access(user_id: UUID, body: ReasonInput, idempotency_key: str | 
     """Removes the platform access (unlike a suspension, which is temporary and keeps everything): every platform role
     assignment and individual capability ends, platform sessions and open platform invitations are revoked. The global
     identity, school memberships, local roles and school data are never touched."""
-    try:
-        actor.require(TEAM_CAP)
-        require_recent_mfa(services, actor)
-        key = _key(idempotency_key)
-        with services.platform_db.platform_transaction() as c:
-            return commands.team_remove_access(c, actor=actor, body=body, key=key, user_id=user_id)
-    except (NotFound, Refused) as e:
-        raise HTTPException(404 if isinstance(e, NotFound) else e.status, str(e)) from e
-    
+    actor.require(TEAM_CAP)
+    require_recent_mfa(services, actor)  # step-up: code confirmed in the last minutes
+    key = _key(idempotency_key)
+    with services.platform_db.platform_transaction() as c:
+        return member_commands(c, services.settings).remove_access(actor, user_id, reason=body.reason, key=key)
 
 
 @router.post("/users/{user_id}/invitation/resend")
 def team_resend_invitation(user_id: UUID, body: ReasonInput, idempotency_key: str | None = Header(default=None),
                            actor: ActorContext = Depends(require_platform_actor), services: AppServices = Depends(get_services)):
     """A pending or expired platform invitation is replaced by a new single-use link (the previous one stops working)."""
-    try:
-        from edusync.modules.iam.application import account_links
-        actor.require(TEAM_CAP)
-        key = _key(idempotency_key)
-        if not account_links.email_available(services.settings):
-            raise HTTPException(422, "L’envoi d’e-mails n’est pas configuré.")
-        with services.platform_db.platform_transaction() as c:
-            return commands.team_resend_invitation(c, account_links=account_links, actor=actor, body=body, key=key, services=services, user_id=user_id)
-    except (NotFound, Refused) as e:
-        raise HTTPException(404 if isinstance(e, NotFound) else e.status, str(e)) from e
-    
+    actor.require(TEAM_CAP)
+    key = _key(idempotency_key)
+    with services.platform_db.platform_transaction() as c:
+        return member_commands(c, services.settings).resend_invitation(actor, user_id, reason=body.reason, key=key)
 
 
 @router.post("/users/{user_id}/capabilities", status_code=201)
@@ -437,88 +288,49 @@ def team_grant_capability(user_id: UUID, body: GrantInput, idempotency_key: str 
                           actor: ActorContext = Depends(require_platform_actor), services: AppServices = Depends(get_services)):
     """Individual capability (positive override) on top of the member's roles; the role is never modified. Same rules
     as a custom role: platform-scoped, never reserved (non-delegable), held by the actor; never on one's own account."""
-    try:
-        actor.require(TEAM_CAP)
-        require_recent_mfa(services, actor)
-        key = _key(idempotency_key)
-        code = body.capability_code.strip()
-        until = body.valid_until
-        if until is not None:
-            until = until if until.tzinfo else until.replace(tzinfo=timezone.utc)
-            if until <= datetime.now(timezone.utc):
-                raise HTTPException(422, "La date de fin doit être dans le futur.")
-        with services.platform_db.platform_transaction() as c:
-            return commands.team_grant_capability(c, actor=actor, body=body, code=code, key=key, until=until, user_id=user_id)
-    except (NotFound, Refused) as e:
-        raise HTTPException(404 if isinstance(e, NotFound) else e.status, str(e)) from e
-    
+    actor.require(TEAM_CAP)
+    require_recent_mfa(services, actor)  # step-up: code confirmed in the last minutes
+    key = _key(idempotency_key)
+    with services.platform_db.platform_transaction() as c:
+        return member_commands(c, services.settings).grant(actor, user_id, capability=body.capability_code, until=body.valid_until, reason=body.reason, key=key)
 
 
 @router.post("/users/{user_id}/capabilities/{capability_code}/revoke")
 def team_revoke_capability(user_id: UUID, capability_code: str, body: ReasonInput, idempotency_key: str | None = Header(default=None),
                            actor: ActorContext = Depends(require_platform_actor), services: AppServices = Depends(get_services)):
     """Ends only the individual override; the roles are untouched. Effective capabilities are recomputed at once."""
-    try:
-        actor.require(TEAM_CAP)
-        key = _key(idempotency_key)
-        with services.platform_db.platform_transaction() as c:
-            return commands.team_revoke_capability(c, actor=actor, body=body, capability_code=capability_code, key=key, user_id=user_id)
-    except (NotFound, Refused) as e:
-        raise HTTPException(404 if isinstance(e, NotFound) else e.status, str(e)) from e
-    
+    actor.require(TEAM_CAP)
+    key = _key(idempotency_key)
+    with services.platform_db.platform_transaction() as c:
+        return member_commands(c, services.settings).end_grant(actor, user_id, capability=capability_code, reason=body.reason, key=key)
 
 
 @router.get("/users/{user_id}")
-def team_user_detail(user_id: UUID, actor: ActorContext = Depends(require_platform_actor), services: AppServices = Depends(get_services)):
-    try:
-        actor.require(TEAM_CAP)
-        with services.platform_db.platform_transaction() as c:
-            audit, changed, extra, mfa, perms, rights, roles, sessions, user = queries.team_user_detail(c, user_id=user_id)
-        # Second-factor status only (enrolled, date, codes left): never the secret nor the codes.
-        return {**dict(user), **dict(extra), "roles": roles, "effective_permissions": perms, "sessions": sessions, "audit": audit,
-                "is_me": user_id == actor.user_id, "is_member": any(r["active"] for r in roles), **rights,
-                "rights_changed": dict(changed) if changed else None,
-                "mfa": {"enrolled": mfa["enrolled"], "confirmed_at": mfa["confirmed_at"], "recovery_codes_remaining": mfa["recovery_codes_remaining"]}}
-    except (NotFound, Refused) as e:
-        raise HTTPException(404 if isinstance(e, NotFound) else e.status, str(e)) from e
+def team_user_detail(user_id: UUID,
+                     actor: ActorContext = Depends(require_platform_actor), services: AppServices = Depends(get_services)):
+    actor.require(TEAM_CAP)
+    with services.platform_db.platform_transaction() as c:
+        return team_queries(c, services.settings).member(actor, user_id)
 
 
 @router.post("/users/{user_id}/roles")
 def team_assign_role(user_id: UUID, body: RoleAssignInput, idempotency_key: str | None = Header(default=None),
                      actor: ActorContext = Depends(require_platform_actor), services: AppServices = Depends(get_services)):
-    try:
-        actor.require(TEAM_CAP)
-        require_recent_mfa(services, actor)  # step-up: code confirmed in the last minutes
-        key = _key(idempotency_key)
-        with services.platform_db.platform_transaction() as c:
-            return commands.team_assign_role(c, actor=actor, body=body, key=key, user_id=user_id)
-    except (NotFound, Refused) as e:
-        raise HTTPException(404 if isinstance(e, NotFound) else e.status, str(e)) from e
-    
+    actor.require(TEAM_CAP)
+    require_recent_mfa(services, actor)  # step-up: code confirmed in the last minutes
+    key = _key(idempotency_key)
+    with services.platform_db.platform_transaction() as c:
+        return member_commands(c, services.settings).assign_role(actor, user_id, code=body.role_code, reason=body.reason, key=key)
 
 
 @router.post("/users/{user_id}/roles/{role_code}/revoke")
 def team_revoke_role(user_id: UUID, role_code: str, body: ReasonInput, idempotency_key: str | None = Header(default=None),
                      actor: ActorContext = Depends(require_platform_actor), services: AppServices = Depends(get_services)):
-    try:
-        actor.require(TEAM_CAP)
-        require_recent_mfa(services, actor)  # step-up: code confirmed in the last minutes
-        key = _key(idempotency_key)
-        code = role_code.strip().upper()
-        with services.platform_db.platform_transaction() as c:
-            return commands.team_revoke_role(c, actor=actor, body=body, code=code, key=key, user_id=user_id)
-    except (NotFound, Refused) as e:
-        raise HTTPException(404 if isinstance(e, NotFound) else e.status, str(e)) from e
-    
-
-
-def _set_status(user_id: UUID, target: str, body: ReasonInput, key: str, actor: ActorContext, services: AppServices):
-    try:
-        with services.platform_db.platform_transaction() as c:
-            return commands.set_status(c, actor=actor, body=body, key=key, target=target, user_id=user_id)
-    except (NotFound, Refused) as e:
-        raise HTTPException(404 if isinstance(e, NotFound) else e.status, str(e)) from e
-    
+    actor.require(TEAM_CAP)
+    require_recent_mfa(services, actor)  # step-up: code confirmed in the last minutes
+    key = _key(idempotency_key)
+    with services.platform_db.platform_transaction() as c:
+        return member_commands(c, services.settings).end_role(actor, user_id, code=role_code, reason=body.reason, key=key)
 
 
 @router.post("/users/{user_id}/suspend")
@@ -526,101 +338,61 @@ def team_suspend_user(user_id: UUID, body: ReasonInput, idempotency_key: str | N
                       actor: ActorContext = Depends(require_platform_actor), services: AppServices = Depends(get_services)):
     actor.require(TEAM_CAP)
     require_recent_mfa(services, actor)  # step-up: code confirmed in the last minutes
-    return _set_status(user_id, "SUSPENDED", body, _key(idempotency_key), actor, services)
+    key = _key(idempotency_key)
+    with services.platform_db.platform_transaction() as c:
+        return member_commands(c, services.settings).suspend(actor, user_id, reason=body.reason, key=key)
 
 
 @router.post("/users/{user_id}/reactivate")
 def team_reactivate_user(user_id: UUID, body: ReasonInput, idempotency_key: str | None = Header(default=None),
                          actor: ActorContext = Depends(require_platform_actor), services: AppServices = Depends(get_services)):
     actor.require(TEAM_CAP)
-    return _set_status(user_id, "ACTIVE", body, _key(idempotency_key), actor, services)
+    key = _key(idempotency_key)
+    with services.platform_db.platform_transaction() as c:
+        return member_commands(c, services.settings).reactivate(actor, user_id, reason=body.reason, key=key)
 
 
 @router.post("/users/{user_id}/sessions/{session_id}/revoke")
 def team_revoke_user_session(user_id: UUID, session_id: UUID, body: ReasonInput, idempotency_key: str | None = Header(default=None),
                              actor: ActorContext = Depends(require_platform_actor), services: AppServices = Depends(get_services)):
-    try:
-        actor.require(TEAM_CAP)
-        key = _key(idempotency_key)
-        with services.platform_db.platform_transaction() as c:
-            commands.team_revoke_user_session(c, actor=actor, body=body, key=key, session_id=session_id, user_id=user_id)
-        return {"user_id": str(user_id), "session_id": str(session_id), "revoked": True}
-    except (NotFound, Refused) as e:
-        raise HTTPException(404 if isinstance(e, NotFound) else e.status, str(e)) from e
+    actor.require(TEAM_CAP)
+    key = _key(idempotency_key)
+    with services.platform_db.platform_transaction() as c:
+        return member_commands(c, services.settings).end_session(actor, user_id, session_id, reason=body.reason, key=key)
 
 
 @router.post("/users/{user_id}/sessions/revoke-all")
 def team_revoke_user_sessions(user_id: UUID, body: ReasonInput, idempotency_key: str | None = Header(default=None),
                               actor: ActorContext = Depends(require_platform_actor), services: AppServices = Depends(get_services)):
-    try:
-        actor.require(TEAM_CAP)
-        key = _key(idempotency_key)
-        with services.platform_db.platform_transaction() as c:
-            n = commands.team_revoke_user_sessions(c, actor=actor, body=body, key=key, user_id=user_id)
-        return {"user_id": str(user_id), "sessions_revoked": n}
-    except (NotFound, Refused) as e:
-        raise HTTPException(404 if isinstance(e, NotFound) else e.status, str(e)) from e
+    actor.require(TEAM_CAP)
+    key = _key(idempotency_key)
+    with services.platform_db.platform_transaction() as c:
+        return member_commands(c, services.settings).end_sessions(actor, user_id, reason=body.reason, key=key)
 
 
 @router.post("/users/{user_id}/password-reset")
 def team_reset_password(user_id: UUID, body: PasswordResetInput, response: Response, idempotency_key: str | None = Header(default=None),
                         actor: ActorContext = Depends(require_platform_actor), services: AppServices = Depends(get_services)):
-    """Sets a temporary password chosen by the Manager and signs the account out everywhere (audited, never logged)."""
+    """Sets a temporary password and signs the account out everywhere (audited, never logged)."""
     actor.require(TEAM_CAP)
     require_recent_mfa(services, actor)  # step-up: code confirmed in the last minutes
     key = _key(idempotency_key)
-    with services.platform_db.platform_transaction() as c:
-        prior = _replayed(c, actor, key, "PLATFORM_USER_PASSWORD_RESET")
-        if prior:
-            return prior   # replay: same reset, the password is never returned again
-        PostgresPlatformTeamDesk(c).select_users_4({"u": str(user_id)})
-        _guard_target(c, actor, user_id)
-        if not _user_roles(c, user_id):
-            raise HTTPException(404, "Ce compte n’appartient pas à l’équipe plateforme")
-        generated = body.new_password is None
-        password = new_temporary_password() if generated else body.new_password
-        PostgresPlatformTeamDesk(c).update_users_3({"p": hash_password(password), "u": str(user_id)})
-        n = PostgresPlatformTeamDesk(c).update_user_device_sessions_3({"u": str(user_id)})
-        _audit(c, actor, "PLATFORM_USER_PASSWORD_RESET", "User", user_id, reason=body.reason, new={"sessions_revoked": n}, key=key)
     response.headers["Cache-Control"] = "no-store"
-    return {"user_id": str(user_id), "sessions_revoked": n, "temporary_password": password if generated else None}
+    with services.platform_db.platform_transaction() as c:
+        return rescue_commands(c, services.settings).reset_password(actor, user_id, new_password=body.new_password, reason=body.reason, key=key)
 
 
 @router.post("/users/{user_id}/mfa-reset")
 def team_reset_mfa(user_id: UUID, body: MfaResetInput, response: Response, idempotency_key: str | None = Header(default=None),
                    actor: ActorContext = Depends(require_platform_actor), services: AppServices = Depends(get_services)):
     """Lost phone: another Manager removes the second factor of an account (never their own, never an account holding
-    capabilities they lack), with a reason. Platform sessions end; the account enrols a new factor at its next sign-in.
-    There is no master code and no reset by e-mail: identity is checked out of band by the Manager, then audited."""
+    capabilities they lack), with a reason. Platform sessions end; the account enrols a new factor at its next sign-in."""
     actor.require(TEAM_CAP)
     require_recent_mfa(services, actor)  # step-up: code confirmed in the last minutes
     key = _key(idempotency_key)
-    with services.platform_db.platform_transaction() as c:
-        prior = _replayed(c, actor, key, "PLATFORM_USER_MFA_RESET")
-        if prior:
-            return prior
-        PostgresPlatformTeamDesk(c).select_users_4({"u": str(user_id)})
-        _guard_target(c, actor, user_id)
-        if not _user_roles(c, user_id):
-            raise HTTPException(404, "Ce compte n’appartient pas à l’équipe plateforme")
-        removed = platform_mfa.reset(c, user_id=user_id, reason="RESET_BY_MANAGER")
-        sessions = _revoke_platform_sessions(c, user_id, "MFA_RESET")
-        password_reset = False
-        issued = new_temporary_password() if body.reset_password and not body.new_password else None
-        if body.new_password or issued:
-            # Password changed too: the account version moves on, so every session of every space ends.
-            PostgresPlatformTeamDesk(c).update_users_3({"p": hash_password(body.new_password or issued), "u": str(user_id)})
-            sessions += PostgresPlatformTeamDesk(c).update_user_device_sessions_4({"u": str(user_id)})
-            password_reset = True
-        manager = PostgresPlatformTeamDesk(c).select_users_8({"u": str(actor.user_id)})
-        # The account is told at once: if the reset was not legitimate, its owner can react (decision 2026-10-13).
-        platform_mfa.notify_security(c, user_id=user_id, title="Validation en deux étapes réinitialisée",
-            body=(f"{manager} a réinitialisé votre validation en deux étapes" + (" et votre mot de passe" if password_reset else "")
-                  + f". Motif : {body.reason.strip()}. Vous configurerez une nouvelle application à votre prochaine connexion. "
-                  "Si vous n’êtes pas à l’origine de cette demande, prévenez immédiatement un autre Manager système."))
-        result = {"user_id": str(user_id), "mfa_reset": True, "password_reset": password_reset, "sessions_revoked": sessions, **removed}
-        _audit(c, actor, "PLATFORM_USER_MFA_RESET", "User", user_id, reason=body.reason, new=result, key=key)
-    from edusync.shared.infrastructure.realtime import publish_inbox_changed
-    publish_inbox_changed(services.settings.redis_url, [(str(user_id), None)])  # the bell of the account updates at once
     response.headers["Cache-Control"] = "no-store"
-    return {**result, "temporary_password": issued}   # returned once; never in the audit, never on a replay
+    with services.platform_db.platform_transaction() as c:
+        result = rescue_commands(c, services.settings).reset_second_factor(actor, user_id, new_password=body.new_password, reset_password=body.reset_password,
+                                                                                    reason=body.reason, key=key)
+    publish_inbox_changed(services.settings.redis_url, [(str(user_id), None)])  # the bell of the account updates at once
+    return result

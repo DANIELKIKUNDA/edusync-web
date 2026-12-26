@@ -20,21 +20,15 @@ class _Conn:
 
     def execute(self, stmt, params=None):
         self.calls.append((str(stmt), params or {}))
-        return SimpleNamespace(all=lambda: self.rows)
+        return SimpleNamespace(mappings=lambda: self.rows)
 
 
 ACTOR = uuid4()
 
 
-class _Row(dict):
-    @property
-    def _mapping(self):
-        return self
-
-
 def _client(perms: set[str], rows=None):
     app = FastAPI(); app.include_router(router, prefix="/audit")
-    conn, platform = _Conn(rows), _Conn([(ACTOR, "Grâce Mutombo")])
+    conn, platform = _Conn(rows), _Conn([{"id": ACTOR, "full_name": "Grâce Mutombo"}])
 
     @contextmanager
     def tx(**kwargs):
@@ -53,7 +47,7 @@ def _client(perms: set[str], rows=None):
 
 
 def test_journal_lists_with_actor_name_without_filter_right():
-    row = _Row(id=uuid4(), occurred_at="2026-10-28T10:00:00", actor_user_id=ACTOR, membership_id=None, action="RECORD_EXPENSE",
+    row = dict(id=uuid4(), occurred_at="2026-10-28T10:00:00", actor_user_id=ACTOR, membership_id=None, action="RECORD_EXPENSE",
                entity_type="CashExpense", entity_id=uuid4(), source="API", result="SUCCESS", reason=None, correlation_id=None)
     client, conn = _client({"audit.school.read"}, rows=[row])
     r = client.get("/audit/events")

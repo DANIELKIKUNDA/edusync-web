@@ -15,3 +15,9 @@ def cell_value(*,paid,advance,net,status_label=None):
 def recovery_rate(expected,regularized):
     e=Decimal(str(expected or 0));r=Decimal(str(regularized or 0))
     return Decimal('0') if e<=0 else (r*Decimal('100')/e).quantize(Decimal('0.1'))
+
+
+def shown_amount(cell):
+    """What the pupil paid for this column (cash + outside cash + advance), as shown in the register."""
+    if not cell:return Decimal('0')
+    return Decimal(str(cell.get('paid') or 0))+Decimal(str(cell.get('advance') or 0))

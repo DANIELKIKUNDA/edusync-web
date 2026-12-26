@@ -16,6 +16,11 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.35.1] — 2026-12-26
+
+- **Architecture, fin du rangement** : les anciens modules (documents, intendance, abonnements, modules, visibilité, journaux, alertes, messages, liens par e-mail, deuxième étape de connexion, rôles, annonces, équipe et écoles de la plateforme, imports, inscriptions) suivent maintenant le même modèle : règles dans le domaine, orchestration dans l'application, base de données et fichiers dans les adaptateurs. Le contrôle automatique est à **zéro écart** et refuse tout retour en arrière. Rien ne change à l'écran.
+- **Nouvel essai automatique** avec une vraie base : console de la plateforme, connexion en deux étapes, équipe, annonces, imports et rôles d'une école, qui n'étaient encore vérifiés par aucun essai de ce type.
+
 ## [1.35.0] — 2026-12-25
 
 - **Communiqué à tous les parents** (portail parents) : la direction l'écrit une seule fois, pour toutes les classes ou celles qu'elle choisit. Elle voit d'abord combien de parents le recevront et relit le texte. Chaque parent le reçoit une seule fois, même avec plusieurs enfants, et l'école voit combien l'ont lu.

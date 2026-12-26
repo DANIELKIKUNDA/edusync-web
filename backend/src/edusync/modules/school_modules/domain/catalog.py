@@ -74,6 +74,10 @@ def modules_at_creation(*, finance: bool, pedagogy: bool) -> tuple[tuple[str, ..
     return given, () if finance else FINANCE_BUNDLE
 
 
+def reason_at_creation(code: str) -> str:
+    return V1_REASON_AT_CREATION if code in V1_MODULES else "Module choisi à la création de l’école"
+
+
 class ModuleRuleError(ValueError):
     """A module change that the rules refuse (the API answers 409 with this message)."""
 

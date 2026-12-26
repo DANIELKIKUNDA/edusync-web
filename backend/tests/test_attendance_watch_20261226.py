@@ -7,7 +7,7 @@ from datetime import date, timedelta
 import pytest
 from pypdf import PdfReader
 
-from edusync.adapters.attendance_register_pdf import register_pdf
+from edusync.adapters.documents.attendance_register import register_pdf
 from edusync.modules.attendance.domain.rights import READ, TAKE, WRITE, Member
 from edusync.modules.attendance.domain.family_letter import School, write
 from edusync.modules.attendance.domain.watch import Day, check_contact, look, say, to_contact, urgency

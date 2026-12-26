@@ -16,11 +16,13 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from edusync.adapters.postgres_grades import PostgresGradeDesk
+from edusync.adapters.postgres_pedagogy_followup import PostgresFollowupReader, teacher_reminders
 from edusync.adapters.postgres_repositories import PostgresAuditRepository
 from edusync.bootstrap.dependencies import get_services, require_school_actor
 from edusync.bootstrap.services import AppServices
 from edusync.modules.audit.domain.audit import AuditRecord
 from edusync.modules.pedagogy.api.calendar import active_year, period_states
+from edusync.modules.pedagogy.application.followup import FollowupQueries
 from edusync.modules.pedagogy.domain import grades as gd
 from edusync.modules.school_modules.api.guard import require_pedagogy
 from edusync.shared.application.context import ActorContext
@@ -333,8 +335,8 @@ def sheet_pdf(class_id: UUID, course_code: str, period: str | None = Query(defau
     empty or with the marks already entered and the computed totals. `period` is accepted for old links and ignored."""
     from fastapi.responses import Response as RawResponse
     from edusync.modules.access.api.router import _user_cards
-    from edusync.modules.pedagogy.application.documents import school_identity
-    from edusync.modules.pedagogy.application.points_sheet import points_sheet_pdf
+    from edusync.adapters.postgres_school_identity import pedagogy_school_identity
+    from edusync.adapters.documents.points_sheet import points_sheet_pdf
     from edusync.modules.pedagogy.domain import results as rs
     with _tx(services, actor) as conn:
         ctx = _context(conn, actor, class_id, course_code.strip().upper())
@@ -343,7 +345,7 @@ def sheet_pdf(class_id: UUID, course_code: str, period: str | None = Query(defau
         rows = desk.course_marks(actor.school_id, class_id, ctx["line"]["course_code"])
         people = desk.sheet_people(class_id, ctx["line"]["course_code"])
         section = desk.ref_section(ctx["class"]["ref_class_code"])
-        school = school_identity(conn, actor.school_id)
+        school = pedagogy_school_identity(conn, actor.school_id)
     cards = _user_cards(services, {str(p["user_id"]) for p in people})
     who = {r: ", ".join(sorted({cards.get(str(p["user_id"]), {}).get("full_name", "") for p in people if p["role"] == r} - {""})) for r in ("PROF", "TITULAIRE")}
     marks: dict[str, dict[str, int]] = {}
@@ -379,11 +381,10 @@ def _current_periods(conn, actor: ActorContext, year: dict) -> dict[str, str]:
 
 def _missing(conn, actor: ActorContext, services: AppServices) -> tuple[dict, list[dict]]:
     from edusync.modules.access.api.router import _user_cards
-    from edusync.modules.pedagogy.application.followup import missing
     year = active_year(conn, actor)
     teachers: dict[str, dict] = {}
     for structure, period in _current_periods(conn, actor, year).items():
-        for t in missing(conn, actor.school_id, year["id"], structure, period):
+        for t in FollowupQueries(PostgresFollowupReader(conn, actor.school_id)).missing(year["id"], structure, period):
             item = teachers.setdefault(t["membership_id"], {**t, "items": []})
             item["items"] += t["items"]
     secs = _sections(actor, READ)
@@ -417,7 +418,6 @@ def my_grades_todo(actor: ActorContext = Depends(require_school_actor), services
                    _module: ActorContext = Depends(require_pedagogy)):
     """« Aujourd'hui » of a teacher (owner, 2026-12-12: each role its own home; a préfet or a director who also teaches sees
     his courses too): the cells still empty in HIS courses for the period now open, the biggest first."""
-    from edusync.modules.pedagogy.application.followup import missing
     if ENTER not in actor.permissions:
         return {"teaches": False, "items": []}
     with _tx(services, actor) as conn:
@@ -425,7 +425,7 @@ def my_grades_todo(actor: ActorContext = Depends(require_school_actor), services
         teaches = PostgresGradeDesk(conn).teaches_anything(actor.school_id, actor.membership_id)
         items = []
         for structure, period in _current_periods(conn, actor, year).items():
-            for t in missing(conn, actor.school_id, year["id"], structure, period):
+            for t in FollowupQueries(PostgresFollowupReader(conn, actor.school_id)).missing(year["id"], structure, period):
                 if t["membership_id"] == str(actor.membership_id):
                     items += t["items"]
     items.sort(key=lambda i: -i["missing"])
@@ -436,7 +436,6 @@ def my_grades_todo(actor: ActorContext = Depends(require_school_actor), services
 def grades_remind(body: RemindIn | None = None, actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services),
                   _module: ActorContext = Depends(require_pedagogy)):
     """« Relancer » : each teacher who has not finished receives his own list (never twice the same text the same day)."""
-    from edusync.modules.pedagogy.application.followup import remind
     try:
         actor.require(READ)
     except PermissionError as exc:
@@ -445,7 +444,7 @@ def grades_remind(body: RemindIn | None = None, actor: ActorContext = Depends(re
         _, teachers = _missing(conn, actor, services)
         wanted = {str(m) for m in body.membership_ids} if body and body.membership_ids else None
         chosen = [t for t in teachers if wanted is None or t["membership_id"] in wanted]
-        sent = remind(conn, actor.school_id, chosen)
+        sent = teacher_reminders(conn, actor.school_id).remind(chosen)
         PostgresAuditRepository(conn).append(AuditRecord(action="PEDAGOGY_TEACHERS_REMINDED", entity_type="PedagogyGrades", entity_id=actor.school_id,
             actor_user_id=actor.user_id, school_id=actor.school_id, source=actor.source, reason=None, old_data=None,
             new_data={"teachers": len(chosen), "sent": sent}, correlation_id=uuid4()))

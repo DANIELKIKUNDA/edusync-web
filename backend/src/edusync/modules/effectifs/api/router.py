@@ -18,7 +18,7 @@ from edusync.adapters.postgres_repositories import PostgresAuditRepository, Post
 from edusync.bootstrap.dependencies import get_services, require_school_actor
 from edusync.bootstrap.services import AppServices
 from edusync.modules.audit.domain.audit import AuditRecord
-from edusync.modules.effectifs.application.documents import deposits_xlsx, headcounts_pdf, headcounts_xlsx
+from edusync.adapters.documents.headcounts import deposits_xlsx, headcounts_pdf, headcounts_xlsx
 from edusync.modules.effectifs.domain.models import HeadcountScope, total_headcount
 from edusync.modules.sync.domain.outbox import OutboxMessage
 from edusync.shared.application.context import ActorContext
@@ -145,7 +145,7 @@ def _export_counts(group_by:str,scope:HeadcountScope,year_id:UUID|None,actor:Act
     media="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" if xlsx else "application/pdf";ext="xlsx" if xlsx else "pdf";disp="attachment" if xlsx else "inline"
     return StreamingResponse(BytesIO(data),media_type=media,headers={"Content-Disposition":f'{disp}; filename="effectifs_{group_by}.{ext}"'})
 
-from edusync.modules.documents.application.object_store import archive_generated
+from edusync.adapters.document_archive import archive_generated
 @router.get("/exports/counts.pdf")
 def export_counts_pdf(group_by:Literal["class","section","option"]="class",year_id:UUID|None=None,scope:HeadcountScope=HeadcountScope.ALL,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):return _export_counts(group_by,scope,year_id,actor,services,xlsx=False)
 @router.get("/exports/counts.xlsx")

@@ -7,7 +7,7 @@ from pathlib import Path
 
 from openpyxl import load_workbook
 
-from edusync.modules.finance_cash.application.documents import cash_journal_pdf, session_journal_xlsx, sessions_xlsx
+from edusync.adapters.documents.cash_desk import cash_journal_pdf, session_journal_xlsx, sessions_xlsx
 
 ROOT = Path(__file__).resolve().parents[2]
 ROUTER = (ROOT / "backend/src/edusync/modules/finance_cash/api/router.py").read_text(encoding="utf-8")

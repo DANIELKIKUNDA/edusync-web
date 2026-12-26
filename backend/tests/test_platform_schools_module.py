@@ -8,9 +8,10 @@ from uuid import uuid4
 
 import pytest
 
-from edusync.modules.platform.application.schools_directory import (
-    CONFIG_STATES, PROVINCE_CAPITALS, RDC_PROVINCES, SORTS, _search_sql, decode_cursor, encode_cursor, format_phone,
-    normalize_phone, normalize_province)
+from edusync.adapters.postgres_schools_directory import decode_cursor, encode_cursor, search_sql
+from edusync.modules.platform.domain.readiness import CONFIG_STATES
+from edusync.modules.platform.domain.school_identity import PROVINCE_CAPITALS, RDC_PROVINCES, format_phone, normalize_phone, normalize_province
+from edusync.modules.platform.domain.searches import SORTS, words
 
 _ADAPTERS = ('postgres_schools_directory',)
 
@@ -24,7 +25,6 @@ ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "backend/src/edusync/modules/platform"
 FRONT = ROOT / "frontend/src/platform"
 ROUTER = (SRC / "api/router.py").read_text(encoding="utf-8")
-DIRECTORY = (SRC / "application/schools_directory.py").read_text(encoding="utf-8")
 MIGRATION = (ROOT / "backend/migrations/0078_schools_directory.sql").read_text(encoding="utf-8")
 
 
@@ -73,12 +73,12 @@ def test_foreign_numbers_keep_their_prefix():
 
 # ------------------------------------------------------------------ search and keyset pagination
 def test_search_requires_every_word_and_binds_parameters():
-    sql, params = _search_sql("sainte-thérèse  2af6ba")
+    sql, params = search_sql(words("sainte-thérèse  2af6ba"))
     assert params == {"w0": "sainte", "w1": "thérèse", "w2": "2af6ba"}
     assert sql.count(" AND ") == 2 and "edusync_search_key(CAST(:w0 AS text))" in sql
     assert "thérèse" not in sql   # values are never spliced into SQL
-    assert _search_sql("   ") == ("TRUE", {})
-    assert len(_search_sql("a b c d e f g h")[1]) == 5   # bounded
+    assert search_sql(words("   ")) == ("TRUE", {})
+    assert len(words("a b c d e f g h")) == 5   # bounded
 
 
 @pytest.mark.parametrize("sort", SORTS)
@@ -104,8 +104,8 @@ def test_cursor_of_another_sort_is_refused():
 def test_directory_states_and_definitions():
     assert CONFIG_STATES == ("COMPLETE", "INCOMPLETE", "ADMIN_PENDING", "ADMIN_MISSING")
     # same "sans administrateur" definition as the dashboard item; counts in one query (no N+1)
-    assert "r2.code='ADMIN_SYSTEME_ECOLE'" in (DIRECTORY + _adapters()) and "CROSS JOIN LATERAL platform_school_setup(b.id)" in (DIRECTORY + _adapters())
-    assert "ORDER BY {order} LIMIT :lim" in (DIRECTORY + _adapters())
+    assert "r2.code='ADMIN_SYSTEME_ECOLE'" in _adapters() and "CROSS JOIN LATERAL platform_school_setup(b.id)" in _adapters()
+    assert "ORDER BY {order} LIMIT :lim" in _adapters()
 
 
 # ------------------------------------------------------------------ migration
@@ -128,17 +128,20 @@ def test_create_generates_the_code_server_side_and_never_accepts_one():
 
 def test_directory_routes_are_permissioned_and_bounded():
     page = section(ROUTER, "def platform_schools_page(", "\n@router")
-    assert "actor.require('platform.schools.read')" in page and "100" in page
+    assert "actor.require('platform.schools.read')" in page and "school_queries(c).page(search, cursor, limit)" in page      # at most 100: domain/searches.py
     export = section(ROUTER, "def platform_schools_export(", "\n@router")
     assert "actor.require('platform.schools.read')" in export and "10000" in export and "PLATFORM_SCHOOLS_EXPORTED" in export
-    assert "needs_admin=needs_admin" in export   # the export follows the same filters as the list
-    assert "('=', '+', '-', '@', '\\t', '\\r')" in export   # spreadsheet formula injection neutralised
+    assert "SchoolSearch(q, status, config, needs_admin, sort)" in export and "SchoolSearch(q, status, config, needs_admin, sort)" in page   # the export follows the same filters as the list
+    from datetime import datetime
+    from edusync.adapters.schools_csv import schools_csv
+    row = dict.fromkeys(("name", "code", "contact_name", "contact_phone_display", "province", "city"), "=1+1")
+    line = schools_csv([{**row, "status": "ACTIVE", "config_state": "COMPLETE", "users_count": 2, "created_at": datetime(2026, 1, 2)}]).splitlines()[1]
+    assert line == ";".join(["'=1+1"] * 6 + ["Active", "Configuration complète", "2", "2026-01-02"])   # spreadsheet formula injection neutralised
 
 
 def test_update_is_permissioned_versioned_and_audited():
     upd = section(ROUTER, "def platform_update_school(", "\n@router")
-    assert "actor.require('platform.schools.update')" in upd and "409" in upd and "PLATFORM_SCHOOL_UPDATED" in upd
-    assert "DISABLED" in upd
+    assert "actor.require('platform.schools.update')" in upd and "check_can_be_edited(" in upd and "PLATFORM_SCHOOL_UPDATED" in upd
 
 
 def test_admin_bootstrap_never_takes_a_password_and_never_replays_it():

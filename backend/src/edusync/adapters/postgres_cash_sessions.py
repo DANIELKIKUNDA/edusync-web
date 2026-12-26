@@ -6,6 +6,7 @@ from uuid import UUID
 
 from sqlalchemy import text
 
+from edusync.adapters.postgres_school_alerts import school_alerts
 from edusync.adapters.postgres_cash_integrity import PostgresCashIntegrityRepository
 from edusync.modules.finance_cash.domain.session import Closing, Movements
 
@@ -132,6 +133,5 @@ class SupervisionClosingNotice:
         self.conn, self.services, self.actor = conn, services, actor
 
     def send(self, statement):
-        from edusync.modules.alerts.application.school_alerts import cash_session_closed
         name = self.conn.execute(text("SELECT coalesce(nullif(trim(full_name),''),email) FROM users WHERE id=:u"), {"u": str(self.actor.user_id)}).scalar() or "Un caissier"
-        cash_session_closed(self.conn, services=self.services, school_id=self.actor.school_id, session=statement, cashier_name=name, actor_user_id=self.actor.user_id)
+        school_alerts(self.conn, self.services).cash_session_closed(self.actor.school_id, statement, cashier=name, by=self.actor.user_id)

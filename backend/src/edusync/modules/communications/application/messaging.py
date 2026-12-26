@@ -1,185 +1,58 @@
-"""Use-case side of external messaging: audience resolution, SMS cost preview, credit reservation and the
-transactional-outbox request. Everything here runs INSIDE the caller's business transaction; nothing calls a
-provider. The communications worker reads the outbox event after commit, applies the NotificationPolicy and sends.
-"""
+"""Sending a message to families and members: audience, cost, credit reservation and the outbox request.
+Everything runs INSIDE the caller's business transaction."""
 from __future__ import annotations
 
-import hashlib
-import json
+from collections.abc import Sequence
 from dataclasses import dataclass
-from uuid import UUID, uuid4
+from typing import Any
+from uuid import UUID
+
+from edusync.modules.communications.domain import outbound as rules
+from edusync.modules.communications.domain.outbound import Message, Recipient, SenderReach
+from edusync.modules.communications.ports.messaging import AudienceReader, MessageBox, SmsWallet
 
 
-from edusync.adapters.postgres_messaging import PostgresMessagingDesk
-from edusync.modules.communications.domain.models import sms_segments
+@dataclass(slots=True)
+class AudienceQueries:
+    reader: AudienceReader
 
-MAX_SMS_CHARS = 400            # Orange bills up to 400 characters (3 units); longer texts are refused before sending
-CHANNELS = ("SMS", "EMAIL", "PUSH")
-
-
-def e164(phone: str | None) -> str | None:
-    """Strict E.164 (+ and 8 to 15 digits) or None. Normalisation is done at data entry (schooling.normalized_phone)."""
-    if not phone:
-        return None
-    p = phone.strip().replace(" ", "")
-    return p if p.startswith("+") and p[1:].isdigit() and 8 <= len(p) - 1 <= 15 else None
-
-
-def sms_units(body: str) -> int:
-    """Billable units of one SMS: the larger of the GSM/Unicode segment count and Orange's documented character
-    bands (1-160 -> 1, 161-320 -> 2, 321-400 -> 3). Reserved before sending, consumed when the provider accepts."""
-    n = len(body or "")
-    bands = 1 if n <= 160 else 2 if n <= 320 else 3
-    return max(sms_segments(body or ""), bands)
+    def resolve(self, school_id: UUID, kind: str, ref: UUID | None, reach: SenderReach) -> list[Recipient]:
+        """One recipient per guardian: a parent with several children is counted once."""
+        kind = rules.audience(kind, ref)
+        if reach.sections is not None and ref is not None and kind != "SCHOOL":
+            reach.check_target(self.reader.sections_of(school_id, kind, ref))
+        rows = self.reader.guardians(school_id, kind, ref)
+        reach.check_recipients(rows)
+        return [Recipient("GUARDIAN", r["id"], r["full_name"], r["phone"], r["email"]) for r in rows]
 
 
-@dataclass(frozen=True)
-class Recipient:
-    kind: str                      # GUARDIAN | USER
-    ref: UUID
-    display_name: str | None = None
-    phone: str | None = None
-    email: str | None = None
-    user_id: UUID | None = None
-    target_school_id: UUID | None = None   # platform message to a school user: push to that school's devices only
+@dataclass(slots=True)
+class PreviewQueries:
+    wallet: SmsWallet
+
+    def preview(self, school_id: UUID, recipients: Sequence[Recipient], channels: Sequence[str], body: str) -> dict[str, Any]:
+        return rules.preview(recipients, channels, body, self.wallet.credit(school_id))
 
 
-# ---------------------------------------------------------------------------------------------- audience
-def _scope_ok(actor, cap: str | None, section_code: str | None) -> bool:
-    """Section-scoped roles only reach their sections (scope value = section code, e.g. SECONDAIRE); a capability
-    granted without scope rows is school-wide."""
-    if cap is None or getattr(actor, "is_platform_admin", False):
-        return True
-    scopes = actor.scopes_for(cap)
-    return not scopes or actor.scope_allows(cap, "SECTION", (section_code or "").upper() or None)
+@dataclass(slots=True)
+class RequestMessageHandler:
+    box: MessageBox
+    wallet: SmsWallet
 
-
-def resolve_audience(conn, actor, school_id: UUID, audience_type: str, audience_ref: UUID | None, cap: str | None) -> list[Recipient]:
-    """Primary guardian of each family of the students in scope (active students, validated enrollment of the
-    active academic year). One recipient per guardian: a parent with several children is counted once."""
-    audience_type = audience_type.upper()
-    where, params = [], {"sid": str(school_id)}
-    if audience_type == "INDIVIDUAL":
-        if not audience_ref:
-            raise ValueError("Choisissez l'élève destinataire")
-        where.append("s.id=:ref")
-    elif audience_type == "CLASS":
-        if not audience_ref:
-            raise ValueError("Choisissez la classe")
-        where.append("e.class_id=:ref")
-    elif audience_type == "SECTION":
-        if not audience_ref:
-            raise ValueError("Choisissez la section")
-        where.append("c.section_id=:ref")
-    elif audience_type != "SCHOOL":
-        raise ValueError("Audience inconnue")
-    if audience_ref:
-        params["ref"] = str(audience_ref)
-    # Certification 2026-10-30: a section-scoped sender targeting a section / class / pupil OUTSIDE its sections is
-    # refused explicitly (403) before any guardian is read, instead of silently resolving an empty audience (409).
-    if audience_type in ("SECTION", "CLASS", "INDIVIDUAL") and cap and not getattr(actor, "is_platform_admin", False)             and actor.scopes_for(cap) and not any(t == "SCHOOL" for t, _ in actor.scopes_for(cap)):
-        codes = [r["section_code"] for r in PostgresMessagingDesk(conn).audience_sections(params, audience_type=audience_type)]
-        if not codes or not any(_scope_ok(actor, cap, code) for code in codes):
-            raise PermissionError("Audience hors de votre périmètre")
-    rows = PostgresMessagingDesk(conn).select_students(params, where=where)
-    out = []
-    for r in rows:
-        # A guardian can have children in several sections. DISTINCT ON (g.id)
-        # previously kept an arbitrary section and could authorize a mixed
-        # audience incorrectly. Every matched section must be authorized.
-        sections = r.get("section_codes") or [r["section_code"]]
-        if not all(_scope_ok(actor, cap, section) for section in sections):
-            raise PermissionError("Destinataires hors de votre périmètre de section")
-        out.append(Recipient("GUARDIAN", r["id"], r["full_name"], r["phone"], r["email"]))
-    return out
-
-
-def preview(conn, school_id: UUID, recipients: list[Recipient], channels: list[str], body: str) -> dict:
-    """What will happen before confirmation: valid / invalid destinations, duplicates removed, SMS units and the
-    wallet balance after sending. The same figures are recomputed at confirmation (never trusted from the client)."""
-    phones, invalid, dupes, sms_targets = set(), 0, 0, []
-    for r in recipients:
-        p = e164(r.phone)
-        if not p:
-            invalid += 1
-        elif p in phones:
-            dupes += 1
-        else:
-            phones.add(p)
-            sms_targets.append(r)
-    units_each = sms_units(body) if "SMS" in channels else 0
-    units = units_each * len(sms_targets) if "SMS" in channels else 0
-    wallet = PostgresMessagingDesk(conn).select_school_sms_wallets({"s": str(school_id)})
-    balance, reserved = (wallet["balance"], wallet["reserved"]) if wallet else (0, 0)
-    available = balance - reserved
-    emails = {(r.email or "").strip().lower() for r in recipients if r.email and "@" in r.email}
-    return {"recipients": len(recipients), "sms_valid": len(sms_targets), "sms_invalid": invalid, "sms_duplicates_removed": dupes,
-            "email_valid": len(emails), "characters": len(body), "units_per_sms": units_each, "sms_units": units,
-            "wallet_balance": balance, "wallet_reserved": reserved, "wallet_available": available,
-            "balance_after": available - units, "sufficient": available >= units, "too_long": len(body) > MAX_SMS_CHARS and "SMS" in channels,
-            "fingerprint": fingerprint(recipients, channels, body)}
-
-
-def fingerprint(recipients: list[Recipient], channels: list[str], body: str) -> str:
-    """Binds a confirmation to what was previewed: a change of audience, channel or text requires a new preview."""
-    h = hashlib.sha256()
-    h.update(json.dumps(sorted(channels)).encode())
-    h.update(body.encode("utf-8"))
-    for r in sorted(recipients, key=lambda x: str(x.ref)):
-        h.update(f"{r.kind}:{r.ref}:{r.phone}:{r.email}".encode())
-    return h.hexdigest()[:32]
-
-
-# ---------------------------------------------------------------------------------------------- request (outbox)
-def request_message(conn, *, school_id: UUID | None, kind: str, channels: list[str], body: str, recipients: list[Recipient],
-                    idempotency_key: str, created_by: UUID | None, subject: str | None = None, audience_type: str = "INDIVIDUAL",
-                    audience_ref: UUID | None = None, template_code: str | None = None, link_path: str | None = None,
-                    secret_by_ref: dict[UUID, str] | None = None, sealer=None, reserve_sms: bool = True,
-                    attachments: list[tuple[str, str, bytes]] | None = None) -> dict:
-    """Records the message, its recipients, the SMS credit reservation and the COMMUNICATION_REQUESTED outbox event in
-    the caller's transaction. Idempotent on (school, idempotency key): a replay returns the first message unchanged."""
-    channels = [c for c in dict.fromkeys(ch.upper() for ch in channels) if c in CHANNELS]
-    if not channels:
-        raise ValueError("Aucun canal externe demandé")
-    existing = PostgresMessagingDesk(conn).select_communication_messages({"k": idempotency_key, "s": str(school_id) if school_id else None})
-    if existing:
-        return {"id": str(existing["id"]), "replayed": True, "sms_units_reserved": existing["sms_segments_reserved"],
-                "recipients": existing["recipient_count"]}
-    mid = uuid4()
-    units = 0
-    if "SMS" in channels:
-        if school_id is None:
-            raise ValueError("Les SMS sont toujours rattachés à une école")
-        if len(body) > MAX_SMS_CHARS:
-            raise ValueError(f"SMS limité à {MAX_SMS_CHARS} caractères")
-        seen, sms_count = set(), 0
-        for r in recipients:
-            p = e164(r.phone)
-            if p and p not in seen:
-                seen.add(p)
-                sms_count += 1
-        units = sms_units(body) * sms_count
-    PostgresMessagingDesk(conn).insert_communication_messages({"id": str(mid), "s": str(school_id) if school_id else None, "kind": kind, "aud": audience_type.upper(),
-         "ref": str(audience_ref) if audience_ref else None, "sub": subject, "body": body, "by": str(created_by) if created_by else None,
-         "key": idempotency_key, "ch": channels, "tpl": template_code, "link": link_path, "n": len(recipients), "units": units})
-    for name, ctype, data in attachments or []:
-        # Files travel with the message (one PDF per recipient's scope); the worker reads them only to send.
-        if school_id is None or ctype != "application/pdf" or not data or len(data) > 5 * 1024 * 1024:
-            raise ValueError("Pièce jointe refusée (PDF de 5 Mo au plus, message d’une école)")
-        PostgresMessagingDesk(conn).insert_communication_attachments({"s": str(school_id), "m": str(mid), "n": name[:200], "t": ctype, "b": len(data), "d": data})
-    if secret_by_ref and sealer is None:
-        raise ValueError("Un secret à usage unique doit être chiffré (sealer obligatoire)")
-    for r in recipients:
-        rid = uuid4()
-        sealed = sealer(str(rid), secret_by_ref[r.ref]) if secret_by_ref and r.ref in secret_by_ref else None
-        PostgresMessagingDesk(conn).insert_communication_recipients({"id": str(rid), "s": str(school_id) if school_id else None, "m": str(mid), "k": r.kind, "ref": str(r.ref),
-             "u": str(r.user_id) if r.user_id else None, "p": e164(r.phone), "e": (r.email or "").strip().lower() or None,
-             "n": r.display_name, "sec": sealed, "ts": str(r.target_school_id) if r.target_school_id else None})
-    if units and reserve_sms:
-        # Raises SMS_INSUFFICIENT_CREDIT (no negative balance); the whole request is then rolled back.
-        from edusync.modules.communications.application.wallet import wallet_apply
-        wallet_apply(conn, school_id=school_id, movement="RESERVATION", quantity=units, key=f"reserve:{mid}", actor=created_by,
-                     source_type="communication_message", source_id=mid)
-    PostgresMessagingDesk(conn).insert_outbox_events({"s": str(school_id) if school_id else None, "m": str(mid), "d": f"communication:{mid}",
-         "p": json.dumps({"message_id": str(mid), "channels": channels})})
-    return {"id": str(mid), "replayed": False, "sms_units_reserved": units, "recipients": len(recipients)}
+    def request(self, school_id: UUID | None, message: Message) -> dict[str, Any]:
+        """Idempotent on (school, idempotency key): a replay returns the first message unchanged."""
+        message = message.checked(school_id)
+        first = self.box.already_asked(school_id, message.idempotency_key)
+        if first:
+            return {"id": str(first["id"]), "replayed": True, "sms_units_reserved": first["sms_segments_reserved"], "recipients": first["recipient_count"]}
+        units = message.sms_cost
+        message_id = self.box.record(school_id, message, units)
+        for a in message.attachments:
+            self.box.attach(school_id, message_id, a)
+        for r in message.recipients:
+            self.box.address_to(school_id, message_id, r, message.secrets.get(r.ref))
+        if units:       # raises SMS_INSUFFICIENT_CREDIT: the whole request is then rolled back
+            self.wallet.apply(school_id=school_id, movement="RESERVATION", quantity=units, key=f"reserve:{message_id}", actor=message.created_by,
+                              source_type="communication_message", source_id=message_id)
+        self.box.announce(school_id, message_id, message.channels)
+        return {"id": str(message_id), "replayed": False, "sms_units_reserved": units, "recipients": len(message.recipients)}

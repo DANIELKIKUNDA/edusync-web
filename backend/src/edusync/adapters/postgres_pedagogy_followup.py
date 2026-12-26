@@ -1,7 +1,10 @@
-"""SQL of followup.py, moved out of the route (architecture of 20/12/2026)."""
+"""Which marks are still to be entered, and the periods about to end."""
 from __future__ import annotations
 
 from sqlalchemy import text
+
+from edusync.adapters.postgres_pedagogy_bell import PostgresPedagogyBell
+from edusync.modules.pedagogy.application.followup import RemindTeachersHandler
 
 MISSING_SQL = """
 WITH present AS (
@@ -28,25 +31,21 @@ WHERE a.school_id=:s
 ORDER BY c.label, l.sort_order"""
 
 
-class PostgresFollowupDesk:
-    def __init__(self, connection):
-        self.connection = connection
+class PostgresFollowupReader:
+    def __init__(self, connection, school_id):
+        self.connection, self.s = connection, {"s": str(school_id)}
 
-    def missing_cells(self, params):
-        return self.connection.execute(text(MISSING_SQL), params).mappings()
+    def active_year(self):
+        return self.connection.execute(text("SELECT id FROM academic_years WHERE school_id=:s AND status='ACTIVE'"), self.s).scalar()
 
-    def already_sent(self, params):
-        return self.connection.execute(text("""SELECT 1 FROM notifications WHERE school_id=:s AND user_id=:u AND category='PEDAGOGIE' AND title=:t AND body=:b
-                AND created_at > now() - interval '1 day' LIMIT 1"""), params).first()
+    def cells(self, year_id, structure, period):
+        return self.connection.execute(text(MISSING_SQL), {**self.s, "y": str(year_id), "p": period, "t": structure}).mappings()
 
-    def notify(self, params):
-        return self.connection.execute(text("""INSERT INTO notifications(school_id,user_id,category,severity,title,body,link_path)
-            VALUES(:s,:u,'PEDAGOGIE','INFO',:t,:b,'/pedagogie')"""), params)
-
-    def active_year_id(self, params):
-        return self.connection.execute(text("SELECT id FROM academic_years WHERE school_id=:s AND status='ACTIVE'"), params).scalar()
-
-    def period_ends(self, params):
+    def periods_ending(self, year_id, start, end):
         return self.connection.execute(text("""SELECT k.structure,p.code,p.ends_on FROM pedagogy_calendars k JOIN pedagogy_calendar_periods p ON p.calendar_id=k.id
         WHERE k.school_id=:s AND k.academic_year_id=:y AND k.status='VALIDATED' AND p.entry_closed_at IS NULL
-          AND p.ends_on BETWEEN :d AND :d2"""), params).mappings().all()
+          AND p.ends_on BETWEEN :d AND :d2"""), {**self.s, "y": str(year_id), "d": start, "d2": end}).mappings().all()
+
+
+def teacher_reminders(connection, school_id) -> RemindTeachersHandler:
+    return RemindTeachersHandler(PostgresFollowupReader(connection, school_id), PostgresPedagogyBell(connection, school_id))

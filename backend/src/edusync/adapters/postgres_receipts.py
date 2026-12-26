@@ -5,7 +5,7 @@ from uuid import UUID
 
 from sqlalchemy import text
 
-from edusync.modules.documents.application.identity import apply_document_preferences
+from edusync.adapters.postgres_school_identity import apply_document_preferences
 from edusync.modules.finance_checkout.domain.receipts import STATES
 from edusync.modules.finance_checkout.ports.receipts import QueuedReceipt
 

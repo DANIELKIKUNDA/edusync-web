@@ -1,108 +1,179 @@
-"""Write side of stewardship (lifted from the routes, architecture of 20/12/2026)."""
+"""Write side of the stewardship: read, let the domain decide, write."""
 from __future__ import annotations
 
+from dataclasses import dataclass
 from decimal import Decimal
-from edusync.adapters.postgres_stewardship import PostgresStewardshipDesk
+from typing import Any
+from uuid import UUID
+
+from edusync.modules.audit.domain.audit import AuditRecord
+from edusync.modules.audit.ports.repositories import AuditRepository
 from edusync.modules.stewardship.domain import rules
+from edusync.modules.stewardship.ports.stewardship import AssetRegister, CountBook, Locations, StockBook
+from edusync.shared.application.context import ActorContext
 from edusync.shared.application.errors import NotFound, Refused
 
 
-def _audit_item(c,actor,action,item_id,data):
- from edusync.adapters.postgres_repositories import PostgresAuditRepository
- from edusync.modules.audit.domain.audit import AuditRecord
- PostgresAuditRepository(c).append(AuditRecord(action=action,entity_type='inventory_item',entity_id=item_id,actor_user_id=actor.user_id,membership_id=actor.membership_id,school_id=actor.school_id,source=actor.source,new_data={k:str(v) if v is not None else None for k,v in data.items()}))
+@dataclass(frozen=True, slots=True)
+class NewItem:
+    code: str
+    label: str
+    unit: str
+    low_threshold: Decimal
+    location_id: UUID | None = None
 
 
-def create_item_action(c, *, actor, b):
-    code=b.code.strip().upper()
-    if PostgresStewardshipDesk(c).select_inventory_items({'sid':str(actor.school_id),'c':code}):raise Refused('Ce code article existe déjà', 409)
-    if b.location_id and not PostgresStewardshipDesk(c).select_inventory_locations({'l':str(b.location_id),'sid':str(actor.school_id)}):raise NotFound('Local introuvable')
-    row=PostgresStewardshipDesk(c).insert_inventory_items({'sid':str(actor.school_id),'c':code,'l':b.label.strip(),'u':b.unit.strip(),'t':b.low_threshold,'loc':str(b.location_id) if b.location_id else None})
-    out={k:(str(v) if not isinstance(v,(int,str)) else v) for k,v in dict(row).items()}
-    _audit_item(c,actor,'INVENTORY_ITEM_CREATED',row['id'],out);return 201,out
+@dataclass(frozen=True, slots=True)
+class ItemCard:
+    label: str
+    unit: str
+    low_threshold: Decimal
+    location_id: UUID | None = None
+    enabled: bool = True
 
 
-def update_item_run(c, *, actor, b, if_match, item_id):
-    cur=PostgresStewardshipDesk(c).select_inventory_items_2({'id':str(item_id),'sid':str(actor.school_id)})
-    if cur is None:raise NotFound('Article introuvable')
-    rules.same_version(cur, if_match, 'Article modifié par un autre utilisateur : rechargez')
-    if b.location_id and not PostgresStewardshipDesk(c).select_inventory_locations_2({'id':b.location_id,'sid':actor.school_id}):raise NotFound('Local introuvable')
-    row=PostgresStewardshipDesk(c).update_inventory_items({'l':b.label.strip(),'u':b.unit.strip(),'t':b.low_threshold,'loc':str(b.location_id) if b.location_id else None,'e':b.enabled,'id':str(item_id),'sid':str(actor.school_id)})
-    out={k:(str(v) if not isinstance(v,(int,str,bool)) else v) for k,v in dict(row).items()}
-    _audit_item(c,actor,'INVENTORY_ITEM_UPDATED',item_id,out);return out
+@dataclass(frozen=True, slots=True)
+class StockMovement:
+    item_id: UUID
+    movement_type: str
+    delta: Decimal
+    reason: str
+    destination: str | None = None
+    reference: str | None = None
 
 
-def asset_update_run(c, *, actor, asset_id, b):
-    old=PostgresStewardshipDesk(c).select_inventory_assets({'id':asset_id,'sid':actor.school_id})
-    if not old:raise NotFound('Bien introuvable')
-    rules.editable_asset(old['status'])
-    rules.same_version(int(old['version']), b.version, 'Fiche modifiée entre-temps : actualisez les données')
-    if rules.edit_changes_nothing(old, tag=b.tag, notes=b.notes, quantity=b.quantity):return {'ok':True,'version':b.version}
-    version=PostgresStewardshipDesk(c).update_inventory_assets({'tag':b.tag,'notes':b.notes,'q':b.quantity,'id':asset_id,'sid':actor.school_id})
-    PostgresStewardshipDesk(c).insert_inventory_asset_events_2({'sid':actor.school_id,'id':asset_id,'reason':'Modification de la fiche patrimoniale (référence, quantité ou observations)','uid':actor.user_id})
-    return {'ok':True,'version':version}
+@dataclass(frozen=True, slots=True)
+class NewAsset:
+    asset_type_id: UUID
+    quantity: int
+    status: str
+    tag: str | None = None
+    location_id: UUID | None = None
+    notes: str | None = None
 
 
-def asset_status_run(c, *, actor, asset_id, b):
-    old=PostgresStewardshipDesk(c).select_inventory_assets_2({'id':asset_id,'sid':actor.school_id})
-    if not old:raise NotFound('Bien introuvable')
-    rules.editable_asset(old['status'], 'Un bien sorti du patrimoine ne peut plus changer de statut ou de local')
-    if b.location_id and not PostgresStewardshipDesk(c).select_inventory_locations_2({'id':b.location_id,'sid':actor.school_id}):raise NotFound('Local introuvable')
-    if rules.status_change_changes_nothing(old, status=b.status, location_id=b.location_id):return {'ok':True,'unchanged':True}
-    PostgresStewardshipDesk(c).update_inventory_assets_2({'st':b.status,'loc':b.location_id,'id':asset_id,'sid':actor.school_id});PostgresStewardshipDesk(c).insert_inventory_asset_events_3({'sid':actor.school_id,'id':asset_id,'fs':old['status'],'ts':b.status,'fl':old['location_id'],'tl':b.location_id,'r':b.reason,'uid':actor.user_id});return {'ok':True}
+def _known_location(book: Locations, location_id: UUID | None) -> None:
+    if location_id and not book.location_exists(location_id):
+        raise NotFound("Local introuvable")
 
 
-def asset_repair_run(c, *, actor, asset_id, b):
-    old=PostgresStewardshipDesk(c).select_inventory_assets_3({'id':asset_id,'sid':actor.school_id})
-    if not old:raise NotFound('Bien introuvable')
-    status=rules.repair_target(old['status'], completed=b.completed)
-    PostgresStewardshipDesk(c).update_inventory_assets_3({'st':status,'id':asset_id,'sid':actor.school_id})
-    PostgresStewardshipDesk(c).insert_inventory_asset_events_4({'sid':actor.school_id,'id':asset_id,'fs':old['status'],'ts':status,'loc':old['location_id'],'r':b.reason.strip(),'uid':actor.user_id})
-    return {'ok':True,'status':status}
+@dataclass(slots=True)
+class StockHandler:
+    book: StockBook
+    audit: AuditRepository
+    actor: ActorContext
+
+    def create_item(self, item: NewItem) -> dict[str, Any]:
+        code = item.code.strip().upper()
+        if self.book.code_taken(code):
+            raise Refused("Ce code article existe déjà", 409)
+        _known_location(self.book, item.location_id)
+        saved = self.book.add_item(code=code, label=item.label.strip(), unit=item.unit.strip(), low_threshold=item.low_threshold, location_id=item.location_id)
+        return self._audited("INVENTORY_ITEM_CREATED", saved["id"], {k: v if isinstance(v, (int, str)) else str(v) for k, v in saved.items()})
+
+    def update_item(self, item_id: UUID, card: ItemCard, seen_version: str | None) -> dict[str, Any]:
+        version = self.book.item_version(item_id)
+        if version is None:
+            raise NotFound("Article introuvable")
+        rules.same_version(version, seen_version, "Article modifié par un autre utilisateur : rechargez")
+        _known_location(self.book, card.location_id)
+        saved = self.book.save_item(item_id, label=card.label.strip(), unit=card.unit.strip(), low_threshold=card.low_threshold,
+                                    location_id=card.location_id, enabled=card.enabled)
+        return self._audited("INVENTORY_ITEM_UPDATED", item_id, {k: v if isinstance(v, (int, str)) else str(v) for k, v in saved.items()})
+
+    def move(self, m: StockMovement) -> dict[str, Any]:
+        current = self.book.quantity(m.item_id)
+        if current is None:
+            raise NotFound("Article introuvable")
+        after = rules.stock_after(current, m.delta)
+        self.book.move(m.item_id, m.movement_type, m.delta, reason=m.reason, destination=m.destination, reference=m.reference)
+        return {"ok": True, "quantity": str(after)}
+
+    def _audited(self, action: str, item_id: UUID, facts: dict[str, Any]) -> dict[str, Any]:
+        a = self.actor
+        self.audit.append(AuditRecord(action=action, entity_type="inventory_item", entity_id=item_id, actor_user_id=a.user_id, membership_id=a.membership_id,
+                                      school_id=a.school_id, source=a.source, new_data={k: str(v) if v is not None else None for k, v in facts.items()}))
+        return facts
 
 
-def count_line_run(c, *, actor, b, count_id):
-    state=PostgresStewardshipDesk(c).select_inventory_counts({'cid':count_id,'sid':actor.school_id})
-    if state is None:raise NotFound('Inventaire introuvable')
-    rules.open_count(state)
-    theoretical=PostgresStewardshipDesk(c).select_inventory_items_4({'id':b.item_id,'sid':actor.school_id})
-    if theoretical is None:raise NotFound('Article introuvable')
-    rules.justified_variance(b.counted_quantity, theoretical, b.reason)
-    PostgresStewardshipDesk(c).insert_inventory_count_lines({'cid':count_id,'sid':actor.school_id,'iid':b.item_id,'t':theoretical,'c':b.counted_quantity,'r':b.reason});return {'variance':str(b.counted_quantity-Decimal(str(theoretical)))}
+@dataclass(slots=True)
+class AssetHandler:
+    register: AssetRegister
+
+    def create(self, asset: NewAsset) -> dict[str, Any]:
+        if not self.register.asset_type_exists(asset.asset_type_id):
+            raise NotFound("Type de bien introuvable")
+        _known_location(self.register, asset.location_id)
+        return {"id": str(self.register.add_asset(asset_type_id=asset.asset_type_id, tag=asset.tag, quantity=asset.quantity, location_id=asset.location_id,
+                                                  status=asset.status, notes=asset.notes))}
+
+    def edit(self, asset_id: UUID, *, tag: str | None, notes: str | None, quantity: int, version: int) -> dict[str, Any]:
+        old = self._asset(asset_id)
+        rules.editable_asset(old["status"])
+        rules.same_version(int(old["version"]), version, "Fiche modifiée entre-temps : actualisez les données")
+        if rules.edit_changes_nothing(old, tag=tag, notes=notes, quantity=quantity):
+            return {"ok": True, "version": version}
+        return {"ok": True, "version": self.register.edit_asset(asset_id, tag=tag, notes=notes, quantity=quantity,
+                                                                 reason="Modification de la fiche patrimoniale (référence, quantité ou observations)")}
+
+    def change_status(self, asset_id: UUID, *, status: str, reason: str, location_id: UUID | None) -> dict[str, Any]:
+        old = self._asset(asset_id)
+        rules.editable_asset(old["status"], "Un bien sorti du patrimoine ne peut plus changer de statut ou de local")
+        _known_location(self.register, location_id)
+        if rules.status_change_changes_nothing(old, status=status, location_id=location_id):
+            return {"ok": True, "unchanged": True}
+        self.register.change_status(old, status, location_id, reason)
+        return {"ok": True}
+
+    def record_repair(self, asset_id: UUID, *, completed: bool, reason: str) -> dict[str, Any]:
+        old = self._asset(asset_id)
+        status = rules.repair_target(old["status"], completed=completed)
+        self.register.record_repair(old, status, reason.strip())
+        return {"ok": True, "status": status}
+
+    def _asset(self, asset_id: UUID):
+        found = self.register.asset(asset_id)
+        if not found:
+            raise NotFound("Bien introuvable")
+        return found
 
 
-def count_validate_run(c, *, actor, count_id):
-    state=PostgresStewardshipDesk(c).select_inventory_counts({'cid':count_id,'sid':actor.school_id})
-    if state is None:raise NotFound('Inventaire introuvable')
-    rules.open_count(state, 'Cet inventaire est déjà validé')
-    lines=PostgresStewardshipDesk(c).select_inventory_count_lines({'cid':count_id,'sid':actor.school_id})
-    rules.something_counted(lines)
-    for x in lines:
-     delta=rules.justified_variance(x['counted_quantity'], x['theoretical_quantity'], x['reason'])
-     if delta:
-      # Apply the variance observed at count time to the CURRENT stock: movements recorded between counting
-      # and validation are preserved, and the movement ledger keeps summing to the quantity.
-      current=PostgresStewardshipDesk(c).select_inventory_items_4({'id':x['item_id'],'sid':actor.school_id})
-      if current is None:raise Refused('Article désactivé ou introuvable : inventaire à revoir', 409)
-      rules.stock_after(current, delta, message='Écart incompatible avec le stock actuel : recomptez cet article')
-      PostgresStewardshipDesk(c).update_inventory_items_3({'d':delta,'id':x['item_id'],'sid':actor.school_id});PostgresStewardshipDesk(c).insert_inventory_item_movements_2({'sid':actor.school_id,'id':x['item_id'],'d':delta,'r':x['reason'],'ref':str(count_id),'uid':actor.user_id})
-    PostgresStewardshipDesk(c).update_inventory_counts({'uid':actor.user_id,'cid':count_id,'sid':actor.school_id});return {'status':'VALIDATED'}
+@dataclass(slots=True)
+class CountHandler:
+    book: CountBook
 
+    def open(self, notes: str | None) -> dict[str, Any]:
+        return {"id": str(self.book.open(notes))}
 
-def apply_movement(c,actor,b,delta):
-  cur=PostgresStewardshipDesk(c).select_inventory_items_3({'id':str(b.item_id),'sid':str(actor.school_id)})
-  if cur is None:raise NotFound('Article introuvable')
-  after=rules.stock_after(cur, delta)
-  PostgresStewardshipDesk(c).update_inventory_items_2({'d':delta,'id':str(b.item_id),'sid':str(actor.school_id)})
-  PostgresStewardshipDesk(c).insert_inventory_item_movements({'sid':str(actor.school_id),'id':str(b.item_id),'t':b.movement_type,'d':delta,'r':b.reason,'dest':b.destination,'ref':b.reference,'uid':str(actor.user_id)})
-  return {'ok':True,'quantity':str(after)}
+    def write_line(self, count_id: UUID, *, item_id: UUID, counted: Decimal, reason: str | None) -> dict[str, Any]:
+        rules.open_count(self._status(count_id))
+        theoretical = self.book.quantity(item_id)
+        if theoretical is None:
+            raise NotFound("Article introuvable")
+        variance = rules.justified_variance(counted, theoretical, reason)
+        self.book.write_line(count_id, item_id, theoretical=theoretical, counted=counted, reason=reason)
+        return {"variance": str(variance)}
 
+    def validate(self, count_id: UUID) -> dict[str, Any]:
+        rules.open_count(self._status(count_id), "Cet inventaire est déjà validé")
+        lines = self.book.lines_to_validate(count_id)
+        rules.something_counted(lines)
+        for line in lines:
+            delta = rules.justified_variance(line["counted_quantity"], line["theoretical_quantity"], line["reason"])
+            if not delta:
+                continue
+            # Apply the variance observed at count time to the CURRENT stock: movements recorded between counting
+            # and validation are preserved, and the movement ledger keeps summing to the quantity.
+            current = self.book.quantity(line["item_id"])
+            if current is None:
+                raise Refused("Article désactivé ou introuvable : inventaire à revoir", 409)
+            rules.stock_after(current, delta, message="Écart incompatible avec le stock actuel : recomptez cet article")
+            self.book.move(line["item_id"], "COUNT_ADJUSTMENT", delta, reason=line["reason"], reference=str(count_id))
+        self.book.validate(count_id)
+        return {"status": "VALIDATED"}
 
-def asset_create(c,actor,b):
- if not PostgresStewardshipDesk(c).select_inventory_asset_types({'id':b.asset_type_id,'sid':actor.school_id}):raise NotFound('Type de bien introuvable')
- if b.location_id and not PostgresStewardshipDesk(c).select_inventory_locations_2({'id':b.location_id,'sid':actor.school_id}):raise NotFound('Local introuvable')
- aid=PostgresStewardshipDesk(c).insert_inventory_assets({'sid':actor.school_id,'t':b.asset_type_id,'tag':b.tag,'q':b.quantity,'loc':b.location_id,'st':b.status,'n':b.notes});PostgresStewardshipDesk(c).insert_inventory_asset_events({'sid':actor.school_id,'id':aid,'st':b.status,'loc':b.location_id,'uid':actor.user_id});return {'id':str(aid)}
-
-
-def count_create(c,actor,b):
- cid=PostgresStewardshipDesk(c).insert_inventory_counts({'sid':actor.school_id,'n':b.notes,'uid':actor.user_id});return {'id':str(cid)}
+    def _status(self, count_id: UUID) -> str:
+        status = self.book.count_status(count_id)
+        if status is None:
+            raise NotFound("Inventaire introuvable")
+        return status

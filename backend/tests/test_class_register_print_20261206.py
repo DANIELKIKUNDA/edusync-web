@@ -14,8 +14,8 @@ import pytest
 from openpyxl import load_workbook
 from pypdf import PdfReader
 
-from edusync.modules.documents.application import object_store
-from edusync.modules.finance_recovery.application import documents as D
+from edusync.adapters import document_archive
+from edusync.adapters.documents import recovery as D
 from edusync.modules.finance_recovery.domain.summaries import register_footer
 
 SID = "11111111-1111-1111-1111-111111111111"
@@ -67,7 +67,7 @@ def school(monkeypatch):
         def get(self, key):
             return buf.getvalue()
 
-    monkeypatch.setattr(object_store, "_storage", Store())
+    monkeypatch.setattr(document_archive, "_storage", Store())
     return {"id": SID, "name": "ÉCOLE FICTIVE", "address": "Avenue fictive 1", "city": "Lubumbashi", "phone": "+243 000 000 000",
             "motto": "Travail · Discipline", "signatory_name": "Signataire fictif", "signatory_title": "Préfet",
             "logo_object_key": f"schools/{SID}/branding/logo.png"}

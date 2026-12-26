@@ -43,7 +43,7 @@ def _recovery_row(label):
 
 
 def test_recovery_summary_monthly_and_followup():
-    from edusync.modules.finance_recovery.application import documents as d
+    from edusync.adapters.documents import recovery as d
     _check(d.summary_pdf(school=SCHOOL, title="SYNTHÈSE PAR SECTION", year_label="2026-2027", currency="CDF",
                          rows=[_recovery_row("Maternelle"), _recovery_row("Primaire")], total=_recovery_row("TOTAL"), first="Section"))
     _check(d.monthly_pdf(school=SCHOOL, year_label="2026-2027", currency="CDF", rows=[_recovery_row("Septembre")], total=_recovery_row("TOTAL")))
@@ -55,13 +55,13 @@ def test_recovery_summary_monthly_and_followup():
 
 def test_summary_table_fills_the_landscape_page():
     """The synthesis the owner sent: its table used to shrink to its content in the middle of the sheet."""
-    from edusync.modules.finance_recovery.application import documents as d
+    from edusync.adapters.documents import recovery as d
     _check(d.summary_pdf(school=SCHOOL, title="SYNTHÈSE PAR FRAIS", year_label="2026-2027", currency="CDF",
                          rows=[_recovery_row("Minerval")], total=_recovery_row("TOTAL"), first="Frais"), min_span=0.8)
 
 
 def test_cash_documents():
-    from edusync.modules.finance_cash.application.documents import cash_journal_pdf, daily_report_pdf, advance_receipt_pdf
+    from edusync.adapters.documents.cash_desk import cash_journal_pdf, daily_report_pdf, advance_receipt_pdf
     ops = [{"created_at": datetime(2026, 10, 25, 8, 1), "direction": "ENTREE", "source": "PAIEMENT_ELEVE", "amount": "12000.00", "currency": "CDF",
             "mode": "CASH", "reference": "REC-1", "reason": None, "user_name": "Caissier Test"}]
     report = {"day": "2026-10-25", "closed": True, "status": "CLOSED", "sessions": 1, "open_sessions": 0, "closed_at": None,
@@ -75,7 +75,7 @@ def test_cash_documents():
 
 
 def test_finance_reports():
-    from edusync.modules.finance_reports.application.documents import periodic_report_pdf, student_account_pdf
+    from edusync.adapters.documents.periodic_report import periodic_report_pdf, student_account_pdf
     report = {"profile": {"code": "ALL", "title": "Rapport des encaissements", "intro": "Mouvements."}, "start_date": "2026-10-01",
               "end_date": "2026-10-31", "rows": [{"last_name": "ÉLÈVE", "first_name": "Test", "class_label": "1re A", "observation": "Paiement",
                                                   "amount": "10000", "currency": "CDF"}], "totals": {"CDF": "10000", "USD": "0"}}
@@ -92,23 +92,23 @@ def test_finance_reports():
 
 
 def test_staff_inventory_and_pupil_lists():
-    from edusync.modules.personnel.application.documents import build_staff_register_pdf, build_staff_profile_pdf
-    from edusync.modules.schooling.application.documents import export_schooling_pdf_bytes
-    from edusync.modules.stewardship.api.router import _printable_table
+    from edusync.adapters.documents.personnel import build_staff_register_pdf, build_staff_profile_pdf
+    from edusync.adapters.documents.schooling import export_schooling_pdf_bytes
+    from edusync.adapters.documents.stewardship import printable_table
     staff = {"employee_no": "AG-1", "last_name": "AGENT", "first_name": "Test", "category": "ENSEIGNANT", "status": "ACTIF", "phone": "0990000001",
              "assignments": [{"function_label": "Enseignant", "scope_value": "École", "is_primary": True}]}
     _check(build_staff_register_pdf([staff], school_name=SCHOOL["name"], school=SCHOOL))
     _check(build_staff_profile_pdf(staff, school_name=SCHOOL["name"], school=SCHOOL), min_span=0.5)
     _check(export_schooling_pdf_bytes(school=SCHOOL, title="LISTE DES ÉLÈVES", filters=["Classe : 1re A"], headers=["N°", "Matricule", "Élève", "Classe"],
                                       rows=[[1, "M1", "ÉLÈVE Test", "1re A"]]))
-    _check(_printable_table("Fiche de stock", ["Code", "Article", "Unité", "Disponible", "Seuil"], [("C1", "Craies", "boîte", 10, 2)], SCHOOL))
+    _check(printable_table("Fiche de stock", ["Code", "Article", "Unité", "Disponible", "Seuil"], [("C1", "Craies", "boîte", 10, 2)], SCHOOL))
 
 
 def test_headcounts_digest_and_direction_report():
-    from edusync.modules.effectifs.application.documents import headcounts_pdf
+    from edusync.adapters.documents.headcounts import headcounts_pdf
     from edusync.modules.effectifs.domain.models import FGT, HeadcountRow
-    from edusync.modules.finance_recovery.application.digest_document import digest_pdf
-    from edusync.modules.finance_recovery.application.direction_report_document import direction_report_pdf
+    from edusync.adapters.documents.recovery_digest import digest_pdf
+    from edusync.adapters.documents.direction_report import direction_report_pdf
     from edusync.modules.finance_recovery.domain.direction_report import build_direction_report
     from test_digest_report import school_week
     from test_direction_report import AS_OF, october
@@ -136,7 +136,7 @@ def test_every_pdf_route_loads_the_full_identity():
 def test_summary_says_which_fee_and_period_it_counts():
     """Owner, 2026-12-09: « le document … ne porte pas le type de frais, par conséquent il peut créer une confusion »."""
     from edusync.modules.finance_recovery.domain.summaries import summary_scope_line
-    from edusync.modules.finance_recovery.application import documents as d
+    from edusync.adapters.documents import recovery as d
     assert summary_scope_line("school", {"fee": "Minerval", "period": "Octobre"}) == "Frais : Minerval · Période : Octobre"
     assert summary_scope_line("school", {}) == "Frais : tous les frais · Période : toute l'année"
     assert summary_scope_line("section", {"section": "Secondaire", "fee": "Frais d'examen"}).startswith("Section : Secondaire · Frais : Frais d'examen")

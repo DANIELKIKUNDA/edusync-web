@@ -24,7 +24,7 @@ def test_every_counting_recovery_view_keeps_only_positive_obligations():
 def test_same_words_everywhere():
     screen = (ROOT / "frontend/src/recovery.tsx").read_text(encoding="utf-8")
     chart = (ROOT / "frontend/src/platform/recovery_chart.tsx").read_text(encoding="utf-8")
-    docs = (ROOT / "backend/src/edusync/modules/finance_recovery/application/documents.py").read_text(encoding="utf-8")
+    docs = (ROOT / "backend/src/edusync/adapters/documents/recovery.py").read_text(encoding="utf-8")
     offline = (ROOT / "frontend/src/offline/recovery_exports.ts").read_text(encoding="utf-8")
     for text in (screen, chart, docs, offline):
         assert "Élèves concernés" in text

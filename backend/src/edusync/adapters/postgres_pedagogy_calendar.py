@@ -48,9 +48,16 @@ class PostgresCalendarDesk:
                 SET entry_closed_at=CASE WHEN :close THEN now() END, entry_closed_by=CASE WHEN :close THEN CAST(:u AS uuid) END
                 WHERE calendar_id=:c AND code=:code"""), params).rowcount
 
-    def calendar_status(self, params):
-        return self.connection.execute(text("""SELECT id,status FROM pedagogy_calendars WHERE school_id=:s AND academic_year_id=:y AND structure=:t"""), params).mappings().first()
 
-    def period_rows(self, params):
-        return self.connection.execute(text("""SELECT code,sort_order,starts_on,ends_on,entry_closed_at FROM pedagogy_calendar_periods
-            WHERE calendar_id=:c ORDER BY sort_order"""), params).mappings()
+class PostgresCalendarReader:
+    """The saved calendar of a school, as everything that follows the periods reads it."""
+    def __init__(self, connection, school_id):
+        self.connection, self.school_id = connection, school_id
+
+    def periods(self, year_id, structure):
+        row = self.connection.execute(text("""SELECT id,status FROM pedagogy_calendars WHERE school_id=:s AND academic_year_id=:y AND structure=:t"""),
+                                      {"s": str(self.school_id), "y": str(year_id), "t": structure}).mappings().first()
+        if row is None:
+            return None
+        return row["status"] == "VALIDATED", self.connection.execute(text("""SELECT code,sort_order,starts_on,ends_on,entry_closed_at FROM pedagogy_calendar_periods
+            WHERE calendar_id=:c ORDER BY sort_order"""), {"c": str(row["id"])}).mappings().all()

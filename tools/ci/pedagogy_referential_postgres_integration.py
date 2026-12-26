@@ -22,6 +22,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import three_roles_postgres_integration as H  # noqa: E402
 from three_roles_postgres_integration import CLIENT, RESULTS, actor_for, as_, check, one, school, sql  # noqa: E402
+from edusync.adapters.postgres_pedagogy_referential_loader import PostgresReferentialStore  # noqa: E402
 from edusync.modules.pedagogy.application.referential_loader import load_referential  # noqa: E402
 from sqlalchemy.exc import IntegrityError  # noqa: E402
 
@@ -70,7 +71,7 @@ def run() -> None:
         (SELECT count(DISTINCT class_code) FROM ref_programme_lines WHERE version_code=:v),(SELECT count(*) FROM ref_programme_lines WHERE version_code=:v)""", v=V)
     check("référentiel chargé : 51 options, 215 classes, 485 cours, 130 programmes, 2 653 lignes", tuple(counts) == (51, 215, 485, 130, 2653), counts)
     with H.ENGINE.begin() as c:
-        msg = load_referential(c)
+        msg = load_referential(PostgresReferentialStore(c))
     check("chargement rejoué : rien ne change", "déjà à jour" in msg, msg)
     groups = dict(sql("SELECT option_group,count(*) FROM ref_options GROUP BY 1").all())
     check("options : 9 générales, 13 Technique groupe 1, 29 Technique groupe 2", groups == {"GENERAL": 9, "GROUPE_1": 13, "GROUPE_2": 29}, groups)

@@ -7,7 +7,7 @@ from pathlib import Path
 
 from pypdf import PdfReader
 
-from edusync.modules.pedagogy.application import bulletin_pdf as bp
+from edusync.adapters.documents import bulletin_pdf as bp
 from edusync.modules.pedagogy.domain import results as rs
 from edusync.modules.pedagogy.domain.referential import load
 

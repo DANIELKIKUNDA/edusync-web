@@ -223,7 +223,7 @@ def test_notification_policy_decides_channels():
 
 
 def test_sms_units_e164_and_bounded_backoff():
-    from edusync.modules.communications.application.messaging import e164, sms_units
+    from edusync.modules.communications.domain.outbound import e164, sms_units
     from edusync.modules.communications.worker import MAX_ATTEMPTS, backoff_seconds
     assert sms_units("a" * 160) == 1 and sms_units("a" * 161) == 2 and sms_units("a" * 321) == 3 and sms_units("é" * 71) == 2
     assert e164("+243810001234") == "+243810001234" and e164("0810001234") is None and e164("+12") is None
@@ -258,11 +258,11 @@ def test_email_templates_escape_and_never_carry_a_password():
 
 
 def test_account_links_are_hashed_single_use_and_in_fragment():
-    src = (SRC / "modules/iam/application/account_links.py").read_text(encoding="utf-8")
+    src = (SRC / "modules/iam/domain/account_links.py").read_text(encoding="utf-8")
     assert "secrets.token_urlsafe(32)" in src and "token_hash" in (src + _adapters()) and "FOR UPDATE OF t" in (src + _adapters()) and "used_at IS NULL" in (src + _adapters())
-    from edusync.modules.iam.application.account_links import INVITATION, PASSWORD_RESET, link
-    cfg = SimpleNamespace(public_app_url="https://app.edusync.test/")
-    assert link(cfg, PASSWORD_RESET, "T") == "https://app.edusync.test/#reset=T" and link(cfg, INVITATION, "T").endswith("/#invitation=T")
+    from edusync.modules.iam.domain.account_links import INVITATION, PASSWORD_RESET, LinkRules
+    rules = LinkRules("https://app.edusync.test/", 48, 30)
+    assert rules.link(PASSWORD_RESET, "T") == "https://app.edusync.test/#reset=T" and rules.link(INVITATION, "T").endswith("/#invitation=T")
     mig = (ROOT / "backend/migrations/0076_external_messaging.sql").read_text(encoding="utf-8")
     assert "token_hash char(64) NOT NULL UNIQUE" in mig and "school_sms_ledger est en ajout seul" in mig
     assert "SMS_INSUFFICIENT_CREDIT" in mig and "CHECK (reserved <= balance)" in mig and "FOR UPDATE" in mig

@@ -25,8 +25,10 @@ from edusync.shared.infrastructure.security import create_access_token, verify_p
 from edusync.shared.infrastructure.login_guard import LoginAttemptGuard
 from datetime import datetime, timezone
 from edusync.shared.infrastructure.persistent_sessions import new_session_token, hash_token, hash_user_agent, describe_user_agent
-from edusync.modules.iam.application import platform_mfa
-from edusync.modules.iam.application import account_links
+from edusync.adapters.postgres_platform_mfa import platform_mfa
+from edusync.modules.iam.domain.second_factor import MfaSecretUnreadable
+from edusync.adapters.postgres_account_links import account_links, email_available
+from edusync.modules.iam.domain.account_links import INVITATION, NEUTRAL_REFUSAL, PASSWORD_RESET
 from edusync.shared.infrastructure.mfa import DIGITS as MFA_DIGITS, ISSUER as MFA_ISSUER, STEP_SECONDS as MFA_PERIOD
 
 log = logging.getLogger("edusync.iam")
@@ -69,7 +71,7 @@ def _issue_platform_session(conn, services: AppServices, request: Request, respo
     """Platform device session + access token. Reached only after the password and, under option B, the second factor."""
     _retire_browser_session(conn, request, services, user.id)
     raw_session, session_id, session_expires = _new_device_session(conn, services.settings, user=user, user_agent=request.headers.get("user-agent", ""), mfa_method=mfa_method,
-                                                                   mfa_required=platform_mfa.mfa_needed(conn, services.settings, user.id), mfa_verified_at=mfa_verified_at)
+                                                                   mfa_required=platform_mfa(conn, services.settings).mfa_needed(user.id), mfa_verified_at=mfa_verified_at)
     # The access token is bound to its device session ("sid"), so logout/revocation is immediate.
     token = create_access_token(
         subject=str(user.id), secret=services.settings.jwt_secret,
@@ -101,7 +103,7 @@ def _school_currency(services: AppServices, school_id) -> str:
 
 def _issue_school_session(conn, services: AppServices, request: Request, response: Response, user, school, membership, *,
                           mfa_method: str | None, mfa_required: bool = False, mfa_verified_at: datetime | None = None) -> dict:
-    from edusync.modules.visibility.application.access import narrow as _visibility_narrow
+    from edusync.adapters.postgres_visibility import narrow as _visibility_narrow
     permissions = _visibility_narrow(conn, school.id, user.id, PostgresMembershipRepository(conn).permissions(membership.id))
     _retire_browser_session(conn, request, services, user.id)
     raw_session, session_id, session_expires = _new_device_session(conn, services.settings, user=user, school=school, membership=membership, user_agent=request.headers.get("user-agent", ""),
@@ -184,7 +186,7 @@ def login(body: LoginInput, request: Request, response: Response, services: AppS
 
         # N2 (owner decision 2026-10-14): a temporary password set by a school must be replaced before any session.
         if PostgresIamSessionDesk(conn).must_change_password({"u": str(user.id)}):
-            step_token = platform_mfa.create_challenge(conn, services.settings, user_id=user.id, user_version=user.version, purpose="PASSWORD")
+            step_token = platform_mfa(conn, services.settings).create_challenge(user_id=user.id, user_version=user.version, purpose="PASSWORD")
             return {"password_change_required": True, "change_token": step_token, "expires_in": services.settings.mfa_challenge_seconds}
 
         if body.scope == "AUTO":
@@ -202,11 +204,11 @@ def login(body: LoginInput, request: Request, response: Response, services: AppS
             roles = authz.roles({a.role_id for a in assignments})
             if not any(r.level.value == 'PLATFORM' and r.status.value == 'ACTIVE' for r in roles.values()) or platform_account_suspended(conn, user.id):
                 raise HTTPException(status_code=403, detail="Connexion impossible")
-            if platform_mfa.mfa_needed(conn, services.settings, user.id):
+            if platform_mfa(conn, services.settings).mfa_needed(user.id):
                 # Option B: no session, no cookie, no access token before the second factor. The client receives an
                 # opaque single-use step token, valid a few minutes, that only the /auth/mfa/* routes accept.
-                purpose = "LOGIN" if platform_mfa.active_factor(conn, user.id) else "ENROLL"
-                step_token = platform_mfa.create_challenge(conn, services.settings, user_id=user.id, user_version=user.version, purpose=purpose)
+                purpose = "LOGIN" if platform_mfa(conn, services.settings).enrolled(user.id) else "ENROLL"
+                step_token = platform_mfa(conn, services.settings).create_challenge(user_id=user.id, user_version=user.version, purpose=purpose)
                 return {"mfa_required": purpose == "LOGIN", "mfa_enrollment_required": purpose == "ENROLL", "mfa_token": step_token,
                         "expires_in": services.settings.mfa_challenge_seconds, "scope": "PLATFORM",
                         "methods": ["TOTP", "RECOVERY_CODE"] if purpose == "LOGIN" else ["TOTP"]}
@@ -221,11 +223,11 @@ def login(body: LoginInput, request: Request, response: Response, services: AppS
         membership = memberships.get_for_user_school(user.id, school.id)
         if membership is None or not membership.active:
             raise HTTPException(status_code=403, detail="Connexion impossible")
-        if platform_mfa.mfa_required_everywhere(conn, services.settings, user.id):
+        if platform_mfa(conn, services.settings).mfa_required_everywhere(user.id):
             # Owner decision 2026-10-13: an account equipped with a second factor (or holding a platform role) gives it
             # in the school space too. Ordinary school accounts never reach this branch.
-            purpose = "LOGIN" if platform_mfa.active_factor(conn, user.id) else "ENROLL"
-            step_token = platform_mfa.create_challenge(conn, services.settings, user_id=user.id, user_version=user.version, purpose=purpose,
+            purpose = "LOGIN" if platform_mfa(conn, services.settings).enrolled(user.id) else "ENROLL"
+            step_token = platform_mfa(conn, services.settings).create_challenge(user_id=user.id, user_version=user.version, purpose=purpose,
                                                        scope="SCHOOL", school_id=school.id, membership_id=membership.id)
             return {"mfa_required": purpose == "LOGIN", "mfa_enrollment_required": purpose == "ENROLL", "mfa_token": step_token,
                     "expires_in": services.settings.mfa_challenge_seconds, "scope": "SCHOOL",
@@ -311,18 +313,17 @@ def mfa_verify(body: MfaVerifyInput, request: Request, response: Response, servi
     if bool((body.code or "").strip()) == bool((body.recovery_code or "").strip()):
         raise HTTPException(status_code=422, detail="Saisissez soit le code à 6 chiffres, soit un code de secours.")
     ip = request.client.host if request.client else "unknown"
-    cipher = platform_mfa.cipher_for(services.settings)
     method = "TOTP" if (body.code or "").strip() else "RECOVERY_CODE"
     outcome = ("expired", 0)
     # Failures are written in this transaction, which commits before the refusal is answered.
     with services.platform_db.platform_transaction() as conn:
-        challenge = platform_mfa.load_challenge(conn, services.settings, body.mfa_token, "LOGIN")
+        challenge = platform_mfa(conn, services.settings).load_challenge(body.mfa_token, "LOGIN")
         if challenge is not None and _challenge_space_ok(conn, challenge):
             guard = _mfa_guard(services)
             decision = guard.check(str(challenge.user_id), ip)
             if not decision.allowed:
                 _log_mfa("mfa_verify_refused", reason="rate_limited", user=challenge.user_id)
-                platform_mfa.security_audit(conn, user_id=challenge.user_id, action="MFA_LOCKED", detail={"method": method}, rejected=True)
+                platform_mfa(conn, services.settings).security_audit(user_id=challenge.user_id, action="MFA_LOCKED", detail={"method": method}, rejected=True)
                 outcome = ("locked", decision.retry_after)
             else:
                 user = PostgresUserRepository(conn).get(challenge.user_id)
@@ -330,19 +331,19 @@ def mfa_verify(body: MfaVerifyInput, request: Request, response: Response, servi
                 diag: dict = {}
                 if method == "TOTP":
                     try:
-                        ok = platform_mfa.verify_totp(conn, cipher, user_id=user.id, code=body.code or "", diag=diag)
-                    except platform_mfa.MfaSecretUnreadable:
+                        ok = platform_mfa(conn, services.settings).verify_totp(user_id=user.id, code=body.code or "", diag=diag)
+                    except MfaSecretUnreadable:
                         _log_mfa("mfa_verify_refused", reason="decrypt_failure", user=user.id)
-                        platform_mfa.security_audit(conn, user_id=user.id, action="MFA_FAILED", detail={"method": method, "reason": "decrypt_failure"}, rejected=True)
+                        platform_mfa(conn, services.settings).security_audit(user_id=user.id, action="MFA_FAILED", detail={"method": method, "reason": "decrypt_failure"}, rejected=True)
                         outcome = ("unavailable", 0)
                         ok = None
                 else:
-                    remaining = platform_mfa.use_recovery_code(conn, user_id=user.id, code=body.recovery_code or "")
+                    remaining = platform_mfa(conn, services.settings).use_recovery_code(user_id=user.id, code=body.recovery_code or "")
                     ok = remaining is not None
                 if ok:
                     guard.success(str(user.id), ip)
-                    platform_mfa.consume_challenge(conn, challenge)
-                    platform_mfa.security_audit(conn, user_id=user.id, action="MFA_RECOVERY_CODE_USED" if remaining is not None else "MFA_VERIFIED",
+                    platform_mfa(conn, services.settings).consume_challenge(challenge)
+                    platform_mfa(conn, services.settings).security_audit(user_id=user.id, action="MFA_RECOVERY_CODE_USED" if remaining is not None else "MFA_VERIFIED",
                                                 detail={"method": method, **({"recovery_codes_remaining": remaining} if remaining is not None else {})})
                     result = _open_space(conn, services, request, response, user, challenge, mfa_method=method)
                     if remaining is not None:
@@ -350,14 +351,14 @@ def mfa_verify(body: MfaVerifyInput, request: Request, response: Response, servi
                     return result
                 if ok is not None:
                     guard.failure(str(user.id), ip)
-                    left = max(0, services.settings.mfa_max_attempts - platform_mfa.record_failed_attempt(conn, challenge))
+                    left = max(0, services.settings.mfa_max_attempts - platform_mfa(conn, services.settings).record_failed_attempt(challenge))
                     _log_mfa("mfa_verify_refused", method=method, reason=diag.get("reason", "invalid" if method == "RECOVERY_CODE" else "replay"),
                              offset_steps=diag.get("offset_steps"), attempts_left=left, user=user.id)
-                    platform_mfa.security_audit(conn, user_id=user.id, action="MFA_FAILED", detail={"method": method, "attempts_left": left,
+                    platform_mfa(conn, services.settings).security_audit(user_id=user.id, action="MFA_FAILED", detail={"method": method, "attempts_left": left,
                                                 "reason": diag.get("reason"), "offset_steps": diag.get("offset_steps")}, rejected=True)
                     outcome = ("wrong", left)
         else:
-            _log_mfa("mfa_verify_refused", reason="challenge_" + platform_mfa.challenge_refusal(conn, services.settings, body.mfa_token, "LOGIN")
+            _log_mfa("mfa_verify_refused", reason="challenge_" + platform_mfa(conn, services.settings).challenge_refusal(body.mfa_token, "LOGIN")
                      if challenge is None else "space_closed")
     _raise_mfa_outcome(outcome)
 
@@ -367,17 +368,16 @@ def mfa_enroll_start(body: MfaStepInput, request: Request, response: Response, s
     """Mandatory enrolment of a platform account without a factor: new secret, QR code and manual key (shown once)."""
     _assert_same_origin(request, services)
     response.headers["Cache-Control"] = "no-store"
-    cipher = platform_mfa.cipher_for(services.settings)
     with services.platform_db.platform_transaction() as conn:
-        challenge = platform_mfa.load_challenge(conn, services.settings, body.mfa_token, "ENROLL")
+        challenge = platform_mfa(conn, services.settings).load_challenge(body.mfa_token, "ENROLL")
         if challenge is None or not _challenge_space_ok(conn, challenge):
             raise HTTPException(status_code=401, detail=_MFA_EXPIRED)
         user = PostgresUserRepository(conn).get(challenge.user_id)
         try:
-            data = platform_mfa.start_enrollment(conn, cipher, user_id=user.id, account=user.email)
+            data = platform_mfa(conn, services.settings).start_enrollment(user_id=user.id, account=user.email)
         except ValueError:
             raise HTTPException(status_code=409, detail="La validation en deux étapes est déjà configurée : reconnectez-vous.")
-        platform_mfa.security_audit(conn, user_id=user.id, action="MFA_ENROLLMENT_STARTED")
+        platform_mfa(conn, services.settings).security_audit(user_id=user.id, action="MFA_ENROLLMENT_STARTED")
     return {**data, "account": user.email, "issuer": MFA_ISSUER, "digits": MFA_DIGITS, "period": MFA_PERIOD}
 
 
@@ -387,10 +387,9 @@ def mfa_enroll_confirm(body: MfaConfirmInput, request: Request, response: Respon
     _assert_same_origin(request, services)
     response.headers["Cache-Control"] = "no-store"
     ip = request.client.host if request.client else "unknown"
-    cipher = platform_mfa.cipher_for(services.settings)
     outcome = ("expired", 0)
     with services.platform_db.platform_transaction() as conn:
-        challenge = platform_mfa.load_challenge(conn, services.settings, body.mfa_token, "ENROLL")
+        challenge = platform_mfa(conn, services.settings).load_challenge(body.mfa_token, "ENROLL")
         if challenge is not None and _challenge_space_ok(conn, challenge):
             guard = _mfa_guard(services)
             decision = guard.check(str(challenge.user_id), ip)
@@ -401,29 +400,29 @@ def mfa_enroll_confirm(body: MfaConfirmInput, request: Request, response: Respon
                 user = PostgresUserRepository(conn).get(challenge.user_id)
                 diag: dict = {}
                 try:
-                    codes = platform_mfa.confirm_enrollment(conn, cipher, user_id=user.id, code=body.code, diag=diag)
-                except platform_mfa.MfaSecretUnreadable:
+                    codes = platform_mfa(conn, services.settings).confirm_enrollment(user_id=user.id, code=body.code, diag=diag)
+                except MfaSecretUnreadable:
                     _log_mfa("mfa_enroll_confirm_refused", reason="decrypt_failure", user=user.id)
-                    platform_mfa.security_audit(conn, user_id=user.id, action="MFA_FAILED", detail={"method": "TOTP", "stage": "ENROLMENT", "reason": "decrypt_failure"}, rejected=True)
+                    platform_mfa(conn, services.settings).security_audit(user_id=user.id, action="MFA_FAILED", detail={"method": "TOTP", "stage": "ENROLMENT", "reason": "decrypt_failure"}, rejected=True)
                     outcome = ("unavailable", 0)
                     codes = None
                     diag = {}
                 if codes:
                     guard.success(str(user.id), ip)
-                    platform_mfa.consume_challenge(conn, challenge)
-                    platform_mfa.security_audit(conn, user_id=user.id, action="MFA_ENROLLED", detail={"method": "TOTP", "recovery_codes": len(codes)})
+                    platform_mfa(conn, services.settings).consume_challenge(challenge)
+                    platform_mfa(conn, services.settings).security_audit(user_id=user.id, action="MFA_ENROLLED", detail={"method": "TOTP", "recovery_codes": len(codes)})
                     result = _open_space(conn, services, request, response, user, challenge, mfa_method="TOTP")
                     result["recovery_codes"] = codes
                     return result
                 if diag:
                     guard.failure(str(user.id), ip)
-                    left = max(0, services.settings.mfa_max_attempts - platform_mfa.record_failed_attempt(conn, challenge))
+                    left = max(0, services.settings.mfa_max_attempts - platform_mfa(conn, services.settings).record_failed_attempt(challenge))
                     _log_mfa("mfa_enroll_confirm_refused", reason=diag.get("reason"), offset_steps=diag.get("offset_steps"), attempts_left=left, user=user.id)
-                    platform_mfa.security_audit(conn, user_id=user.id, action="MFA_FAILED", detail={"method": "TOTP", "stage": "ENROLMENT", "attempts_left": left,
+                    platform_mfa(conn, services.settings).security_audit(user_id=user.id, action="MFA_FAILED", detail={"method": "TOTP", "stage": "ENROLMENT", "attempts_left": left,
                                                 "reason": diag.get("reason"), "offset_steps": diag.get("offset_steps")}, rejected=True)
                     outcome = ("wrong", left)
         else:
-            _log_mfa("mfa_enroll_confirm_refused", reason="challenge_" + platform_mfa.challenge_refusal(conn, services.settings, body.mfa_token, "ENROLL")
+            _log_mfa("mfa_enroll_confirm_refused", reason="challenge_" + platform_mfa(conn, services.settings).challenge_refusal(body.mfa_token, "ENROLL")
                      if challenge is None else "space_closed")
     _raise_mfa_outcome(outcome)
 
@@ -432,7 +431,7 @@ def mfa_enroll_confirm(body: MfaConfirmInput, request: Request, response: Respon
 def platform_mfa_status(actor: ActorContext = Depends(require_platform_actor), services: AppServices = Depends(get_services)):
     """Second-factor status of the signed-in platform account. Disabling it oneself is never offered (policy)."""
     with services.platform_db.platform_transaction() as conn:
-        state = platform_mfa.status(conn, actor.user_id)
+        state = platform_mfa(conn, services.settings).status(actor.user_id)
     return {**state, "required": bool(services.settings.mfa_platform_required), "self_disable_allowed": False}
 
 
@@ -442,19 +441,18 @@ def platform_mfa_regenerate(body: MfaReauthInput, request: Request, response: Re
     """New recovery codes (the previous ones stop working), after a fresh TOTP code: a stolen session alone cannot do it."""
     response.headers["Cache-Control"] = "no-store"
     ip = request.client.host if request.client else "unknown"
-    cipher = platform_mfa.cipher_for(services.settings)
     guard = _mfa_guard(services)
     decision = guard.check(str(actor.user_id), ip)
     if not decision.allowed:
         raise HTTPException(status_code=429, detail=_MFA_LOCKED, headers={"Retry-After": str(max(1, decision.retry_after))})
     with services.platform_db.platform_transaction() as conn:
-        if platform_mfa.verify_totp(conn, cipher, user_id=actor.user_id, code=body.code):
-            codes = platform_mfa.regenerate_recovery_codes(conn, user_id=actor.user_id)
+        if platform_mfa(conn, services.settings).verify_totp(user_id=actor.user_id, code=body.code):
+            codes = platform_mfa(conn, services.settings).regenerate_recovery_codes(user_id=actor.user_id)
             guard.success(str(actor.user_id), ip)
-            platform_mfa.security_audit(conn, user_id=actor.user_id, action="MFA_RECOVERY_CODES_REGENERATED", detail={"recovery_codes": len(codes or [])})
+            platform_mfa(conn, services.settings).security_audit(user_id=actor.user_id, action="MFA_RECOVERY_CODES_REGENERATED", detail={"recovery_codes": len(codes or [])})
             return {"recovery_codes": codes}
         guard.failure(str(actor.user_id), ip)
-        platform_mfa.security_audit(conn, user_id=actor.user_id, action="MFA_FAILED", detail={"method": "TOTP", "stage": "RECOVERY_CODES"}, rejected=True)
+        platform_mfa(conn, services.settings).security_audit(user_id=actor.user_id, action="MFA_FAILED", detail={"method": "TOTP", "stage": "RECOVERY_CODES"}, rejected=True)
     raise HTTPException(status_code=400, detail=_MFA_WRONG)
 
 
@@ -464,19 +462,18 @@ def platform_mfa_step_up(body: MfaReauthInput, request: Request, response: Respo
     """Confirms a fresh TOTP code on this device: sensitive actions are allowed for EDUSYNC_MFA_STEPUP_SECONDS."""
     response.headers["Cache-Control"] = "no-store"
     ip = request.client.host if request.client else "unknown"
-    cipher = platform_mfa.cipher_for(services.settings)
     guard = _mfa_guard(services)
     decision = guard.check(str(actor.user_id), ip)
     if not decision.allowed:
         raise HTTPException(status_code=429, detail=_MFA_LOCKED, headers={"Retry-After": str(max(1, decision.retry_after))})
     with services.platform_db.platform_transaction() as conn:
-        if platform_mfa.verify_totp(conn, cipher, user_id=actor.user_id, code=body.code):
-            platform_mfa.mark_step_up(conn, actor.session_id)
+        if platform_mfa(conn, services.settings).verify_totp(user_id=actor.user_id, code=body.code):
+            platform_mfa(conn, services.settings).mark_step_up(actor.session_id)
             guard.success(str(actor.user_id), ip)
-            platform_mfa.security_audit(conn, user_id=actor.user_id, action="MFA_STEP_UP", detail={"method": "TOTP"})
+            platform_mfa(conn, services.settings).security_audit(user_id=actor.user_id, action="MFA_STEP_UP", detail={"method": "TOTP"})
             return {"confirmed": True, "valid_seconds": services.settings.mfa_stepup_seconds}
         guard.failure(str(actor.user_id), ip)
-        platform_mfa.security_audit(conn, user_id=actor.user_id, action="MFA_FAILED", detail={"method": "TOTP", "stage": "STEP_UP"}, rejected=True)
+        platform_mfa(conn, services.settings).security_audit(user_id=actor.user_id, action="MFA_FAILED", detail={"method": "TOTP", "stage": "STEP_UP"}, rejected=True)
     raise HTTPException(status_code=400, detail=_MFA_WRONG)
 
 
@@ -492,15 +489,15 @@ def first_password_change(body: FirstPasswordInput, request: Request, response: 
     _assert_same_origin(request, services)
     response.headers["Cache-Control"] = "no-store"
     with services.platform_db.platform_transaction() as conn:
-        challenge = platform_mfa.load_challenge(conn, services.settings, body.change_token, "PASSWORD")
+        challenge = platform_mfa(conn, services.settings).load_challenge(body.change_token, "PASSWORD")
         if challenge is None:
             raise HTTPException(status_code=401, detail="Étape expirée : reconnectez-vous avec le mot de passe provisoire.")
         user = PostgresUserRepository(conn).get(challenge.user_id)
         if verify_password(body.new_password, user.password_hash):
             raise HTTPException(status_code=422, detail="Choisissez un mot de passe différent du mot de passe provisoire.")
         PostgresIamSessionDesk(conn).set_own_password({"p": hash_password(body.new_password), "u": str(user.id), "v": user.version})
-        platform_mfa.consume_challenge(conn, challenge)
-        platform_mfa.security_audit(conn, user_id=user.id, action="PASSWORD_REPLACED_AFTER_TEMPORARY")
+        platform_mfa(conn, services.settings).consume_challenge(challenge)
+        platform_mfa(conn, services.settings).security_audit(user_id=user.id, action="PASSWORD_REPLACED_AFTER_TEMPORARY")
     return {"changed": True}
 
 
@@ -537,10 +534,9 @@ def _change_password(services: AppServices, user_id, body: "PasswordChangeInput"
         PostgresIamSessionDesk(conn).revoke_push_password_changed({'uid': user_id})
         if result.rowcount != 1:
             raise HTTPException(status_code=409, detail="Compte modifié; reconnectez-vous")
-        account_links.revoke_open(conn, user_id, account_links.PASSWORD_RESET, "PASSWORD_CHANGED")
+        account_links(conn, services.settings).revoke_open(user_id, PASSWORD_RESET, "PASSWORD_CHANGED")
         _security_audit(conn, user_id=user_id, action="PASSWORD_CHANGED", school_id=school_id, detail={"sessions_revoked": n})
-        account_links.security_alert(conn, services.settings, user_id=user_id,
-                                     text_="Le mot de passe de votre compte EduSync vient d’être modifié. Toutes vos sessions ont été fermées.")
+        account_links(conn, services.settings).security_alert(user_id, "Le mot de passe de votre compte EduSync vient d’être modifié. Toutes vos sessions ont été fermées.")
     return {"status": "changed", "sessions_invalidated": True}
 
 
@@ -567,15 +563,13 @@ def forgot_password(body: ForgotPasswordInput, request: Request, response: Respo
     _assert_same_origin(request, services)
     response.headers["Cache-Control"] = "no-store"
     neutral = {"status": "accepted", "detail": "Si un compte correspond à cette adresse, un lien de réinitialisation vient d’être envoyé."}
-    if not account_links.email_available(services.settings):
+    if not email_available(services.settings):
         return neutral
     email = body.email.strip().lower()
     with services.platform_db.platform_transaction() as conn:
         user = PostgresIamSessionDesk(conn).user_for_reset({"e": email})
         if user:
-            raw = account_links.issue(conn, services.settings, user_id=user["id"], purpose=account_links.PASSWORD_RESET)
-            account_links.send_link_email(conn, services.settings, user_id=user["id"], email=user["email"], full_name=user["full_name"],
-                                          purpose=account_links.PASSWORD_RESET, raw=raw)
+            account_links(conn, services.settings).send(PASSWORD_RESET, user_id=user["id"], email=user["email"], full_name=user["full_name"])
             _security_audit(conn, user_id=user["id"], action="PASSWORD_RESET_REQUESTED")
     return neutral
 
@@ -591,17 +585,16 @@ def reset_password(body: LinkPasswordInput, request: Request, response: Response
     _assert_same_origin(request, services)
     response.headers["Cache-Control"] = "no-store"
     with services.platform_db.platform_transaction() as conn:
-        token = account_links.consume(conn, account_links.PASSWORD_RESET, body.token)
+        token = account_links(conn, services.settings).consume(PASSWORD_RESET, body.token)
         if token is None:
-            raise HTTPException(status_code=400, detail=account_links.NEUTRAL_REFUSAL)
+            raise HTTPException(status_code=400, detail=NEUTRAL_REFUSAL)
         uid = token["user_id"]
         PostgresIamSessionDesk(conn).set_password_after_reset({"p": hash_password(body.new_password), "u": str(uid)})
         n = PostgresIamSessionDesk(conn).revoke_sessions_after_reset({"u": str(uid)})
         PostgresIamSessionDesk(conn).revoke_push_after_reset({"u": str(uid)})
-        account_links.revoke_open(conn, uid, account_links.PASSWORD_RESET, "USED_OTHER_LINK")
+        account_links(conn, services.settings).revoke_open(uid, PASSWORD_RESET, "USED_OTHER_LINK")
         _security_audit(conn, user_id=uid, action="PASSWORD_RESET_BY_EMAIL_LINK", detail={"sessions_revoked": n})
-        account_links.security_alert(conn, services.settings, user_id=uid,
-                                     text_="Le mot de passe de votre compte EduSync a été réinitialisé avec un lien envoyé par e-mail. Toutes vos sessions ont été fermées.")
+        account_links(conn, services.settings).security_alert(uid, "Le mot de passe de votre compte EduSync a été réinitialisé avec un lien envoyé par e-mail. Toutes vos sessions ont été fermées.")
     return {"changed": True}
 
 
@@ -610,9 +603,9 @@ def invitation_details(token: str, response: Response, services: AppServices = D
     """What the invitation page shows before acceptance: the name and the school (never the e-mail address)."""
     response.headers["Cache-Control"] = "no-store"
     with services.platform_db.platform_transaction() as conn:
-        row = account_links.peek(conn, account_links.INVITATION, token)
+        row = account_links(conn, services.settings).peek(INVITATION, token)
     if row is None:
-        raise HTTPException(status_code=404, detail=account_links.NEUTRAL_REFUSAL)
+        raise HTTPException(status_code=404, detail=NEUTRAL_REFUSAL)
     return {"valid": True, "full_name": row["full_name"], "school_name": row["school_name"]}
 
 
@@ -637,11 +630,11 @@ def inspect_invitation(body: LinkTokenInput, request: Request, response: Respons
     _assert_same_origin(request, services)
     response.headers["Cache-Control"] = "no-store"
     with services.platform_db.platform_transaction() as conn:
-        row = account_links.peek(conn, account_links.INVITATION, body.token)
+        row = account_links(conn, services.settings).peek(INVITATION, body.token)
         scope = _invitation_scope(conn, row) if row else None
     if row is None:
         log.info("invitation.inspect", extra={"result": "refused"})
-        raise HTTPException(status_code=404, detail=account_links.NEUTRAL_REFUSAL)
+        raise HTTPException(status_code=404, detail=NEUTRAL_REFUSAL)
     log.info("invitation.inspect", extra={"result": "valid", "scope": scope})
     return {"valid": True, "full_name": row["full_name"], "school_name": row["school_name"], "scope": scope}
 
@@ -652,9 +645,9 @@ def accept_invitation(body: LinkPasswordInput, request: Request, response: Respo
     _assert_same_origin(request, services)
     response.headers["Cache-Control"] = "no-store"
     with services.platform_db.platform_transaction() as conn:
-        token = account_links.consume(conn, account_links.INVITATION, body.token)
+        token = account_links(conn, services.settings).consume(INVITATION, body.token)
         if token is None:
-            raise HTTPException(status_code=400, detail=account_links.NEUTRAL_REFUSAL)
+            raise HTTPException(status_code=400, detail=NEUTRAL_REFUSAL)
         PostgresIamSessionDesk(conn).set_first_password({"p": hash_password(body.new_password), "u": str(token["user_id"])})
         _security_audit(conn, user_id=token["user_id"], action="INVITATION_ACCEPTED", school_id=token["school_id"])
         # The person just proved possession of the link: the sign-in form is pre-filled with the address (fix 2026-10-24).
@@ -702,7 +695,7 @@ def refresh_session(request:Request,response:Response,services:AppServices=Depen
             claims.update({'scope':'school','school_id':str(row['school_id']),'membership_id':str(row['membership_id']),'membership_version':m['version']})
         elif not PostgresIamSessionDesk(conn).is_platform_admin_role({'uid':row['user_id']}) or platform_account_suspended(conn,row['user_id']): raise HTTPException(401,'Session à renouveler')
         # Option B: a platform session opened without the second factor (before the policy, or by any bypass) is never renewed.
-        elif row['mfa_verified_at'] is None and platform_mfa.mfa_needed(conn,cfg,row['user_id']): raise HTTPException(401,'Session à renouveler')
+        elif row['mfa_verified_at'] is None and platform_mfa(conn, cfg).mfa_needed(row['user_id']): raise HTTPException(401,'Session à renouveler')
         token=create_access_token(subject=str(row['user_id']),secret=services.settings.jwt_secret,issuer=services.settings.jwt_issuer,audience=services.settings.jwt_audience,minutes=services.settings.access_token_minutes,claims=claims)
         # A refresh can succeed at the database while its response is lost. Keep the credential stable
         # and do not send Set-Cookie: a delayed refresh must not overwrite a later login or space change.
@@ -711,7 +704,7 @@ def refresh_session(request:Request,response:Response,services:AppServices=Depen
         result={'access_token':token,'token_type':'bearer','expires_in':services.settings.access_token_minutes*60,'scope':claims['scope'].upper(),'user':dict(user_row)}
         if row['school_id']:
             school_row=PostgresIamSessionDesk(conn).session_school({'id':row['school_id']})
-            from edusync.modules.visibility.application.access import narrow as _visibility_narrow
+            from edusync.adapters.postgres_visibility import narrow as _visibility_narrow
             permissions=_visibility_narrow(conn,row['school_id'],row['user_id'],PostgresMembershipRepository(conn).permissions(row['membership_id']))
             result.update({'school':{**dict(school_row),'currency':_school_currency(services,row['school_id'])},'permissions':sorted(permissions)})   # 2026-12-15 : la devise survit au renouvellement de session (ouverture, rechargement)
         return result
@@ -918,18 +911,18 @@ def switch_space(body: SwitchInput, request: Request, response: Response, servic
         school = membership = None
         if body.scope == "PLATFORM":
             allowed = _platform_access_ok(conn, user.id)
-            needs_mfa = platform_mfa.mfa_needed(conn, services.settings, user.id)
+            needs_mfa = platform_mfa(conn, services.settings).mfa_needed(user.id)
         else:
             school = PostgresSchoolRepository(conn).get_by_code((body.school_code or "").strip().upper())
             membership = PostgresMembershipRepository(conn).get_for_user_school(user.id, school.id) if school else None
             allowed = bool(school and school.status == SchoolStatus.ACTIVE and membership and membership.active)
-            needs_mfa = platform_mfa.mfa_required_everywhere(conn, services.settings, user.id)
+            needs_mfa = platform_mfa(conn, services.settings).mfa_required_everywhere(user.id)
         target = {"scope": body.scope, "school_code": school.code if school else None}
         if allowed:
             return _switch_to(conn, services, request, response, row, user, body, school, membership, needs_mfa, target)
     # the refusal is written in its own transaction (the one above is rolled back by the error)
     with services.platform_db.platform_transaction() as conn:
-        platform_mfa.security_audit(conn, user_id=row["user_id"], action="CONTEXT_SWITCH_REFUSED",
+        platform_mfa(conn, services.settings).security_audit(user_id=row["user_id"], action="CONTEXT_SWITCH_REFUSED",
                                     detail={**target, "requested": (body.school_code or "")[:32] or None}, rejected=True)
     raise HTTPException(403, "Cet espace ne vous est pas (ou plus) ouvert.")
 
@@ -938,8 +931,8 @@ def _switch_to(conn, services, request, response, row, user, body, school, membe
     """Opens the checked target space (the caller verified that it is open to this identity)."""
     if needs_mfa and row["mfa_verified_at"] is None:
         # the current session was opened without a second factor (school account): the target space asks for it
-        purpose = "LOGIN" if platform_mfa.active_factor(conn, user.id) else "ENROLL"
-        step = platform_mfa.create_challenge(conn, services.settings, user_id=user.id, user_version=user.version, purpose=purpose, scope=body.scope,
+        purpose = "LOGIN" if platform_mfa(conn, services.settings).enrolled(user.id) else "ENROLL"
+        step = platform_mfa(conn, services.settings).create_challenge(user_id=user.id, user_version=user.version, purpose=purpose, scope=body.scope,
                                              school_id=school.id if school else None, membership_id=membership.id if membership else None)
         return {"mfa_required": purpose == "LOGIN", "mfa_enrollment_required": purpose == "ENROLL", "mfa_token": step,
                 "expires_in": services.settings.mfa_challenge_seconds, "scope": body.scope,
@@ -952,6 +945,6 @@ def _switch_to(conn, services, request, response, row, user, body, school, membe
                                        mfa_required=needs_mfa, mfa_verified_at=carried)
     PostgresIamSessionDesk(conn).end_session_for_switch({"id": str(row["id"])})
     frm = {"scope": "SCHOOL" if row["school_id"] else "PLATFORM"}
-    platform_mfa.security_audit(conn, user_id=user.id, action="CONTEXT_SWITCHED", detail={"from": frm["scope"], "to": body.scope,
+    platform_mfa(conn, services.settings).security_audit(user_id=user.id, action="CONTEXT_SWITCHED", detail={"from": frm["scope"], "to": body.scope,
                                                                                         "school_code": target["school_code"]})
     return result

@@ -1,103 +1,97 @@
-"""Modules of a school — reads and changes on saas_entitlements (platform role: the tenant role cannot read them).
-
-One ACTIVE row per (school, module) is guaranteed by the unique index uq_saas_active_entitlement. A withdrawal never
-deletes: the row becomes REVOKED with its end date, so the history of a school's modules stays complete.
-"""
+"""The modules of a school: what it has, what it is given at its creation, and the platform's switch."""
 from __future__ import annotations
 
-import json
+from dataclasses import dataclass
+from typing import Any
 from uuid import UUID
 
-
-from edusync.adapters.postgres_school_modules import PostgresSchoolModulesDesk
+from edusync.modules.audit.domain.audit import AuditRecord
+from edusync.modules.audit.ports.repositories import AuditRepository
 from edusync.modules.school_modules.domain.catalog import (
-    ENROLLER_RIGHTS, ENROLLER_ROLE, ModuleRuleError, NOT_TAKEN_REASON, V1_MODULES, V1_REASON_AT_CREATION, bundle, modules_at_creation,
-    with_enroller, without_finance,
+    NOT_TAKEN_REASON, V1_MODULES, V1_REASON_AT_CREATION, ModuleRuleError, bundle, check_activation, check_withdrawal, clean_reason, modules_at_creation, reason_at_creation,
 )
+from edusync.modules.school_modules.ports.modules import ModuleRegister
+from edusync.shared.application.context import ActorContext
+from edusync.shared.application.errors import NotFound
 
 
-def active_codes(conn, school_id: UUID) -> set[str]:
-    rows = PostgresSchoolModulesDesk(conn).select_saas_entitlements({"s": str(school_id)})
-    return {r[0] for r in rows}
+@dataclass(slots=True)
+class GiveModules:
+    register: ModuleRegister
+
+    def at_creation(self, school_id: UUID, *, finance: bool = True, pedagogy: bool = False) -> None:
+        """A new school: the socle, then what it took (Finance, Pédagogie or both). What it did not take is recorded too."""
+        given, not_taken = modules_at_creation(finance=finance, pedagogy=pedagogy)
+        for code in given:
+            self.register.give(school_id, code, reason_at_creation(code))
+        for code in not_taken:
+            self.register.record_not_taken(school_id, code, NOT_TAKEN_REASON)
+
+    def v1(self, school_id: UUID, *, reason: str = V1_REASON_AT_CREATION) -> int:
+        """Give a school the V1 modules it lacks. Returns how many were added."""
+        return sum(self.register.give(school_id, code, reason) for code in V1_MODULES)
 
 
-def has_module(conn, school_id: UUID, code: str) -> bool:
-    return PostgresSchoolModulesDesk(conn).select_saas_entitlements_2({"s": str(school_id), "m": code}) is not None
+@dataclass(slots=True)
+class SchoolModulesQueries:
+    register: ModuleRegister
+
+    def school(self, school_id: UUID) -> dict[str, Any]:
+        found = self.register.school(school_id)
+        if found is None:
+            raise NotFound("École introuvable")
+        return dict(found)
+
+    def modules(self, school_id: UUID) -> list[dict[str, Any]]:
+        """Every catalogue module with its state for this school."""
+        latest = {r["module_code"]: r for r in self.register.latest(school_id)}
+        return [_line(code, m, latest.get(code)) for code, m in self.register.catalogue().items() if m["status"] != "RETIRED"]
 
 
-def catalogue(conn) -> dict[str, dict]:
-    rows = PostgresSchoolModulesDesk(conn).select_saas_modules()
-    out = {}
-    for r in rows:
-        deps = r["dependencies"]
-        out[r["code"]] = {**dict(r), "dependencies": deps if isinstance(deps, list) else json.loads(deps or "[]")}
-    return out
+def _line(code: str, module: dict[str, Any], entry) -> dict[str, Any]:
+    day = lambda key: entry[key].isoformat() if entry and entry[key] else None
+    return {"code": code, "label": module["label"], "description": module["description"], "catalogue_status": module["status"],
+            "dependencies": module["dependencies"], "active": bool(entry and entry["status"] == "ACTIVE"),
+            "source": entry["source"] if entry else None, "entitlement_status": entry["status"] if entry else None,
+            "since": day("starts_at"), "until": day("ends_at"), "reason": entry["reason"] if entry else None,
+            "through_subscription": bool(entry and entry["subscription_id"])}
 
 
-def finance_active(conn, school_id: UUID) -> bool:
-    return PostgresSchoolModulesDesk(conn).finance_active(school_id)
+@dataclass(slots=True)
+class SwitchModuleHandler:
+    """The platform opens or closes one module of one school, with a reason and a trace."""
+    register: ModuleRegister
+    audit: AuditRepository
+    actor: ActorContext
 
+    def switch(self, school_id: UUID, code: str, reason: str, *, on: bool) -> dict[str, Any]:
+        reason = clean_reason(reason)
+        reads = SchoolModulesQueries(self.register)
+        school, catalogue, active = reads.school(school_id), self.register.catalogue(), self.register.active_codes(school_id)
+        if on:
+            check_activation(code, known=set(catalogue), active=active, dependencies=catalogue.get(code, {}).get("dependencies", []), school_status=school["status"])
+            entry_id = self._open(school_id, code, reason)
+        else:
+            check_withdrawal(code, known=set(catalogue), active=active, dependents={c: m["dependencies"] for c, m in catalogue.items()})
+            entry_id = self._close(school_id, code, reason)
+        a = self.actor
+        self.audit.append(AuditRecord(action="SCHOOL_MODULE_ACTIVATED" if on else "SCHOOL_MODULE_WITHDRAWN", entity_type="SchoolModule", entity_id=entry_id,
+                                      actor_user_id=a.user_id, school_id=school_id, source=a.source, reason=reason, old_data={"module": code, "active": not on},
+                                      new_data={"module": code, "active": on}, correlation_id=a.correlation_id, idempotency_key=a.idempotency_key))
+        return {"school_id": str(school_id), "module": code, "active": on, "modules": reads.modules(school_id)}
 
-def rights_without_finance(conn, school_id: UUID, user_id: UUID, permissions, scopes=None, active_role: str | None = None):
-    """A member of a school without the finance: no money right, and the secretariat enrolls."""
-    kept = without_finance(permissions, scopes)
-    rights, kept_scopes = kept if scopes is not None else (kept, None)
-    granted = PostgresSchoolModulesDesk(conn).enroller_grants(school_id, user_id, role=ENROLLER_ROLE, rights=ENROLLER_RIGHTS, active_role=active_role)
-    return with_enroller(rights, kept_scopes, granted) if granted else kept
+    def _open(self, school_id: UUID, code: str, reason: str) -> UUID:
+        entry_id = self.register.open(school_id, code, reason)
+        for other in bundle(code)[1:]:                       # the finance brings back its recovery and its reports
+            self.register.give(school_id, other, reason)
+        return entry_id
 
-
-def give_modules_at_creation(conn, school_id: UUID, *, finance: bool = True, pedagogy: bool = False) -> None:
-    """A new school: the socle, then what it took (Finance, Pédagogie or both). What it did not take is recorded too."""
-    given, not_taken = modules_at_creation(finance=finance, pedagogy=pedagogy)
-    desk = PostgresSchoolModulesDesk(conn)
-    for code in given:
-        desk.insert_saas_entitlements({"s": str(school_id), "m": code, "r": V1_REASON_AT_CREATION if code in V1_MODULES else "Module choisi à la création de l’école"})
-    for code in not_taken:
-        desk.record_not_taken(school_id, code, NOT_TAKEN_REASON)
-
-
-def grant_v1_modules(conn, school_id: UUID, *, reason: str = V1_REASON_AT_CREATION) -> int:
-    """Give a school the eight V1 modules it lacks (new school, or repair). Returns how many were added."""
-    added = 0
-    for code in V1_MODULES:
-        # explicit types: the same parameter feeds the SELECT list and the WHERE (else « types incohérents » for $2)
-        added += PostgresSchoolModulesDesk(conn).insert_saas_entitlements({"s": str(school_id), "m": code, "r": reason})
-    return added
-
-
-def school_modules(conn, school_id: UUID) -> list[dict]:
-    """Every catalogue module with its state for this school (current row first, then the latest history)."""
-    cat = catalogue(conn)
-    rows = PostgresSchoolModulesDesk(conn).select_saas_entitlements_3({"s": str(school_id)})
-    current = {r["module_code"]: r for r in rows}
-    out = []
-    for code, m in cat.items():
-        if m["status"] == "RETIRED":
-            continue
-        e = current.get(code)
-        active = bool(e and e["status"] == "ACTIVE")
-        out.append({"code": code, "label": m["label"], "description": m["description"], "catalogue_status": m["status"],
-                    "dependencies": m["dependencies"], "active": active,
-                    "source": e["source"] if e else None, "entitlement_status": e["status"] if e else None,
-                    "since": (e["starts_at"].isoformat() if e and e["starts_at"] else None),
-                    "until": (e["ends_at"].isoformat() if e and e["ends_at"] else None),
-                    "reason": e["reason"] if e else None, "through_subscription": bool(e and e["subscription_id"])})
-    return out
-
-
-def activate(conn, school_id: UUID, code: str, reason: str) -> dict:
-    row = PostgresSchoolModulesDesk(conn).insert_saas_entitlements_2({"s": str(school_id), "m": code, "r": reason})
-    for other in bundle(code)[1:]:                       # the finance brings back its recovery and its reports
-        PostgresSchoolModulesDesk(conn).insert_saas_entitlements({"s": str(school_id), "m": other, "r": reason})
-    return {k: (v.isoformat() if hasattr(v, "isoformat") else str(v) if isinstance(v, UUID) else v) for k, v in dict(row).items()}
-
-
-def withdraw(conn, school_id: UUID, code: str, reason: str) -> dict:
-    row = PostgresSchoolModulesDesk(conn).update_saas_entitlements({"s": str(school_id), "m": code, "r": reason})
-    if row is None:
-        raise LookupError("Module non actif")
-    if row["subscription_id"] is not None:                # raised inside the transaction: nothing is changed
-        raise ModuleRuleError("Ce module vient de l’abonnement de l’école : modifiez l’abonnement.")
-    for other in bundle(code)[1:]:
-        PostgresSchoolModulesDesk(conn).update_saas_entitlements({"s": str(school_id), "m": other, "r": reason})
-    return {k: (v.isoformat() if hasattr(v, "isoformat") else str(v) if isinstance(v, UUID) else v) for k, v in dict(row).items()}
+    def _close(self, school_id: UUID, code: str, reason: str) -> UUID:
+        entry = self.register.close(school_id, code, reason)
+        if entry is None:
+            raise LookupError("Module non actif")
+        if entry["subscription_id"] is not None:             # raised inside the transaction: nothing is changed
+            raise ModuleRuleError("Ce module vient de l’abonnement de l’école : modifiez l’abonnement.")
+        for other in bundle(code)[1:]:
+            self.register.close(school_id, other, reason)
+        return entry["id"]

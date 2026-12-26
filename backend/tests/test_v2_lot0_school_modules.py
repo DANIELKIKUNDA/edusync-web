@@ -10,7 +10,6 @@ import pytest
 
 from edusync.modules.school_modules.domain.catalog import (ENFORCED, FINANCE, MAIN, PARENTS, PEDAGOGY, SWITCHABLE, V1_MODULES, ModuleRuleError,
                                                            check_activation, check_withdrawal, clean_reason)
-from _adapter_calls import with_called_methods
 
 _ADAPTERS = ('postgres_subscriptions_admin',)
 
@@ -77,7 +76,7 @@ def test_migration_records_v1_modules_for_every_existing_school_and_is_additive(
 
 def test_new_school_gets_v1_modules_and_subscription_keeps_a_module_in_service():
     platform = (SRC / "modules/platform/api/router.py").read_text(encoding="utf-8")
-    assert "give_modules_at_creation(conn, school.id, finance=body.finance, pedagogy=body.pedagogy)" in platform
+    assert "GiveModules(PostgresSchoolModules(conn)).at_creation(school.id, finance=body.finance, pedagogy=body.pedagogy)" in platform
     billing = (SRC / "modules/subscriptions/api/router.py").read_text(encoding="utf-8")
     assert "ON CONFLICT (school_id,module_code) WHERE status='ACTIVE' DO NOTHING" in (billing + _adapters())
 
@@ -85,9 +84,11 @@ def test_new_school_gets_v1_modules_and_subscription_keeps_a_module_in_service()
 def test_platform_routes_are_guarded_audited_and_step_up():
     api = (SRC / "modules/school_modules/api/platform_router.py").read_text(encoding="utf-8")
     assert 'actor.require(READ)' in api and 'actor.require(MANAGE)' in api and "require_recent_mfa(services, actor, MANAGE)" in api
-    assert "SCHOOL_MODULE_ACTIVATED" in api and "SCHOOL_MODULE_WITHDRAWN" in api and "Idempotency-Key" in api
+    assert "SwitchModuleHandler(PostgresSchoolModules(conn), PostgresAuditRepository(conn), request_actor)" in api and "Idempotency-Key" in api
     service = (SRC / "modules/school_modules/application/service.py").read_text(encoding="utf-8")
-    assert "DELETE FROM" not in service.upper() and "status='REVOKED'" in with_called_methods(service)   # a withdrawal keeps the history
+    assert "SCHOOL_MODULE_ACTIVATED" in service and "SCHOOL_MODULE_WITHDRAWN" in service
+    register = (SRC / "adapters/postgres_school_modules.py").read_text(encoding="utf-8")
+    assert "DELETE FROM" not in register.upper() and "status='REVOKED'" in register   # a withdrawal keeps the history
     guard = (SRC / "modules/school_modules/api/guard.py").read_text(encoding="utf-8")
     assert "MODULE_NOT_ACTIVE" in guard and "platform_transaction" in guard
 

@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 
 from openpyxl import load_workbook
 
-from edusync.modules.finance_cash.application.documents import session_journal_xlsx, sessions_xlsx
+from edusync.adapters.documents.cash_desk import session_journal_xlsx, sessions_xlsx
 from edusync.shared.infrastructure.school_time import school_fmt, school_now, school_time
 
 UTC_0910 = datetime(2026, 12, 6, 9, 10, 5, tzinfo=timezone.utc)
@@ -48,7 +48,7 @@ def test_cash_exports_print_lubumbashi_hours():
 def test_receipts_print_lubumbashi_time_in_every_format():
     from pypdf import PdfReader
 
-    from edusync.modules.finance_checkout.application.receipts import receipt_pdf
+    from edusync.adapters.documents.receipts import receipt_pdf
     from tests.test_cashier_receipt_desktop_parity import _receipt
     receipt = {**_receipt(), "created_at": UTC_0910}
     for fmt in ("80MM", "A5", "A4"):

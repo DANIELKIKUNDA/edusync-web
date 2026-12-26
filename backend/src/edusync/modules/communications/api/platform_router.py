@@ -25,12 +25,12 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.exc import DBAPIError
 
 from edusync.adapters.postgres_communications_platform import PostgresCommunicationsPlatformDesk
+from edusync.adapters.postgres_messaging import PostgresSmsWallet, request_message
 from edusync.adapters.postgres_repositories import PostgresAuditRepository
 from edusync.bootstrap.dependencies import get_services, require_platform_actor, require_recent_mfa
 from edusync.bootstrap.services import AppServices
 from edusync.modules.audit.domain.audit import AuditRecord
-from edusync.modules.communications.application.messaging import Recipient, request_message
-from edusync.modules.communications.application.wallet import wallet_apply
+from edusync.modules.communications.domain.outbound import Recipient
 from edusync.shared.application.context import ActorContext
 from edusync.shared.messaging import health as provider_health
 from edusync.shared.messaging.factory import channel_status
@@ -474,7 +474,7 @@ def _apply(services, actor, school_id: UUID, movement: str, quantity: int, key: 
                 raise HTTPException(404, 'École introuvable')
             replay = PostgresCommunicationsPlatformDesk(c).select_school_sms_ledger_2({'s': str(school_id), 'k': key})
             before = PostgresCommunicationsPlatformDesk(c).select_school_sms_wallets_2({'s': str(school_id)}) or {'b': 0, 'r': 0}
-            row = wallet_apply(c, school_id=school_id, movement=movement, quantity=quantity, key=key, actor=actor.user_id, source_type='platform',
+            row = PostgresSmsWallet(c).apply(school_id=school_id, movement=movement, quantity=quantity, key=key, actor=actor.user_id, source_type='platform',
                                reference=reference, reason=reason, direction=direction, provider_cost=cost, provider_cost_currency=cost_cur,
                                commercial_price=price, commercial_currency=price_cur)
             if not replay:

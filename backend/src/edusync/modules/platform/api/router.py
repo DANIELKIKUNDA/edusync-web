@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-import re
+from contextlib import contextmanager
 from dataclasses import replace
 from uuid import UUID, uuid4
 
@@ -20,7 +20,13 @@ from edusync.adapters.postgres_repositories import (
 from edusync.bootstrap.dependencies import get_services, require_platform_actor, require_recent_mfa
 from edusync.modules.audit.domain.audit import AuditRecord
 from edusync.bootstrap.services import AppServices
-from edusync.modules.platform.application.schools_directory import next_school_code
+from edusync.adapters.postgres_identities_directory import account_queries
+from edusync.adapters.postgres_platform_dashboard import platform_dashboard as platform_figures
+from edusync.adapters.postgres_schools_directory import PostgresSchoolCodes, school_queries
+from edusync.modules.platform.application.queries import next_school_code
+from edusync.modules.platform.domain.dashboard import HEALTH_CAP, TEAM_CAP
+from edusync.modules.platform.domain.school_identity import IDENTITY, check_can_be_edited, clean_identity
+from edusync.modules.platform.domain.searches import AccountSearch, SchoolSearch
 from edusync.modules.platform.application.use_cases import (
     BootstrapSchoolAdmin,
     BootstrapSchoolAdminCommand,
@@ -29,6 +35,7 @@ from edusync.modules.platform.application.use_cases import (
     CreateSchoolCommand,
 )
 from edusync.shared.application.context import ActorContext
+from edusync.shared.domain.errors import RuleViolation
 from edusync.shared.application.idempotency import IdempotentExecutor
 from edusync.shared.domain.concurrency import (
     IdempotencyConflict,
@@ -106,22 +113,15 @@ def _school_json(s):
     }
 
 
-def _clean_identity(body: "SchoolCreate") -> dict:
-    """Trimmed, normalized identity (province from the reference list, phones in E.164); 422 with a clear message."""
-    from edusync.modules.platform.application.schools_directory import normalize_phone, normalize_province
-    t = lambda v: (v or "").strip() or None  # noqa: E731
+@contextmanager
+def _refused():
+    """A province or a cursor that means nothing: 422."""
     try:
-        out = {"name": body.name.strip(), "province": normalize_province(body.province), "city": t(body.city), "address": t(body.address),
-               "email": t(body.email), "phone": normalize_phone(body.phone), "contact_name": t(body.contact_name),
-               "contact_function": t(body.contact_function), "contact_phone": normalize_phone(body.contact_phone),
-               "contact_email": t(body.contact_email)}
+        yield
+    except RuleViolation:
+        raise
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
-    if len(out["name"]) < 2:
-        raise HTTPException(422, "Le nom de l’école est obligatoire.")
-    if not out["province"]:
-        raise HTTPException(422, "La province est obligatoire.")
-    return out
 
 
 def _mutation_error(exc: Exception):
@@ -167,7 +167,7 @@ def create_school(
 ):
     key = _key(idempotency_key)
     actor.require("platform.schools.create")
-    clean_identity = _clean_identity(body)
+    identity = clean_identity(body.model_dump())
     if not body.finance and not body.pedagogy:
         raise HTTPException(422, "Choisissez au moins un module : Finance, Pédagogie ou les deux.")
     if body.pedagogy or not body.finance:                # another choice than the usual one: the right and the code of the modules
@@ -182,13 +182,14 @@ def create_school(
             idem = IdempotentExecutor(PostgresIdempotencyRepository(conn))
 
             def action():
-                code = next_school_code(conn)                    # EDS-000001…, generated here, never typed
+                code = next_school_code(PostgresSchoolCodes(conn))                    # EDS-000001…, generated here, never typed
                 school = CreateSchool(schools, audit, outbox).execute(
-                    request_actor, CreateSchoolCommand(code=code, **clean_identity)
+                    request_actor, CreateSchoolCommand(code=code, **identity)
                 )
                 # The socle, then what the school takes (owner 2026-12-23: Finance, Pédagogie or both).
-                from edusync.modules.school_modules.application.service import give_modules_at_creation
-                give_modules_at_creation(conn, school.id, finance=body.finance, pedagogy=body.pedagogy)
+                from edusync.adapters.postgres_school_modules import PostgresSchoolModules
+                from edusync.modules.school_modules.application.service import GiveModules
+                GiveModules(PostgresSchoolModules(conn)).at_creation(school.id, finance=body.finance, pedagogy=body.pedagogy)
                 audit.append(AuditRecord(action="SCHOOL_MODULES_CHOSEN", entity_type="School", entity_id=school.id, actor_user_id=request_actor.user_id,
                                          school_id=school.id, source=request_actor.source, reason="Choix à la création de l’école", old_data=None,
                                          new_data={"finance": body.finance, "pedagogy": body.pedagogy},
@@ -289,10 +290,11 @@ def bootstrap_admin(
     key = _key(idempotency_key)
     require_recent_mfa(services, actor, "platform.school_admin.bootstrap")  # step-up: code confirmed in the last minutes
     request_actor = replace(actor, correlation_id=uuid4(), idempotency_key=key)
-    from edusync.modules.iam.application import account_links
-    from edusync.shared.infrastructure.security import new_temporary_password
+    from edusync.adapters.postgres_account_links import account_links, email_available
+    from edusync.modules.iam.domain.account_links import INVITATION
+    from edusync.shared.infrastructure.security import hash_password, new_temporary_password
     invite = body.delivery == "INVITATION"
-    if invite and not account_links.email_available(services.settings):
+    if invite and not email_available(services.settings):
         raise HTTPException(409, "L’envoi d’e-mails n’est pas disponible : utilisez un mot de passe provisoire.")
     payload = {"school_id": str(school_id), "email": body.email.strip().lower(), "full_name": body.full_name.strip(), "delivery": body.delivery}
     issued: dict = {}   # the temporary password lives only in this request: never stored, never audited
@@ -309,7 +311,7 @@ def bootstrap_admin(
                 existed = users.get_by_email(payload["email"]) is not None
                 temporary = new_temporary_password()
                 user, membership = BootstrapSchoolAdmin(
-                    schools, users, memberships, audit, outbox
+                    schools, users, memberships, audit, outbox, hash_password
                 ).execute(request_actor, BootstrapSchoolAdminCommand(school_id=school_id, email=payload["email"],
                                                                      full_name=payload["full_name"], password=temporary))
                 out = {"user_id": str(user.id), "membership_id": str(membership.id), "school_id": str(school_id),
@@ -317,10 +319,8 @@ def bootstrap_admin(
                 if not existed and invite:
                     # The person chooses the password through the link; the random bootstrap secret is never shown.
                     PostgresPlatformConsoleDesk(conn).invitation_sets_password({"u": str(user.id)})
-                    raw = account_links.issue(conn, services.settings, user_id=user.id, purpose=account_links.INVITATION,
-                                              school_id=school_id, membership_id=membership.id, created_by=actor.user_id)
-                    account_links.send_link_email(conn, services.settings, user_id=user.id, email=payload["email"], full_name=payload["full_name"],
-                                                  purpose=account_links.INVITATION, raw=raw, school_id=school_id, created_by=actor.user_id)
+                    account_links(conn, services.settings).send(INVITATION, user_id=user.id, email=payload["email"], full_name=payload["full_name"], school_id=school_id,
+                        membership_id=membership.id, created_by=actor.user_id)
                     out["invitation_sent"] = True
                 elif not existed:
                     issued["temporary_password"] = temporary
@@ -354,14 +354,13 @@ def audit_count(
 def platform_dashboard(actor: ActorContext = Depends(require_platform_actor), services: AppServices = Depends(get_services)):
     """Capability-aware dashboard: KPIs, watchlist, active-schools trend, last 5 audit events (audit capability only)."""
     actor.require('platform.schools.read')
-    from edusync.modules.platform.application.dashboard import TEAM_CAP, build_dashboard
+    from edusync.adapters.postgres_platform_team import PostgresMemberBook
     from edusync.modules.platform_health.api.router import backup_component
-    from edusync.modules.platform_team.application.commands import _active_managers
-    perms = set(actor.permissions)
-    backup = backup_component(services) if 'platform.health.read' in perms else None
+    backup = backup_component(services) if HEALTH_CAP in actor.permissions else None
     with services.platform_db.platform_transaction() as c:
-        managers = _active_managers(c) if TEAM_CAP in perms else None
-        return build_dashboard(c, perms, backup=backup, active_managers=managers)
+        managers = PostgresMemberBook(c).active_managers() if TEAM_CAP in actor.permissions else None
+        return platform_figures(c).screen(actor.permissions, backup=backup, managers=managers)
+
 
 @router.get('/schools-page')
 def platform_schools_page(q: str|None=None, status: str|None=None, config: str|None=None, needs_admin: bool=False, sort: str='name',
@@ -369,27 +368,16 @@ def platform_schools_page(q: str|None=None, status: str|None=None, config: str|N
     """Directory: server-side instant search (accent/case insensitive), status and configuration filters, keyset pagination.
     'total' uses the same filters as the items (one source of truth with the dashboard indicators)."""
     actor.require('platform.schools.read')
-    from edusync.modules.platform.application.schools_directory import CONFIG_STATES, SORTS, list_schools
-    if status is not None and status not in ('ACTIVE', 'SUSPENDED', 'DISABLED'): raise HTTPException(422, 'Statut inconnu')
-    if config is not None and config not in CONFIG_STATES: raise HTTPException(422, 'État de configuration inconnu')
-    if sort not in SORTS: raise HTTPException(422, 'Tri inconnu')
-    limit = max(1, min(limit, 100))
-    with services.platform_db.platform_transaction() as c:
-        try:
-            return list_schools(c, q=q, status=status or None, config=config or None, needs_admin=needs_admin, sort=sort, cursor=cursor, limit=limit)
-        except ValueError as exc:
-            raise HTTPException(422, str(exc)) from exc
+    search = SchoolSearch(q, status, config, needs_admin, sort)
+    with services.platform_db.platform_transaction() as c, _refused():
+        return school_queries(c).page(search, cursor, limit)
 
 
 @router.get('/schools/city-suggestions')
 def platform_city_suggestions(province: str|None=None, actor: ActorContext = Depends(require_platform_actor), services: AppServices = Depends(get_services)):
     actor.require('platform.schools.read')
-    from edusync.modules.platform.application.schools_directory import RDC_PROVINCES, city_suggestions
-    with services.platform_db.platform_transaction() as c:
-        try:
-            return {'provinces': list(RDC_PROVINCES), 'cities': city_suggestions(c, province)}
-        except ValueError as exc:
-            raise HTTPException(422, str(exc)) from exc
+    with services.platform_db.platform_transaction() as c, _refused():
+        return school_queries(c).cities(province)
 
 
 @router.get('/schools/export.csv')
@@ -397,30 +385,14 @@ def platform_schools_export(q: str|None=None, status: str|None=None, config: str
                             actor: ActorContext = Depends(require_platform_actor), services: AppServices = Depends(get_services)):
     """CSV of the filtered directory (same filters as the list), UTF-8 with BOM, formula-injection safe, audited."""
     actor.require('platform.schools.read')
-    import csv, io
-    from fastapi.responses import Response as _Resp
-    from edusync.modules.platform.application.schools_directory import CONFIG_STATES, SORTS, list_schools
-    if (status and status not in ('ACTIVE', 'SUSPENDED', 'DISABLED')) or (config and config not in CONFIG_STATES) or sort not in SORTS:
-        raise HTTPException(422, 'Filtre inconnu')
-    labels = {'ACTIVE': 'Active', 'SUSPENDED': 'Suspendue', 'DISABLED': 'Désactivée', 'COMPLETE': 'Configuration complète',
-              'INCOMPLETE': 'À finaliser', 'ADMIN_PENDING': 'Activation en attente', 'ADMIN_MISSING': 'Administrateur à créer'}
-    safe = lambda v: ("'" + v) if isinstance(v, str) and v[:1] in ('=', '+', '-', '@', '\t', '\r') else ('' if v is None else v)  # noqa: E731
-    rows, cursor = [], None
+    from edusync.adapters.schools_csv import schools_csv
+    search = SchoolSearch(q, status, config, needs_admin, sort)
     with services.platform_db.platform_transaction() as c:
-        while len(rows) < 10000:
-            page = list_schools(c, q=q, status=status or None, config=config or None, needs_admin=needs_admin, sort=sort, cursor=cursor, limit=100)
-            rows += page['items']
-            cursor = page['next_cursor']
-            if not cursor: break
+        rows = school_queries(c).everything(search, 10000)
         PostgresAuditRepository(c).append(AuditRecord(action='PLATFORM_SCHOOLS_EXPORTED', entity_type='School', entity_id=None, actor_user_id=actor.user_id,
             school_id=None, source=actor.source, new_data={'rows': len(rows), 'q': q, 'status': status, 'config': config, 'needs_admin': needs_admin}))
-    buf = io.StringIO(); w = csv.writer(buf, delimiter=';')
-    w.writerow(['Nom de l’école', 'Code EduSync', 'Promoteur / contact', 'Téléphone du contact', 'Province', 'Ville', 'Statut', 'Configuration', 'Utilisateurs actifs', 'Créée le'])
-    for r in rows:
-        w.writerow([safe(r['name']), safe(r['code']), safe(r['contact_name']), safe(r['contact_phone_display']), safe(r['province']), safe(r['city']),
-                    labels[r['status']], labels[r['config_state']], r['users_count'], r['created_at'].date().isoformat()])
-    return _Resp(content='\ufeff' + buf.getvalue(), media_type='text/csv; charset=utf-8',
-                 headers={'Content-Disposition': 'attachment; filename="ecoles-edusync.csv"', 'Cache-Control': 'no-store'})
+    return Response(content=schools_csv(rows), media_type='text/csv; charset=utf-8',
+                    headers={'Content-Disposition': 'attachment; filename="ecoles-edusync.csv"', 'Cache-Control': 'no-store'})
 
 
 @router.patch('/schools/{school_id}')
@@ -428,13 +400,11 @@ def platform_update_school(school_id: UUID, body: SchoolUpdate, actor: ActorCont
     """Identity and promoter / main contact of a school (capability platform.schools.update), optimistic, audited.
     A disabled school is not edited from the platform (only the actions the business allows)."""
     actor.require('platform.schools.update')
-    clean = _clean_identity(body)
-    cols = ('name', 'province', 'city', 'address', 'email', 'phone', 'contact_name', 'contact_function', 'contact_phone', 'contact_email')
+    clean, cols = clean_identity(body.model_dump()), IDENTITY
     with services.platform_db.platform_transaction() as c:
         old = PostgresPlatformConsoleDesk(c).select_schools({'id': school_id}, cols=cols)
         if not old: raise HTTPException(404, 'École introuvable')
-        if old['status'] == 'DISABLED': raise HTTPException(409, 'Une école désactivée ne se modifie pas depuis la plateforme.')
-        if int(old['version']) != body.version: raise HTTPException(409, 'Cette école a été modifiée entre-temps : rechargez la fiche.')
+        check_can_be_edited(old['status'], int(old['version']), body.version)
         row = PostgresPlatformConsoleDesk(c).update_schools({**clean, 'id': school_id, 'v': body.version}, cols=cols)
         changed = {k: {'avant': old[k], 'après': clean[k]} for k in cols if old[k] != clean[k]}
         PostgresAuditRepository(c).append(AuditRecord(action='PLATFORM_SCHOOL_UPDATED', entity_type='School', entity_id=school_id, actor_user_id=actor.user_id,
@@ -450,10 +420,11 @@ def platform_reset_admin_access(school_id: UUID, membership_id: UUID, body: Acce
     Only for an active school administrator of this school; step-up code required; audited."""
     actor.require('platform.school_admin.bootstrap')
     require_recent_mfa(services, actor, 'platform.school_admin.bootstrap')
-    from edusync.modules.iam.application import account_links
+    from edusync.adapters.postgres_account_links import account_links, email_available
+    from edusync.modules.iam.domain.account_links import INVITATION
     from edusync.shared.infrastructure.security import hash_password, new_temporary_password
     invite = body.delivery == 'INVITATION'
-    if invite and not account_links.email_available(services.settings):
+    if invite and not email_available(services.settings):
         raise HTTPException(409, 'L’envoi d’e-mails n’est pas disponible : utilisez un mot de passe provisoire.')
     temporary = None
     with services.platform_db.platform_transaction() as c:
@@ -464,11 +435,9 @@ def platform_reset_admin_access(school_id: UUID, membership_id: UUID, body: Acce
             raise HTTPException(409, 'Ce compte donne accès à d’autres espaces : son mot de passe ne peut pas être réinitialisé depuis cette école.')
         if invite:
             PostgresPlatformConsoleDesk(c).update_users({'p': hash_password(new_temporary_password() + new_temporary_password()), 'u': target['id']})
-            account_links.revoke_open(c, target['id'], account_links.INVITATION, 'ACCESS_RESET')
-            raw = account_links.issue(c, services.settings, user_id=target['id'], purpose=account_links.INVITATION, school_id=school_id,
-                                      membership_id=membership_id, created_by=actor.user_id)
-            account_links.send_link_email(c, services.settings, user_id=target['id'], email=target['email'], full_name=target['full_name'],
-                                          purpose=account_links.INVITATION, raw=raw, school_id=school_id, created_by=actor.user_id)
+            account_links(c, services.settings).revoke_open(target['id'], INVITATION, 'ACCESS_RESET')
+            account_links(c, services.settings).send(INVITATION, user_id=target['id'], email=target['email'], full_name=target['full_name'], school_id=school_id,
+                membership_id=membership_id, created_by=actor.user_id)
         else:
             temporary = new_temporary_password()
             PostgresPlatformConsoleDesk(c).update_users_2({'p': hash_password(temporary), 'u': target['id']})
@@ -500,37 +469,25 @@ def platform_identities(q: str|None=None, scope: str|None=None, status: str|None
                         actor: ActorContext = Depends(require_platform_actor), services: AppServices = Depends(get_services)):
     """Annuaire « Utilisateurs & accès » (read only): platform and school identities, keyset-paginated, searched server side."""
     actor.require('platform.schools.read')
-    from edusync.modules.platform.application.identities_directory import SCOPES, STATUSES, list_identities
-    if (scope and scope not in SCOPES) or (status and status not in STATUSES) or (role and not re.fullmatch(r"[A-Z0-9_]{2,64}", role)):
-        raise HTTPException(422, 'Filtre inconnu')
-    if q and len(q) > 80:
-        raise HTTPException(422, 'Recherche trop longue')
-    with services.platform_db.platform_transaction() as c:
-        try:
-            return list_identities(c, q=q, scope=scope, status=status, school_id=school_id, role=role, active_only=active_only,
-                                   cursor=cursor, limit=max(1, min(limit, 100)))
-        except ValueError as exc:
-            raise HTTPException(422, str(exc)) from exc
+    search = AccountSearch(q, scope, status, school_id, role, active_only)
+    with services.platform_db.platform_transaction() as c, _refused():
+        return account_queries(c).page(search, cursor, limit)
 
 
 @router.get('/identities/filters')
 def platform_identity_filters(actor: ActorContext = Depends(require_platform_actor), services: AppServices = Depends(get_services)):
     actor.require('platform.schools.read')
-    from edusync.modules.platform.application.identities_directory import filter_roles
     with services.platform_db.platform_transaction() as c:
-        return {'roles': filter_roles(c)}
+        return {'roles': account_queries(c).roles()}
 
 
 @router.get('/identities/{user_id}')
 def platform_identity_detail(user_id: UUID, actor: ActorContext = Depends(require_platform_actor), services: AppServices = Depends(get_services)):
     """Read-only detail. Security signals (second factor, open sessions) only for those who already see them in Équipe plateforme."""
     actor.require('platform.schools.read')
-    from edusync.modules.platform.application.identities_directory import identity_detail
+    can_security = TEAM_CAP in actor.permissions
     with services.platform_db.platform_transaction() as c:
-        d = identity_detail(c, user_id, can_security='platform.collaborators.manage' in actor.permissions)
-    if d is None:
-        raise HTTPException(404, 'Compte introuvable')
-    return {**d, 'can_manage_collaborators': 'platform.collaborators.manage' in actor.permissions}
+        return {**account_queries(c).one(user_id, can_security=can_security), 'can_manage_collaborators': can_security}
 
 
 @router.get('/audit')
@@ -606,12 +563,10 @@ def platform_school_detail(school_id:UUID, actor:ActorContext=Depends(require_pl
     """School sheet: identity, promoter / main contact, administrators (technical access), configuration, counters,
     operational health, governance history (audit capability only)."""
     actor.require('platform.schools.read')
-    from edusync.modules.iam.application import account_links
-    from edusync.modules.platform.application.schools_directory import school_sheet
+    from edusync.adapters.postgres_account_links import email_available
     with services.platform_db.platform_transaction() as c:
-        sheet = school_sheet(c, school_id, can_audit='platform.audit.read' in actor.permissions)
-    if sheet is None: raise HTTPException(404, 'École introuvable')
-    return {**sheet, 'email_invitations_available': account_links.email_available(services.settings)}
+        sheet = school_queries(c).sheet(school_id, can_audit='platform.audit.read' in actor.permissions)
+    return {**sheet, 'email_invitations_available': email_available(services.settings)}
 
 @router.get('/rbac/roles')
 def platform_rbac_roles(actor:ActorContext=Depends(require_platform_actor), services:AppServices=Depends(get_services)):

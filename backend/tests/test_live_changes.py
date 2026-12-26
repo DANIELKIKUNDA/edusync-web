@@ -83,5 +83,5 @@ def test_alert_bells_ring_right_after_a_successful_request_only(monkeypatch):
 
 
 def test_automatic_alerts_register_their_bells():
-    src = (ROOT / "backend/src/edusync/modules/alerts/application/school_alerts.py").read_text(encoding="utf-8")
-    assert "note_inbox_changed(p[\"user_id\"], school_id)" in src
+    src = (ROOT / "backend/src/edusync/adapters/postgres_school_alerts.py").read_text(encoding="utf-8")
+    assert "note_inbox_changed(u, school_id)" in src

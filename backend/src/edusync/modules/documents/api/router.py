@@ -4,7 +4,9 @@ from io import BytesIO
 from hashlib import sha256
 from fastapi import APIRouter,Depends,HTTPException,Query,Request
 from fastapi.responses import Response,StreamingResponse
-from edusync.modules.documents.application import object_store
+from edusync.adapters.document_archive import validate_logo
+from edusync.modules.documents.application.links import sign_link, verify_link
+from edusync.modules.documents.domain.files import FORMATS, logo_key, safe_file_name, school_wide_capabilities
 from edusync.shared.infrastructure.object_storage import ObjectStorageError
 from edusync.bootstrap.dependencies import require_school_actor,get_services
 from edusync.bootstrap.services import AppServices
@@ -79,11 +81,11 @@ async def upload_logo(request: Request, actor: ActorContext = Depends(require_sc
     _need(actor, "settings.documents.manage")
     data = await request.body()
     try:
-        content_type, ext = object_store.validate_logo(data)
+        content_type, ext = validate_logo(data)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
     digest = sha256(data).hexdigest()
-    key = object_store.logo_key(actor.school_id, digest, ext)
+    key = logo_key(actor.school_id, digest, ext)
     storage = _storage(services)
     try:
         storage.put(key, data, content_type=content_type, metadata={"school-id": str(actor.school_id), "purpose": "school-logo"})
@@ -136,7 +138,7 @@ def document_history(offset: int = Query(0, ge=0, le=100_000), limit: int = Quer
         if scope == "mine":
             rows = shelf.history_mine(actor.school_id, actor.user_id, limit=limit + 1, offset=offset)
         else:
-            rows = shelf.history_school(actor.school_id, actor.user_id, object_store.school_wide_capabilities(actor), limit=limit + 1, offset=offset)
+            rows = shelf.history_school(actor.school_id, actor.user_id, school_wide_capabilities(actor), limit=limit + 1, offset=offset)
     items = [dict(r) for r in rows[:limit]]
     return {"items": items, "offset": offset, "limit": limit, "has_more": len(rows) > limit, "storage_available": services.object_storage is not None}
 
@@ -147,10 +149,10 @@ def document_link(generation_id: UUID, actor: ActorContext = Depends(require_sch
     if not any(t == "SCHOOL" for t, _ in actor.scopes_for("documents.open")):
         raise HTTPException(403, "Document sans provenance de section vérifiable")
     with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as conn:
-        found = PostgresDocumentShelf(conn).can_open(actor.school_id, generation_id, actor.user_id, object_store.school_wide_capabilities(actor))
+        found = PostgresDocumentShelf(conn).can_open(actor.school_id, generation_id, actor.user_id, school_wide_capabilities(actor))
     if not found:
         raise HTTPException(404, "Document introuvable")
-    token, exp = object_store.sign_link(services.settings, document_id=str(generation_id), school_id=str(actor.school_id), user_id=str(actor.user_id))
+    token, exp = sign_link(services.settings, document_id=str(generation_id), school_id=str(actor.school_id), user_id=str(actor.user_id))
     return {"url": f"/api/v1/documents/open?token={token}", "expires_at": exp}
 
 
@@ -158,7 +160,7 @@ def document_link(generation_id: UUID, actor: ActorContext = Depends(require_sch
 def open_signed_document(token: str = Query(..., min_length=20, max_length=600), services: AppServices = Depends(get_services)):
     """Short-lived signed link (new tab / print). Re-checks membership and tenant ownership before streaming."""
     try:
-        claim = object_store.verify_link(services.settings, token)
+        claim = verify_link(services.settings, token)
     except PermissionError as exc:
         raise HTTPException(403, str(exc)) from exc
     with services.tenant_db.tenant_transaction(school_id=UUID(claim["school_id"]), user_id=UUID(claim["user_id"])) as conn:
@@ -175,7 +177,7 @@ def open_signed_document(token: str = Query(..., min_length=20, max_length=600),
         membership = shelf.active_membership(claim["school_id"], claim["user_id"])
         if not membership:
             raise HTTPException(403, "Lien invalide")
-        from edusync.modules.visibility.application.access import narrow as _visibility_narrow
+        from edusync.adapters.postgres_visibility import narrow as _visibility_narrow
         permissions, grants = _visibility_narrow(conn, UUID(claim["school_id"]), UUID(claim["user_id"]),
             PostgresMembershipRepository(conn).permissions(membership),
             PostgresAuthorizationRepository(conn).effective_capability_grants(UUID(claim["user_id"]), UUID(claim["school_id"])))
@@ -185,7 +187,7 @@ def open_signed_document(token: str = Query(..., min_length=20, max_length=600),
             raise HTTPException(403, "Droit de consultation révoqué")
         if not any(t == "SCHOOL" for t, _ in current_actor.scopes_for("documents.open")):
             raise HTTPException(403, "Document sans provenance de section vérifiable")
-        if str(doc["generated_by"]) != claim["user_id"] and doc["required_capability"] not in object_store.school_wide_capabilities(current_actor):
+        if str(doc["generated_by"]) != claim["user_id"] and doc["required_capability"] not in school_wide_capabilities(current_actor):
             raise HTTPException(403, "Droit de consultation révoqué")
     if not str(doc["object_key"]).startswith(f"schools/{claim['school_id']}/"):
         raise HTTPException(403, "Lien invalide")
@@ -193,6 +195,6 @@ def open_signed_document(token: str = Query(..., min_length=20, max_length=600),
         data = _storage(services).get(doc["object_key"])
     except ObjectStorageError as exc:
         raise HTTPException(503, _UNAVAILABLE) from exc
-    name = object_store.safe_file_name(doc["file_name"] or "document")
-    return Response(content=data, media_type=doc["content_type"] or object_store.FORMATS.get(doc["format"], "application/octet-stream"),
+    name = safe_file_name(doc["file_name"] or "document")
+    return Response(content=data, media_type=doc["content_type"] or FORMATS.get(doc["format"], "application/octet-stream"),
                     headers={"Content-Disposition": f'inline; filename="{name}"', "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"})

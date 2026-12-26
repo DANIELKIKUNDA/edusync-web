@@ -27,7 +27,8 @@ from sqlalchemy import create_engine, text  # noqa: E402
 
 from edusync.bootstrap.app import create_app  # noqa: E402
 from edusync.bootstrap.dependencies import require_school_actor  # noqa: E402
-from edusync.modules.school_modules.application.service import grant_v1_modules  # noqa: E402
+from edusync.adapters.postgres_school_modules import PostgresSchoolModules  # noqa: E402
+from edusync.modules.school_modules.application.service import GiveModules  # noqa: E402
 from edusync.shared.application.context import ActorContext  # noqa: E402
 from edusync.shared.infrastructure.security import hash_password  # noqa: E402
 
@@ -58,7 +59,7 @@ def main(out_path: Path) -> None:
         sql(c, """INSERT INTO schools(id,code,name,address,city,province,phone,email)
                   VALUES(:i,:c,:n,:a,:ci,:p,:ph,:e)""", i=sid, c=code, n=NAME, a=IDENTITY["address"], ci=IDENTITY["city"],
             p=IDENTITY["province"], ph=IDENTITY["phone"], e=IDENTITY["email"])
-        grant_v1_modules(c, sid)
+        GiveModules(PostgresSchoolModules(c)).v1(sid)
         sql(c, """INSERT INTO academic_years(id,school_id,code,label,start_date,end_date,status)
                   VALUES(:i,:s,'2026-2027','2026-2027','2026-09-01','2027-07-01','ACTIVE')""", i=yid, s=sid)
         fees = {}

@@ -92,7 +92,7 @@ def test_points_sheet_uses_the_free_calibri_twin_with_its_licence():
     import io
     from pathlib import Path
     from pypdf import PdfReader
-    from edusync.modules.pedagogy.application.points_sheet import FONTS, points_sheet_pdf
+    from edusync.adapters.documents.points_sheet import FONTS, points_sheet_pdf
     assert (FONTS / "OFL.txt").read_text(encoding="utf-8").startswith("Copyright 2013 The Carlito Project Authors")
     pdf = points_sheet_pdf(school_name="École", class_label="1re A", course_label="Français", year_label="2026-2027", teacher="", titular="",
                            section_word="SECONDAIRE", structure="SEMESTRIEL", line=rs.Line("FR", "Français", MX), pupils=[], with_marks=False)
@@ -106,7 +106,7 @@ def test_points_sheet_business_rules_blank_stays_blank_no_total_red_failures():
     the missing mark first; failures written in red."""
     import io
     from pypdf import PdfReader
-    from edusync.modules.pedagogy.application.points_sheet import points_sheet_pdf
+    from edusync.adapters.documents.points_sheet import points_sheet_pdf
     sem = {"P1": 20, "P2": 20, "EX1": 40, "P3": 20, "P4": 20, "EX2": 40, "P5": 0, "P6": 0, "EX3": 0}
     pupils = [{"name": "ZOLA", "marks": {"P1": 7, "EX1": 33, "P3": 11, "P4": 12, "EX2": 31}, "absent": {"P2": True}}]
     pdf = points_sheet_pdf(school_name="École", class_label="1re A", course_label="Français", year_label="2026-2027", teacher="", titular="",

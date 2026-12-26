@@ -4,7 +4,7 @@ from uuid import uuid4
 import pytest
 from fastapi import HTTPException
 
-from edusync.modules.documents.application.object_store import school_wide_capabilities
+from edusync.modules.documents.domain.files import school_wide_capabilities
 from edusync.modules.schooling.api.router import _require_schoolwide_parity
 from edusync.shared.application.context import ActorContext
 

@@ -1,12 +1,12 @@
 from pathlib import Path
-from _adapter_calls import with_called_methods
 ROOT=Path(__file__).resolve().parents[2]
 def test_staff_import_migration_rls_and_capabilities():
  s=(ROOT/'backend/migrations/0034_staff_import_staging.sql').read_text()
  for x in ['staff_import_batches','staff_import_rows','FORCE ROW LEVEL SECURITY','migration.staff.analyze','migration.staff.execute','personnel.create'] : assert x in s
 def test_staff_import_backend_contract():
  s=(ROOT/'backend/src/edusync/modules/migration_import/api/router.py').read_text()
- for x in ["/staff/template.xlsx","/staff/analyze","/staff/batches/{batch_id}/execute","FOR UPDATE","Idempotency-Key obligatoire","STAFF_IMPORT_ANALYZED","STAFF_IMPORT_EXECUTED","Maximum 5 000 agents"]: assert x in with_called_methods(s)
+ desk=(ROOT/'backend/src/edusync/adapters/postgres_migration_import.py').read_text(encoding='utf-8')
+ for x in ["/staff/template.xlsx","/staff/analyze","/staff/batches/{batch_id}/execute","FOR UPDATE","Idempotency-Key obligatoire","STAFF_IMPORT_ANALYZED","Maximum 5 000 agents"]: assert x in s+desk
  assert "employee_no" in s and "POSSIBLE_DUPLICATE" in s and "EMPLOYEE_NO_EXISTS" in s
 def test_staff_import_frontend_contract():
  # 2026-10-25: the staff import uses the shared guided stepper (schooling_import.tsx, StaffImportPro).

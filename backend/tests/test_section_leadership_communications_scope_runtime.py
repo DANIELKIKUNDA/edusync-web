@@ -7,7 +7,7 @@ from uuid import uuid4
 
 import pytest
 
-from edusync.modules.communications.application.messaging import resolve_audience
+from edusync.adapters.postgres_messaging import resolve_audience
 from edusync.shared.application.context import ActorContext
 
 

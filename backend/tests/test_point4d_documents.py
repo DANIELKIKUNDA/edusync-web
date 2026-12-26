@@ -2,7 +2,7 @@ from io import BytesIO
 from pathlib import Path
 from zipfile import ZipFile
 from pypdf import PdfReader
-from edusync.modules.effectifs.application.documents import headcounts_pdf,headcounts_xlsx,deposits_xlsx
+from edusync.adapters.documents.headcounts import headcounts_pdf,headcounts_xlsx,deposits_xlsx
 from edusync.modules.effectifs.domain.models import FGT,HeadcountRow
 
 ROWS=[

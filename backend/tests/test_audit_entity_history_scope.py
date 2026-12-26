@@ -27,9 +27,9 @@ class _Conn:
         sql, params = str(stmt), params or {}
         self.calls.append((sql, params))
         if "FROM audit_events" in sql:
-            return SimpleNamespace(all=lambda: [], first=lambda: None)
+            return SimpleNamespace(mappings=lambda: [])
         hit = params.get("eid") == str(SECONDARY_PUPIL) and "SECONDAIRE" in params.get("secs", [])
-        return SimpleNamespace(first=lambda: (1,) if hit else None, all=lambda: [])
+        return SimpleNamespace(mappings=lambda: [{"found": 1}] if hit else [])
 
 
 def _client(perms: dict[str, list[tuple[str, str | None]]]):

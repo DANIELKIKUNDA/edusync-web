@@ -1,6 +1,6 @@
 from io import BytesIO
 from openpyxl import load_workbook
-from edusync.modules.schooling.application.documents import student_directory_pdf,student_directory_xlsx,family_directory_pdf,family_directory_xlsx,student_profile_pdf
+from edusync.adapters.documents.schooling import student_directory_pdf,student_directory_xlsx,family_directory_pdf,family_directory_xlsx,student_profile_pdf
 
 STUDENTS=[dict(matricule='ELV-00001',last_name='KIKUNDA',middle_name='NGWEJ',first_name='Daniel',class_label='3e HP',section_label='Secondaire',academic_year_label='2026-2027',gender='M',birth_date='2010-04-12',birth_place='Lubumbashi',family_name='Foyer de Floris',primary_responsible='Floris K.',family_phone='+243990000000',status='ACTIVE')]
 FAMILIES=[dict(code='FAM-00001',display_name='Foyer de Floris',phone='+243990000000',child_count=2,contact_status='COMPLETE',guardians=[dict(full_name='Floris K.',phone='+243990000000',is_primary=True)])]

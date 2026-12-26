@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import re
 from collections import defaultdict
+from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 from typing import Any, Iterable
@@ -137,3 +138,29 @@ def build_direction_report(charges: list[dict[str, Any]], exemptions: list[dict[
                          "without_contact": sum(1 for st in unpaid if not st["contact_phone"])},
             "unpaid": unpaid, "exempted": exempted,
             "exempted_counts": {r: sum(1 for g in exempted if g["reason"] == r) for r in REASON_LABEL}}
+
+
+@dataclass(frozen=True)
+class SectionsCompared:
+    owes_most: dict[str, Any]
+    share: Decimal                  # what it owes, in % of what the school is owed
+    best: dict[str, Any]
+    worst: dict[str, Any]
+
+
+def compare_sections(sections: list[dict[str, Any]], total: dict[str, Any]) -> SectionsCompared | None:
+    """None when fewer than two sections owe something for the period: there is nothing to compare."""
+    concerned = [s for s in sections if s["expected"] > 0]
+    if len(concerned) < 2:
+        return None
+    top = max(concerned, key=lambda s: s["remaining"])
+    return SectionsCompared(top, top["remaining"] * 100 / total["remaining"] if total["remaining"] else Decimal(0),
+                            max(concerned, key=lambda s: s["rate"]), min(concerned, key=lambda s: s["rate"]))
+
+
+def in_order_rate(total: dict[str, Any]) -> Decimal:
+    return Decimal(total["in_order"] * 100) / total["concerned"]
+
+
+def left_to_pay(students: Iterable[dict[str, Any]]) -> Decimal:
+    return sum((s["remaining"] for s in students), Decimal(0))

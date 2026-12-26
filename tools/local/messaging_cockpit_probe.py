@@ -100,7 +100,8 @@ check(not any(x in low for x in ("password\":\"", "\"private_key\"", "client_sec
 check(st["queue"]["worker_state"] in ("OK", "LATE", "DOWN") and "oldest_due" in st["queue"], f"file : worker {st['queue']['worker_state']}, attente, relances, quarantaine")
 
 # ---------------------------------------------------------------- a real failure (simulated provider refuses « bounce… »)
-from edusync.modules.communications.application.messaging import Recipient, request_message  # noqa: E402
+from edusync.adapters.postgres_messaging import request_message  # noqa: E402
+from edusync.modules.communications.domain.outbound import Recipient  # noqa: E402
 bounce = f"bounce-{TAG}@example.test"
 with owner.begin() as c:
     msg = request_message(c, school_id=None, kind="PLATFORM", channels=["EMAIL"], body="Sonde cockpit", subject="Sonde cockpit",

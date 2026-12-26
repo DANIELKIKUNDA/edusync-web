@@ -25,11 +25,14 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy.exc import DBAPIError
 
+from edusync.adapters.postgres_access_policies import PostgresRolePolicyBook, role_policies
 from edusync.adapters.postgres_access_admin import PostgresAccessAdminDesk
 from edusync.modules.access.domain.daily_tasks import daily_tasks
 from edusync.modules.access.domain.titles import role_title
-from edusync.modules.access.application import policies, projection
-from edusync.modules.iam.application import account_links
+from edusync.modules.access.application import projection
+from edusync.modules.access.domain.role_policies import SEVERITY, DutiesConflict
+from edusync.adapters.postgres_account_links import account_links, email_available
+from edusync.modules.iam.domain.account_links import INVITATION
 from edusync.adapters.postgres_idempotency import PostgresIdempotencyRepository
 from edusync.adapters.postgres_repositories import PostgresAuditRepository
 from edusync.bootstrap.dependencies import get_services, require_school_actor
@@ -38,9 +41,9 @@ from edusync.modules.audit.domain.audit import AuditRecord
 from edusync.shared.application.context import ActorContext
 from edusync.shared.application.idempotency import IdempotentExecutor
 from edusync.shared.domain.concurrency import IdempotencyConflict, IdempotencyInProgress
-from edusync.modules.visibility.application.access import standing_classes
+from edusync.adapters.postgres_visibility import personal_access
 from edusync.modules.school_modules.api.guard import school_module_codes
-from edusync.modules.school_modules.application.service import finance_active
+from edusync.adapters.postgres_school_modules import PostgresSchoolModules
 
 router = APIRouter(tags=["Accès & rôles de l'école"])
 MANAGER_CAPABILITY = "access.roles.manage"
@@ -114,7 +117,7 @@ def _hidden_caps(conn, caps) -> set[str]:
 
 
 def _assert_managers_remain(conn, school_id: UUID) -> None:
-    policies.assert_managers_remain(conn, school_id)
+    role_policies(conn, school_id).assert_managers_remain()
 
 
 # Standard leadership roles bound to sections (POINT3B scope policy): Préfet = Secondaire (database trigger 0009),
@@ -173,9 +176,9 @@ def roles(actor: ActorContext = Depends(require_school_actor), services: AppServ
         for r in rows:
             item = {**_json(dict(r)), "editable": r["kind"] == "SCHOOL_CUSTOM", "adjustable": r["kind"] == "SCHOOL_STANDARD"}
             # what the role allows HERE (standard role + this school's policy), visible capabilities only
-            caps = policies.role_effective(conn, actor.school_id, r["id"]) if r["kind"] == "SCHOOL_STANDARD" else set(r["capabilities"])
+            caps = role_policies(conn, actor.school_id).role_effective(r["id"]) if r["kind"] == "SCHOOL_STANDARD" else set(r["capabilities"])
             item["capabilities"] = sorted(active(caps))
-            item["adjustments"] = len(policies.active_policies(conn, actor.school_id, r["id"])) if r["kind"] == "SCHOOL_STANDARD" else 0
+            item["adjustments"] = len(role_policies(conn, actor.school_id).active_policies(r["id"])) if r["kind"] == "SCHOOL_STANDARD" else 0
             items.append(item)
     return {"items": items}
 
@@ -256,7 +259,7 @@ def create_role(b: RoleInput, idempotency_key: str | None = Header(None, alias="
         hidden: set[str] = set()
         if b.clone_from_role_id:
             base = _role(conn, b.clone_from_role_id)
-            base_caps = set(_role_caps(conn, base["id"])) if base["kind"] != "SCHOOL_STANDARD" else policies.role_effective(conn, actor.school_id, base["id"])
+            base_caps = set(_role_caps(conn, base["id"])) if base["kind"] != "SCHOOL_STANDARD" else role_policies(conn, actor.school_id).role_effective(base["id"])
             hidden = _hidden_caps(conn, base_caps)
             caps = sorted(set(caps) | (base_caps - hidden))
         caps = sorted(set(_validated_caps(conn, caps)) | hidden)
@@ -347,7 +350,7 @@ class AssignInput(BaseModel):
 def _role_caps_here(conn, actor: ActorContext, role: dict) -> set[str]:
     """What a role carries in this school: a standard role with the school's policy, a school role as defined."""
     if role["kind"] == "SCHOOL_STANDARD":
-        return policies.role_effective(conn, actor.school_id, role["id"])
+        return role_policies(conn, actor.school_id).role_effective(role["id"])
     return set(_role_caps(conn, role["id"]))
 
 
@@ -394,11 +397,11 @@ def _assign_core(conn, actor: ActorContext, membership_id: UUID, b: AssignInput,
     dup = PostgresAccessAdminDesk(conn).has_active_assignment({"m": str(membership_id), "r": str(b.role_id)})
     if dup:
         raise HTTPException(409, "Ce rôle est déjà attribué à ce membre : retirez-le pour changer son périmètre")
-    verdict = policies.evaluate(conn, school_id=actor.school_id, actor=actor, added=role_caps, affected_members=[str(membership_id)],
+    verdict = role_policies(conn, actor.school_id).evaluate(added=role_caps, affected_members=[str(membership_id)],
                                 self_hit="Vous êtes la personne concernée" if str(membership_id) == str(actor.membership_id) else None,
                                 kind="ROLE_ASSIGNMENT", approving=approving)
     if verdict["effect"] == "BLOCK" or (verdict["effect"] == "WARN" and not (b.acknowledge_warnings or approving)):
-        raise policies.sod_error(verdict)
+        raise _stopped(verdict)
     if verdict["effect"] == "REQUIRE_APPROVAL" and not approving:
         return 202, _create_request(conn, actor, "ROLE_ASSIGNMENT", {"membership_id": str(membership_id), **b.model_dump(mode="json")},
                                     verdict, b.reason, summary=f"Attribuer « {role['label']} »")
@@ -477,7 +480,7 @@ class MemberUpdate(BaseModel):
 
 def _member_caps(conn, school_id: UUID, membership_id) -> set[str]:
     """School capabilities currently held by a member (active roles with the school's policies, any scope)."""
-    return policies.member_effective(conn, school_id, membership_id)
+    return role_policies(conn, school_id).member_effective(membership_id)
 
 
 GOVERNANCE_PREFIX = "access."
@@ -556,7 +559,7 @@ def create_member(b: MemberCreate, idempotency_key: str | None = Header(None, al
     payload = {"email": email, "full_name": b.full_name.strip(), "role_id": str(b.role_id) if b.role_id else None, "reason": b.reason,
                "delivery": b.delivery, "scopes": [s.model_dump() for s in b.scopes] if b.scopes else None}
     invite = b.delivery == "INVITATION"
-    if invite and not account_links.email_available(services.settings):
+    if invite and not email_available(services.settings):
         raise HTTPException(409, "L’envoi d’e-mails n’est pas disponible sur la plateforme : utilisez un mot de passe provisoire")
 
     issued: dict = {}  # the temporary password lives only in this request, never in the idempotency registry
@@ -599,10 +602,8 @@ def create_member(b: MemberCreate, idempotency_key: str | None = Header(None, al
         out = {"membership_id": str(mid), "email": email, "full_name": b.full_name.strip() if created else user["full_name"],
                "created": created, "attached_existing_account": not created, "role_label": role_label}
         if created and invite:
-            raw = account_links.issue(conn, services.settings, user_id=uid, purpose=account_links.INVITATION, school_id=actor.school_id,
-                                      membership_id=mid, created_by=actor.user_id)
-            account_links.send_link_email(conn, services.settings, user_id=uid, email=email, full_name=b.full_name.strip(),
-                                          purpose=account_links.INVITATION, raw=raw, school_id=actor.school_id, created_by=actor.user_id)
+            account_links(conn, services.settings).send(INVITATION, user_id=uid, email=email, full_name=b.full_name.strip(), school_id=actor.school_id,
+                membership_id=mid, created_by=actor.user_id)
             out["invitation_sent"] = True
         _audit(conn, actor, "ACCESS_MEMBER_CREATED" if created else "ACCESS_MEMBER_ATTACHED", "school_membership", mid, out, reason=b.reason)
         issued["temporary_password"] = temporary
@@ -711,7 +712,7 @@ def change_member_email(membership_id: UUID, b: EmailChangeInput, idempotency_ke
     go). Reason required and audited; the old AND the new address are told; every session ends (sign in again with the
     new address). Refused for an account shared with another school or Atelier Pro, and for an address already used."""
     import re
-    from edusync.modules.iam.application import account_links
+    from edusync.adapters.postgres_account_links import account_links
     _need(actor, "access.users.update")
     if not (idempotency_key or "").strip():
         raise HTTPException(400, "Idempotency-Key obligatoire")
@@ -730,10 +731,10 @@ def change_member_email(membership_id: UUID, b: EmailChangeInput, idempotency_ke
         notice = (f"L’adresse de connexion EduSync de {old['full_name']} a été modifiée par l’administration de l’école "
                   f"({old['email']} → {email}). Motif : {b.reason.strip()}. Si vous n’êtes pas à l’origine de cette demande, "
                   "contactez immédiatement votre école.")
-        account_links.security_alert(conn, services.settings, user_id=m["user_id"], text_=notice, subject="Adresse de connexion modifiée")
+        account_links(conn, services.settings).security_alert(m["user_id"], notice, subject="Adresse de connexion modifiée")
         PostgresAccessAdminDesk(conn).change_email({"e": email, "u": str(m["user_id"])})
         revoked = PostgresAccessAdminDesk(conn).revoke_sessions_after_email({"u": str(m["user_id"])})
-        account_links.security_alert(conn, services.settings, user_id=m["user_id"], text_=notice, subject="Adresse de connexion modifiée")
+        account_links(conn, services.settings).security_alert(m["user_id"], notice, subject="Adresse de connexion modifiée")
         out = {"membership_id": str(membership_id), "email": email, "sessions_revoked": revoked}
         _audit(conn, actor, "ACCESS_MEMBER_EMAIL_CHANGED", "school_membership", membership_id, out, reason=b.reason.strip(),
                old={"email": str(old["email"])})
@@ -755,12 +756,17 @@ def _create_request(conn, actor: ActorContext, kind: str, payload: dict, verdict
     return out
 
 
+def _stopped(verdict) -> HTTPException:
+    why = DutiesConflict(verdict)
+    return HTTPException(409, {"code": why.code, "message": why.message, "rules": why.rules})
+
+
 def _holds_role(conn, actor: ActorContext, role_id) -> bool:
     return bool(PostgresAccessAdminDesk(conn).holds_role_now({"r": str(role_id), "m": str(actor.membership_id)}))
 
 
 def _active_only(conn):
-    cat = policies.catalog(conn)
+    cat = PostgresRolePolicyBook(conn).catalog()
     return lambda caps: {c for c in caps if cat.get(c, {}).get("lifecycle") == "ACTIVE"}
 
 
@@ -778,12 +784,12 @@ def role_policy(role_id: UUID, actor: ActorContext = Depends(require_school_acto
         role = _role(conn, role_id)
         active = _active_only(conn)
         standard = role["kind"] == "SCHOOL_STANDARD"
-        base = policies.baseline(conn, role_id)
-        effective = policies.role_effective(conn, actor.school_id, role_id) if standard else base
-        pol = policies.active_policies(conn, actor.school_id, role_id) if standard else []
-        lock = policies.locked(conn, role_id)
+        base = PostgresRolePolicyBook(conn).baseline(role_id)
+        effective = role_policies(conn, actor.school_id).role_effective(role_id) if standard else base
+        pol = role_policies(conn, actor.school_id).active_policies(role_id) if standard else []
+        lock = PostgresRolePolicyBook(conn).locked(role_id)
         pending = PostgresAccessAdminDesk(conn).pending_requests_for_role({"s": str(actor.school_id), "r": str(role_id)})
-        holders = len(policies.holders(conn, actor.school_id, role_id))
+        holders = len(role_policies(conn, actor.school_id).holders(role_id))
         mine = _holds_role(conn, actor, role_id)
     cards = _user_cards(services, {str(p["created_by_user_id"]) for p in pol if p["created_by_user_id"]})
     return {"role": _json(role), "adjustable": standard, "holders": holders, "held_by_me": mine,
@@ -811,21 +817,21 @@ def _apply_policy(conn, actor: ActorContext, role_id: UUID, desired: set[str], r
     if role["status"] != "ACTIVE":
         raise HTTPException(409, "Rôle archivé")
     PostgresAccessAdminDesk(conn).lock_role({"id": str(role_id)})
-    plan = policies.plan_role_policy(conn, school_id=actor.school_id, role=role, desired=desired)
+    plan = role_policies(conn, actor.school_id).plan(role, desired)
     if not plan["create"] and not plan["withdraw"]:
         return 200, {"role_id": str(role_id), "status": "UNCHANGED", "added": [], "removed": []}
     _assert_can_delegate(actor, plan["added"])
-    verdict = policies.evaluate(conn, school_id=actor.school_id, actor=actor, added=set(plan["added"]),
-                                affected_members=policies.holders(conn, actor.school_id, role_id),
+    verdict = role_policies(conn, actor.school_id).evaluate(added=set(plan["added"]),
+                                affected_members=role_policies(conn, actor.school_id).holders(role_id),
                                 self_hit="Vous détenez ce rôle" if _holds_role(conn, actor, role_id) else None,
                                 kind="ROLE_POLICY", approving=approving)
     if verdict["effect"] == "BLOCK" or (verdict["effect"] == "WARN" and not (acknowledge or approving)):
-        raise policies.sod_error(verdict)
+        raise _stopped(verdict)
     if verdict["effect"] == "REQUIRE_APPROVAL" and not approving:
         return 202, _create_request(conn, actor, "ROLE_POLICY", {"role_id": str(role_id), "capabilities": sorted(desired)}, verdict, reason,
                                     summary=f"Ajuster « {role['label']} » : +{len(plan['added'])} / −{len(plan['removed'])}")
-    policies.apply_role_policy(conn, school_id=actor.school_id, role_id=role_id, plan=plan, reason=reason, user_id=actor.user_id, request_id=request_id)
-    policies.assert_managers_remain(conn, actor.school_id)
+    role_policies(conn, actor.school_id).apply(role_id, plan, reason=reason, user_id=actor.user_id, request_id=request_id)
+    role_policies(conn, actor.school_id).assert_managers_remain()
     out = {"role_id": str(role_id), "role_label": role["label"], "status": "APPLIED", "added": plan["added"], "removed": plan["removed"],
            "grants": plan["grants"], "revokes": plan["revokes"], "acknowledged_rules": [h["rule"] for h in verdict["rules"]],
            "request_id": str(request_id) if request_id else None}
@@ -881,7 +887,7 @@ def approve_request(request_id: UUID, b: DecisionInput, idempotency_key: str | N
     def action(conn):
         r = _request_for_update(conn, actor, request_id)
         if str(r["requested_by_user_id"]) == str(actor.user_id):
-            raise policies.sod_error(SELF_APPROVAL)
+            raise _stopped(SELF_APPROVAL)
         payload = r["payload"]
         if r["kind"] == "ROLE_POLICY":
             _, result = _apply_policy(conn, actor, UUID(payload["role_id"]), set(payload["capabilities"]), r["reason"],
@@ -920,8 +926,8 @@ def reject_request(request_id: UUID, b: DecisionInput, idempotency_key: str | No
 def sod_rules(actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services)):
     _need(actor, "access.roles.read")
     with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as conn:
-        items = policies.rules(conn, actor.school_id)
-    return {"items": [_json(r) for r in items], "effects": policies.SEVERITY}
+        items = role_policies(conn, actor.school_id).rules()
+    return {"items": [_json(r) for r in items], "effects": SEVERITY}
 
 
 class SodInput(BaseModel):
@@ -936,7 +942,7 @@ def update_sod(code: str, b: SodInput, idempotency_key: str | None = Header(None
     _need(actor, MANAGER_CAPABILITY)
 
     def action(conn):
-        rule = next((r for r in policies.rules(conn, actor.school_id) if r["code"] == code), None)
+        rule = next((r for r in role_policies(conn, actor.school_id).rules() if r["code"] == code), None)
         if rule is None:
             raise HTTPException(404, "Règle introuvable")
         if not rule["school_overridable"]:
@@ -969,20 +975,20 @@ def _conversion(conn, actor: ActorContext, custom_id: UUID, standard_id: UUID | 
     custom_caps = active(_role_caps(conn, custom_id))
     standards = [dict(r) for r in PostgresAccessAdminDesk(conn).standard_roles()]
     def score(r):
-        base = active(policies.baseline(conn, r["id"]))
+        base = active(PostgresRolePolicyBook(conn).baseline(r["id"]))
         return len(custom_caps & base) / max(1, len(custom_caps | base))
     candidates = sorted(({"id": str(r["id"]), "label": r["label"], "similarity": round(score(r), 3)} for r in standards), key=lambda x: -x["similarity"])
     wanted = str(standard_id) if standard_id else candidates[0]["id"]
     target = next((r for r in standards if str(r["id"]) == wanted), None)
     if target is None:
         raise HTTPException(404, "Rôle standard introuvable")
-    plan = policies.plan_role_policy(conn, school_id=actor.school_id, role=target, desired=custom_caps)
-    new_target = active((policies.baseline(conn, target["id"]) - set(plan["revokes"])) | set(plan["grants"]))
-    members = sorted(set(policies.holders(conn, actor.school_id, custom_id)) | set(policies.holders(conn, actor.school_id, target["id"])))
+    plan = role_policies(conn, actor.school_id).plan(target, custom_caps)
+    new_target = active((PostgresRolePolicyBook(conn).baseline(target["id"]) - set(plan["revokes"])) | set(plan["grants"]))
+    members = sorted(set(role_policies(conn, actor.school_id).holders(custom_id)) | set(role_policies(conn, actor.school_id).holders(target["id"])))
     proof, blockers = [], []
     for mid in members:
         held = _member_roles(conn, actor, mid)
-        before = active(policies.member_effective(conn, actor.school_id, mid))
+        before = active(role_policies(conn, actor.school_id).member_effective(mid))
         after = active(_member_exceptions(conn, actor, mid))
         for rid in held:
             after |= new_target if rid in (str(custom_id), str(target["id"])) else active(_role_caps_here(conn, actor, _role(conn, rid)))
@@ -1026,12 +1032,12 @@ def convert_role(role_id: UUID, b: ConvertInput, idempotency_key: str | None = H
             raise HTTPException(409, {"code": "CONVERSION_NOT_IDENTICAL", "message": "Conversion refusée : des droits effectifs changeraient",
                                       "blockers": preview["blockers"]})
         if _holds_role(conn, actor, role_id) or _holds_role(conn, actor, b.standard_role_id):
-            raise policies.sod_error({"effect": "BLOCK", "rules": [{"rule": "SELF_ELEVATION", "label": "Personne ne convertit un rôle qu’il détient",
+            raise _stopped({"effect": "BLOCK", "rules": [{"rule": "SELF_ELEVATION", "label": "Personne ne convertit un rôle qu’il détient",
                                                                      "effect": "BLOCK", "detail": "Vous détenez l’un de ces rôles"}]})
         target = _role(conn, b.standard_role_id)
         active = _active_only(conn)
-        plan = policies.plan_role_policy(conn, school_id=actor.school_id, role=target, desired=active(_role_caps(conn, role_id)))
-        policies.apply_role_policy(conn, school_id=actor.school_id, role_id=target["id"], plan=plan, reason=b.reason, user_id=actor.user_id)
+        plan = role_policies(conn, actor.school_id).plan(target, active(_role_caps(conn, role_id)))
+        role_policies(conn, actor.school_id).apply(target["id"], plan, reason=b.reason, user_id=actor.user_id)
         moved = 0
         for a in PostgresAccessAdminDesk(conn).active_role_assignments({"r": str(role_id), "s": str(actor.school_id)}):
             scopes = PostgresAccessAdminDesk(conn).assignment_scopes({"a": str(a["id"])})
@@ -1043,10 +1049,10 @@ def convert_role(role_id: UUID, b: ConvertInput, idempotency_key: str | None = H
                 PostgresAccessAdminDesk(conn).add_assignment_scope({"a": str(nid), "t": t, "v": v})
             moved += 1
         PostgresAccessAdminDesk(conn).archive_role({"r": str(role_id)})
-        changed = [m["membership_id"] for m in preview["_proof"] if active(policies.member_effective(conn, actor.school_id, m["membership_id"])) != set(m["before"])]
+        changed = [m["membership_id"] for m in preview["_proof"] if active(role_policies(conn, actor.school_id).member_effective(m["membership_id"])) != set(m["before"])]
         if changed:
             raise HTTPException(409, f"Conversion annulée : la vérification après application a détecté {len(changed)} différence(s)")
-        policies.assert_managers_remain(conn, actor.school_id)
+        role_policies(conn, actor.school_id).assert_managers_remain()
         out = {"custom_role_id": str(role_id), "standard_role_id": str(target["id"]), "members_moved": moved, "plan": preview["plan"],
                "proof": {"members_checked": len(preview["_proof"]), "identical": True}}
         _audit(conn, actor, "ACCESS_ROLE_CONVERTED", "rbac_role", role_id, out, reason=b.reason)
@@ -1098,9 +1104,9 @@ def access_me(actor: ActorContext = Depends(require_school_actor), services: App
         lifecycle = {r[0]: r[1] for r in PostgresAccessAdminDesk(conn).capability_lifecycles()}
         civility = PostgresAccessAdminDesk(conn).member_civility({"m": str(actor.membership_id), "s": str(actor.school_id)})
         labels = _section_labels(conn, actor.school_id)
-        finance = finance_active(conn, actor.school_id)
+        finance = PostgresSchoolModules(conn).finance_active(actor.school_id)
         calls_a_class = PostgresAccessAdminDesk(conn).calls_a_class({"m": str(actor.membership_id), "s": str(actor.school_id)})
-        follows_payments = bool(standing_classes(conn, actor.school_id, actor.user_id, actor.membership_id))
+        follows_payments = bool(personal_access(conn).standing_classes(actor.school_id, actor.user_id, actor.membership_id))
     titles = [_titled(r["code"], r["kind"], r["label"], civility, r["scopes"] if isinstance(r["scopes"], list) else [], labels) for r in roles]
     caps = set(actor.permissions)
     scoped = sorted({(c, t, v) for c, t, v in actor.capability_scopes if t != "SCHOOL" and lifecycle.get(c) == "ACTIVE"})

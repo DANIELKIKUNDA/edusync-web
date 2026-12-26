@@ -22,7 +22,7 @@ def test_operator_tracking_domains_remain_distinct():
 def test_daily_financial_report_is_management_grade_and_preview_is_not_archived():
  from io import BytesIO
  from pypdf import PdfReader
- from edusync.modules.finance_cash.application.documents import daily_report_pdf
+ from edusync.adapters.documents.cash_desk import daily_report_pdf
  report={
   "day":"2026-10-26","closed":False,"sessions":3,"open_sessions":1,"closed_at":None,
   "totals":[{"currency":"CDF","entries":"120000","outflows":"20000","net":"100000"},{"currency":"USD","entries":"10","outflows":"0","net":"10"}],
@@ -47,7 +47,7 @@ def test_daily_report_writes_the_whole_justification_and_french_amounts():
     from pathlib import Path
     from io import BytesIO
     from pypdf import PdfReader
-    from edusync.modules.finance_cash.application.documents import daily_report_pdf
+    from edusync.adapters.documents.cash_desk import daily_report_pdf
     long_reason = "achat produit hygiénique pour les toilettes des élèves de la maternelle et du primaire (savon, papier, désinfectant)"
     report = {"day": "2026-11-21", "closed": False, "sessions": 1, "open_sessions": 1, "closed_at": None,
               "totals": [{"currency": "CDF", "entries": "1110000", "outflows": "50000", "net": "1060000"}],

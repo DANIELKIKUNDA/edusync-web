@@ -33,7 +33,7 @@ def test_bootstrap_admin_creates_membership_and_role():
     schools, audit, outbox = MemorySchoolRepository(), MemoryAuditRepository(), MemoryOutboxRepository()
     users, memberships = MemoryUserRepository(), MemoryMembershipRepository()
     school = CreateSchool(schools, audit, outbox).execute(actor(), CreateSchoolCommand(name="École A", code="A"))
-    user, membership = BootstrapSchoolAdmin(schools, users, memberships, audit, outbox).execute(
+    user, membership = BootstrapSchoolAdmin(schools, users, memberships, audit, outbox, lambda password: "h:" + password).execute(
         actor(), BootstrapSchoolAdminCommand(school.id, "admin@a.cd", "Admin A", "motdepasse-solide"))
     assert membership.school_id == school.id
     assert "settings.school_identity.update" in memberships.permissions(membership.id)

@@ -12,12 +12,18 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
+from edusync.adapters.postgres_finance_recovery import PostgresFinanceRecoveryRepository
+from edusync.adapters.postgres_repositories import PostgresAuditRepository
+from edusync.adapters.postgres_visibility import PostgresClassReader, PostgresPolicyStore, personal_access
+from edusync.adapters.postgres_visibility_read_model import PostgresVisibilityReadModel
 from edusync.bootstrap.dependencies import get_services, require_school_actor
 from edusync.bootstrap.services import AppServices
-from edusync.modules.visibility.application import commands, queries
-from edusync.modules.visibility.application.queries import MANAGE
+from edusync.modules.visibility.application.commands import ChangePolicyHandler
+from edusync.modules.visibility.application.queries import MANAGE, MyClassesQueries, PolicyQueries, StandingQueries
+from edusync.modules.visibility.domain.policy import wanted_levels
 from edusync.shared.application.context import ActorContext
 from edusync.shared.application.errors import NotFound, Refused
+from edusync.shared.domain.errors import RuleViolation
 
 router = APIRouter(tags=["Qui voit quoi dans mon école"])
 _ONLY_MANAGER = "Seule la personne qui gère les accès de l'école règle « qui voit quoi »."
@@ -25,6 +31,10 @@ _ONLY_MANAGER = "Seule la personne qui gère les accès de l'école règle « qu
 
 def _tx(services: AppServices, actor: ActorContext):
     return services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id)
+
+
+def _standing(conn) -> StandingQueries:
+    return StandingQueries(personal_access(conn), PostgresClassReader(conn), PostgresFinanceRecoveryRepository(conn))
 
 
 def _http(e: Exception) -> HTTPException:
@@ -36,7 +46,7 @@ def get_policy(actor: ActorContext = Depends(require_school_actor), services: Ap
     if MANAGE not in actor.permissions:
         raise HTTPException(403, _ONLY_MANAGER)
     with _tx(services, actor) as conn:
-        return queries.policy_view(conn, actor)
+        return PolicyQueries(PostgresVisibilityReadModel(conn)).view(actor)
 
 
 class PolicyIn(BaseModel):
@@ -49,12 +59,12 @@ def put_policy(body: PolicyIn, actor: ActorContext = Depends(require_school_acto
     if MANAGE not in actor.permissions:
         raise HTTPException(403, _ONLY_MANAGER)
     try:
-        wanted = commands.wanted_levels(body.template, body.levels)
-    except Refused as e:
+        wanted = wanted_levels(body.template, body.levels)
+    except RuleViolation as e:
         raise _http(e) from e
     with _tx(services, actor) as conn:
-        commands.change_policy(conn, actor, wanted, template=body.template)
-        return queries.policy_view(conn, actor)
+        ChangePolicyHandler(PostgresPolicyStore(conn), PostgresAuditRepository(conn), actor).change(wanted, template=body.template)
+        return PolicyQueries(PostgresVisibilityReadModel(conn)).view(actor)
 
 
 @router.get("/classes/mine")
@@ -62,13 +72,13 @@ def my_classes(actor: ActorContext = Depends(require_school_actor), services: Ap
     """« Ma classe » (owner, 2026-12-12: « l'enseignant titulaire doit savoir : dans ma classe j'ai 49 élèves, filles, garçons,
     abandons »). The titular's own classes, counted with the SAME rules as « Effectifs ». No money here."""
     with _tx(services, actor) as conn:
-        return {"items": queries.my_classes(conn, actor)}
+        return {"items": MyClassesQueries(PostgresVisibilityReadModel(conn), PostgresClassReader(conn)).mine(actor)}
 
 
 @router.get("/finance/standing/classes")
 def standing_classes(actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services)):
     with _tx(services, actor) as conn:
-        return {"items": queries.standing_classes(conn, actor)}
+        return {"items": _standing(conn).followed_classes(actor)}
 
 
 @router.get("/finance/standing")
@@ -77,7 +87,6 @@ def standing(class_id: UUID, column: str | None = Query(None, max_length=200), c
              services: AppServices = Depends(get_services)):
     try:
         with _tx(services, actor) as conn:
-            return queries.standing(conn, actor, class_id=class_id, column=column, cumulative=cumulative, year_id=year_id,
-                                    currency=currency)
+            return _standing(conn).of_class(actor, class_id=class_id, column=column, cumulative=cumulative, year_id=year_id, currency=currency)
     except (NotFound, Refused) as e:
         raise _http(e) from e

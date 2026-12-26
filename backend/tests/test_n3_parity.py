@@ -46,7 +46,7 @@ def test_n3b_closed_day_blocks_every_cash_entry_path():
 
 
 def test_n3b_documents_copy_desktop_layout():
-    docs = read("backend/src/edusync/modules/finance_cash/application/documents.py")
+    docs = read("backend/src/edusync/adapters/documents/cash_desk.py")
     assert "JOURNAL DE CAISSE — " in docs and "RAPPORT FINANCIER JOURNALIER — " in docs
     assert "Les devises ne sont jamais additionnées entre elles" in docs
 
@@ -157,7 +157,7 @@ def test_n3g_money_in_words_copies_desktop():
     assert money_in_words(1, "USD") == "un dollar américain"
     assert set(REPORT_PROFILES) == {"CONSOLIDE", "INSCRIPTION_JUIN", "JOURNAL_ECUSSON", "FRAIS_SCOLAIRES", "ARTICLES_SCOLAIRES"}
     assert periodic_title(REPORT_PROFILES["CONSOLIDE"], "MENSUEL") == "RAPPORT FINANCIER MENSUEL CONSOLIDÉ"
-    assert "MONTANT EN LETTRES :" in read("backend/src/edusync/modules/finance_checkout/application/receipts.py")
+    assert "MONTANT EN LETTRES :" in read("backend/src/edusync/adapters/documents/receipts.py")
 
 
 def test_n3g_periodic_reports_follow_desktop_rules():

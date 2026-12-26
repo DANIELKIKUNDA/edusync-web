@@ -11,53 +11,30 @@
 """
 from __future__ import annotations
 
+import base64
 import json
-import re
 from dataclasses import replace
 from datetime import datetime, timezone
-from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
-import base64
-
 from pydantic import BaseModel, Field, field_validator
 
-from edusync.modules.notifications_center.application import commands, queries
-from edusync.shared.messaging.public_config import public_push_config
-from edusync.shared.application.errors import NotFound, Refused
-from edusync.modules.notifications_center.application.commands import AudienceChanged, INDIVIDUAL, _revoke_token_elsewhere, _subscribe
-from edusync.adapters.postgres_notifications_center import PostgresNotificationsCenterDesk
-from edusync.adapters.postgres_idempotency import PostgresIdempotencyRepository
-from edusync.adapters.postgres_repositories import PostgresAuditRepository
+from edusync.adapters.postgres_notifications_center import (PostgresBell, PostgresCampaignHistory, PostgresDeviceBook, audience_resolver, campaign_queries,
+                                                            device_handler, inbox_queries, push_channel, send_campaign, test_push)
 from edusync.bootstrap.dependencies import get_services, require_platform_actor, require_recent_mfa, require_school_actor
 from edusync.bootstrap.services import AppServices
-from edusync.modules.audit.domain.audit import AuditRecord
+from edusync.modules.notifications_center.domain.campaigns import AudienceChanged, Campaign, HistoryFilters, Reader, Target
+from edusync.modules.notifications_center.domain.inbox import After, Device, InboxFilters
 from edusync.shared.application.context import ActorContext
-from edusync.shared.application.idempotency import IdempotentExecutor
+from edusync.shared.application.errors import NotFound
 from edusync.shared.domain.concurrency import IdempotencyConflict, IdempotencyInProgress
-from edusync.bootstrap.settings import is_protected_env
-from edusync.modules.communications.application.messaging import Recipient, request_message
-from edusync.shared.messaging.sealing import PUSH_TOKEN, cipher, token_hash
 from edusync.shared.infrastructure.realtime import inbox_events, publish_inbox_changed, school_events
+from edusync.shared.messaging.public_config import public_push_config
 
 router = APIRouter(tags=["Notifications"])
-LINK_RE = re.compile(r"^/[A-Za-z0-9/_?=&.-]*$")
 SEND_CAP = "platform.notifications.system.send"
-
-
-# ------------------------------------------------------------------ helpers
-
-
-
-def _validate_filters(status, severity):
-    if status not in (None, "", "all", "unread", "read"):
-        raise HTTPException(422, "Filtre de statut invalide")
-    if severity not in (None, "", "INFO", "WARNING", "CRITICAL"):
-        raise HTTPException(422, "Filtre de gravité invalide")
-    return (None if status in (None, "", "all") else status), (severity or None)
-
-
 
 
 class PushSubscriptionInput(BaseModel):
@@ -68,11 +45,16 @@ class PushSubscriptionInput(BaseModel):
     platform: str | None = Field(default=None, max_length=32)
     browser: str | None = Field(default=None, max_length=48)
 
+    def device(self) -> Device:
+        return Device(self.provider, self.endpoint, self.device_label, self.device_id, self.platform, self.browser)
 
 
+def _me(actor: ActorContext) -> Reader:
+    return Reader(actor.user_id, actor.school_id)
 
 
-
+def _platform(actor: ActorContext) -> Reader:
+    return Reader(actor.user_id, None)
 
 
 # ------------------------------------------------------------------ platform inbox
@@ -80,34 +62,24 @@ class PushSubscriptionInput(BaseModel):
 @router.get("/platform/inbox")
 def platform_inbox(status: str | None = None, severity: str | None = None, limit: int = 30, cursor_at: str | None = None, cursor_id: UUID | None = None,
                    actor: ActorContext = Depends(require_platform_actor), services: AppServices = Depends(get_services)):
-    try:
-        st, sev = _validate_filters(status, severity)
-        with services.platform_db.platform_transaction() as c:
-            return queries.platform_inbox(c, actor=actor, cursor_at=cursor_at, cursor_id=cursor_id, limit=limit, sev=sev, st=st)
-    except (NotFound, Refused) as e:
-        raise HTTPException(404 if isinstance(e, NotFound) else e.status, str(e)) from e
+    filters, after = InboxFilters.of(status, severity), After.of(cursor_at, cursor_id)
+    with services.platform_db.platform_transaction() as c:
+        return inbox_queries(c).page(_platform(actor), filters, after, limit)
 
 
 @router.post("/platform/inbox/{notification_id}/read")
 def platform_inbox_read(notification_id: UUID, actor: ActorContext = Depends(require_platform_actor), services: AppServices = Depends(get_services)):
-    try:
-        with services.platform_db.platform_transaction() as c:
-            row = commands.platform_inbox_read(c, actor=actor, notification_id=notification_id)
-        if not row:
-            raise HTTPException(404, "Notification introuvable")
-        return dict(row)
-    except (NotFound, Refused) as e:
-        raise HTTPException(404 if isinstance(e, NotFound) else e.status, str(e)) from e
+    with services.platform_db.platform_transaction() as c:
+        row = PostgresBell(c).read_one(actor.user_id, notification_id)
+    if not row:
+        raise NotFound("Notification introuvable")
+    return row
 
 
 @router.post("/platform/inbox/read-all")
 def platform_inbox_read_all(actor: ActorContext = Depends(require_platform_actor), services: AppServices = Depends(get_services)):
-    try:
-        with services.platform_db.platform_transaction() as c:
-            n = commands.platform_inbox_read_all(c, actor=actor)
-        return {"marked_read": n}
-    except (NotFound, Refused) as e:
-        raise HTTPException(404 if isinstance(e, NotFound) else e.status, str(e)) from e
+    with services.platform_db.platform_transaction() as c:
+        return {"marked_read": PostgresBell(c).read_all(_platform(actor))}
 
 
 @router.get("/platform/inbox/push/config")
@@ -117,33 +89,22 @@ def platformpublic_push_config(actor: ActorContext = Depends(require_platform_ac
 
 @router.post("/platform/inbox/push-subscriptions", status_code=201)
 def platform_push_subscribe(body: PushSubscriptionInput, actor: ActorContext = Depends(require_platform_actor), services: AppServices = Depends(get_services)):
-    try:
-        with services.platform_db.platform_transaction() as c:
-            return commands.platform_push_subscribe(c, actor=actor, body=body, services=services)
-    except (NotFound, Refused) as e:
-        raise HTTPException(404 if isinstance(e, NotFound) else e.status, str(e)) from e
+    with services.platform_db.platform_transaction() as c:
+        out = device_handler(c, services.settings).subscribe(_platform(actor), None, body.device(), push_channel(services.settings))
+        PostgresDeviceBook(c).forget_elsewhere(body.endpoint, _platform(actor))
+    return out
 
 
 @router.get("/platform/inbox/push-subscriptions")
 def platform_push_list(actor: ActorContext = Depends(require_platform_actor), services: AppServices = Depends(get_services)):
-    try:
-        with services.platform_db.platform_transaction() as c:
-            rows = queries.platform_push_list(c, actor=actor)
-        return {"items": [dict(r) for r in rows]}
-    except (NotFound, Refused) as e:
-        raise HTTPException(404 if isinstance(e, NotFound) else e.status, str(e)) from e
+    with services.platform_db.platform_transaction() as c:
+        return {"items": PostgresDeviceBook(c).of(_platform(actor))}
 
 
 @router.post("/platform/inbox/push-subscriptions/{subscription_id}/revoke")
 def platform_push_revoke(subscription_id: UUID, actor: ActorContext = Depends(require_platform_actor), services: AppServices = Depends(get_services)):
-    try:
-        with services.platform_db.platform_transaction() as c:
-            n = commands.platform_push_revoke(c, actor=actor, subscription_id=subscription_id)
-        if not n:
-            raise HTTPException(404, "Abonnement introuvable")
-        return {"id": str(subscription_id), "revoked": True}
-    except (NotFound, Refused) as e:
-        raise HTTPException(404 if isinstance(e, NotFound) else e.status, str(e)) from e
+    with services.platform_db.platform_transaction() as c:
+        return device_handler(c).revoke(_platform(actor), subscription_id)
 
 
 # ------------------------------------------------------------------ school inbox
@@ -158,26 +119,19 @@ def _need(actor: ActorContext, cap: str):
 @router.get("/notifications/inbox")
 def school_inbox(status: str | None = None, severity: str | None = None, limit: int = 30, cursor_at: str | None = None, cursor_id: UUID | None = None,
                  actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services)):
-    try:
-        _need(actor, "notifications.internal.read")
-        st, sev = _validate_filters(status, severity)
-        with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as c:
-            return queries.school_inbox(c, actor=actor, cursor_at=cursor_at, cursor_id=cursor_id, limit=limit, sev=sev, st=st)
-    except (NotFound, Refused) as e:
-        raise HTTPException(404 if isinstance(e, NotFound) else e.status, str(e)) from e
+    _need(actor, "notifications.internal.read")
+    filters, after = InboxFilters.of(status, severity), After.of(cursor_at, cursor_id)
+    with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as c:
+        return inbox_queries(c).page(_me(actor), filters, after, limit)
 
 
 @router.post("/notifications/inbox/read-all")
 def school_inbox_read_all(actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services)):
     # Same ownership rule as the single-item endpoint: this only changes the signed-in user's read state.
-    try:
-        if not ({"notifications.internal.read", "notifications.internal.dismiss"} & set(actor.permissions)):
-            _need(actor, "notifications.internal.read")
-        with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as c:
-            n = commands.school_inbox_read_all(c, actor=actor)
-        return {"marked_read": n}
-    except (NotFound, Refused) as e:
-        raise HTTPException(404 if isinstance(e, NotFound) else e.status, str(e)) from e
+    if not ({"notifications.internal.read", "notifications.internal.dismiss"} & set(actor.permissions)):
+        _need(actor, "notifications.internal.read")
+    with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as c:
+        return {"marked_read": PostgresBell(c).read_all(_me(actor))}
 
 
 @router.get("/notifications/push/config")
@@ -188,52 +142,38 @@ def schoolpublic_push_config(actor: ActorContext = Depends(require_school_actor)
 
 @router.get("/notifications/push-subscriptions")
 def school_push_list(actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services)):
-    try:
-        _need(actor, "notifications.internal.read")
-        with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as c:
-            rows = queries.school_push_list(c, actor=actor)
-        return {"items": [dict(r) for r in rows]}
-    except (NotFound, Refused) as e:
-        raise HTTPException(404 if isinstance(e, NotFound) else e.status, str(e)) from e
+    _need(actor, "notifications.internal.read")
+    with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as c:
+        return {"items": PostgresDeviceBook(c).of(_me(actor))}
 
 
 @router.post("/notifications/push-subscriptions", status_code=201)
 def school_push_subscribe(body: PushSubscriptionInput, actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services)):
     _need(actor, "notifications.internal.read")
     with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as c:
-        out = _subscribe(c, actor.user_id, actor.school_id, body, services.settings, actor.membership_id)
-    with services.platform_db.platform_transaction() as pc:
-        _revoke_token_elsewhere(pc, token_hash(body.endpoint), actor.user_id, actor.school_id)
+        out = device_handler(c, services.settings).subscribe(_me(actor), actor.membership_id, body.device(), push_channel(services.settings))
+    with services.platform_db.platform_transaction() as pc:      # another school's registration is invisible to this one
+        PostgresDeviceBook(pc).forget_elsewhere(body.endpoint, _me(actor))
     return out
 
 
 @router.post("/notifications/push-test")
 def school_push_test(actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services)):
     """Test notification to the caller's own devices of this school, through the normal outbox / worker path."""
-    try:
-        _need(actor, "notifications.internal.read")
-        with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as c:
-            n, out = commands.school_push_test(c, actor=actor)
-        return {"message_id": out["id"], "devices": n, "status": "QUEUED"}
-    except (NotFound, Refused) as e:
-        raise HTTPException(404 if isinstance(e, NotFound) else e.status, str(e)) from e
+    _need(actor, "notifications.internal.read")
+    with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as c:
+        return test_push(c).send(_me(actor))
 
 
 @router.post("/notifications/push-subscriptions/{subscription_id}/revoke")
 def school_push_revoke(subscription_id: UUID, actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services)):
-    try:
-        with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as c:
-            n = commands.school_push_revoke(c, actor=actor, subscription_id=subscription_id)
-        if not n:
-            raise HTTPException(404, "Abonnement introuvable")
-        return {"id": str(subscription_id), "revoked": True}
-    except (NotFound, Refused) as e:
-        raise HTTPException(404 if isinstance(e, NotFound) else e.status, str(e)) from e
+    with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as c:
+        return device_handler(c).revoke(_me(actor), subscription_id)
 
 
 # ------------------------------------------------------------------ campaigns
 
-class Target(BaseModel):
+class TargetInput(BaseModel):
     type: str = Field(pattern="^(ALL_ACTIVE_SCHOOLS|SCHOOLS|SCHOOL_ROLE|SCHOOL_USER|PLATFORM_ALL|PLATFORM_ROLE|PLATFORM_USER)$")
     school_ids: list[UUID] = Field(default_factory=list, max_length=500)
     role_code: str | None = Field(default=None, max_length=96)
@@ -244,7 +184,7 @@ class CampaignInput(BaseModel):
     title: str = Field(min_length=2, max_length=180)
     body: str = Field(min_length=2, max_length=2000)
     severity: str = Field(default="INFO", pattern="^(INFO|WARNING|CRITICAL)$")
-    target: Target
+    target: TargetInput
     link_path: str | None = Field(default=None, max_length=200)
     expires_at: datetime | None = None
     # Audience confirmed by the sender after the server-side preview. The send recomputes the audience (the server's
@@ -262,99 +202,58 @@ class CampaignInput(BaseModel):
 
 
 class PreviewInput(BaseModel):
-    target: Target
+    target: TargetInput
 
 
-
-
-def _check_target(t: Target) -> None:
-    if t.type in ("SCHOOL_ROLE", "PLATFORM_ROLE") and not t.role_code:
-        raise HTTPException(422, "Rôle cible obligatoire")
-    if t.type == "PLATFORM_USER" and not t.user_id:
-        raise HTTPException(422, "Compte cible obligatoire")
-
-
-
-
-
-
+def _target(t: TargetInput) -> Target:
+    return Target(t.type, tuple(t.school_ids), t.role_code, t.user_id)
 
 
 @router.post("/platform/notification-campaigns/preview")
 def preview_campaign(body: PreviewInput, actor: ActorContext = Depends(require_platform_actor), services: AppServices = Depends(get_services)):
     """Server-side audience estimate (nothing is created): deliveries, distinct people, schools. The send recomputes it."""
-    try:
-        actor.require(SEND_CAP)
-        _check_target(body.target)
-        with services.platform_db.platform_transaction() as c:
-            return commands.preview_campaign(c, body=body)
-    except (NotFound, Refused) as e:
-        raise HTTPException(404 if isinstance(e, NotFound) else e.status, str(e)) from e
-    
+    actor.require(SEND_CAP)
+    target = _target(body.target)
+    with services.platform_db.platform_transaction() as c:
+        return audience_resolver(c).preview(target)
 
 
 @router.post("/platform/notification-campaigns", status_code=201)
 def create_campaign(body: CampaignInput, response: Response, idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
                     actor: ActorContext = Depends(require_platform_actor), services: AppServices = Depends(get_services)):
+    actor.require(SEND_CAP)
+    key = (idempotency_key or "").strip()
+    if not key or len(key) > 180:
+        raise HTTPException(400, "En-tête Idempotency-Key obligatoire pour cette mutation")
+    t, now = body.target, datetime.now(timezone.utc)
+    campaign = Campaign(body.title, body.body, body.severity, _target(t), body.link_path, body.expires_at, body.confirmed_recipients)
+    campaign.check(now)
+    if t.type == "ALL_ACTIVE_SCHOOLS":
+        require_recent_mfa(services, actor)  # step-up: message to every school
     try:
-        actor.require(SEND_CAP)
-        key = (idempotency_key or "").strip()
-        if not key or len(key) > 180:
-            raise HTTPException(400, "En-tête Idempotency-Key obligatoire pour cette mutation")
-        if body.link_path and (not LINK_RE.match(body.link_path) or body.link_path.startswith("//")):
-            raise HTTPException(422, "Lien interne uniquement (chemin relatif commençant par /)")
-        if body.expires_at and body.expires_at <= datetime.now(timezone.utc):
-            raise HTTPException(422, "La date d’expiration doit être dans le futur")
-        t = body.target
-        _check_target(t)
-        if t.type not in INDIVIDUAL and body.confirmed_recipients is None:
-            raise HTTPException(422, "Aperçu obligatoire avant une diffusion : confirmez le nombre de destinataires.")
-        if t.type == "ALL_ACTIVE_SCHOOLS":
-            require_recent_mfa(services, actor)  # step-up: message to every school
-        request_actor = replace(actor, correlation_id=uuid4(), idempotency_key=key)
-        pushed: list[dict] = []
-        notified: list[tuple[str, str | None]] = []
-        try:
-            with services.platform_db.platform_transaction() as c:
-                result = commands.create_campaign(c, actor=actor, body=body, key=key, notified=notified, pushed=pushed, request_actor=request_actor, t=t)
-        except AudienceChanged as exc:
-            raise HTTPException(409, {"code": "AUDIENCE_CHANGED", **exc.audience,
-                                      "message": f"L’audience a changé : {exc.audience['deliveries']} destinataire(s) au lieu de {body.confirmed_recipients} confirmé(s). Vérifiez puis confirmez à nouveau."}) from exc
-        except (IdempotencyConflict, IdempotencyInProgress) as exc:
-            raise HTTPException(409, str(exc)) from exc
-        response.status_code = result.status_code
-        response.headers["Idempotent-Replayed"] = "true" if result.replayed else "false"
-        if notified and not result.replayed:
-            publish_inbox_changed(services.settings.redis_url, notified)  # real-time: bells update immediately
-        if pushed and not result.replayed:
-            result.body["push"] = {"status": "QUEUED", "recipients_with_devices": len(pushed)}
-        return result.body
-    except (NotFound, Refused) as e:
-        raise HTTPException(404 if isinstance(e, NotFound) else e.status, str(e)) from e
+        with services.platform_db.platform_transaction() as c:
+            sent = send_campaign(c, replace(actor, correlation_id=uuid4(), idempotency_key=key)).send(campaign, key=key, payload=body.model_dump(mode="json"), now=now)
+    except AudienceChanged as exc:
+        raise HTTPException(409, {"code": "AUDIENCE_CHANGED", **exc.audience,
+                                  "message": f"L’audience a changé : {exc.audience['deliveries']} destinataire(s) au lieu de {body.confirmed_recipients} confirmé(s). Vérifiez puis confirmez à nouveau."}) from exc
+    except (IdempotencyConflict, IdempotencyInProgress) as exc:
+        raise HTTPException(409, str(exc)) from exc
+    response.status_code = sent.status_code
+    response.headers["Idempotent-Replayed"] = "true" if sent.replayed else "false"
+    notified = [(str(r.user_id), str(r.school_id) if r.school_id else None) for r in sent.readers]
+    if notified:
+        publish_inbox_changed(services.settings.redis_url, notified)  # real-time: bells update immediately
+    return sent.body
 
 
-def _history_filters(q, severity, target, status, author, date_from, date_to) -> tuple[list[str], dict]:
-    where, params = [], {}
-    words = [w for w in re.split(r"[\s\-'’.,;:/]+", (q or "").strip()) if w][:5]
-    for i, w in enumerate(words):   # title or author, accents and case ignored (trigram index on the title)
-        where.append(f"(edusync_search_key(p.title) LIKE '%' || edusync_search_key(CAST(:w{i} AS text)) || '%'"
-                     f" OR edusync_search_key(coalesce(u.full_name,'')) LIKE '%' || edusync_search_key(CAST(:w{i} AS text)) || '%')")
-        params[f"w{i}"] = w
-    if severity:
-        where.append("p.severity=:sev"); params["sev"] = severity
-    if target:
-        where.append("p.target_scope=:scope"); params["scope"] = target
-    if status == "ACTIVE":
-        where.append("(p.expires_at IS NULL OR p.expires_at>now())")
-    elif status == "EXPIRED":
-        where.append("p.expires_at IS NOT NULL AND p.expires_at<=now()")
-    if author:
-        where.append("p.created_by=CAST(:author AS uuid)"); params["author"] = str(author)
-    if date_from:
-        where.append("p.created_at>=CAST(:df AS timestamptz)"); params["df"] = date_from
-    if date_to:
-        where.append("p.created_at<CAST(:dt AS timestamptz)"); params["dt"] = date_to
-    return where, params
+def _after(cursor: str | None) -> After | None:
+    if not cursor:
+        return None
+    try:
+        at, cid = json.loads(base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4)))
+        return After(datetime.fromisoformat(at), UUID(str(cid)))
+    except Exception as exc:  # noqa: BLE001 — forged cursor
+        raise HTTPException(422, "Curseur de pagination invalide") from exc
 
 
 @router.get("/platform/notification-campaigns")
@@ -363,52 +262,29 @@ def list_campaigns(q: str | None = None, severity: str | None = None, target: st
                    cursor: str | None = None, limit: int = 25, offset: int = 0,
                    actor: ActorContext = Depends(require_platform_actor), services: AppServices = Depends(get_services)):
     """History, most recent first, keyset-paginated (created_at, id); search on title and author; filters."""
-    try:
-        actor.require(SEND_CAP)
-        if (severity and severity not in ("INFO", "WARNING", "CRITICAL")) or (status and status not in ("ACTIVE", "EXPIRED")) \
-                or (target and not re.fullmatch(r"[A-Z_]{3,24}", target)) or (q and len(q) > 80):
-            raise HTTPException(422, "Filtre inconnu")
-        limit = max(1, min(limit, 100))
-        where, params = _history_filters(q, severity, target, status, author, date_from, date_to)
-        key = None
-        if cursor:
-            try:
-                at, cid = json.loads(base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4)))
-                key = {"ca": datetime.fromisoformat(at), "cid": str(UUID(str(cid)))}
-            except Exception as exc:  # noqa: BLE001 — forged cursor
-                raise HTTPException(422, "Curseur de pagination invalide") from exc
-        with services.platform_db.platform_transaction() as c:
-            rows, total = queries.list_campaigns(c, key=key, limit=limit, offset=offset, params=params, where=where)
-        more = len(rows) > limit
-        items = [dict(r) for r in rows[:limit]]
-        nxt = base64.urlsafe_b64encode(json.dumps([items[-1]["created_at"].isoformat(), str(items[-1]["id"])]).encode()).decode().rstrip("=") if more and items else None
-        return {"items": items, "total": total, "has_more": more, "next_cursor": nxt, "limit": limit, "offset": offset}
-    except (NotFound, Refused) as e:
-        raise HTTPException(404 if isinstance(e, NotFound) else e.status, str(e)) from e
+    actor.require(SEND_CAP)
+    filters, after = HistoryFilters(q, severity, target, status, author, date_from, date_to), _after(cursor)
+    with services.platform_db.platform_transaction() as c:
+        out = campaign_queries(c).page(filters, after, limit, offset)
+    last = out["items"][-1] if out["has_more"] and out["items"] else None
+    out["next_cursor"] = base64.urlsafe_b64encode(json.dumps([last["created_at"].isoformat(), str(last["id"])]).encode()).decode().rstrip("=") if last else None
+    return out
 
 
 @router.get("/platform/notification-campaigns/authors")
 def campaign_authors(actor: ActorContext = Depends(require_platform_actor), services: AppServices = Depends(get_services)):
-    try:
-        actor.require(SEND_CAP)
-        with services.platform_db.platform_transaction() as c:
-            rows = queries.campaign_authors(c)
-        return {"items": [dict(r) for r in rows]}
-    except (NotFound, Refused) as e:
-        raise HTTPException(404 if isinstance(e, NotFound) else e.status, str(e)) from e
+    actor.require(SEND_CAP)
+    with services.platform_db.platform_transaction() as c:
+        return {"items": PostgresCampaignHistory(c).authors()}
 
 
 @router.get("/platform/notification-campaigns/{campaign_id}")
 def campaign_detail(campaign_id: UUID, actor: ActorContext = Depends(require_platform_actor), services: AppServices = Depends(get_services)):
-    """Read-only detail: content, target described (names of the targeted schools / role / account, never the full
-    recipient list), author, dates, status, audience figures and read count. A sent notification is immutable."""
-    try:
-        actor.require(SEND_CAP)
-        with services.platform_db.platform_transaction() as c:
-            audit_id, described, row = queries.campaign_detail(c, campaign_id=campaign_id)
-        return {**dict(row), "target": described, "audit_event_id": str(audit_id) if audit_id else None}
-    except (NotFound, Refused) as e:
-        raise HTTPException(404 if isinstance(e, NotFound) else e.status, str(e)) from e
+    """Read-only detail: content, target described, author, dates, status, audience figures and read count.
+    A sent notification is immutable."""
+    actor.require(SEND_CAP)
+    with services.platform_db.platform_transaction() as c:
+        return campaign_queries(c).one(campaign_id)
 
 
 # ------------------------------------------------------------------ real-time streams (SSE)

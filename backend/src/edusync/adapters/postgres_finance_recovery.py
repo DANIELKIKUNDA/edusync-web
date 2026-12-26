@@ -36,7 +36,7 @@ class PostgresFinanceRecoveryRepository:
         with self.conn.cursor(row_factory=dict_row) as c:
             c.execute("SELECT s.id,s.name,s.code,s.email,s.phone,s.address,s.city,s.province,b.logo_object_key FROM schools s LEFT JOIN school_branding b ON b.school_id=s.id WHERE s.id=%s",(school_id,));r=c.fetchone()
         if not r:return {'name':'École'}
-        from edusync.modules.documents.application.identity import apply_document_preferences
+        from edusync.adapters.postgres_school_identity import apply_document_preferences
         return apply_document_preferences(self.sa,dict(r))
     def monthly(self,school_id,year_id,currency='CDF',*,scopes=()):
         # Dashboard/recovery reads must never widen an actor scope. A SCHOOL grant sees all;

@@ -65,5 +65,5 @@ def test_backend_inspects_without_token_in_url_and_returns_the_address():
     inspect = IAM.split('@router.post("/invitations/inspect")', 1)[1].split("@router.", 1)[0]
     assert "body.token" in inspect and "_assert_same_origin" in inspect and "NEUTRAL_REFUSAL" in inspect
     accept = IAM.split('@router.post("/invitations/accept")', 1)[1].split("@router.", 1)[0]
-    assert '"email": email' in accept and "account_links.consume" in accept
+    assert '"email": email' in accept and "account_links(conn, services.settings).consume(INVITATION" in accept
     assert "token" not in "".join(l for l in IAM.splitlines() if "log.info(\"invitation." in l).replace("tokens", "")

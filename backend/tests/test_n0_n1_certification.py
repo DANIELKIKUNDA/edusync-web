@@ -5,7 +5,6 @@ from pathlib import Path
 import pytest
 
 from edusync.bootstrap.settings import Settings, worker_url
-from _adapter_calls import with_called_methods
 
 _ADAPTERS = ('postgres_iam_sessions', 'postgres_platform_console')
 
@@ -100,9 +99,8 @@ def test_every_team_mutation_requires_the_reserved_team_capability_and_an_idempo
         body = ast.get_source_segment(source, node) or ""
         if any(v in {"post", "put", "patch", "delete"} for v in verbs):
             assert "actor.require(TEAM_CAP)" in body and "_key(idempotency_key)" in body, node.name
-    app = (path.parent.parent / "application/commands.py").read_text(encoding="utf-8")
-    assert 'TEAM_CAP = "platform.collaborators.manage"' in app
-    assert "_guard_target(c, actor, user_id)" in app and "_active_managers" in app
+    from edusync.modules.platform_team.domain.team import TEAM_CAP
+    assert TEAM_CAP == "platform.collaborators.manage"
 
 
 def test_school_suspension_has_real_effects_everywhere():
@@ -130,8 +128,9 @@ def test_notifications_are_unique_per_recipient_with_safe_links_and_no_real_push
     from edusync.bootstrap.settings import Settings
     assert Settings(_env_file=None).push_provider == "disabled"
     router = (ROOT / "backend/src/edusync/modules/notifications_center/api/router.py").read_text(encoding="utf-8")
-    assert "ON CONFLICT DO NOTHING" in with_called_methods(router) and "token_hash(body.endpoint)" in router and "actor.require(SEND_CAP)" in router
-    assert "cipher(settings, PUSH_TOKEN).encrypt(body.endpoint" in with_called_methods(router)   # token encrypted at rest, never in clear
+    book = (ROOT / "backend/src/edusync/adapters/postgres_notifications_center.py").read_text(encoding="utf-8")
+    assert "ON CONFLICT DO NOTHING" in book and "token_hash(" in book and "actor.require(SEND_CAP)" in router
+    assert ".encrypt(device.token" in book   # token encrypted at rest, never in clear
 
 
 def test_sensitive_operations_are_rate_limited_and_web_app_sends_security_headers():

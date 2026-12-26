@@ -10,7 +10,7 @@ from sqlalchemy import text
 from edusync.adapters.charge_balance import outside_cash
 from edusync.adapters.postgres_attendance_conduct import PostgresCallsForConduct
 from edusync.adapters.postgres_conduct import PostgresConductDesk
-from edusync.adapters.postgres_pedagogy_results import PostgresResultsDesk
+from edusync.adapters.postgres_pedagogy_results import PostgresClassReader
 from edusync.modules.attendance.application.conduct import ConductFromCalls
 from edusync.modules.attendance.domain.absence import REASONS
 from edusync.modules.parents.domain.money import Charge
@@ -40,7 +40,7 @@ class PostgresChildFile:
 
     @cached_property
     def _class(self) -> dict:
-        row = PostgresResultsDesk(self.conn).class_context({"c": self.ids["c"], "s": self.ids["s"], "y": self._enrollment["year_id"], "m": None})
+        row = PostgresClassReader(self.conn, self.ids["s"]).class_(self.ids["c"], self._enrollment["year_id"], None)
         return dict(row) if row else {}
 
     # --- money ---------------------------------------------------------------------------------------------------------
@@ -79,7 +79,7 @@ class PostgresChildFile:
             return []
         structure = self._class["structure"] or "SEMESTRIEL"
         lines = [rs.Line(r["course_code"], r["label"], {code: int(r[col]) for code, col in COLUMN_OF.items()}, calculable=r["calculable"], has_exam=r["has_exam"])
-                 for r in PostgresResultsDesk(self.conn).programme_lines({"p": str(self._class["programme_id"])})]
+                 for r in PostgresClassReader(self.conn, self.ids["s"]).programme(self._class["programme_id"])]
         marks: dict[str, dict[str, int | None]] = {}
         for g in self._run("""SELECT course_code,period_code,value FROM pedagogy_grades WHERE school_id=:s AND student_id=:p AND class_id=:c AND academic_year_id=:y AND status='NOTE'""",
                            y=self._enrollment["year_id"]).mappings():

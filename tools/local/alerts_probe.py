@@ -27,7 +27,7 @@ from sqlalchemy import create_engine, text  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from edusync.bootstrap.app import create_app  # noqa: E402
 from edusync.bootstrap.dependencies import require_platform_actor  # noqa: E402
-from edusync.modules.platform_health.application import alerts  # noqa: E402
+from edusync.adapters import postgres_platform_health_alerts as alerts  # noqa: E402
 from edusync.shared.application.context import ActorContext  # noqa: E402
 
 owner = create_engine(env["EDUSYNC_OWNER_DATABASE_URL"])

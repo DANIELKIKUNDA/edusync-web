@@ -1,125 +1,72 @@
 """Platform alerts (lot 2026-10): a component « Hors service » for more than `platform_alert_delay_seconds` (5 min)
 opens an incident and sends ONE e-mail to the recipients; its recovery sends ONE resolution e-mail. Every incident is
-kept (État du service → Incidents récents).
+kept (État du service → Incidents récents). The e-mail goes through the transactional outbox (communications worker).
 
-Recipients: every active Manager Système (role MANAGER_SYSTEME, active, not suspended) plus the extra addresses a
-Manager added in État du service (platform_alert_recipients). No address lives in the code or the configuration.
-
-Runs inside the API (one evaluation per minute, a PostgreSQL advisory lock elects one process at a time: several API
-processes never send the same alert twice). The e-mail goes through the transactional outbox (communications worker).
 Limits, documented: when PostgreSQL itself is down nothing can be recorded nor queued here; the external heartbeat
 (heartbeat.py, sent after every evaluation, independent of the database and of the e-mails) and the external probes
-(deploy/coolify/README.md §9) cover that case and an unreachable server.
-"""
+(deploy/coolify/README.md §9) cover that case and an unreachable server."""
 from __future__ import annotations
 
-import logging
-import threading
-import time
-import uuid
-from datetime import datetime, timezone
-from edusync.adapters.postgres_platform_health_alerts import PostgresPlatformHealthAlertsDesk
+from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from typing import Any
+from uuid import UUID
+
+from edusync.modules.communications.domain.outbound import Message, Recipient
+from edusync.modules.platform_health.domain import incidents as rules
+from edusync.modules.platform_health.ports.alerts import IncidentBook, OnCallDirectory, Post
 
 
-log = logging.getLogger("edusync.alerts")
-LOCK_KEY = 7_202_610_001          # pg_try_advisory_xact_lock key of the alert evaluator
-_started = False
+@dataclass(slots=True)
+class AlertMail:
+    directory: OnCallDirectory
+    post: Post
+
+    def recipients(self) -> list[rules.OnCall]:
+        return rules.on_call(self.directory.managers(), self.directory.extra())
+
+    def send(self, letter: rules.Letter, key: str, created_by: UUID | None = None) -> int:
+        people = self.recipients()
+        if people:
+            self.post.request(None, Message("PLATFORM", ["EMAIL"], letter.body, [Recipient("USER", p.ref, p.name, email=p.email, user_id=p.user_id) for p in people],
+                                            key, created_by, subject=letter.subject, template_code="PLATFORM_ALERT"))
+        return len(people)
 
 
-def recipients(conn) -> list[dict]:
-    rows = PostgresPlatformHealthAlertsDesk(conn).select_users()
-    out = {r["email"]: {"user_id": r["id"], "name": r["full_name"], "email": r["email"]} for r in rows}
-    try:
-        from edusync.bootstrap.dependencies import platform_account_suspended
-        out = {e: v for e, v in out.items() if not platform_account_suspended(conn, v["user_id"])}
-    except Exception:  # noqa: BLE001
-        pass
-    for r in PostgresPlatformHealthAlertsDesk(conn).select_platform_alert_recipients():
-        out.setdefault(r["email"], {"user_id": None, "name": r["label"], "email": r["email"]})
-    return list(out.values())
+@dataclass(slots=True)
+class EvaluateAlertsHandler:
+    book: IncidentBook
+    mail: AlertMail
+    delay: timedelta
 
-
-def _send(conn, cfg, incident: dict, kind: str) -> int:
-    from edusync.modules.communications.application.messaging import Recipient, request_message
-    people = recipients(conn)
-    if not people:
-        return 0
-    if kind == "OPEN":
-        subject = f"[EduSync] Incident : {incident['component_label']} hors service"
-        body = (f"Le service « {incident['component_label']} » est hors service depuis le "
-                f"{incident['opened_at'].astimezone(timezone.utc):%d/%m/%Y à %H:%M} UTC.\n"
-                f"Raison mesurée : {incident['explain']}\n\n"
-                "Ouvrez EduSync → État du service pour le détail. Un second message sera envoyé à la résolution.")
-    else:
-        mins = int((incident['resolved_at'] - incident['opened_at']).total_seconds() // 60)
-        subject = f"[EduSync] Résolu : {incident['component_label']}"
-        body = (f"Le service « {incident['component_label']} » fonctionne de nouveau "
-                f"(incident ouvert le {incident['opened_at'].astimezone(timezone.utc):%d/%m/%Y à %H:%M} UTC, durée : {mins} min).")
-    recips = [Recipient("USER", p["user_id"] or uuid.uuid5(uuid.NAMESPACE_URL, "alert:" + p["email"]), p["name"], email=p["email"],
-                        user_id=p["user_id"]) for p in people]
-    request_message(conn, school_id=None, kind="PLATFORM", channels=["EMAIL"], body=body, subject=subject, template_code="PLATFORM_ALERT",
-                    recipients=recips, idempotency_key=f"platform-incident:{incident['id']}:{kind}", created_by=None)
-    return len(recips)
-
-
-def evaluate(services, *, body: dict | None = None, now: datetime | None = None) -> dict:
-    """One evaluation: open / notify / resolve incidents from a fresh measurement. Returns what happened."""
-    from edusync.modules.platform_health.api.router import measure
-    cfg = services.settings
-    body = body or measure(services)
-    now = now or datetime.now(timezone.utc)
-    down = {c["key"]: c for c in body["components"] if c["state"] == "DOWN"}
-    out = {"opened": [], "notified": [], "resolved": [], "skipped": False}
-    with services.platform_db.platform_transaction() as conn:
-        if not PostgresPlatformHealthAlertsDesk(conn).select_evaluate({"k": LOCK_KEY}):
-            out["skipped"] = True
+    def evaluate(self, components: list[Mapping[str, Any]], now: datetime) -> dict[str, Any]:
+        """One evaluation: open / notify / resolve incidents from a fresh measurement. Returns what happened."""
+        out: dict[str, Any] = {"opened": [], "notified": [], "resolved": [], "skipped": not self.book.reserve()}
+        if out["skipped"]:
             return out
-        open_rows = {r["component_key"]: dict(r) for r in PostgresPlatformHealthAlertsDesk(conn).select_platform_incidents()}
-        for key, comp in down.items():
-            if key not in open_rows:
-                row = PostgresPlatformHealthAlertsDesk(conn).insert_platform_incidents({"k": key, "l": comp["label"], "e": comp["detail"][:500], "t": now})
-                open_rows[key] = dict(row)
+        down, known = rules.down(components), self.book.open_ones()
+        for key, (label, reason) in down.items():
+            incident = known.get(key)
+            if incident is None:
+                incident = self.book.open(key, label, reason, now)
                 out["opened"].append(key)
             else:
-                PostgresPlatformHealthAlertsDesk(conn).update_platform_incidents({"t": now, "e": comp["detail"][:500], "id": open_rows[key]["id"]})
-            inc = open_rows[key]
-            if inc["notified_at"] is None and (now - inc["opened_at"]).total_seconds() >= cfg.platform_alert_delay_seconds:
-                inc["explain"] = comp["detail"][:500]
-                _send(conn, cfg, inc, "OPEN")
-                PostgresPlatformHealthAlertsDesk(conn).update_platform_incidents_2({"t": now, "id": inc["id"]})
+                incident = incident.seen(reason)
+                self.book.still_down(incident, now)
+            if incident.due(now, self.delay):
+                self._send(incident, rules.outage_letter(incident))
+                self.book.notified(incident, now)
                 out["notified"].append(key)
-        for key, inc in open_rows.items():
+        for key, incident in known.items():
             if key in down:
                 continue
-            inc["resolved_at"] = now
-            PostgresPlatformHealthAlertsDesk(conn).update_platform_incidents_3({"t": now, "id": inc["id"]})
-            if inc["notified_at"] is not None:        # an incident nobody was told about is closed silently
-                _send(conn, cfg, inc, "RESOLVED")
-                PostgresPlatformHealthAlertsDesk(conn).update_platform_incidents_4({"t": now, "id": inc["id"]})
+            self.book.resolved(incident, now)
+            if incident.told:
+                self._send(incident, rules.recovery_letter(incident, now))
+                self.book.resolution_notified(incident, now)
             out["resolved"].append(key)
-    return out
+        return out
 
-
-def start_alert_loop(services) -> None:
-    """Background evaluator of this API process (daemon thread, one evaluation per interval). Never raises."""
-    global _started
-    if _started or not services.settings.platform_alerts_enabled:
-        return
-    _started = True
-
-    def loop():
-        time.sleep(15)
-        from edusync.modules.platform_health.api.router import measure
-        from edusync.modules.platform_health.application.heartbeat import beat
-        while True:
-            body = None
-            try:
-                body = measure(services)
-                evaluate(services, body=body)
-            except Exception:  # noqa: BLE001 — an evaluation failure is logged, the API keeps serving
-                log.exception("platform alert evaluation failed")
-            # External heartbeat (heartbeat.py): sent even when the database or the e-mails are down.
-            beat(services.settings, body)
-            time.sleep(max(15, services.settings.platform_alert_interval_seconds))
-
-    threading.Thread(target=loop, name="edusync-platform-alerts", daemon=True).start()
+    def _send(self, incident: rules.Incident, letter: rules.Letter) -> None:
+        self.mail.send(letter, f"platform-incident:{incident.id}:{letter.stage}")

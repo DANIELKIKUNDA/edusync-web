@@ -70,7 +70,7 @@ def test_first_sign_in_replaces_the_temporary_password_before_any_session():
     login = IAM[IAM.index("def login("):]
     assert login.index("must_change_password") < login.index('if body.scope == "AUTO"')
     first = _fn(IAM, "first_password_change")
-    assert 'load_challenge(conn, services.settings, body.change_token, "PASSWORD")' in first
+    assert 'load_challenge(body.change_token, "PASSWORD")' in first
     assert "must_change_password=false" in (first + _adapters()) and "verify_password(body.new_password, user.password_hash)" in first
     assert "_issue_" not in first  # no session here: the client signs in again
     sql = (ROOT / "backend/migrations/0058_school_user_management.sql").read_text(encoding="utf-8")
@@ -124,7 +124,7 @@ def test_sidebar_collapse_is_an_icon_button_with_rail_overlay_and_pin():
 
 def test_enrollment_rules_screen_matches_what_the_schooling_module_enforces():
     app = (ROOT / "frontend/src/App.tsx").read_text(encoding="utf-8") + (ROOT / "frontend/src/settings_page.tsx").read_text(encoding="utf-8")
-    uc = (ROOT / "backend/src/edusync/modules/schooling/application/use_cases.py").read_text(encoding="utf-8")
+    uc = (ROOT / "backend/src/edusync/modules/schooling/domain/enrollment_batch.py").read_text(encoding="utf-8")
     for field in ("birth_date", "birth_place", "nationality", "address", "previous_school"):
         assert f"'{field}'" in app and f'"{field}"' in uc, field  # only fields the server accepts as extra requirements
     assert "guardian_required_at_enrollment:guardian" in app and "guardian_phone_required:phone" in app
@@ -212,12 +212,13 @@ def test_fee_schedules_and_due_charges_copy_the_desktop():
 
 
 def test_benefit_policies_copy_the_desktop():
-    uc = (ROOT / "backend/src/edusync/modules/schooling/application/use_cases.py").read_text(encoding="utf-8")
+    uc = (ROOT / "backend/src/edusync/modules/schooling/domain/enrollment_batch.py").read_text(encoding="utf-8")
     for message in ("Un même élève ne peut pas cumuler deux réductions financières sans politique explicite",
                     "La politique Famille nombreuse n'est pas activée", "La politique Enfants du personnel n'est pas activée",
                     "Cette famille ne peut avoir que", "Cet agent ne peut avoir que"):
         assert message in uc, message
-    assert 'return Decimal("100")' in uc and ">= 5" not in uc  # free = 100 %; no hard-coded threshold any more
+    from edusync.modules.schooling.domain.benefits import policy_percent
+    assert policy_percent({"free_beneficiaries": 1}) == 100 and ">= 5" not in uc  # free = 100 %; no hard-coded threshold any more
     fees = (ROOT / "backend/src/edusync/adapters/postgres_fee_schedules.py").read_text(encoding="utf-8")
     # Settings parity pass 2 (2026-10-24): same exact-or-prefix rule, for every fee the benefit covers.
     assert 'same_fee(c, fee_code) for c in codes' in fees  # 2026-10-25: shared tuition-aware matcher (fee_codes.py) and "ORDER BY kind LIMIT 1" in fees
@@ -255,8 +256,8 @@ def test_receipt_settings_copy_the_desktop():
     checkout = (ROOT / "backend/src/edusync/adapters/postgres_finance_checkout.py").read_text(encoding="utf-8")
     assert 'return f"{prefix}-{year}-{int(n):06d}"' in checkout and "INSERT INTO finance_receipt_sequences" in checkout
     assert 'receipt=f"REC-{' not in checkout and 'receipt=f"VTE-{' not in checkout  # one sequence for every cash entry
-    receipts = (ROOT / "backend/src/edusync/modules/finance_checkout/application/receipts.py").read_text(encoding="utf-8")
-    from edusync.modules.finance_checkout.application.receipts import _size
+    receipts = (ROOT / "backend/src/edusync/adapters/documents/receipts.py").read_text(encoding="utf-8")
+    from edusync.adapters.documents.receipts import _size
     from reportlab.lib.units import mm
     assert abs(_size("80MM", 1)[0] - 72 * mm) < 0.01 and abs(_size("58MM", 1)[0] - 58 * mm) < 0.01
     assert "Copie {copy_index}/{copies}" in receipts

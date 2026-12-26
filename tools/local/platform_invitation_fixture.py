@@ -24,7 +24,8 @@ os.environ.setdefault("EDUSYNC_LOCAL_PG_PORT", "55432")
 import edusync_local as L  # noqa: E402
 from sqlalchemy import create_engine, text  # noqa: E402
 
-from edusync.modules.iam.application import account_links  # noqa: E402
+from edusync.adapters.postgres_account_links import account_links  # noqa: E402
+from edusync.modules.iam.domain.account_links import INVITATION  # noqa: E402
 from edusync.shared.infrastructure.security import hash_password  # noqa: E402
 
 
@@ -37,6 +38,7 @@ def engine():
 
 
 class _Cfg:
+    public_app_url = ""
     invitation_ttl_hours = 48
     password_reset_ttl_minutes = 30
 
@@ -53,7 +55,7 @@ def create() -> dict:
         c.execute(text("INSERT INTO rbac_assignment_scopes(assignment_id,scope_type,scope_value) VALUES(:id,'PLATFORM',NULL)"), {"id": str(aid)})
         c.execute(text("""INSERT INTO platform_account_status(user_id,status,reason) VALUES(:u,'ACTIVE','E2E')
             ON CONFLICT (user_id) DO NOTHING"""), {"u": str(uid)})
-        raw = account_links.issue(c, _Cfg(), user_id=uid, purpose=account_links.INVITATION)
+        raw = account_links(c, _Cfg()).issue(user_id=uid, purpose=INVITATION)
     return {"token": raw, "email": email, "user_id": str(uid)}
 
 

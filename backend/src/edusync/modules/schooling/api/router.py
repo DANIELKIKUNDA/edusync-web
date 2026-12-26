@@ -19,11 +19,11 @@ from edusync.adapters.postgres_schooling import PostgresSchoolingRepository
 from edusync.bootstrap.dependencies import get_services, require_school_actor
 from edusync.bootstrap.services import AppServices
 from edusync.modules.audit.domain.audit import AuditRecord
-from edusync.modules.documents.application.letterhead import load_school_identity
-from edusync.modules.documents.application.object_store import archive_generated
-from edusync.modules.school_modules.application.service import finance_active
+from edusync.adapters.postgres_school_identity import load_school_identity
+from edusync.adapters.document_archive import archive_generated
+from edusync.adapters.postgres_school_modules import PostgresSchoolModules
 from edusync.modules.schooling.application.benefits import BenefitCommands, BenefitQueries
-from edusync.modules.schooling.application.documents import export_schooling_pdf_bytes, export_schooling_xlsx_bytes, family_directory_pdf, family_directory_xlsx, student_directory_pdf, student_directory_xlsx, student_profile_pdf
+from edusync.adapters.documents.schooling import export_schooling_pdf_bytes, export_schooling_xlsx_bytes, family_directory_pdf, family_directory_xlsx, student_directory_pdf, student_directory_xlsx, student_profile_pdf
 from edusync.modules.schooling.application.dossiers import DossierCommands, DossierQueries
 from edusync.modules.schooling.application.enroll_family import EnrollFamily, EnrollFamilyHandler, admission_pack
 from edusync.modules.schooling.application.family_scope import require_whole_family_scope as _require_whole_family_scope
@@ -200,7 +200,7 @@ def historical_arrears(student_id:UUID,actor:ActorContext=Depends(require_school
         raise HTTPException(status_code=403, detail='Périmètre de consultation des arriérés absent')
     scopes = actor.scopes_for(capability)
     with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
-        if not finance_active(conn,actor.school_id):return {'items':[]}
+        if not PostgresSchoolModules(conn).finance_active(actor.school_id):return {'items':[]}
         return {'items':_jsonable(PostgresSchoolingParityRepository(conn).historical_arrears(actor.school_id,student_id,scopes=scopes))}
 
 @router.get('/families/diagnostics')
@@ -351,7 +351,7 @@ def merge_families(body:FamilyMergeBody,idempotency_key:str|None=Header(None,ali
 def offline_family_export_rows(q: str | None = None, limit: int = Query(100, ge=1, le=1000),
                                offset: int = Query(0, ge=0), actor: ActorContext = Depends(require_school_actor),
                                services: AppServices = Depends(get_services)):
-    from edusync.modules.schooling.application.documents import family_directory_rows
+    from edusync.adapters.documents.schooling import family_directory_rows
 
     _need(actor, 'families.directory.export')
     scopes = _scopes(actor, 'families.directory.export')
@@ -407,7 +407,7 @@ def _enroll_capability(body:FamilyEnrollmentBody)->str:
 
 def _enroll(conn,actor:ActorContext,body:FamilyEnrollmentBody,*,key:str,waivers:dict[int,dict]|None=None,settle:bool=True)->dict[str,Any]:
     service=SchoolingService(PostgresSchoolingRepository(conn),school_id=actor.school_id,actor_user_id=actor.user_id,permitted_scopes=_scopes(actor,_enroll_capability(body)))
-    handler=EnrollFamilyHandler(service,PostgresAdmissionDesk(conn,actor),actor.user_id,may_waive='finance.decisions.create' in actor.permissions,may_collect='finance.checkout.collect' in actor.permissions,finance=finance_active(conn,actor.school_id))
+    handler=EnrollFamilyHandler(service,PostgresAdmissionDesk(conn,actor),actor.user_id,may_waive='finance.decisions.create' in actor.permissions,may_collect='finance.checkout.collect' in actor.permissions,finance=PostgresSchoolModules(conn).finance_active(actor.school_id))
     return handler(EnrollFamily(form=body.model_dump(mode='python'),key=key,at=_now_utc(),waivers=waivers or {},settle=settle))
 
 def _may(actor:ActorContext)->dict[str,bool]:
@@ -582,8 +582,8 @@ def _lifecycle(capability,event,student_id,body,if_match,idempotency_key,actor,s
             repo=PostgresSchoolingRepository(conn);old=repo.get_student(actor.school_id,student_id,scopes=scopes)
             if not old: raise LookupError('Élève introuvable dans votre périmètre')
             out=repo.change_status(actor.school_id,student_id,expected_version=expected,event_type=event,effective_date=body.effective_date,reason=body.reason,actor_user_id=actor.user_id,destination=body.destination);payload=_jsonable(out);_audit_outbox(conn,request_actor,action=f'STUDENT_{event}',entity_type='Student',entity_id=student_id,old=_jsonable(old),new=payload,reason=body.reason)
-            from edusync.modules.alerts.application.school_alerts import student_left
-            student_left(conn,school_id=actor.school_id,student_id=student_id,event=event,reason=body.reason,actor_user_id=actor.user_id);return 200,payload
+            from edusync.adapters.postgres_school_alerts import school_alerts
+            school_alerts(conn).student_left(actor.school_id,student_id,event=event,reason=body.reason,by=actor.user_id);return 200,payload
         return _mutate(services=services,actor=actor,key=key,operation=f'SCHOOLING_{event}',payload={**body.model_dump(mode='json'),'id':str(student_id),'expected':expected},action=action).body
     except Exception as exc:_error(exc)
 

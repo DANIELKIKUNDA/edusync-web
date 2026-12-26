@@ -4,9 +4,8 @@ ROOT=Path(__file__).resolve().parents[2]
 def read(p): return (ROOT/p).read_text(encoding='utf-8')
 def test_audit_uses_keyset_not_offset():
  s=read('backend/src/edusync/modules/audit/api/router.py'); block=s[s.index("@router.get('/events')"):s.index("@router.get('/entities")]
- run=with_called_methods(s[:s.index("@router")]+block)   # the route and the journal query it runs
+ run=read('backend/src/edusync/adapters/postgres_audit_reads.py')   # has_more and next_cursor: test_alerts_and_journals_20261226
  assert 'cursor_at' in block and '(e.occurred_at,e.id) <' in run and 'OFFSET' not in run and 'count(*)' not in run
- assert "'has_more':has_more" in run and "'next_cursor'" in run
 def test_sync_conflicts_and_outbox_are_keyset_paginated():
  s=read('backend/src/edusync/modules/sync/api/router.py')
  assert "@router.get('/outbox/pending')" in s

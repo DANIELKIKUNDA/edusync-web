@@ -15,12 +15,13 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from edusync.adapters.postgres_attendance_conduct import PostgresCallsForConduct
-from edusync.adapters.postgres_pedagogy_calendar import PostgresCalendarDesk
+from edusync.adapters.postgres_pedagogy_calendar import PostgresCalendarDesk, PostgresCalendarReader
 from edusync.adapters.postgres_repositories import PostgresAuditRepository
 from edusync.bootstrap.dependencies import get_services, require_school_actor
 from edusync.bootstrap.services import AppServices
 from edusync.modules.audit.domain.audit import AuditRecord
 from edusync.modules.attendance.application.conduct import ConductFromCalls
+from edusync.modules.pedagogy.application.class_results import PeriodQueries
 from edusync.modules.pedagogy.domain import calendar as cal
 from edusync.modules.school_modules.api.guard import require_pedagogy
 from edusync.shared.application.context import ActorContext
@@ -210,16 +211,4 @@ def reopen_entry(structure: str, code: str, body: ReasonIn, actor: ActorContext 
 
 
 def period_states(conn, actor: ActorContext, year: dict, structure: str) -> dict[str, dict]:
-    """Entry state of every period of a SAVED calendar (lot 3b: grades and conduct follow it). Empty when the school
-    has not saved this calendar yet — nothing may then be entered."""
-    row = PostgresCalendarDesk(conn).calendar_status({"s": str(actor.school_id), "y": str(year["id"]), "t": structure})
-    if row is None:
-        return {}
-    today = date.today()
-    out = {}
-    for p in PostgresCalendarDesk(conn).period_rows({"c": str(row["id"])}):
-        period = cal.Period(p["code"], p["starts_on"], p["ends_on"])
-        state = cal.entry_state(period, validated=row["status"] == "VALIDATED", closed=p["entry_closed_at"] is not None, today=today)
-        out[p["code"]] = {"code": p["code"], "label": cal.label(structure, p["code"]), "sort_order": p["sort_order"], "starts_on": p["starts_on"],
-                          "ends_on": p["ends_on"], "state": state, "allowed": cal.entry_allowed(state), "closed": p["entry_closed_at"] is not None}
-    return out
+    return PeriodQueries(PostgresCalendarReader(conn, actor.school_id)).states(year["id"], structure, date.today())

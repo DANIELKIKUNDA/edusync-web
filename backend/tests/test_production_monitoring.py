@@ -93,7 +93,7 @@ def test_heartbeat_disabled_or_refused_without_https(caplog):
 
 def test_health_screen_and_loop_wiring():
     router = (ROOT / "backend/src/edusync/modules/platform_health/api/router.py").read_text(encoding="utf-8")
-    alerts = (ROOT / "backend/src/edusync/modules/platform_health/application/alerts.py").read_text(encoding="utf-8")
+    alerts = (ROOT / "backend/src/edusync/adapters/postgres_platform_health_alerts.py").read_text(encoding="utf-8")
     screen = (ROOT / "frontend/src/platform/health.tsx").read_text(encoding="utf-8")
     assert "components.append(host_component(services.settings))" in router
     assert "beat(services.settings, body)" in alerts and alerts.index("evaluate(services, body=body)") < alerts.index("beat(services.settings, body)")

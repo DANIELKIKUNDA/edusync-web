@@ -82,7 +82,7 @@ def create_app(*, settings: Settings | None = None, services: AppServices | None
     configure_logging()
     app = FastAPI(title="EduSync Web API", version=APP_VERSION)
     app.state.services = services or AppServices.build(cfg)
-    from edusync.modules.documents.application.object_store import configure_storage
+    from edusync.adapters.document_archive import configure_storage
     configure_storage(getattr(app.state.services, "object_storage", None))
     # Resilience (N0/N1 hardening): an unavailable dependency is a 503 the client can retry, never a 500,
     # and the operator message names the component without leaking technical details.
@@ -173,7 +173,7 @@ def create_app(*, settings: Settings | None = None, services: AppServices | None
     @app.on_event("startup")
     def start_platform_alerts() -> None:
         """Alert evaluator (lot 2026-10): one evaluation per minute, one sender across API processes."""
-        from edusync.modules.platform_health.application.alerts import start_alert_loop
+        from edusync.adapters.postgres_platform_health_alerts import start_alert_loop
         try:
             start_alert_loop(app.state.services)
         except Exception:  # noqa: BLE001 — alerts must never prevent startup
@@ -182,7 +182,7 @@ def create_app(*, settings: Settings | None = None, services: AppServices | None
     @app.on_event("startup")
     def start_school_supervision() -> None:
         """Vigie EduSync: capability-scoped business anomaly detection and lifecycle."""
-        from edusync.modules.alerts.application.supervision import start_supervision_loop
+        from edusync.adapters.postgres_alert_supervision import start_supervision_loop
         try:
             start_supervision_loop(app.state.services)
         except Exception:  # supervision must never prevent the school from opening
@@ -200,7 +200,7 @@ def create_app(*, settings: Settings | None = None, services: AppServices | None
     @app.on_event("startup")
     def start_subscription_billing() -> None:
         """Commercial subscription deadlines: grace, limited access and overdue invoices."""
-        from edusync.modules.subscriptions.application.lifecycle import start_billing_loop
+        from edusync.adapters.postgres_subscription_lifecycle import start_billing_loop
         try:
             start_billing_loop(app.state.services)
         except Exception:  # billing automation must never prevent startup

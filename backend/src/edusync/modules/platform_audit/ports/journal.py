@@ -1,0 +1,16 @@
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any, Mapping, Protocol, Sequence
+from uuid import UUID
+
+
+class PlatformJournal(Protocol):
+    def page(self, filters: Mapping[str, Any], *, newest_first: bool, after: tuple[datetime, UUID] | None, limit: int) -> list[dict[str, Any]]: ...
+    def known_actions(self) -> list[str]: ...
+    def export(self, filters: Mapping[str, Any], limit: int) -> Sequence[Sequence[Any]]: ...
+    def event(self, event_id: UUID) -> dict[str, Any] | None: ...
+    def same_correlation(self, correlation_id: UUID, *, except_id: UUID) -> list[dict[str, Any]]: ...
+
+    def still_exists(self, event: Mapping[str, Any]) -> dict[str, bool]:
+        """What is still there of the school, the author and the object of an event."""

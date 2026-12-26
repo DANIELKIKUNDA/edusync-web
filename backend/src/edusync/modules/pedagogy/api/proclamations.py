@@ -25,7 +25,8 @@ from edusync.bootstrap.services import AppServices
 from edusync.modules.pedagogy.api.bulletins import ascii_name
 from edusync.modules.pedagogy.api.calendar import active_year
 from edusync.modules.pedagogy.api.results import READ, class_data
-from edusync.modules.pedagogy.application import proclamation_pdf as pp
+from edusync.adapters.documents import proclamation_pdf as pp
+from edusync.modules.pedagogy.domain import proclamation as pc
 from edusync.modules.pedagogy.domain import results as rs
 from edusync.modules.school_modules.api.guard import require_pedagogy
 from edusync.shared.application.context import ActorContext
@@ -42,14 +43,14 @@ def _tx(services: AppServices, actor: ActorContext):
     return services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id)
 
 
-def _letterhead(conn, actor: ActorContext) -> pp.Letterhead:
-    from edusync.modules.documents.application.identity import apply_document_preferences
-    from edusync.modules.documents.application.object_store import logo_stream
+def _letterhead(conn, actor: ActorContext) -> pc.Letterhead:
+    from edusync.adapters.postgres_school_identity import apply_document_preferences
+    from edusync.adapters.document_archive import logo_stream
     row = PostgresProclamationsDesk(conn).school_identity({"s": str(actor.school_id)})
     if row is None:
-        return pp.Letterhead()
+        return pc.Letterhead()
     school = apply_document_preferences(conn, {**dict(row), "id": str(row["id"])})
-    return pp.Letterhead(name=row["name"] or "", address=row["address"] or "", city=row["city"] or "", logo=logo_stream(school))
+    return pc.Letterhead(name=row["name"] or "", address=row["address"] or "", city=row["city"] or "", logo=logo_stream(school))
 
 
 def _column(structure: str, column: str) -> str:
@@ -59,7 +60,7 @@ def _column(structure: str, column: str) -> str:
     return column
 
 
-def _live(conn, services: AppServices, actor: ActorContext, class_id: UUID, column: str) -> tuple[dict, str, str, pp.ClassProclamation, pp.Letterhead]:
+def _live(conn, services: AppServices, actor: ActorContext, class_id: UUID, column: str) -> tuple[dict, str, str, pc.ClassProclamation, pc.Letterhead]:
     """Today's list of one column (the documents never compute: domain.results does)."""
     from edusync.modules.access.api.router import _user_cards
     data = class_data(conn, actor, class_id)
@@ -69,7 +70,7 @@ def _live(conn, services: AppServices, actor: ActorContext, class_id: UUID, colu
     head = _letterhead(conn, actor)
     results = rs.class_results(data["lines"], structure, column, data["pupils"], data["marks"])
     titular_name = _user_cards(services, {str(titular)}).get(str(titular), {}).get("full_name", "") if titular else ""
-    return data, structure, column, pp.ClassProclamation(data["class"]["label"], data["class"]["section_label"], titular_name, results,
+    return data, structure, column, pc.ClassProclamation(data["class"]["label"], data["class"]["section_label"], titular_name, results,
                                                           rs.statistics(results)), head
 
 
@@ -91,7 +92,7 @@ def class_proclamation(class_id: UUID, column: str = Query(default="P1", max_len
     name = f"proclamation-{data['class']['label']}-{rs.LABELS[column]}"
     if archived:
         return _pdf(pp.from_snapshot(archived["snapshot"], head.logo), name)
-    return _pdf(pp.proclamation_pdf(head, doc, pp.column_title(column, structure), data["year"]["label"]), name)
+    return _pdf(pp.proclamation_pdf(head, doc, pc.column_title(column, structure), data["year"]["label"]), name)
 
 
 # ---------------------------------------------------------------------------------------------- lot 4g: « Proclamer »
@@ -179,7 +180,7 @@ def proclaim(body: ProclaimIn, actor: ActorContext = Depends(require_school_acto
             raise HTTPException(409, {"code": "NON_CLASSES", "message": f"{len(nc)} élève{many} non classé{many} : proclamer quand même ? "
                                       f"Ils seront non classés sur la liste.", "names": [r.name for r in nc]})
         who = _user_cards(services, {str(actor.user_id)}).get(str(actor.user_id), {}).get("full_name", "")
-        snap = pp.to_snapshot(doc, pp.column_title(column, structure), data["year"]["label"], head, date.today())
+        snap = pc.to_snapshot(doc, pc.column_title(column, structure), data["year"]["label"], head, date.today())
         row = PostgresProclamationsDesk(conn).record_proclamation({"s": str(actor.school_id), "y": str(data["year"]["id"]), "c": str(body.class_id), "col": column,
                                               "snap": json.dumps(snap, ensure_ascii=False), "n": len(ranked), "nc": len(nc),
                                               "m": str(actor.membership_id), "who": who or None})
@@ -247,7 +248,7 @@ def section_synthesis(section_code: str = Query(min_length=1, max_length=32), co
         head = _letterhead(conn, actor)
     me = _user_cards(services, {str(actor.user_id)}).get(str(actor.user_id), {}).get("full_name", "")
     title = next((roles[c] for c in SIGNATORY_ROLES if c in roles), next(iter(roles.values()), "La direction"))
-    pdf = pp.synthesis_pdf(head, classes[0]["section_label"], year["label"], pp.column_title(wanted, structure), rows,
-                           pp.sum_statistics([s for _, s in rows]), f"{title} : {me}" if me else title)
+    pdf = pp.synthesis_pdf(head, classes[0]["section_label"], year["label"], pc.column_title(wanted, structure), rows,
+                           pc.sum_statistics([s for _, s in rows]), f"{title} : {me}" if me else title)
     name = ascii_name(f"synthese-{classes[0]['section_label']}-{rs.LABELS[wanted]}")
     return Response(pdf, media_type="application/pdf", headers={"Content-Disposition": f'inline; filename="{name}.pdf"'})

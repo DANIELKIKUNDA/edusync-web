@@ -6,41 +6,21 @@ AWS S3, Cloudflare R2, Backblaze B2 or any S3-compatible service by configuratio
 EDUSYNC_OBJECT_STORAGE_ENDPOINT / _ACCESS_KEY / _SECRET_KEY / _BUCKET / _REGION.
 
 Buckets stay private: nothing here creates a public policy or a permanent public URL. Browsers receive
-short-lived signed links only (see documents.application.object_links).
+short-lived signed links only (see documents.application.links).
 """
 from __future__ import annotations
 
 import hashlib
 import hmac
-from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Protocol
 from urllib.parse import quote, urlsplit
 
 import httpx
 
+from edusync.shared.application.object_storage import ObjectStorageError, ObjectStoragePort, StoredObject
+
 _UNSIGNED = "UNSIGNED-PAYLOAD"
-
-
-class ObjectStorageError(RuntimeError):
-    """Storage unavailable or refused the operation. Callers map it to a user-facing 503, never a 500 trace."""
-
-
-@dataclass(frozen=True, slots=True)
-class StoredObject:
-    key: str
-    sha256: str
-    byte_size: int
-    content_type: str
-
-
-class ObjectStoragePort(Protocol):
-    def ensure_bucket(self) -> None: ...
-    def put(self, key: str, data: bytes, *, content_type: str, metadata: dict[str, str] | None = None) -> StoredObject: ...
-    def get(self, key: str) -> bytes: ...
-    def exists(self, key: str) -> bool: ...
-    def delete(self, key: str) -> None: ...
 
 
 def _validate_key(key: str) -> str:

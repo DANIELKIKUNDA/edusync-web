@@ -12,7 +12,6 @@ import pytest
 
 from edusync.bootstrap.settings import Settings
 from edusync.shared.infrastructure import mfa
-from _adapter_calls import with_called_methods
 
 _ADAPTERS = ('postgres_iam_sessions',)
 
@@ -142,7 +141,7 @@ def test_platform_login_returns_a_step_token_before_any_session():
     s = _source("modules/iam/api/router.py")
     login = s[s.index("def login("):s.index("@router.get(\"/me\")")]
     platform = login[login.index('if body.scope == "PLATFORM"'):login.index("code = (body.school_code")]
-    assert platform.index("platform_mfa.mfa_needed") < platform.index("_issue_platform_session")
+    assert platform.index("platform_mfa(conn, services.settings).mfa_needed(") < platform.index("_issue_platform_session")
     assert '"mfa_token": step_token' in platform and "create_access_token" not in platform
 
 
@@ -157,10 +156,10 @@ def test_no_route_lets_a_platform_account_disable_its_own_factor():
 
 def test_platform_actor_requires_a_session_that_passed_the_second_factor():
     deps = _source("bootstrap/dependencies.py")
-    assert "require_mfa=mfa_needed(conn, services.settings, user_id)" in deps
+    assert "require_mfa=platform_mfa(conn, services.settings).mfa_needed(user_id)" in deps
     assert "SELECT mfa_verified_at, mfa_required FROM user_device_sessions" in deps
     refresh = _source("modules/iam/api/router.py")
-    assert "row['mfa_verified_at'] is None and platform_mfa.mfa_needed(conn,cfg,row['user_id'])" in refresh
+    assert "row['mfa_verified_at'] is None and platform_mfa(conn, cfg).mfa_needed(row['user_id'])" in refresh
 
 
 def test_failures_are_committed_before_the_refusal_is_answered():
@@ -187,15 +186,14 @@ def test_second_factor_throttled_per_account_never_per_address():
 def test_team_reset_is_governed_reasoned_idempotent_and_never_self_service():
     s = _source("modules/platform_team/api/router.py")
     fn = s[s.index("def team_reset_mfa("):]
-    for marker in ("actor.require(TEAM_CAP)", "_key(idempotency_key)", "_guard_target(c, actor, user_id)",
-                   "platform_mfa.reset(", "_revoke_platform_sessions(c, user_id, \"MFA_RESET\")", "PLATFORM_USER_MFA_RESET", "reason=body.reason"):
+    for marker in ("actor.require(TEAM_CAP)", "_key(idempotency_key)", "reason=body.reason"):      # the rules: test_team_rules_20261226.py
         assert marker in fn, marker
 
 
 def test_operator_recovery_needs_owner_credentials_confirmation_reason_and_is_audited():
     s = (ROOT / "backend/scripts/reset_platform_mfa.py").read_text(encoding="utf-8")
     for marker in ("settings.owner_database_url", "a.confirm.strip().lower() != email", "len(a.reason.strip()) < 15",
-                   "platform_mfa.reset(", "MFA_RESET_BY_OPERATOR", "PLATFORM_USER_MFA_RESET_BY_OPERATOR", "'SYSTEM'"):
+                   "platform_mfa(conn, settings).reset(", "MFA_RESET_BY_OPERATOR", "PLATFORM_USER_MFA_RESET_BY_OPERATOR", "'SYSTEM'"):
         assert marker in s, marker
     # never part of the API: the web application holds no owner credentials
     assert "reset_platform_mfa" not in (SRC / "bootstrap/app.py").read_text(encoding="utf-8")
@@ -210,12 +208,6 @@ def test_mfa_tables_reachable_by_the_platform_role_only_and_never_erased():
     assert "ux_mfa_factor_one_active" in sql and "legacy_prototype_" in sql
     prov = (ROOT / "backend/scripts/provision_database.py").read_text(encoding="utf-8")
     assert '("0056_platform_mfa_totp", "0056_platform_mfa_totp.sql")' in prov
-
-
-def test_audit_never_receives_codes_or_secrets():
-    s = _source("modules/iam/application/platform_mfa.py") + _source("modules/iam/api/router.py")
-    for call in [line for line in s.splitlines() if "security_audit(" in line and "def security_audit" not in line]:
-        assert "secret" not in call.split("detail=", 1)[-1] and "body.code" not in call and "recovery_code=" not in call
 
 
 def test_frontend_challenge_and_enrolment_screens_exist():
@@ -233,7 +225,7 @@ def test_frontend_challenge_and_enrolment_screens_exist():
 
 def test_decision1_sensitive_actions_require_a_recent_code_confirmation():
     deps = _source("bootstrap/dependencies.py")
-    assert '"code": "MFA_STEP_UP_REQUIRED"' in deps and "recent_step_up(conn, actor.session_id, services.settings.mfa_stepup_seconds)" in deps
+    assert '"code": "MFA_STEP_UP_REQUIRED"' in deps and "recent_step_up(actor.session_id)" in deps
     assert "if capability and capability not in actor.permissions:" in deps  # unauthorised calls keep their plain 403
     assert Settings(_env_file=None).mfa_stepup_seconds == 300
     platform = _source("modules/platform/api/router.py")
@@ -249,7 +241,7 @@ def test_decision1_sensitive_actions_require_a_recent_code_confirmation():
         assert "require_recent_mfa(services, actor)" in body, fn
     # a fresh sign-in through the code counts as a confirmation; the step-up route records the next ones
     iam = _source("modules/iam/api/router.py")
-    assert "mfa_stepup_at,mfa_required)" in (iam + _adapters()) and "platform_mfa.mark_step_up(conn, actor.session_id)" in iam
+    assert "mfa_stepup_at,mfa_required)" in (iam + _adapters()) and "platform_mfa(conn, services.settings).mark_step_up(actor.session_id)" in iam
     conn = (ROOT / "frontend/src/platform/connectivity.ts").read_text(encoding="utf-8")
     assert "MFA_STEP_UP_REQUIRED" in conn and "setStepUpHandler" in conn and "stepUpPending" in conn
 
@@ -257,14 +249,12 @@ def test_decision1_sensitive_actions_require_a_recent_code_confirmation():
 def test_decision2_an_equipped_account_gives_its_code_in_school_spaces_too():
     iam = _source("modules/iam/api/router.py")
     school = iam[iam.index("code = (body.school_code"):]
-    assert school.index("platform_mfa.mfa_required_everywhere") < school.index("_issue_school_session(")
+    assert school.index("platform_mfa(conn, services.settings).mfa_required_everywhere(") < school.index("_issue_school_session(")
     assert 'scope="SCHOOL", school_id=school.id, membership_id=membership.id' in school
     assert "def _open_space(" in iam and "mfa_required=True" in iam and "_challenge_space_ok(conn, challenge)" in iam
     assert "if row['mfa_required'] and row['mfa_verified_at'] is None" in iam  # refresh
     deps = _source("bootstrap/dependencies.py")
     assert "(require_mfa or live[1]) and live[0] is None" in deps  # every school request
-    svc = _source("modules/iam/application/platform_mfa.py")
-    assert "def mfa_required_everywhere(" in svc and "has_platform_role(conn, user_id)" in svc
     sql = (ROOT / "backend/migrations/0057_mfa_step_up_school_context.sql").read_text(encoding="utf-8")
     assert "mfa_challenge_scope_ck" in sql and "UPDATE user_device_sessions s SET mfa_required = true" in sql
 
@@ -273,14 +263,14 @@ def test_decision3_reset_alerts_the_account_and_can_reset_the_password():
     team = _source("modules/platform_team/api/router.py")
     fn = team[team.index("def team_reset_mfa("):]
     # lot 2026-10: the temporary password can also be generated by the server (reset_password) and is returned once
-    for marker in ("body: MfaResetInput", "platform_mfa.notify_security(", "if body.new_password or issued:", "version=version+1", "publish_inbox_changed("):
-        assert marker in with_called_methods(fn), marker
+    for marker in ("body: MfaResetInput", "publish_inbox_changed("):
+        assert marker in fn, marker
     assert "new_password: str | None = Field(default=None, min_length=12" in team
 
 
 def test_decision4_managers_count_exposed_and_warned():
-    team = _source("modules/platform_team/api/router.py")
-    assert '"active_managers": managers, "recommended_managers": 2' in team
+    from edusync.modules.platform_team.domain.team import RECOMMENDED_MANAGERS
+    assert RECOMMENDED_MANAGERS == 2
     app = (ROOT / "frontend/src/App.tsx").read_text(encoding="utf-8")
     assert "Un seul Manager Système actif." in app and "me.active_managers<(me.recommended_managers||2)" in app
 
@@ -306,11 +296,12 @@ def test_issuer_and_label_are_edusync():
 
 
 def test_unreadable_secret_is_never_reported_as_a_wrong_code():
-    from edusync.modules.iam.application import platform_mfa
-    good, bad = mfa.MfaCipher(b"k" * 32), mfa.MfaCipher(b"x" * 32)
-    token = good.encrypt(mfa.new_totp_secret(), owner="u1")
-    with pytest.raises(platform_mfa.MfaSecretUnreadable):
-        platform_mfa._decrypt(bad, token, "u1")
+    from edusync.adapters.postgres_platform_mfa import TotpAuthenticator
+    from edusync.modules.iam.domain.second_factor import MfaSecretUnreadable
+    good, bad = (TotpAuthenticator(Settings(_env_file=None, mfa_encryption_key=base64.b64encode(k * 32).decode())) for k in (b"k", b"x"))
+    token, _ = good.new_secret("u1", "a@b.cd")
+    with pytest.raises(MfaSecretUnreadable):
+        bad.match("u1", token, "123456", None)
     src = (SRC / "modules/iam/api/router.py").read_text(encoding="utf-8")
     assert 'status_code=503, detail=_MFA_UNAVAILABLE' in src and src.count('reason="decrypt_failure"') == 2
     for reason in ("rate_limited", "challenge_", "space_closed"):

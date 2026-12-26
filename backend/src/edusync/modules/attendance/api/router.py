@@ -23,7 +23,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 
-from edusync.adapters.attendance_register_pdf import register_pdf
+from edusync.adapters.documents.attendance_register import register_pdf
 from edusync.adapters.postgres_attendance import PostgresRegister
 from edusync.adapters.postgres_attendance_watch import PostgresWatchDesk
 from edusync.adapters.postgres_checkout_tender import PostgresAuditTrail
@@ -33,7 +33,7 @@ from edusync.modules.attendance.application.commands import AbsenceHandler, Alre
 from edusync.modules.attendance.application.queries import AttendanceQueries
 from edusync.modules.attendance.application.watch import ContactHandler, NoteContact, WatchQueries
 from edusync.modules.attendance.domain.rights import CONFIGURE, READ, TAKE, WRITE, Member
-from edusync.modules.documents.application.letterhead import load_school_identity
+from edusync.adapters.postgres_school_identity import load_school_identity
 from edusync.modules.school_modules.api.guard import require_pedagogy, school_has_module
 from edusync.modules.school_modules.domain.catalog import PARENTS
 from edusync.shared.application.context import ActorContext

@@ -306,8 +306,9 @@ def main() -> None:
 
         # V2 lot 1 (owner 2026-11-22): the official MINEDUC referential, loaded from the repository files (idempotent).
         if _table_exists(conn, "ref_programme_lines"):
+            from edusync.adapters.postgres_pedagogy_referential_loader import PostgresReferentialStore
             from edusync.modules.pedagogy.application.referential_loader import load_referential
-            print(load_referential(conn))
+            print(load_referential(PostgresReferentialStore(conn)))
 
         dbname = owner_url.database or "edusync"
         conn.exec_driver_sql(f"GRANT CONNECT ON DATABASE \"{dbname.replace(chr(34), chr(34)*2)}\" TO {TENANT_ROLE}, {PLATFORM_ROLE}")

@@ -78,7 +78,7 @@ def _png(size=(64, 64)):
 
 
 def test_logo_is_identified_by_content_not_by_declared_type():
-    from edusync.modules.documents.application.object_store import validate_logo
+    from edusync.adapters.document_archive import validate_logo
     assert validate_logo(_png()) == ("image/png", "png")
     for bad in (b"", b"<svg onload=alert(1)>", b"\x89PNG\r\n\x1a\n" + b"0" * 50, _png((8, 8)), b"\x89PNG" + b"0" * 1_100_000):
         with pytest.raises(ValueError):
@@ -86,25 +86,25 @@ def test_logo_is_identified_by_content_not_by_declared_type():
 
 
 def test_generators_never_read_a_server_file_path_for_the_logo():
-    for rel in ("modules/effectifs/application/documents.py", "modules/schooling/application/documents.py"):
+    for rel in ("adapters/documents/headcounts.py", "adapters/documents/schooling.py"):
         s = (SRC / rel).read_text(encoding="utf-8")
         assert "logo_stream(school)" in s and "Path(str(v))" not in s and "Path(str(raw))" not in s
 
 
 def test_logo_stream_refuses_a_key_outside_the_school_prefix():
-    from edusync.modules.documents.application import object_store
+    from edusync.adapters import document_archive
     class Store:
         def get(self, key): return b"img"
-    object_store.configure_storage(Store())
+    document_archive.configure_storage(Store())
     try:
-        assert object_store.logo_stream({"id": "s1", "logo_object_key": "schools/s2/branding/x.png"}) is None
-        assert object_store.logo_stream({"id": "s1", "logo_object_key": "schools/s1/branding/x.png"}).read() == b"img"
+        assert document_archive.logo_stream({"id": "s1", "logo_object_key": "schools/s2/branding/x.png"}) is None
+        assert document_archive.logo_stream({"id": "s1", "logo_object_key": "schools/s1/branding/x.png"}).read() == b"img"
     finally:
-        object_store.configure_storage(None)
+        document_archive.configure_storage(None)
 
 
 def test_signed_document_links_expire_and_resist_tampering():
-    from edusync.modules.documents.application.object_store import sign_link, verify_link
+    from edusync.modules.documents.application.links import sign_link, verify_link
     cfg = SimpleNamespace(document_link_secret="", jwt_secret="x" * 40, document_link_seconds=300)
     tok, exp = sign_link(cfg, document_id="d", school_id="s", user_id="u")
     assert verify_link(cfg, tok) == {"document_id": "d", "school_id": "s", "user_id": "u"} and exp - time.time() <= 300
@@ -117,14 +117,14 @@ def test_signed_document_links_expire_and_resist_tampering():
 
 
 def test_safe_file_names():
-    from edusync.modules.documents.application.object_store import safe_file_name
+    from edusync.modules.documents.domain.files import safe_file_name
     assert safe_file_name("../../etc/passwd") == "etc_passwd"
     assert safe_file_name("Liste des élèves.PDF") == "Liste des eleves.pdf"
     assert "/" not in safe_file_name("a/b\\c.xlsx") and "\\" not in safe_file_name("a/b\\c.xlsx")
 
 
 def test_archive_visibility_is_bound_to_the_producing_capability():
-    from edusync.modules.documents.application.object_store import school_wide_capabilities
+    from edusync.modules.documents.domain.files import school_wide_capabilities
     from edusync.shared.application.context import ActorContext
     from uuid import uuid4
     a = ActorContext(uuid4(), uuid4(), uuid4(), frozenset({"students.directory.print_pdf", "personnel.directory.print_pdf"}),
@@ -154,15 +154,15 @@ def test_session_is_persistent_stable_and_revocable():
     assert "revoked_at IS NULL AND (expires_at IS NULL OR expires_at>now())" in deps
 
 def test_first_manager_setup_is_locked_and_token_gated():
-    from edusync.modules.setup.api import router as setup
+    from edusync.modules.setup.api.router import _gate
     req = lambda host: SimpleNamespace(client=SimpleNamespace(host=host))  # noqa: E731
     dev = SimpleNamespace(settings=SimpleNamespace(env="dev", setup_token=""))
     prod = SimpleNamespace(settings=SimpleNamespace(env="production", setup_token="t"))
-    assert setup._token_required(dev, req("127.0.0.1")) is False
-    assert setup._token_required(dev, req("::1")) is False
-    assert setup._token_required(dev, req("10.0.0.7")) is True
-    assert setup._token_required(prod, req("127.0.0.1")) is True
-    src = (SRC / "modules/setup/api/router.py").read_text(encoding="utf-8")
+    assert _gate(dev, req("127.0.0.1")).code_required is False
+    assert _gate(dev, req("::1")).code_required is False
+    assert _gate(dev, req("10.0.0.7")).code_required is True
+    assert _gate(prod, req("127.0.0.1")).code_required is True
+    src = (SRC / "modules/setup/domain/installation.py").read_text(encoding="utf-8")
     desk = (SRC / "adapters/postgres_first_setup.py").read_text(encoding="utf-8")   # the SQL lives in the adapter (20/12/2026)
     assert "hmac.compare_digest" in src and "pg_advisory_xact_lock" in desk and "platform_setup_completion" in desk
     mig = (ROOT / "migrations/0047_platform_first_manager_setup.sql").read_text(encoding="utf-8")
@@ -221,7 +221,7 @@ def test_family_basket_reuses_the_unchanged_collect_rule_atomically():
 
 def test_receipt_pdf_is_generated_outside_the_payment_and_marks_duplicates():
     from datetime import datetime
-    from edusync.modules.finance_checkout.application.receipts import money, receipt_pdf
+    from edusync.adapters.documents.receipts import money, receipt_pdf
     r = {"receipt_number": "REC-1", "amount": "50000", "currency": "CDF", "created_at": datetime(2026, 10, 6, 9, 0), "cashier": "Caissier",
          "last_name": "MBALA", "first_name": "Jean", "matricule": "M1", "class_label": "6e A", "academic_year": "2026-2027",
          "lines": [{"label": "Minerval · SEPTEMBRE", "amount": "50000"}], "copy_no": 2}

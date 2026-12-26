@@ -18,12 +18,13 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
 
-from edusync.adapters.postgres_platform_audit import PostgresPlatformAuditDesk
+from edusync.adapters.postgres_platform_audit import PostgresPlatformJournal
 from edusync.adapters.postgres_repositories import PostgresAuditRepository
 from edusync.bootstrap.dependencies import get_services, require_platform_actor
 from edusync.bootstrap.services import AppServices
-from edusync.modules.platform_audit.application import commands, queries
-from edusync.modules.platform_audit.application.queries import filters as _filters
+from edusync.modules.platform_audit.application.commands import ExportJournalHandler
+from edusync.modules.platform_audit.application.queries import PlatformJournalQueries
+from edusync.modules.platform_audit.domain.journal import filters as _filters
 from edusync.shared.application.context import ActorContext
 from edusync.shared.application.errors import NotFound, Refused
 
@@ -48,7 +49,7 @@ def audit_log(action: str | None = Query(None, max_length=96), school: str | Non
     try:
         params = _filters(action, school, scope, actor, result, date_from, date_to, correlation_id, entity_id, q, category)
         with services.platform_db.platform_transaction() as c:
-            return queries.audit_page(PostgresPlatformAuditDesk(c), params, limit=limit, cursor_at=cursor_at, cursor_id=cursor_id, sort=sort)
+            return PlatformJournalQueries(PostgresPlatformJournal(c)).page(params, limit=limit, cursor_at=cursor_at, cursor_id=cursor_id, sort=sort)
     except Refused as e:
         raise _http(e) from e
 
@@ -65,7 +66,7 @@ def audit_export(action: str | None = Query(None, max_length=96), school: str | 
     try:
         params = _filters(action, school, scope, actor, result, date_from, date_to, correlation_id, entity_id, q, category)
         with services.platform_db.platform_transaction() as c:
-            rows = commands.export_rows(PostgresPlatformAuditDesk(c), PostgresAuditRepository(c), actor_ctx, params)
+            rows = ExportJournalHandler(PostgresPlatformJournal(c), PostgresAuditRepository(c), actor_ctx).export(params)
     except Refused as e:
         raise _http(e) from e
 
@@ -93,6 +94,6 @@ def audit_event(event_id: UUID, actor_ctx: ActorContext = Depends(require_platfo
     actor_ctx.require("platform.audit.read")
     try:
         with services.platform_db.platform_transaction() as c:
-            return queries.event_detail(PostgresPlatformAuditDesk(c), event_id)
+            return PlatformJournalQueries(PostgresPlatformJournal(c)).event(event_id)
     except NotFound as e:
         raise _http(e) from e

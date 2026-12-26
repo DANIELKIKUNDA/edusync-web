@@ -7,7 +7,7 @@ from io import BytesIO
 import pytest
 from openpyxl import load_workbook
 
-from edusync.modules.finance_recovery.application.documents import followup_pdf, followup_xlsx
+from edusync.adapters.documents.recovery import followup_pdf, followup_xlsx
 from edusync.modules.finance_recovery.domain.followup import class_followup, default_column, fee_groups
 
 MONTHS = ["Septembre", "Octobre", "Novembre", "Décembre", "Janvier", "Février", "Mars", "Avril"]

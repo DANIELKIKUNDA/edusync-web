@@ -13,7 +13,7 @@ import json
 import zipfile
 from pathlib import Path
 
-from edusync.modules.documents.application.identity import signatory_line
+from edusync.modules.documents.domain.identity import signatory_line
 from edusync.modules.settings.application.school_maintenance import SCHOOL_DATA_TABLES, diagnostic_text, verify_export
 
 ROOT = Path(__file__).resolve().parents[2]

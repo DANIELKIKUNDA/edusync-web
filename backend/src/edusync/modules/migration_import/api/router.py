@@ -1,26 +1,18 @@
 from __future__ import annotations
-from edusync.modules.migration_import.application import commands, queries
-from edusync.shared.application.errors import NotFound, Refused
-from edusync.modules.migration_import.application.commands import clean, norm
-from edusync.adapters.postgres_migration_import import PostgresMigrationImportDesk
+from edusync.modules.migration_import.domain.batches import clean, norm
+from edusync.adapters.postgres_migration_import import PostgresMigrationImportDesk, cancel_import, import_past_payments, import_people, import_queries
 from edusync.shared.infrastructure.xlsx_safety import neutralize_formulas
 import csv, io, json, re
 from datetime import date, datetime
 from uuid import UUID, uuid4
-from decimal import Decimal
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response
-from openpyxl import load_workbook, Workbook
+from openpyxl import Workbook
 from pydantic import BaseModel
 from edusync.bootstrap.dependencies import get_services, require_school_actor
 from edusync.bootstrap.services import AppServices
 from edusync.shared.application.context import ActorContext
 from edusync.modules.audit.domain.audit import AuditRecord
-from edusync.adapters.postgres_repositories import PostgresAuditRepository, PostgresOutboxRepository
-from edusync.modules.sync.domain.outbox import OutboxMessage
-from edusync.modules.schooling.domain.models import Family,Guardian,Student,Enrollment,generate_family_label,ContactStatus
-from edusync.adapters.postgres_schooling import PostgresSchoolingRepository
-from edusync.modules.personnel.domain.models import StaffMember, StaffCategory, StaffStatus
-from edusync.adapters.postgres_personnel import PostgresPersonnelRepository
+from edusync.adapters.postgres_repositories import PostgresAuditRepository
 from edusync.modules.migration_import.domain.enrollment_kind import enrollment_kind
 from edusync.modules.migration_import.import_contract import build_template, read_official_xlsx, CONTRACTS, contract_version
 
@@ -133,12 +125,9 @@ async def analyze_students(request:Request, filename:str=Query(...,min_length=1,
 
 @router.get('/students/batches')
 def batches(limit:int=Query(30,ge=1,le=100),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
- try:
-  need(actor,'migration.students.analyze')
-  with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
-   return queries.batches(conn, actor=actor, limit=limit)
- except (NotFound, Refused) as e:
-  raise HTTPException(404 if isinstance(e, NotFound) else e.status, str(e)) from e
+ need(actor,'migration.students.analyze')
+ with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
+  return import_queries(conn).recent_students(actor.school_id,limit)
 
 class ExecuteBody(BaseModel):
  accept_warnings:bool=False
@@ -146,14 +135,11 @@ class ExecuteBody(BaseModel):
 
 @router.post('/students/batches/{batch_id}/execute')
 def execute(batch_id:UUID,body:ExecuteBody,idempotency_key:str|None=Header(None,alias='Idempotency-Key'),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
- try:
-  need(actor,'migration.students.execute')
-  if not (idempotency_key or '').strip():raise HTTPException(400,'Idempotency-Key obligatoire')
-  if not body.confirm_separate_households:raise HTTPException(409,"Confirmation requise : l'import ne fusionne jamais silencieusement les foyers")
-  with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
-   return commands.execute(conn, actor=actor, batch_id=batch_id, body=body, idempotency_key=idempotency_key)
- except (NotFound, Refused) as e:
-  raise HTTPException(404 if isinstance(e, NotFound) else e.status, str(e)) from e
+ need(actor,'migration.students.execute')
+ if not (idempotency_key or '').strip():raise HTTPException(400,'Idempotency-Key obligatoire')
+ if not body.confirm_separate_households:raise HTTPException(409,"Confirmation requise : l'import ne fusionne jamais silencieusement les foyers")
+ with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
+  return import_people(conn).pupils(actor,batch_id,accept_warnings=body.accept_warnings,key=idempotency_key)
 
 
 # Point 12B — Import personnel industriel
@@ -223,13 +209,10 @@ class ExecuteStaffBody(BaseModel): accept_warnings:bool=False
 
 @router.post('/staff/batches/{batch_id}/execute')
 def execute_staff(batch_id:UUID,body:ExecuteStaffBody,idempotency_key:str|None=Header(None,alias='Idempotency-Key'),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
- try:
-  need(actor,'migration.staff.execute')
-  if not (idempotency_key or '').strip():raise HTTPException(400,'Idempotency-Key obligatoire')
-  with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
-   return commands.execute_staff(conn, actor=actor, batch_id=batch_id, body=body)
- except (NotFound, Refused) as e:
-  raise HTTPException(404 if isinstance(e, NotFound) else e.status, str(e)) from e
+ need(actor,'migration.staff.execute')
+ if not (idempotency_key or '').strip():raise HTTPException(400,'Idempotency-Key obligatoire')
+ with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
+  return import_people(conn).staff(actor,batch_id,accept_warnings=body.accept_warnings)
  
 
 # Point 12C — Reprise historique financière, explicitement hors caisse
@@ -288,13 +271,9 @@ def _historical_spread(conn,sid,charge_id,amount):
 @router.get('/finance-history/rows/{row_id}/suggestions')
 def finance_history_suggestions(row_id:UUID,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
  """N3-H / G-IMP-2 — Desktop historical_student_suggestions (the Web line carries a matricule: ranked by matricule similarity)."""
- try:
-  need(actor,'migration.finance_history.analyze')
-  from edusync.adapters.postgres_schooling_parity import PostgresSchoolingParityRepository
-  with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
-   return queries.finance_history_suggestions(conn, PostgresSchoolingParityRepository=PostgresSchoolingParityRepository, actor=actor, row_id=row_id)
- except (NotFound, Refused) as e:
-  raise HTTPException(404 if isinstance(e, NotFound) else e.status, str(e)) from e
+ need(actor,'migration.finance_history.analyze')
+ with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
+  return import_queries(conn).past_payment_suggestions(actor.school_id,row_id)
 
 @router.post('/students/date-repair/preview')
 async def enrollment_date_repair_preview(request:Request,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
@@ -353,14 +332,11 @@ async def analyze_finance_history(request:Request,filename:str=Query(...,min_len
 class ExecuteFinanceHistoryBody(BaseModel):accept_warnings:bool=False;confirm_outside_cash:bool=False
 @router.post('/finance-history/batches/{batch_id}/execute')
 def execute_finance_history(batch_id:UUID,body:ExecuteFinanceHistoryBody,idempotency_key:str|None=Header(None,alias='Idempotency-Key'),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
- try:
-  need(actor,'migration.finance_history.execute')
-  if not (idempotency_key or '').strip():raise HTTPException(400,'Idempotency-Key obligatoire')
-  if not body.confirm_outside_cash:raise HTTPException(409,"Confirmation requise : la reprise est hors caisse et ne crée aucun reçu EduSync")
-  with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
-   return commands.execute_finance_history(conn, actor=actor, batch_id=batch_id, body=body)
- except (NotFound, Refused) as e:
-  raise HTTPException(404 if isinstance(e, NotFound) else e.status, str(e)) from e
+ need(actor,'migration.finance_history.execute')
+ if not (idempotency_key or '').strip():raise HTTPException(400,'Idempotency-Key obligatoire')
+ if not body.confirm_outside_cash:raise HTTPException(409,"Confirmation requise : la reprise est hors caisse et ne crée aucun reçu EduSync")
+ with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
+  return import_past_payments(conn).execute(actor,batch_id,accept_warnings=body.accept_warnings)
  
 
 # Point 12E — traçabilité opérateur : historique des lots et rapport de contrôle exportable
@@ -378,31 +354,25 @@ def _import_kind(kind:str):
 
 @router.get('/batches/{kind}')
 def import_batch_history(kind:str,limit:int=Query(20,ge=1,le=100),offset:int=Query(0,ge=0),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
- try:
-  capability,label=_import_kind(kind);need(actor,capability)
-  with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:rows, total = queries.import_batch_history(conn, actor=actor, kind=kind, limit=limit, offset=offset)
-  return {'kind':kind,'label':label,'total':total,'limit':limit,'offset':offset,'items':[{**dict(r),'id':str(r['id']),'created_at':r['created_at'].isoformat() if r['created_at'] else None,'executed_at':r['executed_at'].isoformat() if r['executed_at'] else None} for r in rows]}
- except (NotFound, Refused) as e:
-  raise HTTPException(404 if isinstance(e, NotFound) else e.status, str(e)) from e
+ capability,label=_import_kind(kind);need(actor,capability)
+ with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:total, rows = import_queries(conn).history(actor.school_id,kind,limit,offset)
+ return {'kind':kind,'label':label,'total':total,'limit':limit,'offset':offset,'items':[{**dict(r),'id':str(r['id']),'created_at':r['created_at'].isoformat() if r['created_at'] else None,'executed_at':r['executed_at'].isoformat() if r['executed_at'] else None} for r in rows]}
 
 @router.get('/batches/{kind}/{batch_id}/control-report.xlsx')
 def import_control_report(kind:str,batch_id:UUID,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
- try:
-  capability,label=_import_kind(kind);need(actor,capability)
-  with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:batch, rows = queries.import_control_report(conn, actor=actor, batch_id=batch_id, kind=kind)
-  if not batch:raise HTTPException(404,'Lot d’import introuvable')
-  wb=Workbook();ws=wb.active;ws.title='Contrôle import';ws.append(['EduSync — Rapport de contrôle import']);ws.append(['Type',label]);ws.append(['Fichier',batch['filename']]);ws.append(['Statut',batch['status']]);ws.append(['Total',batch['total_rows'],'Valides',batch['valid_rows'],'Avertissements',batch['warning_rows'],'Erreurs',batch['error_rows']]);ws.append([]);ws.append(['Ligne','État','Code','Champ','Message','Données source'])
-  for r in rows:
-   issues=r['issues'] or [];issues=json.loads(issues) if isinstance(issues,str) else issues;payload=r['payload'] if isinstance(r['payload'],dict) else json.loads(r['payload'] or '{}')
-   if issues:
-    for issue in issues:ws.append([r['row_number'],r['status'],issue.get('code',''),issue.get('field',''),issue.get('message',''),json.dumps(payload,ensure_ascii=False,default=str)])
-   else:ws.append([r['row_number'],r['status'],'','','Prêt',json.dumps(payload,ensure_ascii=False,default=str)])
-  ws.freeze_panes='A7';ws.auto_filter.ref=f'A7:F{max(7,ws.max_row)}'
-  for col,width in {'A':10,'B':16,'C':24,'D':20,'E':60,'F':80}.items():ws.column_dimensions[col].width=width
-  neutralize_formulas(wb);out=io.BytesIO();wb.save(out);safe=re.sub(r'[^A-Za-z0-9._-]+','_',batch['filename'])[:80]
-  return Response(content=out.getvalue(),media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',headers={'Content-Disposition':f'attachment; filename="controle_import_{kind}_{safe}.xlsx"'})
- except (NotFound, Refused) as e:
-  raise HTTPException(404 if isinstance(e, NotFound) else e.status, str(e)) from e
+ capability,label=_import_kind(kind);need(actor,capability)
+ with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:batch, rows = import_queries(conn).report(actor.school_id,kind,batch_id)
+ if not batch:raise HTTPException(404,'Lot d’import introuvable')
+ wb=Workbook();ws=wb.active;ws.title='Contrôle import';ws.append(['EduSync — Rapport de contrôle import']);ws.append(['Type',label]);ws.append(['Fichier',batch['filename']]);ws.append(['Statut',batch['status']]);ws.append(['Total',batch['total_rows'],'Valides',batch['valid_rows'],'Avertissements',batch['warning_rows'],'Erreurs',batch['error_rows']]);ws.append([]);ws.append(['Ligne','État','Code','Champ','Message','Données source'])
+ for r in rows:
+  issues=r['issues'] or [];issues=json.loads(issues) if isinstance(issues,str) else issues;payload=r['payload'] if isinstance(r['payload'],dict) else json.loads(r['payload'] or '{}')
+  if issues:
+   for issue in issues:ws.append([r['row_number'],r['status'],issue.get('code',''),issue.get('field',''),issue.get('message',''),json.dumps(payload,ensure_ascii=False,default=str)])
+  else:ws.append([r['row_number'],r['status'],'','','Prêt',json.dumps(payload,ensure_ascii=False,default=str)])
+ ws.freeze_panes='A7';ws.auto_filter.ref=f'A7:F{max(7,ws.max_row)}'
+ for col,width in {'A':10,'B':16,'C':24,'D':20,'E':60,'F':80}.items():ws.column_dimensions[col].width=width
+ neutralize_formulas(wb);out=io.BytesIO();wb.save(out);safe=re.sub(r'[^A-Za-z0-9._-]+','_',batch['filename'])[:80]
+ return Response(content=out.getvalue(),media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',headers={'Content-Disposition':f'attachment; filename="controle_import_{kind}_{safe}.xlsx"'})
 
 
 # Point 12F — centre d'import: contrats publiés, annulation et nettoyage contrôlé des lots non exécutés
@@ -421,12 +391,9 @@ class CancelImportBody(BaseModel):
 
 @router.post('/batches/{kind}/{batch_id}/cancel')
 def cancel_import_batch(kind:str,batch_id:UUID,body:CancelImportBody,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
- try:
-  capability,label=_import_kind(kind);need(actor,capability)
-  reason=clean(body.reason)
-  if len(reason)<5: raise HTTPException(422,'Motif d’annulation requis (5 caractères minimum)')
-  with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
-   commands.cancel_import_batch(conn, actor=actor, batch_id=batch_id, kind=kind, reason=reason)
-  return {'batch_id':str(batch_id),'status':'CANCELLED'}
- except (NotFound, Refused) as e:
-  raise HTTPException(404 if isinstance(e, NotFound) else e.status, str(e)) from e
+ capability,label=_import_kind(kind);need(actor,capability)
+ reason=clean(body.reason)
+ if len(reason)<5: raise HTTPException(422,'Motif d’annulation requis (5 caractères minimum)')
+ with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
+  cancel_import(conn).execute(actor,kind,batch_id,reason)
+ return {'batch_id':str(batch_id),'status':'CANCELLED'}

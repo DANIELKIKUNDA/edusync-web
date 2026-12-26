@@ -8,10 +8,11 @@ from decimal import Decimal
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 
 from edusync.adapters.postgres_payment_webhooks import PostgresPaymentWebhookDesk
+from edusync.adapters.postgres_subscription_settlement import PostgresSettlementBook
 from edusync.bootstrap.dependencies import get_services
 from edusync.bootstrap.services import AppServices
 from edusync.modules.subscriptions.application.payment_provider import verify_signature
-from edusync.modules.subscriptions.application.settlement import settle_payment
+from edusync.modules.subscriptions.application.settlement import SettlePaymentHandler
 
 router = APIRouter(tags=["Webhooks de paiement d’abonnement"])
 log = logging.getLogger("edusync.subscriptions.webhooks")
@@ -66,7 +67,7 @@ def _process(conn, *, provider: str, event_id: str, digest: str, raw: bytes) -> 
         _reject(conn, provider=provider, event_id=event_id, code="PAYMENT_MISMATCH")
         return 409, "Le paiement ne correspond pas à la demande enregistrée"
     if status == "SUCCEEDED":
-        settled = settle_payment(conn, payment_id=payment["id"])
+        settled = SettlePaymentHandler(PostgresSettlementBook(conn)).settle(payment["id"])
     elif status in {"FAILED", "CANCELLED", "EXPIRED"}:
         if payment["status"] != "SUCCEEDED":
             PostgresPaymentWebhookDesk(conn).update_saas_payments({"status": status, "code": str(data.get("failure_code") or status)[:80],

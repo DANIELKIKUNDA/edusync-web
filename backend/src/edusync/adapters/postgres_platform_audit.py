@@ -1,4 +1,4 @@
-"""SQL of router.py, moved out of the route (architecture of 20/12/2026)."""
+"""The platform's audit log on PostgreSQL (append-only: read here, never changed)."""
 from __future__ import annotations
 
 from sqlalchemy import text
@@ -25,38 +25,46 @@ _FILTER_SQL = """
 """
 
 
-class PostgresPlatformAuditDesk:
+class PostgresPlatformJournal:
     def __init__(self, connection):
         self.connection = connection
 
-    def select_audit_log(self, params, *, order, keyset):
-        return self.connection.execute(text("""SELECT a.id,a.occurred_at,a.school_id,s.code school_code,s.name school_name,a.actor_user_id,u.full_name actor,
+    def _run(self, sql, params):
+        return self.connection.execute(text(sql), params)
+
+    def page(self, filters, *, newest_first, after, limit):
+        position, order = ("<", "DESC") if newest_first else (">", "ASC")
+        at, last_id = after or (None, None)
+        return [dict(r) for r in self._run("""SELECT a.id,a.occurred_at,a.school_id,s.code school_code,s.name school_name,a.actor_user_id,u.full_name actor,
               a.action,a.entity_type,a.entity_id,a.source,a.result,a.reason,a.correlation_id,(a.old_json IS NOT NULL OR a.new_json IS NOT NULL) has_changes
-            """ + _FILTER_SQL + " AND (CAST(:ca AS timestamptz) IS NULL OR (a.occurred_at,a.id)" + keyset + """(:ca,:cid))
-            ORDER BY a.occurred_at """ + order + ",a.id " + order + " LIMIT :lim"), params).mappings().all()
+            """ + _FILTER_SQL + " AND (CAST(:ca AS timestamptz) IS NULL OR (a.occurred_at,a.id)" + position + """(:ca,:cid))
+            ORDER BY a.occurred_at """ + order + ",a.id " + order + " LIMIT :lim", {**filters, "ca": at, "cid": last_id, "lim": limit}).mappings()]
 
-    def select_audit_events(self):
-        return self.connection.execute(text("SELECT DISTINCT action FROM audit_events ORDER BY 1 LIMIT 500"))
+    def known_actions(self):
+        return [r[0] for r in self._run("SELECT DISTINCT action FROM audit_events ORDER BY 1 LIMIT 500", {})]
 
-    def select_audit_export(self, params):
-        return self.connection.execute(text("""SELECT a.occurred_at,coalesce(s.code,'PLATEFORME') school,coalesce(u.full_name,'Système') actor,a.action,
+    def export(self, filters, limit):
+        return self._run("""SELECT a.occurred_at,coalesce(s.code,'PLATEFORME') school,coalesce(u.full_name,'Système') actor,a.action,
               a.entity_type,a.entity_id,a.result,a.source,coalesce(a.reason,'') reason,a.correlation_id
-            """ + _FILTER_SQL + " ORDER BY a.occurred_at DESC,a.id DESC LIMIT :lim"), params).all()
+            """ + _FILTER_SQL + " ORDER BY a.occurred_at DESC,a.id DESC LIMIT :lim", {**filters, "lim": limit}).all()
 
-    def select_audit_events_2(self, params):
-        return self.connection.execute(text("""SELECT a.*, s.code school_code, s.name school_name, u.full_name actor, u.email actor_email
-            FROM audit_events a LEFT JOIN schools s ON s.id=a.school_id LEFT JOIN users u ON u.id=a.actor_user_id WHERE a.id=:id"""), params).mappings().first()
+    def event(self, event_id):
+        found = self._run("""SELECT a.*, s.code school_code, s.name school_name, u.full_name actor, u.email actor_email
+            FROM audit_events a LEFT JOIN schools s ON s.id=a.school_id LEFT JOIN users u ON u.id=a.actor_user_id WHERE a.id=:id""", {"id": str(event_id)}).mappings().first()
+        return dict(found) if found else None
 
-    def select_audit_events_3(self, params):
-        return self.connection.execute(text("""SELECT id,occurred_at,action,result FROM audit_events
-                WHERE correlation_id=:c AND id<>:id ORDER BY occurred_at LIMIT 20"""), params).mappings()
+    def same_correlation(self, correlation_id, *, except_id):
+        return [dict(r) for r in self._run("""SELECT id,occurred_at,action,result FROM audit_events
+                WHERE correlation_id=:c AND id<>:id ORDER BY occurred_at LIMIT 20""", {"c": correlation_id, "id": str(except_id)}).mappings()]
 
-    def select_schools(self, params):
-        return self.connection.execute(text("""SELECT
+    def still_exists(self, event):
+        value = lambda key: str(event[key]) if event[key] else None
+        return dict(self._run("""SELECT
               EXISTS (SELECT 1 FROM schools WHERE id=CAST(:sid AS uuid)) school_exists,
               EXISTS (SELECT 1 FROM users WHERE id=CAST(:aid AS uuid)) actor_exists,
               EXISTS (SELECT 1 FROM rbac_assignments x JOIN rbac_roles r ON r.id=x.role_id WHERE x.user_id=CAST(:aid AS uuid)
                       AND x.school_id IS NULL AND x.active AND r.level='PLATFORM') actor_is_member,
               EXISTS (SELECT 1 FROM users WHERE id=CAST(:eid AS uuid)) entity_is_user,
               EXISTS (SELECT 1 FROM schools WHERE id=CAST(:eid AS uuid)) entity_is_school,
-              EXISTS (SELECT 1 FROM platform_system_notifications WHERE id=CAST(:eid AS uuid)) entity_is_campaign"""), params).mappings().one()
+              EXISTS (SELECT 1 FROM platform_system_notifications WHERE id=CAST(:eid AS uuid)) entity_is_campaign""",
+                              {"sid": value("school_id"), "aid": value("actor_user_id"), "eid": value("entity_id")}).mappings().one())
