@@ -94,14 +94,14 @@ def test_finance_reports():
 def test_staff_inventory_and_pupil_lists():
     from edusync.adapters.documents.personnel import build_staff_register_pdf, build_staff_profile_pdf
     from edusync.adapters.documents.schooling import export_schooling_pdf_bytes
-    from edusync.modules.stewardship.api.router import _printable_table
+    from edusync.adapters.documents.stewardship import printable_table
     staff = {"employee_no": "AG-1", "last_name": "AGENT", "first_name": "Test", "category": "ENSEIGNANT", "status": "ACTIF", "phone": "0990000001",
              "assignments": [{"function_label": "Enseignant", "scope_value": "École", "is_primary": True}]}
     _check(build_staff_register_pdf([staff], school_name=SCHOOL["name"], school=SCHOOL))
     _check(build_staff_profile_pdf(staff, school_name=SCHOOL["name"], school=SCHOOL), min_span=0.5)
     _check(export_schooling_pdf_bytes(school=SCHOOL, title="LISTE DES ÉLÈVES", filters=["Classe : 1re A"], headers=["N°", "Matricule", "Élève", "Classe"],
                                       rows=[[1, "M1", "ÉLÈVE Test", "1re A"]]))
-    _check(_printable_table("Fiche de stock", ["Code", "Article", "Unité", "Disponible", "Seuil"], [("C1", "Craies", "boîte", 10, 2)], SCHOOL))
+    _check(printable_table("Fiche de stock", ["Code", "Article", "Unité", "Disponible", "Seuil"], [("C1", "Craies", "boîte", 10, 2)], SCHOOL))
 
 
 def test_headcounts_digest_and_direction_report():

@@ -28,8 +28,6 @@
   "modules/platform_team/application/queries.py": 2,
   "modules/school_modules/application/service.py": 1,
   "modules/schooling/application/use_cases.py": 1,
-  "modules/stewardship/application/commands.py": 2,
-  "modules/stewardship/application/queries.py": 1,
   "modules/subscriptions/application/lifecycle.py": 1,
   "modules/subscriptions/application/settlement.py": 1,
   "modules/visibility/application/access.py": 1,

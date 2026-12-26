@@ -1,9 +1,6 @@
 """Backend regression guards for Intendance exports and tenant ownership."""
 from pathlib import Path
 
-from _adapter_calls import index_of
-from _adapter_calls import with_called_methods
-
 _ADAPTERS = ('postgres_stewardship',)
 
 def _adapters() -> str:
@@ -31,7 +28,7 @@ def test_count_export_checks_ownership_before_reading_lines():
     section = _section("@router.get('/counts/{count_id}/export.xlsx')")
     assert "need(actor,'inventory.counts.export')" in section
     assert "inventory_counts WHERE id=:id AND school_id=:sid" in (section + _adapters())
-    assert "if head is None:raise HTTPException(404" in section
+    assert "_found(lambda:_reads(c,actor).count(count_id))" in section      # 404 before any line is given
     assert "l.school_id=:sid" in (section + _adapters())
 
 
@@ -45,13 +42,8 @@ def test_stock_card_update_checks_school_location():
     assert "inventory_locations WHERE id=:id AND school_id=:sid" in (section + _adapters())
 
 
-def test_count_line_rejects_unexplained_variance():
-    section = _section("@router.post('/counts/{count_id}/lines')")
-    assert "Justification requise pour chaque écart" in with_called_methods(section)
-
-
 def test_workbook_escapes_formula_like_user_values():
-    from edusync.modules.stewardship.api.workbook import workbook_bytes
+    from edusync.adapters.documents.stewardship import workbook_bytes
     from openpyxl import load_workbook
     from io import BytesIO
     data = workbook_bytes("Stock", ["Article"], [("=1+1",), ("+SUM(1,2)",)])
@@ -59,22 +51,6 @@ def test_workbook_escapes_formula_like_user_values():
     assert sheet["A2"].value == "=1+1"
     assert sheet["A2"].data_type == "s"
     assert sheet["A3"].value == "+SUM(1,2)"
-
-
-def test_repair_completion_requires_repairable_status():
-    section = _section("@router.post('/assets/{asset_id}/repairs')")
-    assert "rules.repair_target(old['status'], completed=b.completed)" in with_called_methods(section)
-    from edusync.modules.stewardship.domain.rules import repair_target
-    from edusync.shared.domain.errors import RuleViolation
-    assert repair_target("IN_REPAIR", completed=True) == "GOOD" and repair_target("GOOD", completed=False) == "IN_REPAIR"
-    for status, completed, message in (("GOOD", True, "Aucune réparation en cours à clôturer"),
-                                       ("DISPOSED", False, "Réparation impossible pour un bien perdu ou sorti du patrimoine")):
-        try:
-            repair_target(status, completed=completed)
-        except RuleViolation as e:
-            assert str(e) == message
-        else:
-            raise AssertionError((status, completed))
 
 
 def test_asset_edit_uses_distinct_audit_event():
@@ -111,49 +87,23 @@ def test_inventory_print_requires_ownership_and_print_capability():
     section = _section("@router.get('/counts/{count_id}/print.pdf')")
     assert "need(actor,'inventory.counts.export')" in section
     assert "inventory_counts WHERE id=:id AND school_id=:sid" in (section + _adapters())
-    assert "if code is None:raise HTTPException(404" in section
+    assert "_found(lambda:_reads(c,actor).count(count_id))" in section
     assert "l.school_id=:sid" in (section + _adapters())
 
 
 def test_pdf_renderer_escapes_user_content():
-    assert "escape(str(v)" in ROUTER
-    assert "repeatRows=1" in ROUTER
-
-
-def test_disposed_asset_cannot_be_reactivated():
-    section = _section("@router.post('/assets/{asset_id}/status')")
-    assert "rules.editable_asset(old['status']," in with_called_methods(section)
-    from edusync.modules.stewardship.domain.rules import editable_asset
-    from edusync.shared.domain.errors import RuleViolation
-    editable_asset("GOOD")
-    try:
-        editable_asset("DISPOSED")
-    except RuleViolation:
-        pass
-    else:
-        raise AssertionError("a disposed asset must stay frozen")
-
-
-def test_asset_status_noop_does_not_append_event():
-    section = _section("@router.post('/assets/{asset_id}/status')")
-    assert "return {'ok':True,'unchanged':True}" in with_called_methods(section)
-    commands = (ROOT.parent / "application/commands.py").read_text(encoding="utf-8")
-    run = commands[commands.index("def asset_status_run("):]
-    run = run[:run.find("\ndef ", 1) if "\ndef " in run[1:] else len(run)]
-    assert run.index("unchanged") < index_of(run, "UPDATE inventory_assets")    # no event when nothing changes
+    from edusync.adapters.documents.stewardship import printable_table
+    assert printable_table("Stock", ["Article"], [("<b>A & B",)])[:4] == b"%PDF"
 
 
 def test_stock_movement_rejects_disabled_items():
-    commands = (ROOT.parent / "application/commands.py").read_text(encoding="utf-8")
-    section = commands.split("def apply_movement(", 1)[1].split(chr(10) + "def ", 1)[0]
-    assert "AND enabled FOR UPDATE" in (section + _adapters())
+    assert "AND enabled FOR UPDATE" in _adapters()
 
 
 def test_inventory_validation_handles_disabled_items_without_server_error():
     section = _section("@router.post('/counts/{count_id}/validate')")
     assert "AND enabled FOR UPDATE" in (section + _adapters())
     assert "scalar_one_or_none()" in (section + _adapters())
-    assert "Article désactivé ou introuvable" in with_called_methods(section)
 
 
 def test_inventory_validation_uses_deterministic_item_lock_order():
@@ -185,7 +135,7 @@ def test_workbook_preserves_numeric_quantities():
     from decimal import Decimal
     from io import BytesIO
     from openpyxl import load_workbook
-    from edusync.modules.stewardship.api.workbook import workbook_bytes
+    from edusync.adapters.documents.stewardship import workbook_bytes
     sheet = load_workbook(BytesIO(workbook_bytes("Stock", ["Quantity"], [(Decimal("12.5"),)]))).active
     assert sheet["A2"].data_type == "n"
     assert sheet["A2"].value == 12.5

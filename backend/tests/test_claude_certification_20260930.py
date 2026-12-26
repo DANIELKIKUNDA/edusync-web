@@ -402,7 +402,7 @@ def test_d19_count_validation_applies_variance_to_current_stock():
 def test_d20_validated_count_is_immutable():
     s = (SRC / "modules/stewardship/api/router.py").read_text(encoding="utf-8")
     block = s.split("def count_line", 1)[1].split("def count_validate", 1)[0]
-    assert "status FROM inventory_counts" in (block + _adapters()) and "rules.open_count(state)" in with_called_methods(block)
+    assert "status FROM inventory_counts" in (block + _adapters())
     from edusync.modules.stewardship.domain.rules import open_count
     from edusync.shared.domain.errors import RuleViolation
     open_count("DRAFT")

@@ -9,4 +9,4 @@ def test_personnel_history_is_paginated():
 def test_stewardship_heavy_lists_are_paginated():
  s=read("backend/src/edusync/modules/stewardship/api/router.py");
  for fn in ["stock","movement_list","assets","locations","count_list"]: assert f"def {fn}(limit:int=Query" in s
- s=with_called_methods(s); assert s.count("OFFSET :offset") >= 4
+ assert read("backend/src/edusync/adapters/postgres_stewardship.py").count("OFFSET :offset") >= 6
