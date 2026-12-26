@@ -17,7 +17,7 @@ from sqlalchemy import text
 from edusync.adapters.postgres_authorization import PostgresAuthorizationRepository
 from edusync.adapters.postgres_finance_recovery import PostgresFinanceRecoveryRepository
 from edusync.adapters.postgres_repositories import PostgresMembershipRepository
-from edusync.modules.alerts.application.school_alerts import _identities
+from edusync.adapters.postgres_school_alerts import identities
 from edusync.modules.communications.application.messaging import Recipient, request_message
 from edusync.adapters.postgres_school_identity import load_school_identity
 from edusync.modules.finance_recovery.application.digest import DigestQuery, Letter
@@ -79,7 +79,7 @@ class PostgresLetterPost:
                             capability_scopes=PostgresAuthorizationRepository(conn).effective_capability_grants(user_id, school_id))
 
     def addresses(self, user_ids):
-        return _identities(self.services, user_ids)
+        return identities(self.services.platform_db, user_ids)
 
     def compose(self, reader, kind: str, as_of: date | None, currency: str) -> Letter:
         with self._tx(reader.user_id) as conn:

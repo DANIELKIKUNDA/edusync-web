@@ -13,6 +13,8 @@ The rules only (the reads are in adapters/postgres_visibility_read_model.py, the
 """
 from __future__ import annotations
 
+from edusync.shared.domain.errors import RuleViolation
+
 AUDIENCES = ("TITULAIRE", "ENSEIGNANT", "DIRECTION_SECTION", "DIRECTEUR_ETUDES", "DIRECTEUR_DISCIPLINE")
 LABELS = {"TITULAIRE": "Titulaire de classe", "ENSEIGNANT": "Enseignant (non titulaire)",
           "DIRECTION_SECTION": "Préfet / direction de section", "DIRECTEUR_ETUDES": "Directeur des études",
@@ -89,3 +91,17 @@ def standing_view(followup: dict, level: int) -> dict:
     if level >= 3:
         out.update({"currency": followup["currency"], "remaining": followup["remaining"], "expected": followup["expected"], "rate": followup["rate"]})
     return out
+
+
+def wanted_levels(template: str | None, levels: dict[str, int] | None) -> dict[str, int]:
+    """A model and/or one level per public, each within what that public may see."""
+    wanted = dict(TEMPLATES[template]) if template in TEMPLATES else {}
+    if template and not wanted:
+        raise RuleViolation("Modèle inconnu.", 422)
+    wanted.update(levels or {})
+    if not wanted:
+        raise RuleViolation("Choisissez un modèle ou un niveau.", 422)
+    for audience, level in wanted.items():
+        if audience not in AUDIENCES or not isinstance(level, int) or not 0 <= level <= MAX_LEVEL[audience]:
+            raise RuleViolation(f"Niveau impossible pour {LABELS.get(audience, audience)}.", 422)
+    return wanted

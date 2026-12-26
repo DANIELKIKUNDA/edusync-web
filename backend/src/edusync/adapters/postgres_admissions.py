@@ -10,7 +10,7 @@ from edusync.adapters.postgres_fee_schedules import PostgresFeeScheduleRepositor
 from edusync.adapters.postgres_finance_checkout import PostgresFinanceCheckoutRepository
 from edusync.adapters.postgres_financial_decisions import PostgresFinancialDecisionsRepository
 from edusync.adapters.postgres_schooling import PostgresSchoolingRepository
-from edusync.modules.alerts.application.school_alerts import waiver_requested
+from edusync.adapters.postgres_school_alerts import school_alerts
 from edusync.modules.schooling.domain.models import BenefitKind, StudentBenefit
 
 
@@ -85,7 +85,7 @@ class PostgresEnrollmentDossiers(_School):
             WHERE school_id=:s AND id=:i RETURNING *""", u=self.actor.user_id, r=reason, i=dossier_id)
 
     def ask_the_direction(self, dossier, names):
-        waiver_requested(self.conn, school_id=self.school_id, dossier_label=dossier["label"], child_names=names, dossier_id=dossier["id"], actor_user_id=self.actor.user_id)
+        school_alerts(self.conn).waiver_requested(self.school_id, dossier_id=dossier["id"], dossier_label=dossier["label"], child_names=names, by=self.actor.user_id)
 
 
 class PostgresBenefitDesk(_School):

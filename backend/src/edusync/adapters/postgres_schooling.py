@@ -582,8 +582,9 @@ class PostgresSchoolingRepository:
         event_id=self.connection.execute(text("INSERT INTO student_status_events(school_id,student_id,event_type,effective_date,reason,destination,actor_user_id) VALUES (:sid,:student,'CLASS_CHANGE',:d,:reason,:destination,:actor) RETURNING id"),{"sid":school_id,"student":student_id,"d":effective_date,"reason":reason,"destination":str(target.get('label') or target.get('code')),"actor":actor_user_id}).scalar_one()
         r=self.connection.execute(text("UPDATE enrollments SET class_id=:class WHERE school_id=:sid AND id=:eid RETURNING *"),{"class":target_class_id,"sid":school_id,"eid":e['id']}).first()
         # V2 pedagogy (owner 2026-11-26): the marks of the courses the new class also teaches follow the pupil
+        from edusync.adapters.postgres_pedagogy_class_change import PostgresPupilMarks
         from edusync.modules.pedagogy.application.class_change import follow
-        follow(self.connection,school_id,student_id,e['class_id'],target_class_id)
+        follow(PostgresPupilMarks(self.connection,school_id,student_id),e['class_id'],target_class_id)
         # Fees (owner 2026-12-24): the months before the change keep the old price, from its month the new class's price.
         from edusync.adapters.postgres_class_change_fees import PostgresClassChangeFees
         from edusync.modules.finance_fee_tracking.application.class_change import follow_fees

@@ -38,9 +38,9 @@ from edusync.modules.audit.domain.audit import AuditRecord
 from edusync.shared.application.context import ActorContext
 from edusync.shared.application.idempotency import IdempotentExecutor
 from edusync.shared.domain.concurrency import IdempotencyConflict, IdempotencyInProgress
-from edusync.modules.visibility.application.access import standing_classes
+from edusync.adapters.postgres_visibility import personal_access
 from edusync.modules.school_modules.api.guard import school_module_codes
-from edusync.modules.school_modules.application.service import finance_active
+from edusync.adapters.postgres_school_modules import PostgresSchoolModules
 
 router = APIRouter(tags=["Accès & rôles de l'école"])
 MANAGER_CAPABILITY = "access.roles.manage"
@@ -1098,9 +1098,9 @@ def access_me(actor: ActorContext = Depends(require_school_actor), services: App
         lifecycle = {r[0]: r[1] for r in PostgresAccessAdminDesk(conn).capability_lifecycles()}
         civility = PostgresAccessAdminDesk(conn).member_civility({"m": str(actor.membership_id), "s": str(actor.school_id)})
         labels = _section_labels(conn, actor.school_id)
-        finance = finance_active(conn, actor.school_id)
+        finance = PostgresSchoolModules(conn).finance_active(actor.school_id)
         calls_a_class = PostgresAccessAdminDesk(conn).calls_a_class({"m": str(actor.membership_id), "s": str(actor.school_id)})
-        follows_payments = bool(standing_classes(conn, actor.school_id, actor.user_id, actor.membership_id))
+        follows_payments = bool(personal_access(conn).standing_classes(actor.school_id, actor.user_id, actor.membership_id))
     titles = [_titled(r["code"], r["kind"], r["label"], civility, r["scopes"] if isinstance(r["scopes"], list) else [], labels) for r in roles]
     caps = set(actor.permissions)
     scoped = sorted({(c, t, v) for c, t, v in actor.capability_scopes if t != "SCHOOL" and lifecycle.get(c) == "ACTIVE"})

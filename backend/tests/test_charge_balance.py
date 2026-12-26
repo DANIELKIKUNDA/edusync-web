@@ -17,7 +17,7 @@ def test_still_owed_deducts_decisions_cash_and_outside_cash():
 
 
 def test_alerts_and_old_debts_never_compare_net_with_cash_paid_only():
-    for rel in ("modules/alerts/application/supervision.py", "modules/alerts/application/school_alerts.py", "adapters/postgres_pupil_accounts.py"):
+    for rel in ("adapters/postgres_alert_supervision.py", "adapters/postgres_school_alerts.py", "adapters/postgres_pupil_accounts.py"):
         s = (SRC / rel).read_text(encoding="utf-8")
         assert "net_amount>fc.paid_amount" not in s.replace(" ", ""), rel
         assert "still_owed('fc')" in with_called_methods(s), rel

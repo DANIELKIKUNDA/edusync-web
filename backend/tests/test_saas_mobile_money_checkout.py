@@ -39,7 +39,7 @@ def test_only_signed_exact_webhook_settles_and_replays_are_ignored():
     assert "verify_signature" in WEBHOOK
     assert "ON CONFLICT(provider,provider_event_id) DO NOTHING" in (WEBHOOK + _adapters())
     assert "Decimal(payment[\"amount\"]) != amount" in WEBHOOK
-    assert "settle_payment" in WEBHOOK
+    assert "SettlePaymentHandler(PostgresSettlementBook(conn)).settle(payment[\"id\"])" in WEBHOOK
     assert "signature_verified" in (WEBHOOK + _adapters())
 
 

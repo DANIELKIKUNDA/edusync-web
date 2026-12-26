@@ -2,7 +2,7 @@ from datetime import date
 from pathlib import Path
 from decimal import Decimal
 
-from edusync.modules.subscriptions.application.lifecycle import expected_status, invoice_status
+from edusync.modules.subscriptions.domain.billing import expected_status, invoice_status
 from edusync.modules.subscriptions.domain.subscription import SubscriptionStatus
 
 _ADAPTERS = ('postgres_subscription_lifecycle',)
@@ -44,8 +44,7 @@ def test_invoice_state_is_exact_and_never_float_based():
 def test_lifecycle_is_single_runner_and_started_with_the_api():
     from pathlib import Path
     root = Path(__file__).resolve().parents[2]
-    src = (root / "backend/src/edusync/modules/subscriptions/application/lifecycle.py").read_text(encoding="utf-8")
     app = (root / "backend/src/edusync/bootstrap/app.py").read_text(encoding="utf-8")
-    assert "pg_try_advisory_xact_lock" in (src + _adapters())
+    assert "pg_try_advisory_xact_lock" in _adapters()
     assert "start_billing_loop(app.state.services)" in app
-    assert "time.sleep(900)" in src
+    assert "time.sleep(900)" in _adapters()

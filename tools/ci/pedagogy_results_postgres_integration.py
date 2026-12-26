@@ -331,14 +331,14 @@ def proclaim_flow(A: dict, prefet, titular, other, h1, lines) -> None:
     check("un semestre pas fini ne se proclame pas", as_(titular).post("/api/v1/pedagogy/proclamations/proclaim",
                                                                          json={"class_id": str(h1), "column": "TOT_S1", "accept_non_classes": True}).status_code == 409)
     # the assistant warns by itself (periodic pass): 1re CG B (the pupil who changed class) is over and not proclaimed
-    from edusync.modules.pedagogy.application.assistant import run as assistant_pass
+    from edusync.adapters.postgres_pedagogy_assistant import assistant
     from three_roles_postgres_integration import ENGINE, text
     ends = one("""SELECT p.ends_on FROM pedagogy_calendar_periods p JOIN pedagogy_calendars c ON c.id=p.calendar_id
         WHERE c.school_id=:s AND c.structure='SEMESTRIEL' AND p.code='P1'""", s=A["id"])[0]
     with ENGINE.begin() as c:
         c.execute(text("SELECT set_config('app.school_id', :s, true), set_config('app.current_school_id', :s, true)"), {"s": str(A["id"])})
-        first = assistant_pass(c, A["id"], today=ends + timedelta(days=10))
-        again = assistant_pass(c, A["id"], today=ends + timedelta(days=10))
+        first = assistant(c, A["id"]).run(ends + timedelta(days=10))
+        again = assistant(c, A["id"]).run(ends + timedelta(days=10))
     told = one("""SELECT count(*) FROM notifications WHERE user_id=:u AND title LIKE '%pas encore proclamés%'""", u=prefet.user_id)[0]
     check("l'assistant prévient de lui-même : la direction apprend qu'une classe n'est pas proclamée, jamais deux fois",
           first >= 1 and told >= 1 and again == 0, (first, told, again))
@@ -376,11 +376,12 @@ def late_pupil(A: dict, prefet, titular, h1, lines) -> None:
     h1b = school_class(A, "SECONDAIRE", "1re CG B", "H1", "CG")
     as_(prefet).post("/api/v1/pedagogy/class-links/accept-suggestions")
     before = one("SELECT count(*) FROM pedagogy_grades WHERE student_id=:s AND class_id=:c", s=kid, c=h1)[0]
+    from edusync.adapters.postgres_pedagogy_class_change import PostgresPupilMarks
     from edusync.modules.pedagogy.application.class_change import follow
     from three_roles_postgres_integration import ENGINE, text
     with ENGINE.begin() as c:
         c.execute(text("SELECT set_config('app.school_id', :s, true)"), {"s": str(A["id"])})
-        sql_moved = follow(c, A["id"], kid, h1, h1b)
+        sql_moved = follow(PostgresPupilMarks(c, A["id"], kid), h1, h1b)
         c.execute(text("UPDATE enrollments SET class_id=:n WHERE student_id=:s"), {"n": str(h1b), "s": kid})
     moved = one("SELECT count(*) FROM pedagogy_grades WHERE student_id=:s AND class_id=:c", s=kid, c=h1b)[0]
     src = one("""SELECT h.source FROM pedagogy_grade_history h JOIN pedagogy_grades g ON g.id=h.grade_id WHERE g.student_id=:s

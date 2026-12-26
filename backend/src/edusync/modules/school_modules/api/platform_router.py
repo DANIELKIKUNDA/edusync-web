@@ -13,15 +13,15 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Depends, Header, HTTPException, Response
 from pydantic import BaseModel, Field
 
-from edusync.adapters.postgres_school_modules_platform import PostgresSchoolModulesPlatformDesk
 from edusync.adapters.postgres_idempotency import PostgresIdempotencyRepository
 from edusync.adapters.postgres_repositories import PostgresAuditRepository
+from edusync.adapters.postgres_school_modules import PostgresSchoolModules
 from edusync.bootstrap.dependencies import get_services, require_platform_actor, require_recent_mfa
 from edusync.bootstrap.services import AppServices
-from edusync.modules.audit.domain.audit import AuditRecord
-from edusync.modules.school_modules.application import service
-from edusync.modules.school_modules.domain.catalog import ModuleRuleError, check_activation, check_withdrawal, clean_reason
+from edusync.modules.school_modules.application.service import SchoolModulesQueries, SwitchModuleHandler
+from edusync.modules.school_modules.domain.catalog import ModuleRuleError
 from edusync.shared.application.context import ActorContext
+from edusync.shared.application.errors import NotFound
 from edusync.shared.application.idempotency import IdempotentExecutor
 from edusync.shared.domain.concurrency import IdempotencyConflict, IdempotencyInProgress
 
@@ -42,20 +42,21 @@ def _key(value: str | None) -> str:
     return key
 
 
-def _school(conn, school_id: UUID) -> dict:
-    row = PostgresSchoolModulesPlatformDesk(conn).select_schools({"s": str(school_id)})
-    if row is None:
-        raise HTTPException(404, "École introuvable")
-    return dict(row)
+def _found(read):
+    try:
+        return read()
+    except NotFound as exc:
+        raise HTTPException(404, str(exc)) from exc
 
 
 @router.get("/schools/{school_id}/modules")
 def list_school_modules(school_id: UUID, actor: ActorContext = Depends(require_platform_actor), services: AppServices = Depends(get_services)):
     actor.require(READ)
     with services.platform_db.platform_transaction() as conn:
-        school = _school(conn, school_id)
+        reads = SchoolModulesQueries(PostgresSchoolModules(conn))
+        school = _found(lambda: reads.school(school_id))
         return {"school": {"id": str(school["id"]), "code": school["code"], "name": school["name"], "status": school["status"]},
-                "modules": service.school_modules(conn, school_id), "can_manage": MANAGE in actor.permissions or actor.is_platform_admin}
+                "modules": reads.modules(school_id), "can_manage": MANAGE in actor.permissions or actor.is_platform_admin}
 
 
 def _change(kind: str, school_id: UUID, code: str, body: ModuleChange, response: Response, idempotency_key: str | None,
@@ -71,25 +72,8 @@ def _change(kind: str, school_id: UUID, code: str, body: ModuleChange, response:
             idem = IdempotentExecutor(PostgresIdempotencyRepository(conn))
 
             def action():
-                reason = clean_reason(body.reason)
-                school = _school(conn, school_id)
-                cat = service.catalogue(conn)
-                active = service.active_codes(conn, school_id)
-                if kind == "activate":
-                    check_activation(code, known=set(cat), active=active, dependencies=cat.get(code, {}).get("dependencies", []),
-                                     school_status=school["status"])
-                    result = service.activate(conn, school_id, code, reason)
-                else:
-                    check_withdrawal(code, known=set(cat), active=active, dependents={c: m["dependencies"] for c, m in cat.items()})
-                    result = service.withdraw(conn, school_id, code, reason)
-                PostgresAuditRepository(conn).append(AuditRecord(
-                    action="SCHOOL_MODULE_ACTIVATED" if kind == "activate" else "SCHOOL_MODULE_WITHDRAWN",
-                    entity_type="SchoolModule", entity_id=UUID(result["id"]), actor_user_id=request_actor.user_id,
-                    school_id=school_id, source=request_actor.source, reason=reason,
-                    old_data={"module": code, "active": kind != "activate"}, new_data={"module": code, "active": kind == "activate"},
-                    correlation_id=request_actor.correlation_id, idempotency_key=key))
-                return 200, {"school_id": str(school_id), "module": code, "active": kind == "activate",
-                             "modules": service.school_modules(conn, school_id)}
+                handler = SwitchModuleHandler(PostgresSchoolModules(conn), PostgresAuditRepository(conn), request_actor)
+                return 200, handler.switch(school_id, code, body.reason, on=kind == "activate")
 
             result = idem.execute(scope_key="platform", idempotency_key=key, operation=f"PLATFORM_SCHOOL_MODULE_{kind.upper()}",
                                   payload=payload, school_id=None, actor_user_id=str(actor.user_id), action=action)

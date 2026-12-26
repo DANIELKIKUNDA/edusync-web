@@ -128,3 +128,12 @@ def totals(lines: list[dict]) -> dict[str, int]:
             for k in MAX_KEYS:
                 out[k] += int(line[k])
     return out
+
+
+def programme_lines(ref: Referential) -> list[dict]:
+    """One flat line per course of each class."""
+    return [{"v": ref.version, "cls": p["class"], "course": line["course"], "order": line["order"],
+             "mandatory": line["mandatory"], "exam": line["exam"], "calculable": line["calculable"],
+             "semester": p["structure"] == "SEMESTRIEL", "domain": line["domain"], "subdomain": line["subdomain"],
+             **dict(zip(MAX_KEYS, line["max"]))}
+            for p in ref.programmes for line in p["lines"]]

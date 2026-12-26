@@ -16,7 +16,7 @@ from pedagogy_referential_postgres_integration import school_class  # noqa: E402
 from pedagogy_results_postgres_integration import pupil  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 
-from edusync.modules.visibility.application.access import narrow
+from edusync.adapters.postgres_visibility import narrow
 from edusync.modules.visibility.domain import policy as vp  # noqa: E402
 
 

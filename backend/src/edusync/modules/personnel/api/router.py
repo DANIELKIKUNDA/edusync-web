@@ -18,7 +18,7 @@ from edusync.adapters.postgres_staff_places import PostgresStaffPlaces
 from edusync.adapters.postgres_repositories import PostgresAuditRepository, PostgresOutboxRepository, PostgresSchoolRepository
 from edusync.bootstrap.dependencies import get_services, require_school_actor
 from edusync.bootstrap.services import AppServices
-from edusync.modules.school_modules.application.service import finance_active
+from edusync.adapters.postgres_school_modules import PostgresSchoolModules
 from edusync.modules.audit.domain.audit import AuditRecord
 from edusync.modules.personnel.application.authorize import authorize_assignment, authorize_update, destinations
 from edusync.adapters.documents.personnel import build_staff_profile_pdf, build_staff_register_pdf, build_staff_register_xlsx
@@ -446,7 +446,7 @@ def staff_children_finance(staff_id:UUID,actor:ActorContext=Depends(require_scho
     _need(actor,'personnel.staff_children.read')
     with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
         items=PostgresStaffFinanceRepository(conn).children(actor.school_id,staff_id)
-        if not finance_active(conn,actor.school_id):      # without the finance module: the children, never an amount
+        if not PostgresSchoolModules(conn).finance_active(actor.school_id):      # without the finance module: the children, never an amount
             items=[{**x,'finance_mode':None,'totals':{},'in_order':None,'settlements':[]} for x in items]
         return {'items':_jsonable(items)}
 
@@ -456,7 +456,7 @@ def staff_child_open_charges(staff_id:UUID,student_id:UUID,actor:ActorContext=De
     _need(actor,'personnel.staff_children.read')
     try:
         with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
-            if not finance_active(conn,actor.school_id):return {'items':[]}
+            if not PostgresSchoolModules(conn).finance_active(actor.school_id):return {'items':[]}
             return {'items':_jsonable(PostgresStaffFinanceRepository(conn).open_charges(actor.school_id,staff_id,student_id))}
     except Exception as exc:_error(exc)
 

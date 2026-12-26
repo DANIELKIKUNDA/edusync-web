@@ -187,8 +187,9 @@ def create_school(
                     request_actor, CreateSchoolCommand(code=code, **clean_identity)
                 )
                 # The socle, then what the school takes (owner 2026-12-23: Finance, Pédagogie or both).
-                from edusync.modules.school_modules.application.service import give_modules_at_creation
-                give_modules_at_creation(conn, school.id, finance=body.finance, pedagogy=body.pedagogy)
+                from edusync.adapters.postgres_school_modules import PostgresSchoolModules
+                from edusync.modules.school_modules.application.service import GiveModules
+                GiveModules(PostgresSchoolModules(conn)).at_creation(school.id, finance=body.finance, pedagogy=body.pedagogy)
                 audit.append(AuditRecord(action="SCHOOL_MODULES_CHOSEN", entity_type="School", entity_id=school.id, actor_user_id=request_actor.user_id,
                                          school_id=school.id, source=request_actor.source, reason="Choix à la création de l’école", old_data=None,
                                          new_data={"finance": body.finance, "pedagogy": body.pedagogy},

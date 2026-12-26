@@ -182,7 +182,7 @@ def create_app(*, settings: Settings | None = None, services: AppServices | None
     @app.on_event("startup")
     def start_school_supervision() -> None:
         """Vigie EduSync: capability-scoped business anomaly detection and lifecycle."""
-        from edusync.modules.alerts.application.supervision import start_supervision_loop
+        from edusync.adapters.postgres_alert_supervision import start_supervision_loop
         try:
             start_supervision_loop(app.state.services)
         except Exception:  # supervision must never prevent the school from opening
@@ -200,7 +200,7 @@ def create_app(*, settings: Settings | None = None, services: AppServices | None
     @app.on_event("startup")
     def start_subscription_billing() -> None:
         """Commercial subscription deadlines: grace, limited access and overdue invoices."""
-        from edusync.modules.subscriptions.application.lifecycle import start_billing_loop
+        from edusync.adapters.postgres_subscription_lifecycle import start_billing_loop
         try:
             start_billing_loop(app.state.services)
         except Exception:  # billing automation must never prevent startup

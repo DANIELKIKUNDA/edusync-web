@@ -6,6 +6,7 @@ from uuid import uuid4
 
 from sqlalchemy import text
 
+from edusync.adapters.postgres_school_alerts import school_alerts
 from edusync.adapters.postgres_cash_integrity import PostgresCashIntegrityRepository
 from edusync.modules.finance_cash.domain.correction import Due
 
@@ -165,12 +166,8 @@ class SupervisionCashNotice:
         self.conn, self.services, self.actor = conn, services, actor
 
     def payment_reversed(self, reversal, reason):
-        from edusync.modules.alerts.application.school_alerts import payment_reversed
         name = self.conn.execute(text("SELECT coalesce(nullif(trim(full_name),''),email) FROM users WHERE id=:u"), {"u": str(self.actor.user_id)}).scalar() or "un membre"
-        payment_reversed(self.conn, services=self.services, school_id=self.actor.school_id, receipt=reversal["receipt_number"], amount=reversal["amount"],
-                         currency=reversal["currency"] or "CDF", kind=reversal["reversal_type"], reason=reason, actor_name=name, actor_user_id=self.actor.user_id,
-                         reversal_id=reversal["id"])
+        school_alerts(self.conn, self.services).payment_reversed(self.actor.school_id, reversal, reason=reason, actor_name=name, by=self.actor.user_id)
 
     def day_closed(self, report):
-        from edusync.modules.alerts.application.school_alerts import cash_day_closed
-        cash_day_closed(self.conn, services=self.services, school_id=self.actor.school_id, report=report, actor_user_id=self.actor.user_id)
+        school_alerts(self.conn, self.services).cash_day_closed(self.actor.school_id, report, by=self.actor.user_id)

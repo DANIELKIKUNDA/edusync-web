@@ -1,4 +1,4 @@
-"""SQL of class_change.py, moved out of the route (architecture of 20/12/2026)."""
+"""The marks of a pupil in the old and the new class; each move is written in the mark's history (origin CHGT_CLASSE)."""
 from __future__ import annotations
 
 from sqlalchemy import text
@@ -18,21 +18,21 @@ SQL_HISTORY = """INSERT INTO pedagogy_grade_history(school_id,grade_id,old_statu
     VALUES(:s,:g,:st,:ov,:st,:nv,NULL,'CHGT_CLASSE')"""
 
 
-class PostgresClassChangeDesk:
-    def __init__(self, connection):
-        self.connection = connection
+class PostgresPupilMarks:
+    def __init__(self, connection, school_id, student_id):
+        self.connection, self.p = connection, {"s": str(school_id), "st": str(student_id)}
 
-    def new_lines(self, params):
-        return self.connection.execute(text(SQL_NEW_LINES), params).mappings()
+    def maxima(self, class_id):
+        return {r["course_code"]: {code: int(r[col]) for code, col in gd.COLUMN_OF.items()}
+                for r in self.connection.execute(text(SQL_NEW_LINES), {"c": str(class_id), "s": self.p["s"]}).mappings()}
 
-    def taken_cells(self, params):
-        return self.connection.execute(text(SQL_TAKEN), params)
+    def taken(self, class_id):
+        return {(r[0], r[1]) for r in self.connection.execute(text(SQL_TAKEN), {**self.p, "new": str(class_id)})}
 
-    def marks(self, params):
-        return self.connection.execute(text(SQL_MARKS), params).mappings().all()
+    def in_class(self, class_id):
+        return self.connection.execute(text(SQL_MARKS), {**self.p, "old": str(class_id)}).mappings().all()
 
-    def move_mark(self, params):
-        return self.connection.execute(text(SQL_MOVE), params)
-
-    def trace_mark(self, params):
-        return self.connection.execute(text(SQL_HISTORY), params)
+    def move(self, moved, to_class_id):
+        m = moved.mark
+        self.connection.execute(text(SQL_MOVE), {"new": str(to_class_id), "v": moved.value, "mx": moved.maximum, "id": str(m["id"])})
+        self.connection.execute(text(SQL_HISTORY), {"s": self.p["s"], "g": str(m["id"]), "st": m["status"], "ov": m["value"], "nv": moved.value})

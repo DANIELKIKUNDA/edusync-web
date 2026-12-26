@@ -1,5 +1,7 @@
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from _adapter_calls import with_called_methods
+
+from edusync.modules.alerts.domain.supervision import SchoolFacts, anomalies
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -13,37 +15,24 @@ def test_vigie_schema_has_incident_and_human_response_lifecycles():
 
 
 def test_vigie_routes_by_capability_not_role_name():
-    src = (ROOT / "src/edusync/modules/alerts/application/supervision.py").read_text()
-    alerts = (ROOT / "src/edusync/modules/alerts/application/school_alerts.py").read_text()
-    assert "capability_alert" in src
-    assert "rc.capability_code=:cap" in with_called_methods(alerts)
-    assert "rbac_assignment_scopes" in with_called_methods(alerts)
+    rules = (ROOT / "src/edusync/modules/alerts/domain/supervision.py").read_text(encoding="utf-8")
+    people = (ROOT / "src/edusync/adapters/postgres_school_alerts.py").read_text(encoding="utf-8")
+    assert "rc.capability_code = ANY(" in people and "rbac_assignment_scopes" in people
     for role in ("PROMOTEUR", "GESTIONNAIRE", "CAISSIER", "PREFET_ETUDES"):
-        assert role not in src
+        assert role not in rules
 
 
-def test_vigie_first_rules_are_measured_and_actionable():
-    src = (ROOT / "src/edusync/modules/alerts/application/supervision.py").read_text()
-    assert "FINANCE_CLASS_INSOLVENCY" in src
-    assert "CASH_SESSION_NOT_CLOSED" in src
-    assert "ENROLLMENTS_WITHOUT_CHARGES" in src
-    assert "/finance?view=recovery&class=" in src
-    assert "au moins deux mensualités impayées" in src
-
-
-def test_vigie_operational_rules_cover_daily_backlogs_without_notification_flooding():
-    src = (ROOT / "src/edusync/modules/alerts/application/supervision.py").read_text()
-    for rule in (
-        "STALE_ENROLLMENT_DOSSIERS",
-        "RECEIPT_PRINT_BACKLOG",
-        "COMMUNICATION_DELIVERY_FAILURES",
-        "SYNC_CONFLICT_BACKLOG",
-        "PAYMENT_REVERSAL_SPIKE",
-    ):
-        assert rule in src
-    assert "count(*)::int" in with_called_methods(src)
-    assert "remind every 12 h" in src
-    assert 'response_status"] == "NEW"' in src
+def test_vigie_rules_are_measured_and_actionable():
+    now = datetime(2026, 12, 26, tzinfo=timezone.utc)
+    found = anomalies(SchoolFacts(
+        late_classes=[{"id": "c", "label": "6e A", "late": 4, "total": 10, "rate": 40.0, "section_code": "PRI"}],
+        forgotten_sessions=[{"id": "s", "opened_at": now - timedelta(hours=20), "cashier": "Caisse 1"}], without_charges=1,
+        waiting_dossiers={"n": 1, "oldest": now - timedelta(days=3)}, unprinted_receipts={"n": 1, "failed": 1}, failed_messages={"n": 3, "attempts": 3},
+        sync_conflicts=3, reversals={"n": 3, "amount": 1}), now)
+    assert [f.rule for f in found] == ["FINANCE_CLASS_INSOLVENCY", "CASH_SESSION_NOT_CLOSED", "ENROLLMENTS_WITHOUT_CHARGES", "STALE_ENROLLMENT_DOSSIERS",
+                                       "RECEIPT_PRINT_BACKLOG", "COMMUNICATION_DELIVERY_FAILURES", "SYNC_CONFLICT_BACKLOG", "PAYMENT_REVERSAL_SPIKE"]
+    assert found[0].target == "/finance?view=recovery&class=c" and "au moins deux mensualités impayées" in found[0].summary and found[0].scope_value == "PRI"
+    assert all(f.recommendation and f.capability and f.target.startswith("/") for f in found)
 
 
 def test_push_click_is_connected_to_school_navigation():

@@ -26,7 +26,7 @@ os.environ["EDUSYNC_MOBILE_MONEY_WEBHOOK_SECRET"] = SECRET
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import three_roles_postgres_integration as H  # noqa: E402
 from three_roles_postgres_integration import APP, CLIENT, RUN, actor_for, as_, check, one, school, sql  # noqa: E402
-from edusync.modules.subscriptions.application.lifecycle import run_once  # noqa: E402
+from edusync.adapters.postgres_subscription_lifecycle import run_once  # noqa: E402
 from edusync.modules.subscriptions.application.payment_provider import sign_payload  # noqa: E402
 
 WEBHOOK = "/api/v1/subscription-payments/webhooks/TESTPAY"

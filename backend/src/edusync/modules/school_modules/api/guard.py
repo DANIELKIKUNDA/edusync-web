@@ -10,7 +10,7 @@ from fastapi import Depends, HTTPException
 
 from edusync.bootstrap.dependencies import get_services, require_school_actor
 from edusync.bootstrap.services import AppServices
-from edusync.modules.school_modules.application.service import active_codes, has_module
+from edusync.adapters.postgres_school_modules import PostgresSchoolModules
 from edusync.modules.school_modules.domain.catalog import NOT_ACTIVE_MESSAGE, PARENTS, PEDAGOGY
 from edusync.shared.application.context import ActorContext
 
@@ -19,14 +19,14 @@ MODULE_NOT_ACTIVE = "MODULE_NOT_ACTIVE"
 
 def school_has_module(services: AppServices, school_id, code: str) -> bool:
     with services.platform_db.platform_transaction() as conn:       # the tenant role cannot read the commercial tables
-        return has_module(conn, school_id, code)
+        return PostgresSchoolModules(conn).has(school_id, code)
 
 
 def school_module_codes(services: AppServices, school_id) -> list[str]:
     """For /access/me: never breaks the session — on error the school simply shows no V2 entry."""
     try:
         with services.platform_db.platform_transaction() as conn:
-            return sorted(active_codes(conn, school_id))
+            return sorted(PostgresSchoolModules(conn).active_codes(school_id))
     except Exception:  # noqa: BLE001
         return []
 

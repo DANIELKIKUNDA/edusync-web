@@ -1,35 +1,37 @@
 from __future__ import annotations
 
-from datetime import timedelta
-from decimal import Decimal
-from edusync.adapters.postgres_subscription_settlement import PostgresSubscriptionSettlementDesk
+from dataclasses import dataclass
+from typing import Any
+from uuid import UUID
+
+from edusync.modules.subscriptions.domain import billing
+from edusync.modules.subscriptions.ports.billing import SettlementBook
 
 
-def settle_payment(conn, *, payment_id, actor_user_id=None, reason="Paiement Mobile Money confirmé") -> dict:
+@dataclass(slots=True)
+class SettlePaymentHandler:
     """Exactly-once settlement. The payment and invoice are locked before any balance changes."""
-    payment = PostgresSubscriptionSettlementDesk(conn).select_saas_payments({"id": payment_id})
-    if not payment:
-        raise ValueError("Paiement introuvable")
-    invoice = PostgresSubscriptionSettlementDesk(conn).select_saas_invoices({"id": payment["invoice_id"]})
-    if payment["status"] == "SUCCEEDED":
-        return {"replayed": True, "invoice_status": invoice["status"], "paid_total": invoice["paid_total"]}
-    remaining = Decimal(invoice["total"]) - Decimal(invoice["paid_total"])
-    amount = Decimal(payment["amount"])
-    if payment["currency"] != invoice["currency"] or amount <= 0 or amount > remaining:
-        raise ValueError("Montant ou devise incompatible avec la facture")
-    PostgresSubscriptionSettlementDesk(conn).update_saas_payments({"id": payment_id})
-    paid = Decimal(invoice["paid_total"]) + amount
-    state = "PAID" if paid == Decimal(invoice["total"]) else "PARTIALLY_PAID"
-    PostgresSubscriptionSettlementDesk(conn).update_saas_invoices({"paid": paid, "status": state, "id": invoice["id"]})
-    if state == "PAID" and invoice["subscription_id"]:
-        subscription = PostgresSubscriptionSettlementDesk(conn).select_saas_subscriptions({"id": invoice["subscription_id"]})
-        if subscription and subscription["status"] != "CANCELLED":
-            new_start = max(subscription["current_period_start"], invoice["period_start"])
-            new_end = max(subscription["current_period_end"], invoice["period_end"])
-            PostgresSubscriptionSettlementDesk(conn).update_saas_subscriptions({"start": new_start, "end": new_end, "id": subscription["id"]})
-            entitlement_end = new_end + timedelta(days=int(subscription["grace_days"]))
-            PostgresSubscriptionSettlementDesk(conn).update_saas_entitlements({"end": entitlement_end, "reason": reason, "id": subscription["id"]})
-            if subscription["status"] != "ACTIVE":
-                PostgresSubscriptionSettlementDesk(conn).insert_saas_subscription_events({"id": subscription["id"], "school": subscription["school_id"], "actor": actor_user_id,
-                              "old": subscription["status"], "reason": reason})
-    return {"replayed": False, "invoice_status": state, "paid_total": paid}
+    book: SettlementBook
+
+    def settle(self, payment_id: UUID, *, actor_user_id: UUID | None = None, reason: str = "Paiement Mobile Money confirmé") -> dict[str, Any]:
+        payment = self.book.payment(payment_id)
+        if not payment:
+            raise ValueError("Paiement introuvable")
+        invoice = self.book.invoice(payment["invoice_id"])
+        if payment["status"] == "SUCCEEDED":
+            return {"replayed": True, "invoice_status": invoice["status"], "paid_total": invoice["paid_total"]}
+        done = billing.settle(payment, invoice)
+        self.book.confirm_payment(payment_id)
+        self.book.save_invoice(invoice["id"], paid_total=done.paid_total, status=done.invoice_status)
+        if done.complete and invoice["subscription_id"]:
+            self._reopen(invoice, actor_user_id, reason)
+        return {"replayed": False, "invoice_status": done.invoice_status, "paid_total": done.paid_total}
+
+    def _reopen(self, invoice, actor_user_id: UUID | None, reason: str) -> None:
+        subscription = self.book.subscription(invoice["subscription_id"])
+        if not subscription or subscription["status"] == "CANCELLED":
+            return
+        period = billing.paid_period(subscription, invoice)
+        self.book.extend(subscription, start=period.start, end=period.end, modules_until=period.modules_until, reason=reason)
+        if subscription["status"] != "ACTIVE":
+            self.book.record_activation(subscription, actor_user_id=actor_user_id, reason=reason)

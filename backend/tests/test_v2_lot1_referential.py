@@ -86,7 +86,7 @@ def test_migration_provisioning_and_routes():
     assert "DROP TABLE" not in sql.upper() and "DELETE FROM" not in sql.upper()
     assert (ROOT / "backend/migrations/rollback/0124_pedagogy_referential.sql").exists()
     prov = (ROOT / "backend/scripts/provision_database.py").read_text(encoding="utf-8")
-    assert '("0124_pedagogy_referential", "0124_pedagogy_referential.sql")' in prov and "load_referential(conn)" in prov
+    assert '("0124_pedagogy_referential", "0124_pedagogy_referential.sql")' in prov and "load_referential(PostgresReferentialStore(conn))" in prov
     api = (ROOT / "backend/src/edusync/modules/pedagogy/api/router.py").read_text(encoding="utf-8")
     assert api.count("Depends(require_pedagogy)") == 6 and api.count("Depends(require_school_actor)") == 6
     assert 'text(f"' not in api

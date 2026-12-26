@@ -276,13 +276,10 @@ def test_notifications_are_scoped_to_actor_and_school():
 
 
 def test_audit_entity_history_has_school_and_capability_guard():
+    """Domain and scope are checked before old/new values are read (2026-10-30): test_alerts_and_journals_20261226."""
     assert "need(actor,'audit.entity.history.read')" in AUDIT
-    assert "WHERE e.school_id=:sid AND e.entity_type=:et AND e.entity_id=:eid" in with_called_methods(AUDIT)
-    # domain and section scope are checked before old/new values are read (certification 2026-10-30)
-    queries = (ROOT / "src/edusync/modules/audit/application/queries.py").read_text(encoding="utf-8")
-    history = queries[queries.index("def entity_history("):]
-    assert "queries.entity_history(" in AUDIT
-    assert history.index("if not entity_visible(conn, actor, entity_type, entity_id):") < history.index("select_audit_events(")
+    journal = (ROOT / "src/edusync/adapters/postgres_audit_reads.py").read_text(encoding="utf-8")
+    assert "WHERE e.school_id=:sid AND e.entity_type=:et AND e.entity_id=:eid" in journal
 
 
 def test_communication_history_aggregates_deliveries_in_same_school():

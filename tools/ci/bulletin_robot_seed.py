@@ -31,7 +31,8 @@ from sqlalchemy import create_engine, text  # noqa: E402
 
 from edusync.bootstrap.app import create_app  # noqa: E402
 from edusync.bootstrap.dependencies import require_school_actor  # noqa: E402
-from edusync.modules.school_modules.application.service import give_modules_at_creation, grant_v1_modules  # noqa: E402
+from edusync.adapters.postgres_school_modules import PostgresSchoolModules  # noqa: E402
+from edusync.modules.school_modules.application.service import GiveModules  # noqa: E402
 from edusync.shared.application.context import ActorContext  # noqa: E402
 from edusync.shared.infrastructure.security import hash_password  # noqa: E402
 from edusync.modules.pedagogy.domain import grades as gd  # noqa: E402
@@ -93,7 +94,7 @@ def school_without_finance(c) -> dict:
     sid, yid, sec, cls, fee = (uuid.uuid4() for _ in range(5))
     code = "SANSFIN-" + uuid.uuid4().hex[:4].upper()
     sql(c, "INSERT INTO schools(id,code,name,city,province) VALUES(:i,:c,'ÉCOLE ROBOT DES COTES','Lubumbashi','Haut-Katanga')", i=sid, c=code)
-    give_modules_at_creation(c, sid, finance=False, pedagogy=True)
+    GiveModules(PostgresSchoolModules(c)).at_creation(sid, finance=False, pedagogy=True)
     sql(c, "INSERT INTO academic_years(id,school_id,code,label,start_date,end_date,status) VALUES(:i,:s,'2026-2027','2026-2027','2026-09-01','2027-07-01','ACTIVE')", i=yid, s=sid)
     sql(c, "INSERT INTO school_sections(id,school_id,code,label) VALUES(:i,:s,'PRIMAIRE','PRIMAIRE')", i=sec, s=sid)
     sql(c, "INSERT INTO school_classes(id,school_id,academic_year_id,section_id,reference_code,code,label) VALUES(:i,:s,:y,:x,'P1','1re A','1re A')", i=cls, s=sid, y=yid, x=sec)
@@ -123,7 +124,7 @@ def school_with_late_families(c) -> dict:
     sid, yid, sec, cls, fee = (uuid.uuid4() for _ in range(5))
     code = "AGENT-" + uuid.uuid4().hex[:4].upper()
     sql(c, "INSERT INTO schools(id,code,name,city,province) VALUES(:i,:c,'ÉCOLE ROBOT DES FAMILLES','Lubumbashi','Haut-Katanga')", i=sid, c=code)
-    give_modules_at_creation(c, sid, finance=True, pedagogy=False)
+    GiveModules(PostgresSchoolModules(c)).at_creation(sid, finance=True, pedagogy=False)
     sql(c, "INSERT INTO academic_years(id,school_id,code,label,start_date,end_date,status) VALUES(:i,:s,'2026-2027','2026-2027','2026-09-01','2027-07-01','ACTIVE')", i=yid, s=sid)
     sql(c, "INSERT INTO school_sections(id,school_id,code,label) VALUES(:i,:s,'PRIMAIRE','PRIMAIRE')", i=sec, s=sid)
     sql(c, "INSERT INTO school_classes(id,school_id,academic_year_id,section_id,reference_code,code,label) VALUES(:i,:s,:y,:x,'P1','1re A','1re A')", i=cls, s=sid, y=yid, x=sec)
@@ -167,7 +168,7 @@ def school_that_calls_the_roll(c) -> dict:
     sid, yid = uuid.uuid4(), uuid.uuid4()
     code = "APPEL-" + uuid.uuid4().hex[:4].upper()
     sql(c, "INSERT INTO schools(id,code,name,city,province) VALUES(:i,:c,'ÉCOLE ROBOT DES PRÉSENCES','Lubumbashi','Haut-Katanga')", i=sid, c=code)
-    give_modules_at_creation(c, sid, finance=True, pedagogy=True)
+    GiveModules(PostgresSchoolModules(c)).at_creation(sid, finance=True, pedagogy=True)
     sql(c, "INSERT INTO academic_years(id,school_id,code,label,start_date,end_date,status) VALUES(:i,:s,'2026-2027','2026-2027','2026-09-01','2027-07-01','ACTIVE')", i=yid, s=sid)
     accounts = accounts_of(c, sid, code, {"pr_titulaire": "ENSEIGNANT", "pr_etudes": "DIRECTEUR_ETUDES", "pr_admin": "ADMIN_SYSTEME_ECOLE", "pr_remplacant": "ENSEIGNANT"})
     member, user = sql(c, "SELECT m.id,u.id FROM school_memberships m JOIN users u ON u.id=m.user_id WHERE m.school_id=:s AND u.email='robot-pr-titulaire@exemple.test'", s=sid).one()
@@ -230,7 +231,7 @@ def school_with_a_portal(c) -> dict:
     sid, yid, fee, prog, desk = (uuid.uuid4() for _ in range(5))
     code = "PARENTS-" + uuid.uuid4().hex[:4].upper()
     sql(c, "INSERT INTO schools(id,code,name,city,province) VALUES(:i,:c,'ÉCOLE ROBOT DES PARENTS','Lubumbashi','Haut-Katanga')", i=sid, c=code)
-    give_modules_at_creation(c, sid, finance=True, pedagogy=True)
+    GiveModules(PostgresSchoolModules(c)).at_creation(sid, finance=True, pedagogy=True)
     sql(c, "INSERT INTO saas_entitlements(school_id,module_code,source,status,reason) VALUES(:s,'PARENT_PORTAL','MANUAL','ACTIVE','robot')", s=sid)
     sql(c, "INSERT INTO academic_years(id,school_id,code,label,start_date,end_date,status) VALUES(:i,:s,'2026-2027','2026-2027','2026-09-01','2027-07-01','ACTIVE')", i=yid, s=sid)
     accounts = accounts_of(c, sid, code, {"pa_admin": "ADMIN_SYSTEME_ECOLE", "pa_discipline": "DIRECTEUR_DISCIPLINE"})
@@ -315,7 +316,7 @@ def main(out_path: Path) -> None:
         sql(c, """INSERT INTO schools(id,code,name,address,city,province,phone,email,mineduc_code,commune,educational_province)
                   VALUES(:i,:c,:n,'Av. du Robot 7','Lubumbashi','Haut-Katanga','+243 990 000 777','robot@exemple.test',
                          '7-710625','Kampemba','HAUT-KATANGA 1')""", i=sid, c=code, n=NAME)
-        grant_v1_modules(c, sid)
+        GiveModules(PostgresSchoolModules(c)).v1(sid)
         sql(c, "INSERT INTO saas_entitlements(school_id,module_code,source,status,reason) VALUES(:s,'ACADEMIC','MANUAL','ACTIVE','robot bulletins')", s=sid)
         sql(c, """INSERT INTO academic_years(id,school_id,code,label,start_date,end_date,status)
                   VALUES(:i,:s,'2026-2027','2026-2027','2026-09-01','2027-07-01','ACTIVE')""", i=yid, s=sid)
