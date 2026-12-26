@@ -102,8 +102,8 @@ def require_platform_actor(
             raise HTTPException(status_code=403, detail="Accès à la plateforme EduSync révoqué", headers=SPACE_WITHDRAWN)
         if int(claims.get("user_version", 0)) != user.version:
             raise HTTPException(status_code=401, detail="Jeton de la plateforme EduSync obsolète ; reconnectez-vous")
-        from edusync.modules.iam.application.platform_mfa import mfa_needed
-        _assert_device_session_live(conn, claims, user_id, require_mfa=mfa_needed(conn, services.settings, user_id))
+        from edusync.adapters.postgres_platform_mfa import platform_mfa
+        _assert_device_session_live(conn, claims, user_id, require_mfa=platform_mfa(conn, services.settings).mfa_needed(user_id))
         if platform_account_suspended(conn, user_id):
             raise HTTPException(status_code=403, detail="Accès à la plateforme EduSync suspendu", headers=SPACE_WITHDRAWN)
         permissions = platform_permissions(conn, user_id)
@@ -134,11 +134,11 @@ def require_recent_mfa(services: AppServices, actor: ActorContext, capability: s
     keeps its plain 403. The client asks for the code, calls POST /auth/platform/mfa/step-up, then retries."""
     if capability and capability not in actor.permissions:
         return
-    from edusync.modules.iam.application import platform_mfa
+    from edusync.adapters.postgres_platform_mfa import platform_mfa
     with services.platform_db.platform_transaction() as conn:
-        if not platform_mfa.mfa_needed(conn, services.settings, actor.user_id):
+        if not platform_mfa(conn, services.settings).mfa_needed(actor.user_id):
             return
-        if actor.session_id is None or not platform_mfa.recent_step_up(conn, actor.session_id, services.settings.mfa_stepup_seconds):
+        if actor.session_id is None or not platform_mfa(conn, services.settings).recent_step_up(actor.session_id):
             raise HTTPException(status_code=403, detail=STEP_UP_DETAIL)
 
 

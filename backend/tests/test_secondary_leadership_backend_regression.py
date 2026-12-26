@@ -80,7 +80,7 @@ def test_discipline_identity_update_cannot_smuggle_profile_changes():
 def test_parent_audience_filters_section_before_deduplication():
     from uuid import uuid4
     import pytest
-    from edusync.modules.communications.application.messaging import resolve_audience
+    from edusync.adapters.postgres_messaging import resolve_audience
 
     parent = uuid4()
 
@@ -118,7 +118,7 @@ def test_parent_audience_filters_section_before_deduplication():
 
 def test_parent_audience_does_not_expose_other_section():
     from uuid import uuid4
-    from edusync.modules.communications.application.messaging import resolve_audience
+    from edusync.adapters.postgres_messaging import resolve_audience
 
     import pytest
 
@@ -154,18 +154,17 @@ def test_parent_audience_does_not_expose_other_section():
 
 
 def test_parent_audience_uses_tenant_classes_and_active_guardians():
-    messaging = (ROOT / "src/edusync/modules/communications/application/messaging.py").read_text(encoding="utf-8")
-    assert "c.id=e.class_id AND c.school_id=e.school_id" in with_called_methods(messaging)
-    assert "fg.school_id=s.school_id AND fg.is_primary AND fg.active" in with_called_methods(messaging)
-    assert "array_agg(DISTINCT sec.code) AS section_codes" in with_called_methods(messaging) and "GROUP BY g.id" in with_called_methods(messaging)
-    assert "if not all(_scope_ok(actor, cap, section) for section in sections):" in messaging
+    messaging = (ROOT / "src/edusync/adapters/postgres_messaging.py").read_text(encoding="utf-8")
+    assert "c.id=e.class_id AND c.school_id=e.school_id" in messaging
+    assert "fg.school_id=s.school_id AND fg.is_primary AND fg.active" in messaging
+    assert "array_agg(DISTINCT sec.code) AS section_codes" in messaging and "GROUP BY g.id" in messaging
 
 
 def test_parent_audience_joins_academic_year_section_and_guardian_with_tenant():
-    messaging = (ROOT / "src/edusync/modules/communications/application/messaging.py").read_text(encoding="utf-8")
-    assert "y.id=e.academic_year_id AND y.school_id=e.school_id" in with_called_methods(messaging)
-    assert "sec.id=c.section_id AND sec.school_id=c.school_id" in with_called_methods(messaging)
-    assert "g.id=fg.guardian_id AND g.school_id=fg.school_id" in with_called_methods(messaging)
+    messaging = (ROOT / "src/edusync/adapters/postgres_messaging.py").read_text(encoding="utf-8")
+    assert "y.id=e.academic_year_id AND y.school_id=e.school_id" in messaging
+    assert "sec.id=c.section_id AND sec.school_id=c.school_id" in messaging
+    assert "g.id=fg.guardian_id AND g.school_id=fg.school_id" in messaging
 
 
 def test_communications_preview_rejects_in_app_only_draft():

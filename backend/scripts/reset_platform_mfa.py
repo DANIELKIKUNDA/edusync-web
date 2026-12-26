@@ -19,7 +19,7 @@ import sys
 from sqlalchemy import create_engine, text
 
 from edusync.bootstrap.settings import Settings
-from edusync.modules.iam.application import platform_mfa
+from edusync.adapters.postgres_platform_mfa import platform_mfa
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -48,7 +48,7 @@ def main(argv: list[str] | None = None) -> int:
         if platform is None:
             print("Refus : ce compte n'a aucun rôle plateforme actif (les comptes école n'ont pas de second facteur).", file=sys.stderr)
             return 3
-        removed = platform_mfa.reset(conn, user_id=user["id"], reason="RESET_BY_OPERATOR")
+        removed = platform_mfa(conn, settings).reset(user_id=user["id"], reason="RESET_BY_OPERATOR")
         sessions = conn.execute(text("""UPDATE user_device_sessions SET revoked_at=coalesce(revoked_at,now()),revoked_reason=coalesce(revoked_reason,'MFA_RESET_BY_OPERATOR')
             WHERE user_id=:u AND school_id IS NULL AND revoked_at IS NULL"""), {"u": user["id"]}).rowcount
         detail = {"operator": a.operator.strip(), "sessions_revoked": sessions, **removed}

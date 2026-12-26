@@ -13,7 +13,7 @@ def test_point11d_backend_real_school_detail_and_readiness():
     s=(ROOT/'backend/src/edusync/modules/platform/api/router.py').read_text(encoding='utf-8')
     assert "/schools/{school_id}/detail" in s
     # schools module lot 2026-10: the sheet lives in schools_directory.py; tenant rows are read by platform_school_setup() (0078)
-    d=(ROOT/'backend/src/edusync/modules/platform/application/schools_directory.py').read_text(encoding='utf-8')
+    d=''.join((ROOT/'backend/src/edusync'/x).read_text(encoding='utf-8') for x in ('modules/platform/domain/readiness.py','adapters/postgres_schools_directory.py'))
     m=(ROOT/'backend/migrations/0078_schools_directory.sql').read_text(encoding='utf-8')
     for x in ["initial_admin","ready_count","platform_school_setup"]: assert x in d
     for x in ["academic_years","school_classes","fee_types"]: assert x in m

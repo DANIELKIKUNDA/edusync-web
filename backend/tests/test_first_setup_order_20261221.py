@@ -1,8 +1,8 @@
 """First installation (1.25.16): the command takes the lock BEFORE re-checking, and refuses in the owner's words."""
 import pytest
 
-from edusync.modules.setup.application.first_manager import (AlreadyInitialised, CreateFirstManager, EmailTaken,
-                                                              ManagerRoleMissing, create_first_manager)
+from edusync.modules.setup.application.first_manager import create_first_manager
+from edusync.modules.setup.domain.installation import AlreadyInitialised, EmailTaken, FirstManager, ManagerRoleMissing
 
 
 class Desk:
@@ -15,7 +15,7 @@ class Desk:
     def create_first_manager(self, **k): self.calls.append(("create", k["email"], k["role_id"]))
 
 
-CMD = CreateFirstManager(email="a@b.cd", full_name="Chef", password_hash="h")
+CMD = FirstManager(email="a@b.cd", full_name="Chef", password_hash="h")
 
 
 def test_lock_comes_first_then_checks_then_creation():

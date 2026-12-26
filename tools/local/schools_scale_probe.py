@@ -9,7 +9,8 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "backend/src")); sys.path.insert(0, str(ROOT / "tools/local"))
 import edusync_local as L  # noqa: E402
 from sqlalchemy import create_engine, text  # noqa: E402
-from edusync.modules.platform.application import schools_directory as d  # noqa: E402
+from edusync.adapters import postgres_schools_directory as d  # noqa: E402
+from edusync.modules.platform.domain.searches import SchoolSearch, words  # noqa: E402
 
 N = int(sys.argv[1]) if len(sys.argv) > 1 else 5000
 env = L.load_env("demo")
@@ -30,13 +31,13 @@ with eng.connect() as c:
                           ("filtre suspendues, tri création", dict(q=None, status="SUSPENDED", config=None, sort="created")),
                           ("filtre configuration À finaliser", dict(q=None, status=None, config="INCOMPLETE", sort="name"))):
             t0 = time.perf_counter()
-            r = d.list_schools(c, needs_admin=False, cursor=None, limit=25, **kw)
+            r = d.school_queries(c).page(SchoolSearch(**kw), None, 25)
             ms = (time.perf_counter() - t0) * 1000
             t1 = time.perf_counter()
-            r2 = d.list_schools(c, needs_admin=False, cursor=r["next_cursor"], limit=25, **kw) if r["next_cursor"] else None
+            r2 = d.school_queries(c).page(SchoolSearch(**kw), r["next_cursor"], 25) if r["next_cursor"] else None
             ms2 = (time.perf_counter() - t1) * 1000
             print(f"  {label:<36} total={r['total']:>5}  page 1 : {ms:6.0f} ms  page 2 : {ms2:6.0f} ms  ({len(r['items'])} lignes)")
-        search, words = d._search_sql("sainte therese")
+        search, words = d.search_sql(words("sainte therese"))
         plan = c.execute(text("EXPLAIN ANALYZE SELECT id FROM schools s WHERE " + search), words).scalars().all()
         print("  plan de la recherche :", " | ".join(p.strip() for p in plan if "Index" in p or "Bitmap" in p or "Seq Scan" in p or "Execution" in p))
     finally:

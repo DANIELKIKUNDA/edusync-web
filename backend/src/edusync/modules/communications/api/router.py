@@ -14,11 +14,10 @@ from pydantic import BaseModel, Field
 from sqlalchemy.exc import DBAPIError
 
 from edusync.adapters.postgres_communications_school import PostgresCommunicationsSchoolDesk
+from edusync.adapters.postgres_messaging import PostgresSmsWallet, preview_message, request_message, resolve_audience
 from edusync.bootstrap.dependencies import get_services, require_school_actor
 from edusync.bootstrap.services import AppServices
-from edusync.modules.communications.application.messaging import (MAX_SMS_CHARS, preview as compute_preview, request_message,
-                                                                   resolve_audience, sms_units)
-from edusync.modules.communications.application.wallet import wallet_apply
+from edusync.modules.communications.domain.outbound import MAX_SMS_CHARS, sms_units
 from edusync.modules.communications.domain.models import TEMPLATE_VARIABLES, render_template, sms_segments, validate_template
 from edusync.shared.application.context import ActorContext
 from edusync.shared.messaging.factory import channel_status
@@ -172,7 +171,7 @@ def preview(b: Draft, actor: ActorContext = Depends(require_school_actor), servi
             raise HTTPException(422, str(e)) from e
         except PermissionError as e:
             raise HTTPException(403, str(e)) from e
-        return compute_preview(c, actor.school_id, recipients, channels, b.body)
+        return preview_message(c, actor.school_id, recipients, channels, b.body)
 
 
 @router.post('/send')
@@ -192,7 +191,7 @@ def send(b: Draft, actor: ActorContext = Depends(require_school_actor), services
                 raise HTTPException(403, str(e)) from e
             if not recipients:
                 raise HTTPException(409, 'Aucun destinataire dans cette audience')
-            figures = compute_preview(c, actor.school_id, recipients, channels, b.body)
+            figures = preview_message(c, actor.school_id, recipients, channels, b.body)
             if 'SMS' in channels:
                 if figures['too_long']:
                     raise HTTPException(422, f'SMS limité à {MAX_SMS_CHARS} caractères')
@@ -271,7 +270,7 @@ def retry_delivery(delivery_id: UUID, actor: ActorContext = Depends(require_scho
                 return {'status': cur['status'], 'requeued': False}
             if cur['channel'] == 'SMS' and cur['estimated_segments']:
                 n = PostgresCommunicationsSchoolDesk(c).count_audit_events({'id': str(delivery_id)})
-                wallet_apply(c, school_id=actor.school_id, movement='RESERVATION', quantity=cur['estimated_segments'],
+                PostgresSmsWallet(c).apply(school_id=actor.school_id, movement='RESERVATION', quantity=cur['estimated_segments'],
                              key=f'reserve-retry:{delivery_id}:{n + 1}', actor=actor.user_id, source_type='communication_delivery',
                              source_id=delivery_id, reason='Nouvel essai manuel')
             PostgresCommunicationsSchoolDesk(c).update_communication_deliveries({'id': str(delivery_id), 'sid': str(actor.school_id)})

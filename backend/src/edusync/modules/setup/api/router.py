@@ -10,7 +10,6 @@ Security model (local closure 2026-10):
 """
 from __future__ import annotations
 
-import hmac
 from ipaddress import ip_address
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -21,8 +20,8 @@ from edusync.adapters.postgres_first_setup import PostgresFirstSetupDesk
 from edusync.bootstrap.dependencies import get_services
 from edusync.bootstrap.services import AppServices
 from edusync.bootstrap.settings import is_protected_env
-from edusync.modules.setup.application.first_manager import (AlreadyInitialised, CreateFirstManager, EmailTaken, ManagerRoleMissing,
-                                                              create_first_manager as run_first_manager, setup_completed)
+from edusync.modules.setup.application.first_manager import create_first_manager as run_first_manager, setup_completed
+from edusync.modules.setup.domain.installation import AlreadyInitialised, EmailTaken, FirstManager, ManagerRoleMissing, SetupGate
 from edusync.shared.infrastructure.security import hash_password
 
 router = APIRouter(tags=["Première installation"])
@@ -36,21 +35,16 @@ def _is_loopback(request: Request) -> bool:
         return host in ("localhost", "testclient")
 
 
-def _production(services: AppServices) -> bool:
-    return is_protected_env(services.settings.env)
-
-
-def _token_required(services: AppServices, request: Request) -> bool:
-    return _production(services) or not _is_loopback(request)
+def _gate(services: AppServices, request: Request) -> SetupGate:
+    return SetupGate(is_protected_env(services.settings.env), _is_loopback(request), services.settings.setup_token)
 
 
 @router.get("/status")
 def setup_status(request: Request, services: AppServices = Depends(get_services)):
     with services.platform_db.platform_transaction() as conn:
         completed = setup_completed(PostgresFirstSetupDesk(conn))
-    required = _token_required(services, request)
-    available = not completed and (not required or bool(services.settings.setup_token))
-    return {"setup_required": not completed, "setup_available": available, "token_required": required and not completed}
+    gate = _gate(services, request)
+    return {"setup_required": not completed, "setup_available": gate.available(completed), "token_required": gate.code_required and not completed}
 
 
 class FirstManagerInput(BaseModel):
@@ -62,12 +56,7 @@ class FirstManagerInput(BaseModel):
 
 @router.post("/first-manager", status_code=201)
 def create_first_manager(body: FirstManagerInput, request: Request, services: AppServices = Depends(get_services)):
-    if _token_required(services, request):
-        expected = services.settings.setup_token
-        if not expected:
-            raise HTTPException(403, "La première installation se fait par l'opérateur sur ce serveur.")
-        if not hmac.compare_digest((body.setup_token or "").encode(), expected.encode()):
-            raise HTTPException(403, "Code d'installation invalide.")
+    _gate(services, request).check(body.setup_token)
     email = body.email.strip().lower()
     try:
         password_hash = hash_password(body.password)
@@ -75,7 +64,7 @@ def create_first_manager(body: FirstManagerInput, request: Request, services: Ap
         raise HTTPException(422, str(exc)) from exc
     try:
         with services.platform_db.platform_transaction() as conn:
-            run_first_manager(PostgresFirstSetupDesk(conn), CreateFirstManager(email=email, full_name=body.full_name.strip(), password_hash=password_hash))
+            run_first_manager(PostgresFirstSetupDesk(conn), FirstManager(email=email, full_name=body.full_name.strip(), password_hash=password_hash))
     except AlreadyInitialised as exc:
         raise HTTPException(409, "EduSync est déjà initialisé. Connectez-vous avec un compte existant.") from exc
     except EmailTaken as exc:

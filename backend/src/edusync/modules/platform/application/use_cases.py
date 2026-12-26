@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from uuid import UUID
 
@@ -12,7 +13,6 @@ from edusync.modules.platform.ports.repositories import SchoolRepository
 from edusync.modules.sync.domain.outbox import OutboxMessage
 from edusync.modules.sync.ports.repositories import OutboxRepository
 from edusync.shared.application.context import ActorContext
-from edusync.shared.infrastructure.security import hash_password
 
 
 def _dedup(actor: ActorContext, event_type: str, aggregate_id: UUID) -> str | None:
@@ -128,9 +128,9 @@ class BootstrapSchoolAdminCommand:
 
 class BootstrapSchoolAdmin:
     def __init__(self, schools: SchoolRepository, users: UserRepository, memberships: MembershipRepository,
-                 audit: AuditRepository, outbox: OutboxRepository):
+                 audit: AuditRepository, outbox: OutboxRepository, hash_password: Callable[[str], str]):
         self.schools, self.users, self.memberships = schools, users, memberships
-        self.audit, self.outbox = audit, outbox
+        self.audit, self.outbox, self.hash_password = audit, outbox, hash_password
 
     def execute(self, actor: ActorContext, cmd: BootstrapSchoolAdminCommand) -> tuple[User, Membership]:
         actor.require("platform.school_admin.bootstrap")
@@ -144,7 +144,7 @@ class BootstrapSchoolAdmin:
                 raise ValueError("Ce compte utilisateur est désactivé")
             user = existing
         else:
-            user = User(email=cmd.email, full_name=cmd.full_name, password_hash=hash_password(cmd.password))
+            user = User(email=cmd.email, full_name=cmd.full_name, password_hash=self.hash_password(cmd.password))
             self.users.add(user)
             # Owner decision 2026-10-14 (Desktop parity: the first administrator sets his own secret): the password typed
             # by the platform is a bootstrap credential only; it opens the password-choice step, never a session.

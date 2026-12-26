@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from edusync.modules.platform.application.dashboard import active_schools_trend, month_starts
+from edusync.modules.platform.domain.dashboard import active_schools_trend, month_starts
 from edusync.shared.infrastructure.avatars import AVATAR_SIDE, avatar_key, process_avatar
 
 _ADAPTERS = ('postgres_platform_dashboard', 'postgres_platform_team', 'postgres_schools_directory')
@@ -57,28 +57,23 @@ def test_no_school_means_no_trend_data():
 
 # ---------------------------------------------------------------- capability-aware dashboard (contract)
 def test_dashboard_reveals_nothing_beyond_the_actor_capabilities():
-    src = (SRC / "modules/platform/application/dashboard.py").read_text(encoding="utf-8")
-    assert 'if "platform.audit.read" in permissions:' in src and '"recent_activity": recent' in src      # activity: audit capability only
-    assert 'if "platform.health.read" in permissions:' in src                                           # technical items: health capability
-    assert '"tone": "action" if can_fix else "info"' in src                                             # an action only for whoever can act
-    assert 'sum(w["count"] for w in watch if w["tone"] == "action")' in src                              # KPI = actionable items (same payload)
-    assert "LIMIT 5" in (src + _adapters())
+    """What each person sees: test_import_and_directory_rules_20261226.py."""
+    assert "LIMIT 5" in _adapters()
     router = (SRC / "modules/platform/api/router.py").read_text(encoding="utf-8")
     assert "actor.require('platform.schools.read')" in router.split("def platform_dashboard", 1)[1][:400]
-    assert "managers = _active_managers(c) if TEAM_CAP in perms else None" in router
+    assert "active_managers() if TEAM_CAP in actor.permissions else None" in router
 
 
 def test_kpi_and_detail_views_share_one_definition():
     router = (SRC / "modules/platform/api/router.py").read_text(encoding="utf-8")
-    dash = (SRC / "modules/platform/application/dashboard.py").read_text(encoding="utf-8")
-    assert "'total':total" in router.split("def platform_schools_page", 1)[1] and "'total':total" in router.split("def platform_access", 1)[1]
+    assert "'total':total" in router.split("def platform_access", 1)[1]
     # "Accès actifs": active account holding an active school membership, in both places
     assert "u.active AND EXISTS (SELECT 1 FROM school_memberships m2 WHERE m2.user_id=u.id AND m2.active)" in router
-    assert "WHERE u.active\n        AND EXISTS (SELECT 1 FROM school_memberships m WHERE m.user_id=u.id AND m.active)" in (dash + _adapters())
+    assert "WHERE u.active\n        AND EXISTS (SELECT 1 FROM school_memberships m WHERE m.user_id=u.id AND m.active)" in _adapters()
     # "sans administrateur": active school without an active ADMIN_SYSTEME_ECOLE, in both places
     # the schools directory SQL moved to application/schools_directory.py (schools module lot 2026-10)
-    directory = (SRC / "modules/platform/application/schools_directory.py").read_text(encoding="utf-8")
-    assert "r2.code='ADMIN_SYSTEME_ECOLE'" in (directory + _adapters()) and "SCHOOL_ADMIN_ROLE = \"ADMIN_SYSTEME_ECOLE\"" in dash
+    from edusync.modules.platform.domain.readiness import SCHOOL_ADMIN_ROLE
+    assert f"r2.code='{SCHOOL_ADMIN_ROLE}'" in _adapters()
 
 
 def test_frontend_kpi_cards_are_whole_buttons_without_a_view_link():

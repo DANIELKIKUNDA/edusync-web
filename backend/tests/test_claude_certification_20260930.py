@@ -15,7 +15,6 @@ from uuid import UUID, uuid4
 import pytest
 
 from edusync.adapters.postgres_finance_checkout import PostgresFinanceCheckoutRepository
-from _adapter_calls import with_called_methods
 
 _ADAPTERS = ('postgres_access_admin', 'postgres_iam_sessions', 'postgres_stewardship')
 
@@ -246,9 +245,8 @@ def test_d11_database_guard_blocks_receiving_more_than_the_obligation():
 
 def test_d9_d10_imports_revalidate_under_lock_at_execution():
     r = (SRC / "modules/migration_import/api/router.py").read_text(encoding="utf-8")
-    app = (SRC / "modules/migration_import/application/commands.py").read_text(encoding="utf-8")
-    assert app.count("raise Refused(STALE_ANALYSIS") >= 4
-    assert "FOR UPDATE OF fc" in with_called_methods(r) and "_same_file_duplicates" in r
+    desk = (SRC / "adapters/postgres_migration_import.py").read_text(encoding="utf-8")      # what is refused: test_import_and_directory_rules_20261226.py
+    assert "FOR UPDATE OF fc" in desk and "_same_file_duplicates" in r
 
 
 # --- D12: unconsumed outbox envelopes must not exhaust Redis ------------------------------------

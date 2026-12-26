@@ -1,263 +1,137 @@
+"""Enrolling one or several children of a family, in one step (rules: domain/enrollment_batch.py)."""
 from __future__ import annotations
 
-from decimal import Decimal
-
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
-from edusync.modules.schooling.domain.models import (
-    BenefitKind, ContactStatus, Enrollment, Family, Guardian, GuardianRole,
-    Student, StudentBenefit, generate_family_label,
-)
-from edusync.adapters.postgres_schooling import PostgresSchoolingRepository
+from edusync.modules.schooling.domain import enrollment_batch as rules
+from edusync.modules.schooling.domain.enrollment_batch import BenefitsAsked
+from edusync.modules.schooling.domain.models import BenefitKind, Enrollment, Family, Guardian, GuardianRole, Student, StudentBenefit, generate_family_label
+from edusync.modules.schooling.ports.repositories import SchoolingRepository
+
+Row = dict[str, Any]
 
 
-@dataclass(frozen=True, slots=True)
-class EnrollmentPolicy:
-    """Terrain-first defaults. Non-critical identity fields can be completed later."""
-    required_student_fields: tuple[str, ...] = ("last_name", "middle_name", "first_name", "gender", "class_id")
-    guardian_required_at_enrollment: bool = False
-    guardian_phone_required: bool = False
-
-
+@dataclass(slots=True)
 class SchoolingService:
-    def __init__(self, repo: PostgresSchoolingRepository, *, school_id: UUID, actor_user_id: UUID, permitted_scopes: tuple[tuple[str, str | None], ...] = (("SCHOOL", None),)):
-        self.repo = repo
-        self.school_id = school_id
-        self.actor_user_id = actor_user_id
-        self.permitted_scopes = permitted_scopes
+    repo: SchoolingRepository
+    school_id: UUID
+    actor_user_id: UUID
+    permitted_scopes: Sequence[tuple[str, str | None]] = (("SCHOOL", None),)
 
-    def _class_allowed(self, cls: dict[str, Any]) -> bool:
-        if any(t == "SCHOOL" for t, _ in self.permitted_scopes):
-            return True
-        section = str(cls.get("section_code") or "").upper()
-        code = str(cls.get("code") or "").upper()
-        return any((t == "SECTION" and str(v or "").upper() == section) or (t == "CLASS" and str(v or "").upper() == code) for t, v in self.permitted_scopes)
-
-    def resolve_household(self, query: str) -> list[dict[str, Any]]:
-        return self.repo.resolve_households(self.school_id, query)
-
-    def enroll_family_batch(
-        self,
-        *,
-        children: list[dict[str, Any]],
-        family_id: UUID | None = None,
-        primary_guardian: dict[str, Any] | None = None,
-        additional_guardians: list[dict[str, Any]] | None = None,
-        household_query: str | None = None,
-        household_confidence: str = "NONE",
-        admission_notes: str | None = None,
-    ) -> dict[str, Any]:
+    def enroll_family_batch(self, *, children: list[Row], family_id: UUID | None = None, primary_guardian: Row | None = None,
+                            additional_guardians: list[Row] | None = None, household_query: str | None = None, household_confidence: str = "NONE",
+                            admission_notes: str | None = None) -> Row:
         if not children:
             raise ValueError("Au moins un enfant doit être inscrit")
         year = self.repo.active_year(self.school_id)
         if not year:
             raise ValueError("Aucune année scolaire ACTIVE. Activez l’année avant l’inscription.")
+        year_id = UUID(str(year["id"]))
         policy = self.repo.enrollment_policy(self.school_id)
-        allowed_required={"last_name","middle_name","first_name","class_id","gender","birth_date","birth_place","nationality","address","previous_school"}
-        required=tuple(x for x in policy.get("required_student_fields",()) if x in allowed_required)
-        # The five terrain fields (identity + sex + class) are irreducible; a school may require more, never fewer.
-        required=tuple(dict.fromkeys(("last_name","middle_name","first_name","gender","class_id",*required)))
-        if policy.get("guardian_required_at_enrollment") and not primary_guardian and not family_id:
-            raise ValueError("Un responsable est obligatoire selon la politique d'inscription de l'école")
-        if policy.get("guardian_phone_required") and primary_guardian and not str(primary_guardian.get("phone") or "").strip():
-            raise ValueError("Le téléphone du responsable est obligatoire selon la politique de l'école")
+        rules.check_guardian(policy, primary_guardian, known_family=bool(family_id))
 
-        # Desktop benefit rules (app/db/schooling.py, enroll family): no cumulation, policy enabled, beneficiary limits.
-        large_selected = sum(1 for c in children if c.get("large_family_beneficiary"))
-        staff_selected: dict[str, int] = {}
-        for c in children:
-            if c.get("large_family_beneficiary") and c.get("staff_beneficiary"):
-                raise ValueError("Un même élève ne peut pas cumuler deux réductions financières sans politique explicite")
-            if c.get("staff_beneficiary"):
-                if not c.get("staff_member_id"):
-                    raise ValueError("Choisissez l’agent dont l’enfant est bénéficiaire")
-                staff_selected[str(c["staff_member_id"])] = staff_selected.get(str(c["staff_member_id"]), 0) + 1
-        large_policy = self.repo.benefit_policy(self.school_id, UUID(str(year["id"])), "LARGE_FAMILY")
-        staff_policy = self.repo.benefit_policy(self.school_id, UUID(str(year["id"])), "STAFF_CHILD") if staff_selected else None
-        if large_selected:
-            if large_policy is None:
-                raise ValueError("La politique Famille nombreuse n'est pas activée")
-            limit = int(large_policy.get("free_beneficiaries") or large_policy.get("max_beneficiaries") or 0)
-            existing_large = self.repo.count_benefits(self.school_id, UUID(str(year["id"])), "LARGE_FAMILY", family_id=family_id) if family_id else 0
-            # « Par tranche » (2026-11-06): the limit depends on the family size, checked once the batch is enrolled.
-            if not large_policy.get("per_group") and limit > 0 and existing_large + large_selected > limit:
-                raise ValueError(f"Cette famille ne peut avoir que {limit} bénéficiaire(s) Famille nombreuse pour cette année")
-        if staff_selected:
-            if staff_policy is None:
-                raise ValueError("La politique Enfants du personnel n'est pas activée")
-            limit = int(staff_policy.get("max_beneficiaries") or staff_policy.get("free_beneficiaries") or 0)
-            if limit > 0:
-                for staff, n in staff_selected.items():
-                    if self.repo.count_benefits(self.school_id, UUID(str(year["id"])), "STAFF_CHILD", staff_id=UUID(staff)) + n > limit:
-                        raise ValueError(f"Cet agent ne peut avoir que {limit} enfant(s) bénéficiaire(s) pour cette année")
+        asked = BenefitsAsked.of(children)
+        large_policy = self.repo.benefit_policy(self.school_id, year_id, "LARGE_FAMILY")
+        staff_policy = self.repo.benefit_policy(self.school_id, year_id, "STAFF_CHILD") if asked.by_staff else None
+        asked.check_large_family(large_policy, self._large_beneficiaries(year_id, family_id) if asked.large_family and family_id else 0)
+        asked.check_staff(staff_policy, {agent: self.repo.count_benefits(self.school_id, year_id, "STAFF_CHILD", staff_id=UUID(agent)) for agent in asked.by_staff})
 
-        # Validate the whole batch before writing. This preserves Desktop all-or-nothing semantics.
-        normalized: list[dict[str, Any]] = []
-        for i, raw in enumerate(children, start=1):
-            existing_id = raw.get("student_id")
-            class_id = raw.get("class_id")
-            if not class_id:
-                raise ValueError(f"Enfant {i}: la classe est obligatoire")
-            cls = self.repo.class_info(self.school_id, UUID(str(class_id)))
-            if not cls or UUID(str(cls["academic_year_id"])) != UUID(str(year["id"])) or not bool(cls.get("enabled", True)):
-                raise ValueError(f"Enfant {i}: classe inactive ou hors année active")
-            if not self._class_allowed(cls):
-                raise PermissionError(f"Enfant {i}: classe hors de votre périmètre")
-            if existing_id:
-                current = self.repo.get_student_unscoped(self.school_id, UUID(str(existing_id)))
-                if not current:
-                    raise ValueError(f"Enfant {i}: élève existant introuvable")
-                if family_id and UUID(str(current["family_id"])) != family_id:
-                    raise ValueError("Un élève existant ne peut pas être rattaché silencieusement à un autre foyer")
-                normalized.append({**raw, "_existing": current, "_class": cls})
-                continue
-            labels={"last_name":"nom","middle_name":"postnom","first_name":"prénom","class_id":"classe","gender":"sexe","birth_date":"date de naissance","birth_place":"lieu de naissance","nationality":"nationalité","address":"adresse","previous_school":"école de provenance"}
-            for field in required:
-                value=raw.get(field)
-                if value is None or (isinstance(value,str) and not value.strip()):
-                    raise ValueError(f"Enfant {i}: {labels.get(field,field)} obligatoire selon la politique d'inscription")
-            normalized.append({**raw, "_existing": None, "_class": cls})
-
+        # The whole batch is checked before anything is written.
+        required = rules.required_fields(policy)
+        known = [self._checked(i, child, year_id, family_id, required) for i, child in enumerate(children, start=1)]
         if family_id:
-            family = self.repo.get_family(self.school_id, family_id, scopes=self.permitted_scopes)
-            if not family:
-                raise ValueError("Foyer sélectionné introuvable ou hors de votre périmètre")
-            if household_query and household_query.strip():
-                candidates = self.repo.resolve_households(self.school_id, household_query, scopes=self.permitted_scopes)
-                chosen = next((c for c in candidates if UUID(str(c["id"])) == family_id), None)
-                if not chosen:
-                    raise ValueError("Le foyer choisi ne correspond pas aux candidats de résolution visibles")
-                self.repo.record_household_resolution(
-                    self.school_id, query_text=household_query, selected_family_id=family_id,
-                    confidence=str(chosen.get("confidence") or household_confidence or "POSSIBLE"),
-                    candidate_count=len(candidates), resolution="CONFIRMED_EXISTING", actor_user_id=self.actor_user_id,
-                )
+            self._confirm_family(family_id, household_query, household_confidence)
         else:
-            first = normalized[0]
-            guardian_name = (primary_guardian or {}).get("full_name")
-            student_name = " ".join(str(first.get(k) or "").strip() for k in ("last_name", "middle_name", "first_name")).strip()
-            label, origin = generate_family_label(guardian_name=guardian_name, student_name=student_name)
-            family_obj = Family(
-                school_id=self.school_id,
-                code=self.repo.next_code(self.school_id, "FAMILY", "FAM"),
-                display_name=label,
-                display_name_origin=origin,
-                phone=(primary_guardian or {}).get("phone"),
-                email=(primary_guardian or {}).get("email"),
-                address=(primary_guardian or {}).get("address"),
-                contact_status=ContactStatus.COMPLETE if guardian_name and ((primary_guardian or {}).get("phone") or (primary_guardian or {}).get("email")) else ContactStatus.TO_COMPLETE,
-                notes=admission_notes,
-            )
-            family = self.repo.create_family(family_obj)
-            family_id = family_obj.id
-            guardians = ([primary_guardian] if primary_guardian else []) + list(additional_guardians or [])
-            for idx, item in enumerate(x for x in guardians if x):
-                name = str(item.get("full_name") or "").strip()
-                if not name:
-                    continue
-                guardian = Guardian(
-                    school_id=self.school_id,
-                    full_name=name,
-                    phone=item.get("phone"), email=item.get("email"), address=item.get("address"),
-                    occupation=item.get("occupation"), notes=item.get("notes"),
-                )
-                self.repo.create_guardian(guardian)
-                self.repo.link_guardian(
-                    self.school_id, family_id=family_id, guardian_id=guardian.id,
-                    role=str(item.get("role") or GuardianRole.TUTEUR.value), is_primary=bool(item.get("is_primary", idx == 0)),
-                )
-            self.repo.record_household_resolution(
-                self.school_id, query_text=household_query, selected_family_id=family_id,
-                confidence=household_confidence if household_confidence in {"CERTAIN", "POSSIBLE", "NONE"} else "NONE",
-                candidate_count=0, resolution="CREATED_NEW", actor_user_id=self.actor_user_id,
-            )
+            family_id = self._new_family(children[0], primary_guardian, additional_guardians or [], admission_notes, household_query, household_confidence)
 
-        student_ids: list[UUID] = []
-        enrollment_ids: list[UUID] = []
-        for item in normalized:
-            existing = item["_existing"]
-            if existing:
-                student_id = UUID(str(existing["id"]))
-                if UUID(str(existing["family_id"])) != family_id:
-                    raise ValueError("Réinscription interdite hors du foyer permanent de l’élève")
-                kind = "REENROLLMENT"
-            else:
-                student = Student(
-                    school_id=self.school_id, family_id=family_id,
-                    matricule=self.repo.next_code(self.school_id, "STUDENT", "ELV"),
-                    last_name=str(item["last_name"]), middle_name=str(item["middle_name"]), first_name=str(item["first_name"]),
-                    gender=item.get("gender"), birth_date=item.get("birth_date"), birth_place=item.get("birth_place"),
-                    nationality=item.get("nationality"), address=item.get("address"), previous_school=item.get("previous_school"),
-                    notes=item.get("notes"),
-                )
-                self.repo.create_student(student)
-                student_id = student.id
-                kind = "TRANSFER_IN" if item.get("origin") == "TRANSFER_IN" else "NEW"
-            enrollment = Enrollment(
-                school_id=self.school_id, student_id=student_id,
-                academic_year_id=UUID(str(year["id"])), class_id=UUID(str(item["class_id"])),
-                enrollment_kind=kind, origin_school=item.get("origin_school"), notes=item.get("enrollment_notes"),
-            )
+        student_ids, enrollment_ids = [], []
+        for child, existing in zip(children, known):
+            student_id, kind = self._pupil(child, existing, family_id)
+            enrollment = Enrollment(school_id=self.school_id, student_id=student_id, academic_year_id=year_id, class_id=UUID(str(child["class_id"])),
+                                    enrollment_kind=kind, origin_school=child.get("origin_school"), notes=child.get("enrollment_notes"))
             self.repo.create_enrollment(enrollment)
-            student_ids.append(student_id); enrollment_ids.append(enrollment.id)
+            student_ids.append(student_id)
+            enrollment_ids.append(enrollment.id)
+            if agent := child.get("staff_member_id"):
+                self.repo.link_staff_child(self.school_id, staff_id=UUID(str(agent)), student_id=student_id)
+                if child.get("staff_beneficiary"):
+                    self._grant(BenefitKind.STAFF_CHILD, student_id, year_id, str(agent), staff_policy)
 
-            staff_id = item.get("staff_member_id")
-            if staff_id:
-                self.repo.link_staff_child(self.school_id, staff_id=UUID(str(staff_id)), student_id=student_id)
-                if bool(item.get("staff_beneficiary")):
-                    self.repo.add_benefit(StudentBenefit(
-                        school_id=self.school_id, student_id=student_id, academic_year_id=UUID(str(year["id"])),
-                        kind=BenefitKind.STAFF_CHILD, source_reference=str(staff_id), selected_explicitly=True,
-                        configured_percent=_discount_from_policy(staff_policy),
-                        applies_to_fee_code=(staff_policy or {}).get("applies_to_fee_code") or "SCOLARITE",
-                        applies_to_fee_codes=_fee_codes_from_policy(staff_policy),
-                    ))
-
-        # Desktop: family-size eligibility is computed from validated enrollments against the year's policy; the
-        # beneficiary remains explicit (manual) and keeps the policy rate.
-        # Desktop _update_large_family_eligibility: eligible when the year's policy is enabled and the threshold is reached.
         eligible = False
-        if large_policy is not None:
-            minimum = int(large_policy.get("min_children") or 0)
-            eligible = self.repo.count_family_enrolled_children(self.school_id, family_id, UUID(str(year["id"]))) >= minimum
-            if large_selected and not eligible:
-                raise ValueError(f"Bénéficiaire famille nombreuse impossible : le foyer n’atteint pas le seuil de {minimum} enfant(s) inscrits")
-            if large_selected and large_policy.get("per_group") and minimum > 0:
-                enrolled = self.repo.count_family_enrolled_children(self.school_id, family_id, UUID(str(year["id"])))
-                per = int(large_policy.get("free_beneficiaries") or large_policy.get("max_beneficiaries") or 1)
-                allowed = (enrolled // minimum) * per
-                already = self.repo.count_benefits(self.school_id, UUID(str(year["id"])), "LARGE_FAMILY", family_id=family_id)
-                if already + large_selected > allowed:
-                    raise ValueError(f"Avec {enrolled} enfants inscrits, cette famille peut avoir {allowed} bénéficiaire(s) Famille nombreuse "
-                                     f"({per} par tranche de {minimum} enfants) ; {already} déjà accordé(s) cette année")
-        for item, sid in zip(normalized, student_ids):
-            if item.get("large_family_beneficiary"):
-                self.repo.add_benefit(StudentBenefit(
-                    school_id=self.school_id, student_id=sid, academic_year_id=UUID(str(year["id"])),
-                    kind=BenefitKind.LARGE_FAMILY, source_reference=str(family_id), selected_explicitly=True,
-                    configured_percent=_discount_from_policy(large_policy),
-                    applies_to_fee_code=(large_policy or {}).get("applies_to_fee_code") or "SCOLARITE",
-                    applies_to_fee_codes=_fee_codes_from_policy(large_policy),
-                ))
+        if large_policy is not None:      # the size of the family is known now that everyone is enrolled
+            enrolled = self.repo.count_family_enrolled_children(self.school_id, family_id, year_id)
+            eligible = asked.check_family_size(large_policy, enrolled, self._large_beneficiaries(year_id, family_id) if asked.large_family else 0)
+        for child, student_id in zip(children, student_ids):
+            if child.get("large_family_beneficiary"):
+                self._grant(BenefitKind.LARGE_FAMILY, student_id, year_id, str(family_id), large_policy)
+        return {"family_id": str(family_id), "student_ids": [str(x) for x in student_ids], "enrollment_ids": [str(x) for x in enrollment_ids],
+                "count": len(student_ids), "large_family_eligible": eligible}
 
-        return {
-            "family_id": str(family_id), "student_ids": [str(x) for x in student_ids],
-            "enrollment_ids": [str(x) for x in enrollment_ids], "count": len(student_ids),
-            "large_family_eligible": eligible,
-        }
+    def _large_beneficiaries(self, year_id: UUID, family_id: UUID) -> int:
+        return self.repo.count_benefits(self.school_id, year_id, "LARGE_FAMILY", family_id=family_id)
 
+    def _checked(self, position: int, child: Row, year_id: UUID, family_id: UUID | None, required: Sequence[str]) -> Row | None:
+        """The pupil already known to the school, or None for a new one whose identity is complete."""
+        if not child.get("class_id"):
+            raise ValueError(f"Enfant {position}: la classe est obligatoire")
+        rules.check_class(position, self.repo.class_info(self.school_id, UUID(str(child["class_id"]))), year_id, self.permitted_scopes)
+        if not child.get("student_id"):
+            rules.check_identity(position, child, required)
+            return None
+        current = self.repo.get_student_unscoped(self.school_id, UUID(str(child["student_id"])))
+        if not current:
+            raise ValueError(f"Enfant {position}: élève existant introuvable")
+        rules.check_same_family(current, family_id, "Un élève existant ne peut pas être rattaché silencieusement à un autre foyer")
+        return current
 
-def _fee_codes_from_policy(policy) -> tuple[str, ...]:
-    """Every fee the policy covers, frozen on the beneficiary (settings parity 2026-10-24)."""
-    return tuple(c for c in ((policy or {}).get("applies_to_fee_codes") or []) if c)
+    # ------------------------------------------------------------------------------------------------ the family
+    def _confirm_family(self, family_id: UUID, query: str | None, confidence: str) -> None:
+        if not self.repo.get_family(self.school_id, family_id, scopes=self.permitted_scopes):
+            raise ValueError("Foyer sélectionné introuvable ou hors de votre périmètre")
+        if not query or not query.strip():
+            return
+        candidates = self.repo.resolve_households(self.school_id, query, scopes=self.permitted_scopes)
+        chosen = next((c for c in candidates if UUID(str(c["id"])) == family_id), None)
+        if not chosen:
+            raise ValueError("Le foyer choisi ne correspond pas aux candidats de résolution visibles")
+        self._remember(query, family_id, str(chosen.get("confidence") or confidence or "POSSIBLE"), len(candidates), "CONFIRMED_EXISTING")
 
+    def _remember(self, query, family_id, confidence, candidates, resolution) -> None:
+        self.repo.record_household_resolution(self.school_id, query_text=query, selected_family_id=family_id, confidence=confidence, candidate_count=candidates,
+                                              resolution=resolution, actor_user_id=self.actor_user_id)
 
-def _discount_from_policy(policy: dict | None) -> Decimal:
-    """Desktop _discount_from_policy: free beneficiaries means 100 %, otherwise the configured percent."""
-    if not policy:
-        return Decimal("0")
-    if int(policy.get("free_beneficiaries") or 0) > 0:
-        return Decimal("100")
-    return Decimal(str(policy.get("discount_percent") or 0))
+    def _new_family(self, first: Row, primary: Row | None, others: list[Row], notes: str | None, query: str | None, confidence: str) -> UUID:
+        contact = primary or {}
+        label, origin = generate_family_label(guardian_name=contact.get("full_name"),
+                                              student_name=" ".join(str(first.get(k) or "").strip() for k in ("last_name", "middle_name", "first_name")).strip())
+        family = Family(school_id=self.school_id, code=self.repo.next_code(self.school_id, "FAMILY", "FAM"), display_name=label, display_name_origin=origin,
+                        phone=contact.get("phone"), email=contact.get("email"), address=contact.get("address"), contact_status=rules.contact_status(primary), notes=notes)
+        self.repo.create_family(family)
+        for position, person in enumerate(x for x in ([primary] if primary else []) + others if x):
+            if not str(person.get("full_name") or "").strip():
+                continue
+            guardian = Guardian(school_id=self.school_id, full_name=str(person["full_name"]).strip(),
+                                **{k: person.get(k) for k in ("phone", "email", "address", "occupation", "notes")})
+            self.repo.create_guardian(guardian)
+            self.repo.link_guardian(self.school_id, family_id=family.id, guardian_id=guardian.id, role=str(person.get("role") or GuardianRole.TUTEUR.value),
+                                    is_primary=bool(person.get("is_primary", position == 0)))
+        self._remember(query, family.id, confidence if confidence in {"CERTAIN", "POSSIBLE", "NONE"} else "NONE", 0, "CREATED_NEW")
+        return family.id
+
+    # ------------------------------------------------------------------------------------------------ the child
+    def _pupil(self, child: Row, existing: Row | None, family_id: UUID) -> tuple[UUID, str]:
+        if existing:
+            rules.check_same_family(existing, family_id, "Réinscription interdite hors du foyer permanent de l’élève")
+            return UUID(str(existing["id"])), "REENROLLMENT"
+        student = Student(school_id=self.school_id, family_id=family_id, matricule=self.repo.next_code(self.school_id, "STUDENT", "ELV"),
+                          **{k: str(child[k]) for k in ("last_name", "middle_name", "first_name")},
+                          **{k: child.get(k) for k in ("gender", "birth_date", "birth_place", "nationality", "address", "previous_school", "notes")})
+        self.repo.create_student(student)
+        return student.id, "TRANSFER_IN" if child.get("origin") == "TRANSFER_IN" else "NEW"
+
+    def _grant(self, kind: BenefitKind, student_id: UUID, year_id: UUID, reference: str, policy: Row | None) -> None:
+        self.repo.add_benefit(StudentBenefit(school_id=self.school_id, student_id=student_id, academic_year_id=year_id, kind=kind, source_reference=reference,
+                                             selected_explicitly=True, **rules.benefit_terms(policy)))

@@ -316,7 +316,7 @@ def documents(A: dict) -> None:
 # --------------------------------------------------------------------------------------------------- communications
 def communications(A: dict, B: dict) -> None:
     print("\n== Communications — audience, déduplication, périmètre, crédit SMS, historique")
-    from edusync.modules.communications.application.messaging import request_message, resolve_audience
+    from edusync.adapters.postgres_messaging import request_message, resolve_audience
     # a family with one child in the primary AND one in the secondary (same primary guardian), plus single-section families
     fam, s_pri, s_sec = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
     sql("INSERT INTO families(id,school_id,code,display_name) VALUES(:i,:s,:c,'Famille multi-sections')", i=fam, s=A["id"], c=f"F-MULTI-{RUN}")

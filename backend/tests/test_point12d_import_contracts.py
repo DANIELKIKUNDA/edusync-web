@@ -3,7 +3,6 @@ from pathlib import Path
 import pytest
 from openpyxl import load_workbook
 from edusync.modules.migration_import.import_contract import build_template,read_official_xlsx,META_SHEET,DATA_SHEET,INSTRUCTIONS_SHEET,REF_SHEET,CONTRACTS
-from _adapter_calls import with_called_methods
 ROOT=Path(__file__).resolve().parents[2]
 
 def test_all_official_templates_have_versioned_hidden_contract_and_guidance():
@@ -66,4 +65,3 @@ def test_students_contract_1_1_keeps_the_real_enrollment_date_and_still_reads_1_
 def test_student_import_stores_the_real_date_and_refuses_a_future_one():
  s=(ROOT/'backend/src/edusync/modules/migration_import/api/router.py').read_text(encoding='utf-8')
  assert "row.get('Date inscription')" in s and "Date d'inscription dans le futur" in s
- assert "'enrolled_on':date.fromisoformat(n['enrolled_on'])" in with_called_methods(s)

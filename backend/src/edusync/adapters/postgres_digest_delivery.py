@@ -18,7 +18,8 @@ from edusync.adapters.postgres_authorization import PostgresAuthorizationReposit
 from edusync.adapters.postgres_finance_recovery import PostgresFinanceRecoveryRepository
 from edusync.adapters.postgres_repositories import PostgresMembershipRepository
 from edusync.adapters.postgres_school_alerts import identities
-from edusync.modules.communications.application.messaging import Recipient, request_message
+from edusync.adapters.postgres_messaging import request_message
+from edusync.modules.communications.domain.outbound import Attachment, Recipient
 from edusync.adapters.postgres_school_identity import load_school_identity
 from edusync.modules.finance_recovery.application.digest import DigestQuery, Letter
 from edusync.modules.finance_recovery.application.digest_schedule import reports_to_send
@@ -89,7 +90,7 @@ class PostgresLetterPost:
         to = Recipient("USER", uuid5(NAMESPACE_URL, f"{reader.user_id}:{self.school_id}"), name, email=email, user_id=reader.user_id)
         with self._tx(self.sender.user_id) as conn:
             res = request_message(conn, school_id=self.school_id, kind="REPORT", channels=["EMAIL", "PUSH"], subject=subject, body=body, link_path="/finance",
-                                  idempotency_key=key, created_by=self.sender.user_id, recipients=[to], attachments=[attachment])
+                                  idempotency_key=key, created_by=self.sender.user_id, recipients=[to], attachments=[Attachment(*attachment)])
         return not res.get("replayed")
 
 

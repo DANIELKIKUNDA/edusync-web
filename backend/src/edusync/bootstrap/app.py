@@ -173,7 +173,7 @@ def create_app(*, settings: Settings | None = None, services: AppServices | None
     @app.on_event("startup")
     def start_platform_alerts() -> None:
         """Alert evaluator (lot 2026-10): one evaluation per minute, one sender across API processes."""
-        from edusync.modules.platform_health.application.alerts import start_alert_loop
+        from edusync.adapters.postgres_platform_health_alerts import start_alert_loop
         try:
             start_alert_loop(app.state.services)
         except Exception:  # noqa: BLE001 — alerts must never prevent startup

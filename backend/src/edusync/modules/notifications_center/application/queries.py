@@ -1,54 +1,47 @@
-"""Read side of notifications_center (lifted from the routes, architecture of 20/12/2026)."""
+"""Reads of the notification centre: the bell, the devices, the history of the announcements."""
 from __future__ import annotations
 
-from edusync.adapters.postgres_notifications_center import PostgresNotificationsCenterDesk
-from edusync.shared.application.errors import NotFound, Refused
-from edusync.modules.notifications_center.application.commands import _cursor, _inbox
+from dataclasses import dataclass
+from typing import Any
+from uuid import UUID
+
+from edusync.modules.notifications_center.domain import inbox
+from edusync.modules.notifications_center.domain.campaigns import HistoryFilters, Reader
+from edusync.modules.notifications_center.domain.inbox import After, InboxFilters
+from edusync.modules.notifications_center.ports.notifications import Bell, CampaignHistory
+from edusync.shared.application.errors import NotFound
 
 
-def platform_inbox(c, *, actor, cursor_at, cursor_id, limit, sev, st):
-    return _inbox(c, actor.user_id, None, st, sev, limit, _cursor(cursor_at, cursor_id), cursor_id)
+@dataclass(slots=True)
+class InboxQueries:
+    bell: Bell
+
+    def page(self, reader: Reader, filters: InboxFilters, after: After | None, limit: int) -> dict[str, Any]:
+        limit = inbox.page_size(limit)
+        return inbox.page(self.bell.page(reader, filters, after, limit + 1), limit, self.bell.unread(reader))
 
 
-def platform_push_list(c, *, actor):
-    rows = PostgresNotificationsCenterDesk(c).select_push_subscriptions_2({"u": str(actor.user_id)})
-    return rows
+@dataclass(slots=True)
+class CampaignQueries:
+    history: CampaignHistory
 
+    def page(self, filters: HistoryFilters, after: After | None, limit: int, offset: int) -> dict[str, Any]:
+        limit = inbox.page_size(limit)
+        rows = self.history.page(filters, after, limit + 1, max(0, offset))
+        return {"items": rows[:limit], "total": self.history.count(filters), "has_more": len(rows) > limit, "limit": limit, "offset": offset}
 
-def school_inbox(c, *, actor, cursor_at, cursor_id, limit, sev, st):
-    return _inbox(c, actor.user_id, actor.school_id, st, sev, limit, _cursor(cursor_at, cursor_id), cursor_id)
-
-
-def school_push_list(c, *, actor):
-    rows = PostgresNotificationsCenterDesk(c).select_push_subscriptions_3({"u": str(actor.user_id), "s": str(actor.school_id)})
-    return rows
-
-
-def list_campaigns(c, *, key, limit, offset, params, where):
-    total = int(PostgresNotificationsCenterDesk(c).count_platform_system_notifications(params, where=where))
-    page_where = list(where) + (["(p.created_at, p.id) < (CAST(:ca AS timestamptz), CAST(:cid AS uuid))"] if key else [])
-    rows = PostgresNotificationsCenterDesk(c).run_list_campaigns(params | (key or {}) | {"lim": limit + 1, "off": max(0, offset)}, key=key, page_where=page_where)
-    return rows, total
-
-
-def campaign_authors(c):
-    rows = PostgresNotificationsCenterDesk(c).select_platform_system_notifications()
-    return rows
-
-
-def campaign_detail(c, *, campaign_id):
-    row = PostgresNotificationsCenterDesk(c).run_campaign_detail({"id": str(campaign_id)})
-    if not row:
-        raise NotFound("Notification introuvable")
-    tj = row["target_json"] or {}
-    described: dict = {"type": row["target_scope"]}
-    ids = [str(x) for x in (tj.get("school_ids") or [])]
-    if ids:
-        described["schools"] = [dict(r) for r in PostgresNotificationsCenterDesk(c).select_schools_2({"ids": ids})]
-        described["schools_total"] = len(ids)
-    if tj.get("role_code"):
-        described["role"] = PostgresNotificationsCenterDesk(c).select_rbac_roles_3({"c": tj["role_code"]}) or tj["role_code"]
-    if tj.get("user_id"):
-        described["user"] = PostgresNotificationsCenterDesk(c).select_users({"u": str(tj["user_id"])})
-    audit_id = PostgresNotificationsCenterDesk(c).select_audit_events({"id": str(campaign_id)})
-    return audit_id, described, row
+    def one(self, campaign_id: UUID) -> dict[str, Any]:
+        """The target is described by names, never by the full list of recipients."""
+        row = self.history.one(campaign_id)
+        if row is None:
+            raise NotFound("Notification introuvable")
+        asked = row["target_json"] or {}
+        target: dict[str, Any] = {"type": row["target_scope"]}
+        if ids := [str(x) for x in (asked.get("school_ids") or [])]:
+            target |= {"schools": self.history.schools(ids), "schools_total": len(ids)}
+        if role := asked.get("role_code"):
+            target["role"] = self.history.role_label(role) or role
+        if user := asked.get("user_id"):
+            target["user"] = self.history.user_name(str(user))
+        event = self.history.audit_event(campaign_id)
+        return {**row, "target": target, "audit_event_id": str(event) if event else None}

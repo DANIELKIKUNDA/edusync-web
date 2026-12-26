@@ -46,7 +46,8 @@ def test_charge_generator_matches_any_covered_fee():
 
 
 def test_beneficiary_freezes_the_policy_list():
-    assert USE_CASES.count("applies_to_fee_codes=_fee_codes_from_policy(") == 2
+    from edusync.modules.schooling.domain.enrollment_batch import benefit_terms
+    assert benefit_terms({"applies_to_fee_codes": ["SCOLARITE", "FRAIS_ETAT"]})["applies_to_fee_codes"] == ("SCOLARITE", "FRAIS_ETAT") and USE_CASES.count("rules.benefit_terms(") == 1
 
 
 def test_finance_view_exposes_the_fee_of_each_charge():

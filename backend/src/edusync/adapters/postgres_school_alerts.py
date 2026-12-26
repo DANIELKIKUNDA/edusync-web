@@ -10,7 +10,8 @@ from sqlalchemy import text
 from edusync.adapters.charge_balance import still_owed
 from edusync.modules.alerts.application.school_alerts import SchoolAlerts
 from edusync.modules.alerts.domain.alerts import SUPERVISION
-from edusync.modules.communications.application.messaging import Recipient, request_message
+from edusync.adapters.postgres_messaging import request_message
+from edusync.modules.communications.domain.outbound import Recipient
 from edusync.shared.infrastructure.realtime import note_inbox_changed
 
 log = logging.getLogger("edusync.alerts")

@@ -18,7 +18,7 @@ def test_route_is_guarded_audited_and_ends_sessions():
     assert '_need(actor, "access.users.update")' in body and "Idempotency-Key obligatoire" in body
     assert "_target(conn, actor, membership_id)" in body and "_account_shared(" in body
     assert "lower(email::text)=:e AND id<>:u" in (body + _adapters())
-    assert body.count("account_links.security_alert(") == 2          # old address, then the new one
+    assert body.count("account_links(conn, services.settings).security_alert(") == 2          # old address, then the new one
     assert "user_device_sessions SET revoked_at" in (body + _adapters()) and "ACCESS_MEMBER_EMAIL_CHANGED" in body
 
 

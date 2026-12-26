@@ -1,0 +1,29 @@
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any, Protocol
+from uuid import UUID
+
+from edusync.modules.communications.domain.outbound import Message
+from edusync.modules.platform_health.domain.incidents import Incident, OnCall
+
+
+class IncidentBook(Protocol):
+    def reserve(self) -> bool:
+        """One evaluator at a time: several API processes never send the same alert twice."""
+
+    def open_ones(self) -> dict[str, Incident]: ...
+    def open(self, key: str, label: str, explain: str, now: datetime) -> Incident: ...
+    def still_down(self, incident: Incident, now: datetime) -> None: ...
+    def notified(self, incident: Incident, now: datetime) -> None: ...
+    def resolved(self, incident: Incident, now: datetime) -> None: ...
+    def resolution_notified(self, incident: Incident, now: datetime) -> None: ...
+
+
+class OnCallDirectory(Protocol):
+    def managers(self) -> list[OnCall]: ...
+    def extra(self) -> list[OnCall]: ...
+
+
+class Post(Protocol):
+    def request(self, school_id: UUID | None, message: Message) -> dict[str, Any]: ...

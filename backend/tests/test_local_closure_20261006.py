@@ -154,15 +154,15 @@ def test_session_is_persistent_stable_and_revocable():
     assert "revoked_at IS NULL AND (expires_at IS NULL OR expires_at>now())" in deps
 
 def test_first_manager_setup_is_locked_and_token_gated():
-    from edusync.modules.setup.api import router as setup
+    from edusync.modules.setup.api.router import _gate
     req = lambda host: SimpleNamespace(client=SimpleNamespace(host=host))  # noqa: E731
     dev = SimpleNamespace(settings=SimpleNamespace(env="dev", setup_token=""))
     prod = SimpleNamespace(settings=SimpleNamespace(env="production", setup_token="t"))
-    assert setup._token_required(dev, req("127.0.0.1")) is False
-    assert setup._token_required(dev, req("::1")) is False
-    assert setup._token_required(dev, req("10.0.0.7")) is True
-    assert setup._token_required(prod, req("127.0.0.1")) is True
-    src = (SRC / "modules/setup/api/router.py").read_text(encoding="utf-8")
+    assert _gate(dev, req("127.0.0.1")).code_required is False
+    assert _gate(dev, req("::1")).code_required is False
+    assert _gate(dev, req("10.0.0.7")).code_required is True
+    assert _gate(prod, req("127.0.0.1")).code_required is True
+    src = (SRC / "modules/setup/domain/installation.py").read_text(encoding="utf-8")
     desk = (SRC / "adapters/postgres_first_setup.py").read_text(encoding="utf-8")   # the SQL lives in the adapter (20/12/2026)
     assert "hmac.compare_digest" in src and "pg_advisory_xact_lock" in desk and "platform_setup_completion" in desk
     mig = (ROOT / "migrations/0047_platform_first_manager_setup.sql").read_text(encoding="utf-8")

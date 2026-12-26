@@ -288,11 +288,11 @@ check(code == 201 and call("GET", "/platform/team/me", manager)[1]["active_manag
 os.environ.update({k: v for k, v in env.items() if k.startswith("EDUSYNC_")})
 from edusync.bootstrap.services import AppServices  # noqa: E402
 from edusync.bootstrap.settings import Settings  # noqa: E402
-from edusync.modules.platform_team.api import router as team  # noqa: E402
 from edusync.shared.application.context import ActorContext  # noqa: E402
-from fastapi import HTTPException  # noqa: E402
+from edusync.adapters.postgres_platform_team import PostgresMemberBook, member_commands  # noqa: E402
+from edusync.shared.application.errors import NotFound  # noqa: E402
+from edusync.shared.domain.errors import RuleViolation  # noqa: E402
 services = AppServices.build(Settings())
-team.require_recent_mfa = lambda *a, **k: None   # in-process only: the step-up is proven over HTTP above
 perms = frozenset(me["permissions"])
 
 
@@ -304,14 +304,21 @@ def actor(user_id):
 def attempt(fn, out):
     try:
         fn(); out.append("ok")
-    except HTTPException as e:
-        out.append(e.status_code)
+    except RuleViolation as e:
+        out.append(e.status)
+    except NotFound:
+        out.append(404)
 
 
-reason = team.ReasonInput(reason="Recette concurrence Managers")
-for label, make in (("suspensions croisées", lambda a, t: (lambda: team._set_status(uuid.UUID(t), "SUSPENDED", reason, str(uuid.uuid4()), actor(a), services))),
-                    ("retraits d’accès croisés", lambda a, t: (lambda: team.team_remove_access(uuid.UUID(t), reason, str(uuid.uuid4()), actor(a), services))),
-                    ("rétrogradations croisées", lambda a, t: (lambda: team.team_revoke_role(uuid.UUID(t), "MANAGER_SYSTEME", reason, str(uuid.uuid4()), actor(a), services)))):
+def govern(act, target, by, **more):
+    """In-process, each in its own transaction: the step-up code is proven over HTTP above."""
+    with services.platform_db.platform_transaction() as c:
+        getattr(member_commands(c, services.settings), act)(actor(by), uuid.UUID(target), reason="Recette concurrence Managers", key=str(uuid.uuid4()), **more)
+
+
+for label, make in (("suspensions croisées", lambda a, t: (lambda: govern("suspend", t, a))),
+                    ("retraits d’accès croisés", lambda a, t: (lambda: govern("remove_access", t, a))),
+                    ("rétrogradations croisées", lambda a, t: (lambda: govern("end_role", t, a, code="MANAGER_SYSTEME")))):
     out: list = []
     barrier = threading.Barrier(2)
     def run(a, t):
@@ -319,7 +326,7 @@ for label, make in (("suspensions croisées", lambda a, t: (lambda: team._set_st
     ts = [threading.Thread(target=run, args=(manager_id, m2["id"])), threading.Thread(target=run, args=(m2["id"], manager_id))]
     [t.start() for t in ts]; [t.join() for t in ts]
     with services.platform_db.platform_transaction() as c:
-        n = team._active_managers(c)
+        n = PostgresMemberBook(c).active_managers()
     check(sorted(map(str, out)) == ["409", "ok"] and n == 1, f"concurrence ({label}) : une requête aboutit, l’autre est refusée, il reste {n} Manager actif")
     # restore the second Manager for the next scenario
     with services.platform_db.platform_transaction() as c:
@@ -336,14 +343,14 @@ check(step_up(manager, msecret), "step-up MFA après reconnexion")
 call("POST", f"/platform/team/users/{m2['id']}/platform-access/revoke", manager, {"reason": "Recette retour à un Manager"})
 check(call("GET", "/platform/team/me", manager)[1]["active_managers"] == 1, "suppression du second Manager : il en reste 1, protection réactivée")
 outsider = FX["N1_TEAM"]["u2"]["id"]
-for label, fn in (("suspension", lambda: team._set_status(uuid.UUID(manager_id), "SUSPENDED", reason, str(uuid.uuid4()), actor(outsider), services)),
-                  ("rétrogradation", lambda: team.team_revoke_role(uuid.UUID(manager_id), "MANAGER_SYSTEME", reason, str(uuid.uuid4()), actor(outsider), services)),
-                  ("retrait d’accès", lambda: team.team_remove_access(uuid.UUID(manager_id), reason, str(uuid.uuid4()), actor(outsider), services))):
+for label, fn in (("suspension", lambda: govern("suspend", manager_id, outsider)),
+                  ("rétrogradation", lambda: govern("end_role", manager_id, outsider, code="MANAGER_SYSTEME")),
+                  ("retrait d’accès", lambda: govern("remove_access", manager_id, outsider))):
     out = []
     attempt(fn, out)
     check(out == [409], f"1 Manager actif → {label} refusée (409)")
 with services.platform_db.platform_transaction() as c:
-    check(team._active_managers(c) == 1, "toujours 1 Manager Système actif")
+    check(PostgresMemberBook(c).active_managers() == 1, "toujours 1 Manager Système actif")
 
 # ---------------------------------------------------------------- audit trail
 actions = {r[0] for r in sql("""SELECT DISTINCT action FROM audit_events WHERE occurred_at > now() - interval '30 minutes' AND action LIKE 'PLATFORM_%'""")}

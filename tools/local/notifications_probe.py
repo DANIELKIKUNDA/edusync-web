@@ -260,7 +260,8 @@ check(audits == 1, "audit : un événement unique par envoi")
 os_env = {k: v for k, v in env.items() if k.startswith("EDUSYNC_")}
 import os  # noqa: E402
 os.environ.update(os_env)
-from edusync.modules.notifications_center.api import router as nc  # noqa: E402
+from edusync.adapters.postgres_notifications_center import audience_resolver  # noqa: E402
+from edusync.modules.notifications_center.domain.campaigns import Target  # noqa: E402
 with owner.connect() as c:
     tx = c.begin()
     try:
@@ -271,9 +272,8 @@ with owner.connect() as c:
         c.execute(text("""INSERT INTO school_memberships(school_id,user_id,active) SELECT (CAST(:s AS uuid[]))[1 + (i % 60)], u, true
             FROM unnest(CAST(:u AS uuid[])) WITH ORDINALITY AS x(u,i)"""), {"s": [str(x) for x in sids], "u": [str(x) for x in uids]})
         t0 = time.perf_counter()
-        rec = nc._recipients(c, nc.Target(type="SCHOOLS", school_ids=sids))
+        aud = audience_resolver(c).preview(Target("SCHOOLS", tuple(sids)))
         ms = int((time.perf_counter() - t0) * 1000)
-        aud = nc._audience(rec)
         check(aud["deliveries"] == 6000 and aud["schools"] == 60 and ms < 3000, f"volume : 60 écoles, {aud['deliveries']} destinataires calculés en {ms} ms (une requête, sans N+1)")
     finally:
         tx.rollback()
