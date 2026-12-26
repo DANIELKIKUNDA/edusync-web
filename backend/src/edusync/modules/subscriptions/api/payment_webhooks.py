@@ -7,11 +7,11 @@ from decimal import Decimal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 
+from edusync.adapters.mobile_money import verify_signature
 from edusync.adapters.postgres_payment_webhooks import PostgresPaymentWebhookDesk
 from edusync.adapters.postgres_subscription_settlement import PostgresSettlementBook
 from edusync.bootstrap.dependencies import get_services
 from edusync.bootstrap.services import AppServices
-from edusync.modules.subscriptions.application.payment_provider import verify_signature
 from edusync.modules.subscriptions.application.settlement import SettlePaymentHandler
 
 router = APIRouter(tags=["Webhooks de paiement d’abonnement"])

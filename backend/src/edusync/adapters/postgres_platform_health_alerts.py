@@ -8,9 +8,12 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import text
 
+from edusync.adapters.http_life_signal import http_watchman
 from edusync.adapters.postgres_messaging import messages
 from edusync.modules.platform_health.application.alerts import AlertMail, EvaluateAlertsHandler
+from edusync.modules.platform_health.application.heartbeat import SendLifeSignalHandler
 from edusync.modules.platform_health.domain.incidents import Incident, OnCall
+from edusync.modules.platform_health.domain.life_signal import LifeSignal
 
 log = logging.getLogger("edusync.alerts")
 LOCK_KEY = 7_202_610_001          # pg_try_advisory_xact_lock key of the alert evaluator
@@ -90,7 +93,8 @@ def start_alert_loop(services) -> None:
     def loop():
         time.sleep(15)
         from edusync.modules.platform_health.api.router import measure
-        from edusync.modules.platform_health.application.heartbeat import beat
+        s = services.settings
+        life = SendLifeSignalHandler(LifeSignal(s.heartbeat_interval_seconds, s.platform_alert_delay_seconds), http_watchman(s.heartbeat_url))
         while True:
             body = None
             try:
@@ -99,7 +103,7 @@ def start_alert_loop(services) -> None:
             except Exception:  # noqa: BLE001 — an evaluation failure is logged, the API keeps serving
                 log.exception("platform alert evaluation failed")
             # External heartbeat (heartbeat.py): sent even when the database or the e-mails are down.
-            beat(services.settings, body)
+            life.beat(body, time.time())
             time.sleep(max(15, services.settings.platform_alert_interval_seconds))
 
     threading.Thread(target=loop, name="edusync-platform-alerts", daemon=True).start()

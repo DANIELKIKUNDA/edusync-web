@@ -33,19 +33,29 @@ class PostgresSchoolSubscriptionDesk:
             JOIN saas_invoices i ON i.id=p.invoice_id
             WHERE p.school_id=:school AND i.subscription_id=:subscription ORDER BY p.created_at DESC LIMIT 100"""), params).mappings().all()
 
-    def select_saas_invoices_2(self, params):
-        return self.connection.execute(text("""SELECT * FROM saas_invoices WHERE id=:id AND school_id=:school FOR UPDATE"""), params).mappings().first()
 
-    def insert_saas_payments(self, params):
-        return self.connection.execute(text("""INSERT INTO saas_payments(id,payment_reference,invoice_id,school_id,provider,channel,status,
+
+class PostgresMobilePaymentBook:
+    def __init__(self, connection):
+        self.connection = connection
+
+    def invoice(self, invoice_id, school_id):
+        return self.connection.execute(text("""SELECT * FROM saas_invoices WHERE id=:id AND school_id=:school FOR UPDATE"""),
+                                       {"id": invoice_id, "school": school_id}).mappings().first()
+
+    def open_payment(self, payment_id, invoice_id, school_id, request, *, provider, expires) -> None:
+        self.connection.execute(text("""INSERT INTO saas_payments(id,payment_reference,invoice_id,school_id,provider,channel,status,
                     currency,amount,payer_phone_masked,expires_at) VALUES(:id,:reference,:invoice,:school,:provider,
-                    'MOBILE_MONEY','CREATED',:currency,:amount,:phone,:expires)"""), params)
+                    'MOBILE_MONEY','CREATED',:currency,:amount,:phone,:expires)"""),
+                                {"id": payment_id, "reference": request.payment_reference, "invoice": invoice_id, "school": school_id,
+                                 "provider": provider, "currency": request.currency, "amount": request.amount,
+                                 "phone": request.masked_phone, "expires": expires})
 
-    def update_saas_payments(self, params):
-        return self.connection.execute(text("""UPDATE saas_payments SET status='FAILED',failure_code='PROVIDER_UNAVAILABLE',
-                        failure_message=:message,version=version+1,updated_at=now() WHERE id=:id"""), params)
+    def provider_unavailable(self, payment_id, message) -> None:
+        self.connection.execute(text("""UPDATE saas_payments SET status='FAILED',failure_code='PROVIDER_UNAVAILABLE',
+                        failure_message=:message,version=version+1,updated_at=now() WHERE id=:id"""), {"id": payment_id, "message": message[:240]})
 
-    def update_saas_payments_2(self, params):
-        return self.connection.execute(text("""UPDATE saas_payments SET status='PENDING',provider_reference=:provider_reference,
+    def asked(self, payment_id, initiation) -> None:
+        self.connection.execute(text("""UPDATE saas_payments SET status='PENDING',provider_reference=:provider_reference,
                     provider_payload_sha256=:hash,last_provider_update_at=now(),version=version+1,updated_at=now()
-                    WHERE id=:id"""), params)
+                    WHERE id=:id"""), {"id": payment_id, "provider_reference": initiation.provider_reference, "hash": initiation.raw_sha256})

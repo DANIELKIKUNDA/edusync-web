@@ -4,7 +4,7 @@ Règles vérifiées sur backend/src/edusync/modules, par lecture du code (AST, r
   1. le domaine n'importe aucune technique (FastAPI, SQLAlchemy, Redis…) ni les couches extérieures, et n'a pas de SQL ;
   2. pas de SQL dans `api`, dans `application` ni à la racine d'un module (programmes de fond) : il vit dans un adaptateur, derrière un port ;
   3. un module a sa couche `application` ;
-  4. `application` et `ports` n'importent ni adaptateur, ni `api`, ni technique (web, base, PDF, Excel, images) : ils passent par un port ;
+  4. `application` et `ports` n'importent ni adaptateur, ni `api`, ni technique (web, base, réseau, PDF, Excel, images) : ils passent par un port ;
   5. un module a sa couche `domain` ;
   6. un read model (adaptateur `*read_model*.py`) lit seulement.
 Ce qu'il ne voit pas : une règle métier écrite dans `application`. C'est à la relecture de la refuser.
@@ -26,6 +26,12 @@ BASELINE = Path(__file__).with_name("architecture_baseline.json")
 SQL = re.compile(r"^\s*(?:--[^\n]*\n\s*)*(?:SELECT\s|INSERT\s+INTO\s|UPDATE\s+[\w.\"{}]+\s|DELETE\s+FROM\s|WITH\s+(?:RECURSIVE\s+)?\w+\s*(?:\([^)]*\)\s*)?AS\s|MERGE\s+INTO\s|TRUNCATE\s|LOCK\s+TABLE\s)")
 WRITES = re.compile(r"\b(?:INSERT\s+INTO|UPDATE\s+[\w.\"]+\s+(?:\w+\s+)?SET|DELETE\s+FROM|MERGE\s+INTO|TRUNCATE)\b")
 TECHNICAL = {"fastapi", "starlette", "sqlalchemy", "psycopg", "asyncpg", "redis", "httpx", "requests", "boto3", "pydantic"}
+# A query written in lowercase: the list of columns tells it from a sentence (« select a class from the list »).
+_COLUMN = r"(?:\*|[\w.]+(?:\([^)]*\))?(?:\s+as\s+\w+)?)"
+LOWER_SQL = re.compile(rf"^\s*(?:select\s+(?:distinct\s+)?{_COLUMN}(?:\s*,\s*{_COLUMN})*\s+from\s+[\w.{{}}]+|insert\s+into\s+[\w.{{}}]+\s*(?:\(|values|select)"
+                       r"|update\s+[\w.{}]+\s+(?:\w+\s+)?set\s|delete\s+from\s+[\w.{}]+|with\s+(?:recursive\s+)?\w+\s+as\s*\()", re.I)
+# Leaving the server (web calls, mail, sockets): an adapter's work too.
+NETWORK = re.compile(r"^(?:urllib\.request|urllib3|http\.client|aiohttp|smtplib|socket|ftplib)(?:\.|$)")
 # What only an adapter may use, besides: drawing a PDF, a workbook, a picture.
 DRAWING = {"reportlab", "segno", "openpyxl", "PIL", "pypdf", "fitz"}
 INWARD_BROKEN = re.compile(r"^edusync\.(?:adapters|bootstrap|shared\.infrastructure|modules\.\w+\.(?:api|adapters|infrastructure))(?:\.|$)")
@@ -45,15 +51,17 @@ def strings(tree: ast.AST):
 
 
 def count_sql(tree: ast.AST) -> int:
-    return sum(1 for s in strings(tree) if SQL.match(s))
+    return sum(1 for s in strings(tree) if SQL.match(s) or LOWER_SQL.match(s))
 
 
-def imports(tree: ast.AST):
+def imports(tree: ast.AST, package: tuple[str, ...] = ()):
+    """Every imported name in full, « from ....adapters import x » included. `package`: where the file lives."""
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             yield from (a.name for a in node.names)
-        elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
-            yield node.module
+        elif isinstance(node, ast.ImportFrom):
+            base = package[:len(package) - node.level + 1] if node.level else ()
+            yield from (".".join((*base, *filter(None, [node.module]), a.name)) for a in node.names)
 
 
 def scan(source: Path = SOURCE) -> dict:
@@ -65,16 +73,17 @@ def scan(source: Path = SOURCE) -> dict:
         rel = path.relative_to(source).as_posix()
         layer = rel.split("/")[2] if rel.count("/") >= 2 else ""
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=rel)
-        found = count_sql(tree)
+        found, package = count_sql(tree), ("edusync", *rel.split("/")[:-1])
         if layer == "domain":
             if found:
                 errors.append(f"{rel} : du SQL dans le domaine")
-            errors += [f"{rel} : le domaine importe {name}" for name in imports(tree)
-                       if name.split(".")[0] in TECHNICAL or OUTER.match(name)]
+            errors += [f"{rel} : le domaine importe {name}" for name in imports(tree, package)
+                       if name.split(".")[0] in TECHNICAL or NETWORK.match(name) or OUTER.match(name)]
         elif found:
             sql[rel] = found
         if layer in ("application", "ports"):
-            wrong = sum(1 for name in imports(tree) if name.split(".")[0] in TECHNICAL | DRAWING or INWARD_BROKEN.match(name))
+            wrong = sum(1 for name in imports(tree, package)
+                        if name.split(".")[0] in TECHNICAL | DRAWING or NETWORK.match(name) or INWARD_BROKEN.match(name))
             if wrong:
                 outward[rel] = wrong
     for path in sorted(source.rglob("*read_model*.py")):

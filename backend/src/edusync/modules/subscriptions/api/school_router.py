@@ -8,11 +8,12 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Response
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.exc import IntegrityError
 
-from edusync.adapters.postgres_school_subscription import PostgresSchoolSubscriptionDesk
+from edusync.adapters.mobile_money import mobile_money
+from edusync.adapters.postgres_school_subscription import PostgresMobilePaymentBook, PostgresSchoolSubscriptionDesk
 from edusync.adapters.postgres_idempotency import PostgresIdempotencyRepository
 from edusync.bootstrap.dependencies import get_services, require_school_actor
 from edusync.bootstrap.services import AppServices
-from edusync.modules.subscriptions.application.payment_provider import PaymentProviderUnavailable, initiate_mobile_money
+from edusync.modules.subscriptions.application.mobile_money import StartMobilePayment, StartMobilePaymentHandler
 from edusync.shared.application.context import ActorContext
 from edusync.shared.application.idempotency import IdempotentExecutor
 from edusync.shared.domain.concurrency import IdempotencyConflict, IdempotencyInProgress
@@ -78,36 +79,20 @@ def initiate_school_payment(invoice_id: UUID, body: MobileMoneyPayment, response
     if actor.school_id is None:
         raise HTTPException(403, "Espace école requis")
     key = _idempotency_key(idempotency_key)
-    payment_id = uuid4()
+    payment_id, settings = uuid4(), services.settings
     try:
         with services.platform_db.platform_transaction() as conn:
             def action():
-                invoice = PostgresSchoolSubscriptionDesk(conn).select_saas_invoices_2({"id": invoice_id, "school": actor.school_id})
-                if not invoice or invoice["status"] in {"DRAFT", "VOID", "REFUNDED", "PAID"}:
-                    raise HTTPException(404, "Facture payable introuvable pour votre école")
-                remaining = Decimal(invoice["total"]) - Decimal(invoice["paid_total"])
-                if body.amount > remaining:
-                    raise HTTPException(409, f"Le montant dépasse le solde de {remaining} {invoice['currency']}")
-                reference = f"MOB-{date.today():%Y%m%d}-{str(payment_id)[:8].upper()}"
-                expires = datetime.now(UTC) + timedelta(minutes=services.settings.mobile_money_payment_ttl_minutes)
-                provider = services.settings.mobile_money_provider.strip().upper()
-                PostgresSchoolSubscriptionDesk(conn).insert_saas_payments({"id": payment_id, "reference": reference, "invoice": invoice_id, "school": actor.school_id,
-                     "provider": provider, "currency": invoice["currency"], "amount": body.amount,
-                     "phone": body.phone[:4] + "•••••" + body.phone[-3:], "expires": expires})
-                try:
-                    initiated = initiate_mobile_money(services.settings, payment_reference=reference, phone=body.phone,
-                                                      amount=body.amount, currency=invoice["currency"])
-                except PaymentProviderUnavailable as exc:
-                    PostgresSchoolSubscriptionDesk(conn).update_saas_payments({"id": payment_id, "message": str(exc)[:240]})
-                    raise HTTPException(503, str(exc)) from exc
-                PostgresSchoolSubscriptionDesk(conn).update_saas_payments_2({"id": payment_id, "provider_reference": initiated.provider_reference,
-                                       "hash": initiated.raw_sha256})
-                return 202, {"id": str(payment_id), "payment_reference": reference,
+                handler = StartMobilePaymentHandler(PostgresMobilePaymentBook(conn), mobile_money(settings), settings.mobile_money_provider.strip().upper(),
+                                                    timedelta(minutes=settings.mobile_money_payment_ttl_minutes))
+                asked, initiated = handler.start(StartMobilePayment(payment_id, invoice_id, actor.school_id, body.phone, body.amount),
+                                                 today=date.today(), now=datetime.now(UTC))
+                return 202, {"id": str(payment_id), "payment_reference": asked.payment_reference,
                              "provider_reference": initiated.provider_reference, "status": "PENDING",
-                             "amount": format(body.amount, "f"), "currency": invoice["currency"],
+                             "amount": format(body.amount, "f"), "currency": asked.currency,
                              "message": "Confirmez la demande sur votre téléphone. La facture sera mise à jour automatiquement."}
             result = IdempotentExecutor(PostgresIdempotencyRepository(conn)).execute(
-                scope_key=f"school:{actor.school_id}", idempotency_key=key, operation="SAAS_MOBILE_MONEY_INITIATE",
+                scope_key=str(actor.school_id), idempotency_key=key, operation="SAAS_MOBILE_MONEY_INITIATE",
                 payload={"invoice_id": str(invoice_id), "amount": format(body.amount, "f"), "phone": body.phone},
                 school_id=str(actor.school_id), actor_user_id=str(actor.user_id), action=action)
         response.status_code = result.status_code

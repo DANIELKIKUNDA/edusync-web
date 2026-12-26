@@ -16,6 +16,12 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.35.2] — 2026-12-26
+
+- **Architecture** : le signal de vie externe et le paiement mobile de l’abonnement ne sortent plus sur Internet depuis la couche application ; ils passent par un port et un adaptateur, et les règles du paiement (facture payable, solde, numéro masqué) sont dans le domaine. Rien ne change à l’écran.
+- **Correction** : la demande de paiement mobile de l’abonnement était toujours refusée (« existe déjà ou est en cours »). Ce paiement n’est pas encore activé, aucune école n’était touchée. Un essai avec une vraie base le vérifie maintenant.
+- **Contrôle d’architecture plus strict** : il voit aussi les appels réseau, les requêtes SQL écrites en minuscules et les imports par chemin relatif. Ces oublis ont été trouvés avec DevDoctor.
+
 ## [1.35.1] — 2026-12-26
 
 - **Architecture, fin du rangement** : les anciens modules (documents, intendance, abonnements, modules, visibilité, journaux, alertes, messages, liens par e-mail, deuxième étape de connexion, rôles, annonces, équipe et écoles de la plateforme, imports, inscriptions) suivent maintenant le même modèle : règles dans le domaine, orchestration dans l'application, base de données et fichiers dans les adaptateurs. Le contrôle automatique est à **zéro écart** et refuse tout retour en arrière. Rien ne change à l'écran.
