@@ -27,7 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import three_roles_postgres_integration as H  # noqa: E402
 from three_roles_postgres_integration import APP, CLIENT, RUN, actor_for, as_, check, one, school, sql  # noqa: E402
 from edusync.adapters.postgres_subscription_lifecycle import run_once  # noqa: E402
-from edusync.modules.subscriptions.application.payment_provider import sign_payload  # noqa: E402
+from edusync.adapters.mobile_money import sign_payload  # noqa: E402
 
 WEBHOOK = "/api/v1/subscription-payments/webhooks/TESTPAY"
 
@@ -100,6 +100,30 @@ def run(A: dict, B: dict) -> None:
     check("montant différent → refusé, et le refus reste enregistré", r.status_code == 409 and rej is not None
           and tuple(rej) == ("REJECTED", "PAYMENT_MISMATCH") and one("SELECT status FROM saas_invoices WHERE id=:i", i=inv2)[0] == "ISSUED",
           (r.status_code, rej))
+
+    # The school asks to pay by Mobile Money (closed by default; the sandbox sends nothing outside).
+    pay_url = lambda i: f"/api/v1/subscription/invoices/{i}/mobile-money"  # noqa: E731
+    ask = lambda actor, i, amount, key: as_(actor).post(pay_url(i), json={"phone": "0812345678", "amount": amount}, headers={"Idempotency-Key": f"{RUN}-{key}"})  # noqa: E731
+    gest_b, settings = actor_for("GESTIONNAIRE", B["id"]), APP.state.services.settings
+    written = lambda: one("SELECT count(*) FROM saas_payments WHERE invoice_id=:i AND payment_reference LIKE 'MOB-%'", i=inv2)[0]  # noqa: E731
+    r = ask(gest_b, inv2, "80.00", "closed")
+    check("Mobile Money fermé → refus clair, rien d'écrit", r.status_code == 503 and "pas encore activé" in r.text and written() == 0, (r.status_code, r.text[:200]))
+    before_mode = settings.mobile_money_mode
+    object.__setattr__(settings, "mobile_money_mode", "sandbox")
+    try:
+        r = ask(gest_b, inv2, "80.01", "more")
+        check("montant au-dessus du solde → 409", r.status_code == 409 and "dépasse le solde de 80.00 USD" in r.text, (r.status_code, r.text[:200]))
+        r = ask(gest, inv2, "80.00", "other")
+        check("facture d'une autre école → introuvable", r.status_code == 404 and written() == 0, (r.status_code, r.text[:200]))
+        r = ask(gest_b, inv2, "80.00", "ok")
+        kept = one("SELECT status, payer_phone_masked, provider_reference FROM saas_payments WHERE id=:i", i=r.json().get("id"))
+        check("demande envoyée : en attente, numéro masqué", r.status_code == 202 and kept is not None and kept[0] == "PENDING"
+              and kept[1] == "+243•••••678" and kept[2].startswith("SANDBOX-"), (r.status_code, r.text[:200], kept))
+        again = ask(gest_b, inv2, "80.00", "ok")
+        check("la même demande rejouée ne crée pas un second paiement", again.status_code == 202 and again.json() == r.json() and written() == 1, again.text[:200])
+        check("la facture reste impayée tant que l'opérateur n'a pas confirmé", one("SELECT status FROM saas_invoices WHERE id=:i", i=inv2)[0] == "ISSUED")
+    finally:
+        object.__setattr__(settings, "mobile_money_mode", before_mode)
 
     sql("UPDATE saas_subscriptions SET status='ACTIVE', current_period_start=:a, current_period_end=:b WHERE id=:i",
         a=today - timedelta(days=40), b=today - timedelta(days=3), i=sub)

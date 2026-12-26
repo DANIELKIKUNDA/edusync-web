@@ -5,8 +5,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from edusync.modules.platform_health.application import heartbeat as hb
+from edusync.adapters.http_life_signal import http_watchman
+from edusync.modules.platform_health.application.heartbeat import SendLifeSignalHandler
 from edusync.modules.platform_health.application.host import host_component
+from edusync.modules.platform_health.domain.life_signal import LifeSignal
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -49,9 +51,8 @@ def test_host_not_configured_without_proc(tmp_path):
     assert out["state"] == "NOT_CONFIGURED" and "indisponible" in out["detail"]
 
 
-@pytest.fixture(autouse=True)
-def reset_heartbeat():
-    hb._down_since.clear(); hb._last_sent["at"] = float("-inf"); hb._warned["bad_url"] = False
+def signal(send, url="https://hc-ping.example/abc"):
+    return SendLifeSignalHandler(LifeSignal(interval=60, delay=300), http_watchman(url, send))
 
 
 def body(*down):
@@ -61,33 +62,35 @@ def body(*down):
 
 def test_heartbeat_ok_throttled_then_fail_after_the_alert_delay_and_back():
     sent = []
-    send = lambda url, data: sent.append((url, data))
-    s = settings()
-    assert hb.beat(s, body(), now=1000, send=send) == "ok" and sent[-1] == ("https://hc-ping.example/abc", None)
-    assert hb.beat(s, body(), now=1030, send=send) == "throttled"
-    assert hb.beat(s, body("database"), now=1100, send=send) == "ok"          # down for 0 s: not yet an incident
-    assert hb.beat(s, body("database"), now=1130, send=send) == "throttled"   # 30 s after the last ping, still < delay
-    assert hb.beat(s, body("database"), now=1400, send=send) == "fail"
+    life = signal(lambda url, data: sent.append((url, data)))
+    assert life.beat(body(), 1000) == "ok" and sent[-1] == ("https://hc-ping.example/abc", None)
+    assert life.beat(body(), 1030) == "throttled"
+    assert life.beat(body("database"), 1100) == "ok"          # down for 0 s: not yet an incident
+    assert life.beat(body("database"), 1130) == "throttled"   # 30 s after the last ping, still < delay
+    assert life.beat(body("database"), 1400) == "fail"
     url, data = sent[-1]
     assert url == "https://hc-ping.example/abc/fail" and "Database : database injoignable" in data.decode()
-    assert hb.beat(s, body(), now=1410, send=send) == "throttled"            # recovered; next ok within the interval
-    assert hb.beat(s, body(), now=1500, send=send) == "ok"
+    assert life.beat(body(), 1410) == "throttled"             # recovered; next ok within the interval
+    assert life.beat(body(), 1500) == "ok"
+    assert life.beat(body("database"), 1600) == "ok"          # a new outage starts its own delay
 
 
-def test_heartbeat_reports_an_impossible_measure_and_never_raises():
-    s = settings()
+def test_heartbeat_reports_an_impossible_measure_and_never_raises(caplog):
     calls = []
-    assert hb.beat(s, None, now=0, send=lambda u, d: calls.append(u)) == "ok"       # first sight: the delay starts
-    assert hb.beat(s, None, now=400, send=lambda u, d: calls.append(u)) == "fail" and calls[-1].endswith("/fail")
+    life = signal(lambda u, d: calls.append(u))
+    assert life.beat(None, 0) == "ok"                         # first sight: the delay starts
+    assert life.beat(None, 400) == "fail" and calls[-1].endswith("/fail")
 
     def boom(url, data):
-        raise OSError("réseau")
-    assert hb.beat(s, body(), now=10_000, send=boom) == "error"
+        raise OSError(f"réseau {url}")
+    assert signal(boom).beat(body(), 10_000) == "error"
+    assert "hc-ping.example" not in caplog.text
 
 
 def test_heartbeat_disabled_or_refused_without_https(caplog):
-    assert hb.beat(settings(heartbeat_url=""), body(), now=1, send=None) == "disabled"
-    assert hb.beat(settings(heartbeat_url="http://hc-ping.example/abc"), body(), now=1, send=None) == "disabled"
+    for url in ("", None, "http://hc-ping.example/abc"):
+        assert signal(None, url).beat(body(), 1) == "disabled"
+    assert "seule une adresse https" in caplog.text
     assert "hc-ping.example" not in caplog.text                                   # the secret URL is never logged
 
 
@@ -96,7 +99,7 @@ def test_health_screen_and_loop_wiring():
     alerts = (ROOT / "backend/src/edusync/adapters/postgres_platform_health_alerts.py").read_text(encoding="utf-8")
     screen = (ROOT / "frontend/src/platform/health.tsx").read_text(encoding="utf-8")
     assert "components.append(host_component(services.settings))" in router
-    assert "beat(services.settings, body)" in alerts and alerts.index("evaluate(services, body=body)") < alerts.index("beat(services.settings, body)")
+    assert alerts.index("evaluate(services, body=body)") < alerts.index("life.beat(body, time.time())")
     assert "host: 'pulse'" in screen and "'api', 'host'" in screen
 
 

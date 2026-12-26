@@ -32,6 +32,9 @@ def test_le_code_respecte_la_liste_des_ecarts_connus():
     'c.execute(text(f"UPDATE {table} SET a=1"))',
     'q = "WITH t AS (SELECT 1) SELECT * FROM t"',
     'q = "DELETE FROM payments"',
+    'q = "select id, count(*) as n from payments where a=1"',
+    'q = "insert into payments(id) values(1)"',
+    'q = "update payments set a=1"',
 ])
 @pytest.mark.parametrize("layer", ["api", "application"])
 def test_nouveau_sql_refuse(tmp_path, layer, code):
@@ -50,7 +53,8 @@ def test_un_nettoyage_doit_etre_enregistre(tmp_path):
 
 
 @pytest.mark.parametrize("code", ["from sqlalchemy import text", "import fastapi", 'q = "SELECT 1 FROM x"',
-                                  "from edusync.adapters.postgres_schooling import X", "from edusync.modules.caisse.api.router import r"])
+                                  "from edusync.adapters.postgres_schooling import X", "from edusync.modules.caisse.api.router import r",
+                                  "from ..api import router", "import urllib.request"])
 def test_le_domaine_reste_pur(tmp_path, code):
     assert guard.compare(module(tmp_path, {"modules/caisse/domain/models.py": code}), NOTHING)[0]
 
@@ -67,13 +71,15 @@ def test_un_read_model_lit_seulement(tmp_path):
 
 
 def test_une_phrase_n_est_pas_du_sql(tmp_path):
-    code = 'a = "Select a class"\nb = "Sélectionner un élève"\nc = "UPDATE"\nd = "WITH"'
+    code = 'a = "Select a class"\nb = "Sélectionner un élève"\nc = "UPDATE"\nd = "WITH"\ne = "select a class from the list"\nf = "update the list"'
     assert guard.compare(module(tmp_path, {"modules/caisse/api/router.py": code}), NOTHING) == ([], [])
 
 
 @pytest.mark.parametrize("layer", ["application", "ports"])
 @pytest.mark.parametrize("code", ["from edusync.adapters.postgres_schooling import X", "from sqlalchemy import text", "from reportlab.lib import colors",
-                                  "import openpyxl", "from edusync.modules.caisse.api.router import r", "from edusync.shared.infrastructure.school_time import school_now"])
+                                  "import openpyxl", "from edusync.modules.caisse.api.router import r", "from edusync.shared.infrastructure.school_time import school_now",
+                                  "from ....adapters import postgres_schooling", "from edusync import adapters", "import urllib.request",
+                                  "from urllib.request import urlopen", "import smtplib"])
 def test_l_application_ne_sort_que_par_un_port(tmp_path, layer, code):
     bad, _ = guard.compare(module(tmp_path, {f"modules/caisse/{layer}/x.py": code}), NOTHING)
     assert len(bad) == 1 and "imports vers l'extérieur" in bad[0]
