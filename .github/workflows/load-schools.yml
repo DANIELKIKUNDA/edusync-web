@@ -1,0 +1,138 @@
+# Essai de charge « 120 écoles » (propriétaire, 20/12/2026 : « il faut essayer cette charge de plus de 100 écoles »).
+# Une base jetable sur un serveur GitHub temporaire : 120 écoles fictives de 500 élèves, puis 100, 200 et 400 personnes qui
+# travaillent en même temps. Jamais staging, jamais la production, aucune vraie donnée, aucun secret.
+# On cherche la LIMITE : 1, 2 puis 4 processeurs pour le serveur et la base ; le nombre de personnes monte jusqu'au premier
+# palier où l'objectif n'est plus tenu. Deux passages par taille : deux serveurs GitHub n'ont pas la même vitesse (le rapport
+# donne la vitesse d'un processeur). Dans chaque passage, la MÊME machine essaie le serveur d'avant et celui d'après la
+# correction (AVANT, APRES), l'ordre étant inversé au second passage. Avec 4 processeurs, le robot partage la machine : la vraie limite est un peu plus haute.
+# Rouge = paiement perdu ou doublé, données d'une autre école vues, ou essai inutilisable. La vitesse et les erreurs du
+# serveur sont dans le rapport, avec leur verdict.
+name: Essai de charge
+
+on:
+  pull_request:
+    paths:
+      - "tools/ci/load_schools*"
+      - ".github/workflows/load-schools.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: load-schools-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  load:
+    name: Capacité — ${{ matrix.cpus }} processeur(s), passage ${{ matrix.turn }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        turn: [1, 2]
+        cpus: [1, 2, 4]
+        include:
+          - {cpus: 1, server: "0", robot: "2,3", workers: "2", steps: "150,200,250,300,400,500,600"}
+          - {cpus: 2, server: "0,1", robot: "2,3", workers: "2", steps: "150,200,300,400,500,600,700,800"}
+          - {cpus: 4, server: "0-3", robot: "0-3", workers: "4", steps: "400,600,800,1000,1200,1400,1600"}
+    env:
+      CI: "true"
+      PYTHONUTF8: "1"
+      EDUSYNC_ENV: dev
+      EDUSYNC_OWNER_DATABASE_URL: postgresql+psycopg://edusync_owner:ci-owner-only@127.0.0.1:5432/edusync
+      EDUSYNC_TENANT_DATABASE_URL: postgresql+psycopg://edusync_tenant:ci-tenant-only@127.0.0.1:5432/edusync
+      EDUSYNC_PLATFORM_DATABASE_URL: postgresql+psycopg://edusync_platform:ci-platform-only@127.0.0.1:5432/edusync
+      EDUSYNC_WORKER_DATABASE_URL: postgresql+psycopg://edusync_worker:ci-worker-only@127.0.0.1:5432/edusync
+      EDUSYNC_REDIS_URL: redis://127.0.0.1:6379/0
+      EDUSYNC_CORS_ORIGINS: http://127.0.0.1:5380
+      EDUSYNC_ACCESS_TOKEN_MINUTES: "60"
+      WEB_CONCURRENCY: ${{ matrix.workers }}
+      AVANT: 490875dd477f785553697c440f503f314024641e  # 1.25.0
+      APRES: e18ba766773c2e1af25758b1b881c511d56da844  # 1.25.1
+      ORDRE: ${{ matrix.turn == 1 && 'avant apres' || 'apres avant' }}
+      LOAD_CPUS: "${{ matrix.cpus }}"
+      LOAD_RAMP: "45"
+      LOAD_STOP: "1"
+      SCHOOLS: "400"
+      PUPILS: "500"
+      STEPS: "${{ matrix.steps }}"
+      SECONDS_PER_STEP: "120"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Le serveur d'avant et celui d'après
+        run: |
+          git fetch -q --depth 1 origin "$AVANT" "$APRES"
+          git worktree add -q --detach "$RUNNER_TEMP/avant" "$AVANT"; git worktree add -q --detach "$RUNNER_TEMP/apres" "$APRES"
+      - name: PostgreSQL 16 et Redis jetables
+        run: |
+          pull() {  # Docker Hub may answer 429: retry, then the official images' public mirror
+            for attempt in 1 2 3; do docker pull -q "$1" && return 0; sleep $((attempt * 10)); done
+            docker pull -q "public.ecr.aws/docker/library/$1" && docker tag "public.ecr.aws/docker/library/$1" "$1"
+          }
+          pull postgres:16; pull redis:7
+          # PostgreSQL with its default settings, as in production; only the query statistics are added.
+          docker run -d --name load-pg --cpuset-cpus=${{ matrix.server }} --shm-size=256m -e POSTGRES_USER=edusync_owner -e POSTGRES_PASSWORD=ci-owner-only -e POSTGRES_DB=edusync \
+            -p 127.0.0.1:5432:5432 postgres:16 -c shared_preload_libraries=pg_stat_statements
+          docker run -d --name load-redis --cpuset-cpus=${{ matrix.server }} -p 127.0.0.1:6379:6379 redis:7
+          for i in $(seq 1 30); do docker exec load-pg pg_isready -h 127.0.0.1 -U edusync_owner && exit 0; sleep 2; done
+          docker logs load-pg; exit 1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: backend/requirements.lock
+      - name: Dépendances figées du serveur
+        working-directory: backend
+        run: |
+          python -m pip install --upgrade pip
+          pip install -c requirements.lock . httpx pypdf
+      - name: Base migrée et écoles fictives
+        working-directory: backend
+        env:
+          PYTHONPATH: src
+        run: |
+          python scripts/provision_database.py
+          python ../tools/ci/load_schools_seed.py "$RUNNER_TEMP/comptes.json" "$SCHOOLS" "$PUPILS"
+          docker exec load-pg psql -U edusync_owner -d edusync -c "CREATE EXTENSION IF NOT EXISTS pg_stat_statements" \
+            -c "SELECT pg_stat_statements_reset() IS NOT NULL AS remis_a_zero" -c "SELECT pg_size_pretty(pg_database_size('edusync')) AS taille"
+      - name: Plan des lectures lourdes, avec le JIT de PostgreSQL
+        run: |
+          mkdir -p "$RUNNER_TEMP/charge"; docker exec load-pg psql -q -U edusync_owner -d edusync -c "VACUUM ANALYZE"
+          python tools/ci/load_schools_plans.py "$RUNNER_TEMP/apres" | tee "$RUNNER_TEMP/charge/plans.txt"
+      - name: Des centaines de personnes travaillent en même temps
+        working-directory: backend
+        env:
+          PYTHONPATH: src:../tools/ci
+        run: |
+          export EDUSYNC_JWT_SECRET="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
+          result=0
+          for version in $ORDRE; do
+            out="$RUNNER_TEMP/charge/$version"; mkdir -p "$out"; lscpu | grep "Model name" > "$out/machine.txt"
+            echo "::group::$version"
+            docker exec load-redis redis-cli flushall > /dev/null
+            docker exec load-pg psql -q -U edusync_owner -d edusync -c "SELECT pg_stat_statements_reset() IS NOT NULL" -c "VACUUM ANALYZE" -c "CHECKPOINT" > /dev/null
+            (cd "$RUNNER_TEMP/$version/backend" && PYTHONPATH="$PWD/src:$GITHUB_WORKSPACE/tools/ci" exec taskset -c ${{ matrix.server }} python -m uvicorn load_schools_app:create_app \
+              --factory --host 127.0.0.1 --port 58300) > "$RUNNER_TEMP/api.log" 2>&1 &
+            api=$!
+            for i in $(seq 1 60); do curl -fsS http://127.0.0.1:58300/health > /dev/null 2>&1 && break; sleep 1; done
+            taskset -c ${{ matrix.robot }} python ../tools/ci/load_schools.py "$RUNNER_TEMP/comptes.json" "$out" "$STEPS" "$SECONDS_PER_STEP" || result=1
+            kill $api; wait $api || true
+            for i in $(seq 1 30); do curl -s http://127.0.0.1:58300/health > /dev/null || break; sleep 1; done
+            grep -vE '"GET |"POST |"event": "http_request"' "$RUNNER_TEMP/api.log" | tail -300 > "$out/api-erreurs.log" || true
+            echo "::endgroup::"
+          done
+          exit $result
+      - name: Rapport
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/charge"
+          for v in avant apres; do echo "# $v"; cat "$RUNNER_TEMP/charge/$v/rapport.md"; done >> "$GITHUB_STEP_SUMMARY" || true
+          docker logs load-pg 2>&1 | grep -E "ERROR|FATAL" | sort | uniq -c | sort -rn | head -40 > "$RUNNER_TEMP/charge/base-erreurs.log" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: capacite-${{ matrix.cpus }}-passage-${{ matrix.turn }}
+          path: ${{ runner.temp }}/charge/
+          retention-days: 30
