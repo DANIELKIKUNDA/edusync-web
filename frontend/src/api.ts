@@ -1106,6 +1106,18 @@ export async function adjustConduct(token:string,body:{class_id:string;student_i
   return json<Partial<ConductPupil>&{student_id:string}>(await fetch(`${API}/pedagogy/conduct/adjust`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify(body)}),'Conduite non ajustée')}
 export function downloadSynthesis(token:string,sectionCode:string,column:string,fileName:string){
   return downloadPdf(token,'/pedagogy/proclamations/synthesis.pdf',{section_code:sectionCode,column},fileName,'Synthèse indisponible')}
+/* Palmarès and best pupils, one section at a time (owner, 2026-12-27). */
+export type HonoursSection={code:string;label:string;classes:number;marked:boolean;columns:{code:string;label:string}[]};
+export type HonoursCounts=Record<'enrolled'|'left'|'taking_part'|'passed'|'passed_after'|'waiting'|'failed'|'unranked',{girls:number;boys:number;total:number;percent:string}>;
+export type Laureate={student_id:string;place:number;name:string;sex:string|null;class:string;percent:string;mention:string};
+export type Honours={section:{code:string;label:string;marked:boolean};year:string;column:{code:string;label:string};counts:HonoursCounts;best:Laureate[];
+  groups:{label:string;best:Laureate[]}[];classes:{id:string;label:string;titular:string;ready:boolean;why:string|null;counts:HonoursCounts;best:Laureate[]}[]};
+export async function getHonoursSections(token:string){
+  return json<{items:HonoursSection[]}>(await fetch(`${API}/pedagogy/honours/sections`,{headers:auth(token)}),'Palmarès indisponible')}
+export async function getHonours(token:string,sectionCode:string,column:string,signal?:AbortSignal){
+  return json<Honours>(await fetch(`${API}/pedagogy/honours/section?${new URLSearchParams({section_code:sectionCode,column})}`,{headers:auth(token),signal}),'Palmarès indisponible')}
+export function downloadHonours(token:string,paper:'palmares'|'best',sectionCode:string,column:string,fileName:string){
+  return downloadPdf(token,`/pedagogy/honours/${paper}.pdf`,{section_code:sectionCode,column},fileName,'Document indisponible')}
 export async function downloadBulletins(token:string,classId:string,fileName:string,studentId?:string){
   const q=new URLSearchParams({class_id:classId});if(studentId)q.set('student_id',studentId);
   // without network one pupil's bulletin comes with the copy of the whole class (the pupil's page is in it)

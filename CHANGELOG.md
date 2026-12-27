@@ -16,6 +16,14 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.40.0] — 2026-12-27
+
+- **Pédagogie › Palmarès** : un palmarès par section (maternelle, primaire, secondaire), comme une école à part, pour la fin de l'année et pour chaque période, examen, trimestre ou semestre.
+- **Palmarès imprimé** : en-tête de l'État et de l'école, synthèse filles / garçons, synthèse par classe, meilleurs élèves, puis chaque classe avec tous ses élèves : ceux qui ont réussi, réussi après le repêchage, échoué, les non classés avec leur motif, les abandons ; signature du titulaire et de la direction.
+- **Meilleurs élèves** : par section, par option et par classe ; tableau d'honneur à afficher, où aucun élève en échec n'est nommé. À pourcentage égal, la même place.
+- En fin d'année, la décision du conseil de classe passe avant le pourcentage. Seuls les résultats proclamés comptent ; une classe pas encore proclamée est nommée.
+- La maternelle n'a ni points ni place : son palmarès porte les enfants qui ont terminé l'année et se prépare pendant le dernier mois.
+
 ## [1.39.0] — 2026-12-27
 
 - **Alertes de l’organisation** : chaque matin, EduSync compare les écoles entre elles et signale ce qui sort de l’ordinaire : abandons, baisse des effectifs, classe très chargée, école silencieuse, appels non faits, absences, résultats loin derrière au même niveau et à la même période, paiements trop bas ou qui ralentissent, reçus annulés, caisse restée ouverte.
