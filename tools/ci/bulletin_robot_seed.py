@@ -235,6 +235,29 @@ def platform_manager(c) -> dict:
     return {"pf_gestion": {"email": email, "password": password}}
 
 
+def school_of_an_organisation(c) -> None:
+    """« Organisations » (2026-12-27): a school big enough for the dashboards — three levels, girls and boys, more than 10 % gone."""
+    sid, yid, fam = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    sql(c, "INSERT INTO schools(id,code,name,city,province) VALUES(:i,:c,'ÉCOLE ROBOT DU GROUPE','Goma','Nord-Kivu')", i=sid, c="GROUPE-" + uuid.uuid4().hex[:4].upper())
+    sql(c, "INSERT INTO academic_years(id,school_id,code,label,start_date,end_date,status) VALUES(:i,:s,'2026-2027','2026-2027','2026-09-01','2027-07-01','ACTIVE')", i=yid, s=sid)
+    sql(c, "INSERT INTO families(id,school_id,code,display_name) VALUES(:i,:s,'F-GROUPE','Famille du groupe')", i=fam, s=sid)
+    number = 0
+    for section, ref, label, girls, boys, gone in (("MATERNELLE", "M1", "1re maternelle", 9, 7, 0), ("PRIMAIRE", "P1", "1re A", 14, 11, 4), ("PRIMAIRE", "P1", "1re B", 10, 13, 3), ("PRIMAIRE", "P2", "2e A", 8, 10, 3)):
+        found = sql(c, "SELECT id FROM school_sections WHERE school_id=:s AND code=:c", s=sid, c=section).scalar()
+        if found is None:
+            found = uuid.uuid4()
+            sql(c, "INSERT INTO school_sections(id,school_id,code,label) VALUES(:i,:s,:c,:c)", i=found, s=sid, c=section)
+        room = uuid.uuid4()
+        sql(c, "INSERT INTO school_classes(id,school_id,academic_year_id,section_id,reference_code,code,label) VALUES(:i,:s,:y,:x,:r,:l,:l)", i=room, s=sid, y=yid, x=found, r=ref, l=label)
+        for k in range(girls + boys):
+            number += 1; pid = uuid.uuid4()
+            sql(c, "INSERT INTO students(id,school_id,family_id,matricule,last_name,middle_name,first_name,gender) VALUES(:i,:s,:f,:m,'GROUPE','ROBOT',:n,:g)",
+                i=pid, s=sid, f=fam, m=f"GR-{number:03d}", n=f"Élève {number}", g="F" if k < girls else "M")
+            sql(c, "INSERT INTO enrollments(id,school_id,student_id,academic_year_id,class_id) VALUES(:i,:s,:p,:y,:c)", i=uuid.uuid4(), s=sid, p=pid, y=yid, c=room)
+            if k % 5 == 0 and k // 5 < gone:
+                sql(c, "INSERT INTO student_status_events(school_id,student_id,event_type,effective_date,reason) VALUES(:s,:p,'ABANDON','2026-10-12','robot')", s=sid, p=pid)
+
+
 def school_with_a_portal(c) -> dict:
     """« Portail parents » (owner, 2026-12-25): a mother with two children in two classes, one of them late in his payments with
     two failures proclaimed; a neighbour, and a family without telephone."""
@@ -376,6 +399,7 @@ def main(out_path: Path) -> None:
         out["accounts"].update(school_that_calls_the_roll(c))
         out["accounts"].update(school_with_a_portal(c))
         out["accounts"].update(platform_manager(c))
+        school_of_an_organisation(c)
 
     # The direction's set-up through the real API, school-wide as in the CI tests (préfet + primary director's work).
     app = create_app()

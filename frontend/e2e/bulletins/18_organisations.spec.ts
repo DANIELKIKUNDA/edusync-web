@@ -5,12 +5,13 @@ import {test, expect, phoneQuality, school} from './fixtures';
 import {PlatformPage} from './pages/platform';
 import {mkdirSync} from 'node:fs';
 
-const NAME = 'Coordination Robot'; const FAMILIES = 'ÉCOLE ROBOT DES FAMILLES'; const PARENTS = 'ÉCOLE ROBOT DES PARENTS';
+const NAME = 'Coordination Robot'; const FAMILIES = 'ÉCOLE ROBOT DES FAMILLES'; const PARENTS = 'ÉCOLE ROBOT DES PARENTS'; const GROUP = 'ÉCOLE ROBOT DU GROUPE';
 const OUT = `${process.env.ROBOT_OUT || 'robot-bulletins'}/organisations`; mkdirSync(OUT, {recursive: true});
 const shot = (p: Page, name: string) => p.screenshot({path: `${OUT}/${name}.png`, fullPage: true});
 const bar = (p: Page) => p.getByRole('navigation', {name: 'Navigation rapide'});
 const fresh = async (browser: Browser, use: any) => (await browser.newContext({...use})).newPage();
 async function open(p: Page, name: string) {
+  await expect(bar(p)).toBeVisible({timeout: 60_000});
   const quick = bar(p).getByRole('button', {name, exact: true});
   if (await quick.isVisible().catch(() => false)) return quick.click();
   await p.getByRole('button', {name: 'Tous les modules'}).click();
@@ -40,7 +41,7 @@ test('organisations — création, écoles, personnes, espace, école prévenue,
     await expect(console_.getByRole('checkbox', {name: /Argent/})).toBeDisabled();
     await expect(console_.getByText('Jamais visible pour ce type d’organisation')).toBeVisible();
   });
-  for (const name of [FAMILIES, PARENTS]) await test.step(`rattacher ${name}`, async () => {
+  for (const name of [FAMILIES, PARENTS, GROUP]) await test.step(`rattacher ${name}`, async () => {
     await console_.getByRole('button', {name: 'Rattacher une école'}).click();
     await console_.getByRole('searchbox', {name: 'Chercher une école'}).fill(name);
     await console_.getByRole('dialog').getByRole('button', {name: new RegExp(name)}).click();
@@ -71,12 +72,27 @@ test('organisations — création, écoles, personnes, espace, école prévenue,
     const mine = `Robot-${Date.now()}#7a`;
     await boss.locator('#pw-new').fill(mine); await boss.locator('#pw-confirm').fill(mine);
     await boss.getByRole('button', {name: 'Enregistrer et continuer'}).click();
+    await expect(boss.getByRole('heading', {name: 'Filles et garçons'})).toBeVisible({timeout: 60_000});
+    await expect(boss.locator('.of-tile').filter({hasText: 'Écoles'})).toContainText('3');
+    await expect(boss.locator('.of-watch')).toContainText(GROUP); await expect(boss.locator('.of-watch')).toContainText('10 abandons (12,2 %)');
+    await shot(boss, '07-accueil'); await phoneQuality(boss, 'Accueil de l’organisation');
+    await boss.locator('.of-tile').filter({hasText: 'Classes'}).click();
+    await expect(boss.getByRole('button', {name: 'Par niveau', exact: true})).toHaveAttribute('aria-pressed', 'true');
+    const first = boss.locator('.of-lines > .of-line > button').first(); await first.click(); await expect(first).toHaveAttribute('aria-expanded', 'true');
+    await shot(boss, '08-par-niveau'); await phoneQuality(boss, 'Synthèses par niveau');
+    await boss.locator('.of-inner button').filter({hasText: GROUP}).click();
+    await expect(boss.getByRole('heading', {name: /^Classes :/}).first()).toBeVisible();
+    await shot(boss, '09-ecole'); await phoneQuality(boss, 'Une école de l’organisation');
+    await boss.getByRole('button', {name: 'Imprimer'}).click();
+    await expect(boss.getByText(/^Effectifs — /).first()).toBeVisible({timeout: 30_000}); await boss.waitForTimeout(1500); await shot(boss, '10-impression');
+    await boss.keyboard.press('Escape'); await boss.reload();
+    await open(boss, 'Mes écoles');
     await expect(boss.getByText(FAMILIES)).toBeVisible({timeout: 60_000}); await expect(boss.getByText(PARENTS)).toBeVisible();
     await phoneQuality(boss, 'Mes écoles'); await shot(boss, '03-mes-ecoles');
-    await open(boss, 'Ce que je vois');
+    await open(boss, 'Mon accès');
     await expect(boss.getByRole('listitem').filter({hasText: 'Argent'})).toContainText('Jamais visible');
     await shot(boss, '04-ce-que-je-vois');
-    await boss.reload(); await expect(boss.getByText(FAMILIES)).toBeVisible({timeout: 60_000});     // the same space after a reload
+    await boss.reload(); await open(boss, 'Mes écoles'); await expect(boss.getByText(FAMILIES)).toBeVisible({timeout: 60_000});     // the same space after a reload
   });
 
   const both = await fresh(browser, use);
@@ -89,7 +105,7 @@ test('organisations — création, écoles, personnes, espace, école prévenue,
     await bar(both).getByRole('button', {name: 'Moi'}).click();
     await both.getByText('Changer d’espace').locator('visible=true').first().click();
     await both.getByRole('button', {name: new RegExp(NAME)}).click();
-    await expect(both.getByText('Espace ouvert : ' + NAME)).toBeVisible(); await expect(both.getByText(PARENTS)).toBeVisible();
+    await expect(both.getByText('Espace ouvert : ' + NAME)).toBeVisible(); await open(both, 'Mes écoles'); await expect(both.getByText(PARENTS)).toBeVisible();
   });
 
   const admin = await phone('pa_admin', 'organisations-ecole');
@@ -105,7 +121,7 @@ test('organisations — création, écoles, personnes, espace, école prévenue,
     await box.getByLabel('Motif *').fill('Essai du robot : fin du rattachement');
     await platform.confirmed(() => box.getByRole('button', {name: 'Détacher'}).click(), console_.getByText('C’est fait'));
     await expect(console_.locator('.or-item').filter({hasText: PARENTS})).toHaveCount(0);
-    await boss.reload(); await expect(boss.getByText(FAMILIES)).toBeVisible({timeout: 60_000}); await expect(boss.getByText(PARENTS)).toHaveCount(0);
+    await boss.reload(); await open(boss, 'Mes écoles'); await expect(boss.getByText(FAMILIES)).toBeVisible({timeout: 60_000}); await expect(boss.getByText(PARENTS)).toHaveCount(0);
     await admin.reload(); await expect(bar(admin)).toBeVisible({timeout: 60_000}); await open(admin, 'Paramètres');
     await admin.getByText('École & identité').locator('visible=true').first().click();
     await expect(admin.getByLabel(/Nom de l’école/)).toBeVisible(); await expect(admin.getByText(`Votre organisation : ${NAME}`)).toHaveCount(0);

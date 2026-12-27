@@ -57,3 +57,19 @@ export const withdrawMember = (token: string, id: string, userId: string, reason
 export const spaceMe = (token: string, signal?: AbortSignal) => read<SpaceMe>(token, '/organisation/me', signal);
 export const spaceSchools = (token: string, q: string, signal?: AbortSignal) => read<{items: OrganisationSchool[]}>(token, `/organisation/schools${search(q)}`, signal);
 export const ownOrganisation = (token: string, signal?: AbortSignal) => read<OwnOrganisation>(token, '/settings/organisation', signal);
+
+// the dashboards of the organisation: the server adds up, the screen shows
+export type People = {girls: number; boys: number; total: number};
+export type FigureLine = {code: string; label: string; schools: number; classes: number; pupils: People; girls_share: number; per_class: number; largest: number; detail: FigureLine[];
+  enrolled?: People; dropouts?: People; transfers?: People; dropout_rate?: number; alarming?: boolean};
+type Synthesis = {organisation: string; movements: boolean; dropout_alert: number; years: string[]; total: FigureLine; by_section: FigureLine[]; by_level: FigureLine[]; by_option: FigureLine[]};
+export type OrganisationFigures = Synthesis & {schools: number; by_school: FigureLine[]; most_dropouts: FigureLine[]; missing: {id: string; name: string; why: string}[]};
+export type ClassLine = {id: string; label: string; section: string; level: string; pupils: People; dropouts?: People; transfers?: People};
+export type SchoolFigures = Synthesis & {school: {id: string; name: string; place: string; code: string}; missing: string | null; classes: ClassLine[]};
+const figuresPath = (school?: string) => school ? `/organisation/schools/${school}/figures` : '/organisation/figures';
+export const organisationFigures = (token: string, signal?: AbortSignal) => read<OrganisationFigures>(token, figuresPath(), signal);
+export const schoolFigures = (token: string, school: string, signal?: AbortSignal) => read<SchoolFigures>(token, figuresPath(school), signal);
+export async function figuresPaper(token: string, school?: string): Promise<Blob> {
+  const r = await fetch(`${API}${figuresPath(school)}.pdf`, {headers: auth(token)});
+  return r.ok ? r.blob() : answer<Blob>(r);
+}

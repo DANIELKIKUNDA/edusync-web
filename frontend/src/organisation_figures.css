@@ -1,0 +1,56 @@
+/* The dashboards of an organisation: phone first. Girls and boys are one hue in two strengths, and the numbers are always written. */
+.of-page{display:grid;gap:14px;min-width:0;--of-girls:var(--es-brand);--of-boys:color-mix(in srgb,var(--es-brand) 32%,var(--es-surface))}
+.of-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;color:var(--es-muted);font-size:13.5px}
+.of-bar>span:first-child{flex:1 1 160px}
+.of-print,.of-wide{min-height:44px}
+.of-wide{width:100%;justify-content:center}
+.of-tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.of-tile{display:grid;gap:2px;align-content:start;padding:14px;border:1px solid var(--es-line);border-radius:14px;background:var(--es-surface);color:var(--es-ink);font:inherit;text-align:left;min-width:0}
+button.of-tile,.of-line>button,.of-rank button,.of-watch button{cursor:pointer}
+.of-tile svg{color:var(--es-brand)}
+.of-tile strong{font-size:26px;line-height:1.15;font-variant-numeric:tabular-nums}
+.of-tile b{font-size:14px}
+.of-tile small{color:var(--es-muted);font-size:12.5px;overflow-wrap:anywhere}
+.of-tile.is-bad{border-color:var(--es-bad);background:var(--es-bad-soft)}
+.of-tile.is-bad svg,.of-tile.is-bad strong{color:var(--es-bad)}
+.of-page button:focus-visible{outline:2px solid var(--es-brand);outline-offset:2px}
+.of-split{display:flex;gap:2px;height:8px;width:100%}
+.of-split i{flex:0 0 0;min-width:0;border-radius:3px;background:var(--of-girls)}
+.of-split i+i{background:var(--of-boys)}
+.of-sexes{display:flex;flex-wrap:wrap;gap:6px 18px;margin-bottom:8px;color:var(--es-ink);font-size:14px}
+.of-sexes i{display:inline-block;width:10px;height:10px;margin-right:6px;border-radius:3px;background:var(--of-girls)}
+.of-sexes span+span i{background:var(--of-boys)}
+.of-lines,.of-rank,.of-watch{list-style:none;margin:0;padding:0;display:grid;gap:8px;min-width:0}
+.of-line{border:1px solid var(--es-line);border-radius:12px;min-width:0}
+.of-line>button,.of-line>div,.of-rank button,.of-watch li>*{display:flex;gap:10px;align-items:center;width:100%;min-height:56px;padding:11px 12px;border:0;border-radius:12px;background:none;color:var(--es-ink);font:inherit;text-align:left}
+.of-line>button>span,.of-line>div>span,.of-watch span{flex:1;display:grid;gap:4px;min-width:0}
+.of-line svg{flex:none;color:var(--es-muted)}
+.of-top{display:flex;gap:10px;align-items:baseline;justify-content:space-between}
+.of-top b{font-size:14.5px;overflow-wrap:anywhere;min-width:0}
+.of-top strong{font-size:18px;font-variant-numeric:tabular-nums}
+.of-line small,.of-rank small,.of-watch small{color:var(--es-muted);font-size:12.5px}
+.of-page small.of-bad{color:var(--es-bad);font-weight:700}
+.of-bad svg{display:inline-block;color:inherit;margin-right:4px;vertical-align:-2px}
+.of-inner{padding:0 8px 8px}
+.of-inner .of-line{background:var(--es-bg)}
+.of-rank button{display:grid;gap:5px;border:1px solid var(--es-line)}
+.of-one{display:block;height:8px;border-radius:3px;background:var(--es-bg)}
+.of-one i{display:block;height:100%;border-radius:3px;background:var(--es-brand)}
+.of-watch li{border-radius:12px;background:var(--es-bad-soft)}
+.of-watch svg{flex:none;color:var(--es-bad)}
+.of-watch .is-soft{background:var(--es-warn-soft)}
+.of-watch .is-soft svg{color:var(--es-warn)}
+.of-watch b{font-size:14.5px;overflow-wrap:anywhere}
+.of-watch small{color:var(--es-ink-2)}
+.of-calm{display:flex;gap:8px;align-items:center;margin:0;padding:12px;border-radius:12px;background:var(--es-ok-soft);color:var(--es-ink);font-size:14px}
+.of-calm svg{flex:none;color:var(--es-ok)}
+.of-calm.is-soft{background:var(--es-warn-soft)}
+.of-calm.is-soft svg{color:var(--es-warn)}
+.of-tabs{display:flex;flex-wrap:wrap;gap:8px}
+.of-tabs button{min-height:44px;padding:0 14px;border:1px solid var(--es-line);border-radius:999px;background:var(--es-surface);color:var(--es-ink-2);font:inherit;font-size:14px;cursor:pointer}
+.of-tabs [aria-pressed=true]{border-color:var(--es-brand);background:var(--es-brand-soft);color:var(--es-brand-strong);font-weight:700}
+.of-total{display:grid;gap:2px;margin:12px 0 0;padding:12px;border-radius:12px;background:var(--es-bg);color:var(--es-ink);font-size:14px}
+@media (min-width:760px){
+  .of-tiles{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .of-wide{width:auto;justify-self:start}
+}

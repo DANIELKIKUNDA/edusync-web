@@ -5,6 +5,7 @@ from collections.abc import Mapping
 from typing import Any, Protocol
 from uuid import UUID
 
+from edusync.modules.organisations.domain.figures import SchoolFigures
 from edusync.modules.organisations.domain.policy import Policy
 
 Row = Mapping[str, Any]
@@ -40,3 +41,9 @@ class Portfolio(Protocol):
 class OwnOrganisation(Protocol):
     """What a school may read about its own organisation, on its own connection."""
     def of_school(self, school_id: UUID) -> tuple[Row, Policy] | None: ...
+
+
+class SchoolCounts(Protocol):
+    """The pupils of several schools, class by class, each in its own active year."""
+    def of(self, schools: list[Row]) -> list[SchoolFigures]:
+        """One answer per school, in the same order. A school that cannot be read is said so: it never stops the others."""
