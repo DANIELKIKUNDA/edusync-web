@@ -47,7 +47,7 @@ class PostgresSchoolRollCalls:
                 year = PostgresEffectifsRepository(conn).year(school["id"])
                 if year is None:
                     return SchoolCalls(school["id"], school["name"], NO_YEAR)
-                days = school_days(conn, school["id"])
+                days = school_days(conn, school["id"], calls=True)
                 open_days = days.open_days(month.first, month.last)
                 rows = conn.execute(text(_CALLS), {"s": school["id"], "y": year["id"], "days": open_days}).mappings().all()
             return SchoolCalls.read(school["id"], school["name"], year["start_date"], len(open_days), [
