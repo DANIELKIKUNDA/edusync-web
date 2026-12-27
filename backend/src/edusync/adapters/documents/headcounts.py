@@ -56,11 +56,13 @@ def _header_block(school:dict[str,Any], title:str, context:str, width:float):
     return [brand,Spacer(1,2.2*mm),Paragraph(title,title_style),Paragraph(context,context_style),Spacer(1,3.5*mm)]
 
 
-def _grouped_rows(rows:Iterable[HeadcountRow])->list[list[Any]]:
-    data=[]
-    for r in rows:
-        data.append([r.section,r.label,r.enrolled.female,r.enrolled.male,r.enrolled.total,r.abandoned.female,r.abandoned.male,r.abandoned.total,r.transferred.female,r.transferred.male,r.transferred.total,r.active.female,r.active.male,r.active.total])
-    return data
+def _groups(total:HeadcountRow)->list[tuple[str,str]]:
+    """The deaths have their columns only when there is one."""
+    return [("Inscrits","enrolled"),("Abandons","abandoned"),*([("Décès","deceased")] if total.deceased.total else []),("Transférés","transferred"),("Élèves actifs","active")]
+
+
+def _cells(row:HeadcountRow,groups:list[tuple[str,str]])->list[int]:
+    return [n for _,name in groups for f in (getattr(row,name),) for n in (f.female,f.male,f.total)]
 
 
 def headcounts_pdf(*,school:dict[str,Any],rows:list[HeadcountRow],title:str,scope_label:str,year_label:str)->bytes:
@@ -71,17 +73,18 @@ def headcounts_pdf(*,school:dict[str,Any],rows:list[HeadcountRow],title:str,scop
     total=total_headcount(rows)
     ctx=f"Année scolaire : {year_label}  |  Périmètre : {scope_label}  |  Édité le {school_now():%d/%m/%Y %H:%M}"
     story=_header_block(school,title,ctx,avail)
-    top=["Section","Classe / regroupement","Inscrits","","","Abandons","","","Transférés","","","Élèves actifs","",""]
-    sub=["","","F","G","T","F","G","T","F","G","T","F","G","T"]
-    body=_grouped_rows(rows)+[["","Total général",total.enrolled.female,total.enrolled.male,total.enrolled.total,total.abandoned.female,total.abandoned.male,total.abandoned.total,total.transferred.female,total.transferred.male,total.transferred.total,total.active.female,total.active.male,total.active.total]]
+    groups=_groups(total)
+    top=["Section","Classe / regroupement",*(x for label,_ in groups for x in (label,"",""))]
+    sub=["","",*["F","G","T"]*len(groups)]
+    body=[[r.section,r.label,*_cells(r,groups)] for r in rows]+[["","Total général",*_cells(total,groups)]]
     data=[[Paragraph(str(x),h) if x else "" for x in top],[Paragraph(str(x),h) if x else "" for x in sub]]+[[Paragraph(str(x),c) for x in row] for row in body]
     from edusync.adapters.documents.letterhead import full_widths
-    widths=full_widths([24,40]+[13.1]*12,avail)
+    widths=full_widths([24,40]+[13.1]*(3*len(groups)),avail)
     table=FitTable(data,colWidths=widths,repeatRows=2,hAlign="CENTER")
     cmds=[
       ("BACKGROUND",(0,0),(-1,1),colors.HexColor(BLUE)),("TEXTCOLOR",(0,0),(-1,1),colors.white),
       ("SPAN",(0,0),(0,1)),("SPAN",(1,0),(1,1)),
-      ("SPAN",(2,0),(4,0)),("SPAN",(5,0),(7,0)),("SPAN",(8,0),(10,0)),("SPAN",(11,0),(13,0)),
+      *(("SPAN",(2+3*i,0),(4+3*i,0)) for i in range(len(groups))),
       ("ALIGN",(0,0),(-1,-1),"CENTER"),("VALIGN",(0,0),(-1,-1),"MIDDLE"),
       ("GRID",(0,0),(-1,-1),.3,colors.HexColor(BORDER)),("ROWBACKGROUNDS",(0,2),(-1,-2),[colors.white,colors.HexColor(LIGHT)]),
       ("BACKGROUND",(0,-1),(-1,-1),colors.HexColor("#E8F0FE")),("FONTNAME",(0,-1),(-1,-1),"Helvetica-Bold"),
@@ -103,24 +106,24 @@ def headcounts_xlsx(*,school:dict[str,Any],rows:list[HeadcountRow],title:str,sco
     f_cell=wb.add_format({"border":1,"border_color":BORDER,"align":"center","valign":"vcenter"})
     f_alt=wb.add_format({"border":1,"border_color":BORDER,"align":"center","valign":"vcenter","bg_color":LIGHT})
     f_total=wb.add_format({"bold":True,"border":1,"border_color":BORDER,"align":"center","valign":"vcenter","bg_color":"#E8F0FE"})
-    ws.merge_range(0,0,0,13,str(school.get("name") or "EduSync École"),f_school)
+    total=total_headcount(rows);groups=_groups(total);last=1+3*len(groups)
+    ws.merge_range(0,0,0,last,str(school.get("name") or "EduSync École"),f_school)
     meta=" | ".join(_identity_lines(school))
-    ws.merge_range(1,0,1,13,meta or "Document officiel EduSync",f_meta)
-    ws.merge_range(2,0,2,13,title,f_title)
-    ws.merge_range(3,0,3,13,f"Année scolaire : {year_label} | Périmètre : {scope_label} | Édité le {school_now():%d/%m/%Y %H:%M}",f_meta)
+    ws.merge_range(1,0,1,last,meta or "Document officiel EduSync",f_meta)
+    ws.merge_range(2,0,2,last,title,f_title)
+    ws.merge_range(3,0,3,last,f"Année scolaire : {year_label} | Périmètre : {scope_label} | Édité le {school_now():%d/%m/%Y %H:%M}",f_meta)
     ws.merge_range(4,0,5,0,"Section",f_group);ws.merge_range(4,1,5,1,"Classe / regroupement",f_group)
-    for col,label in ((2,"Inscrits"),(5,"Abandons"),(8,"Transférés"),(11,"Élèves actifs")):
+    for col,label in ((2+3*i,g[0]) for i,g in enumerate(groups)):
         ws.merge_range(4,col,4,col+2,label,f_group)
         for j,s in enumerate(("F","G","T")):ws.write(5,col+j,s,f_group)
-    ws.set_column(0,0,18);ws.set_column(1,1,26);ws.set_column(2,13,8)
-    total=total_headcount(rows)
-    for i,row in enumerate(_grouped_rows(rows),start=6):
+    ws.set_column(0,0,18);ws.set_column(1,1,26);ws.set_column(2,last,8)
+    for i,row in enumerate(([r.section,r.label,*_cells(r,groups)] for r in rows),start=6):
         fmt=f_alt if i%2 else f_cell
         for j,v in enumerate(row):ws.write(i,j,v,fmt)
-    tr=["","Total général",total.enrolled.female,total.enrolled.male,total.enrolled.total,total.abandoned.female,total.abandoned.male,total.abandoned.total,total.transferred.female,total.transferred.male,total.transferred.total,total.active.female,total.active.male,total.active.total]
+    tr=["","Total général",*_cells(total,groups)]
     ti=6+len(rows)
     for j,v in enumerate(tr):ws.write(ti,j,v,f_total)
-    ws.freeze_panes(6,2);ws.autofilter(5,0,ti,13);ws.hide_gridlines(2);ws.set_landscape();ws.fit_to_pages(1,0);ws.set_paper(9)
+    ws.freeze_panes(6,2);ws.autofilter(5,0,ti,last);ws.hide_gridlines(2);ws.set_landscape();ws.fit_to_pages(1,0);ws.set_paper(9)
     logo=_logo_path(school)
     if logo:
         try:ws.insert_image(0,0,"logo.png",{"image_data":logo,"x_scale":.30,"y_scale":.30,"x_offset":4,"y_offset":2})

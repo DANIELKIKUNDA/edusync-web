@@ -100,7 +100,7 @@ def payment_reversed(*, reversal_id, receipt: str | None, amount, currency: str,
                  f"reversal:{reversal_id}", "/finance", "WARNING", email=True, caused_by=by)
 
 
-_LEFT = {"ABANDON": "Abandon", "TRANSFER": "Transfert vers une autre école", "SUSPEND": "Suspension"}
+_LEFT = {"ABANDON": "Abandon", "DEATH": "Décès d’un élève", "TRANSFER": "Transfert vers une autre école", "SUSPEND": "Suspension"}
 
 
 def tells_departure(event: str) -> bool:
@@ -109,9 +109,9 @@ def tells_departure(event: str) -> bool:
 
 def student_left(pupil: Mapping[str, Any], *, student_id: UUID, event: str, reason: str | None, by: UUID) -> Alert:
     word = _LEFT[event]
-    body = f"{word} : {pupil['name']}{f' ({pupil['class_label']})' if pupil['class_label'] else ''}.{f' Motif : {reason}' if reason else ''}"
+    body = f"{word} : {pupil['name']}{f' ({pupil['class_label']})' if pupil['class_label'] else ''}.{f' Motif : {reason}' if reason and event != 'DEATH' else ''}"
     return Alert(audience("ACADEMIC", pupil["section"]), word, body, f"student-{event}:{student_id}:{reason or ''}"[:160], "/students",
-                 "WARNING" if event == "ABANDON" else "INFO", caused_by=by)
+                 "WARNING" if event in ("ABANDON", "DEATH") else "INFO", caused_by=by)
 
 
 def waiver_requested(*, dossier_id, dossier_label: str, child_names: Sequence[str], by: UUID) -> Alert:

@@ -55,7 +55,7 @@ class PostgresSchoolPupils:
         if not year:
             return []
         rows = self.conn.execute(text(repository._base_flags_cte(where) + f"""
-            SELECT p.id,{_NAME} AS name,p.matricule,p.gender,base.class_id,base.class_label,base.abandoned,base.transferred,e.status='VALIDATED' AS validated
+            SELECT p.id,{_NAME} AS name,p.matricule,p.gender,base.class_id,base.class_label,base.abandoned,base.transferred,base.deceased,e.status='VALIDATED' AS validated
               FROM base JOIN students p ON p.id=base.student_id JOIN enrollments e ON e.id=base.enrollment_id ORDER BY name,p.id LIMIT :n"""),
             {"sid": self.school_id, "yid": year["id"], "n": limit, **params}).mappings()
         return [Pupil(**r) for r in rows]

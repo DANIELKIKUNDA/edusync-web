@@ -28,9 +28,9 @@ NOTE = ParagraphStyle("hn-n", parent=BASE, fontSize=8.5, leading=12, textColor=M
 HEAD = ParagraphStyle("hn-h", parent=BASE, fontName="Helvetica-Bold", fontSize=11, leading=14, textColor=NAVY, spaceBefore=4 * mm, spaceAfter=1.5 * mm, keepWithNext=1)
 STATE = ParagraphStyle("hn-s", parent=BASE, alignment=TA_CENTER, fontSize=9, leading=12, textColor=INK)
 TITLE = ParagraphStyle("hn-b", parent=BASE, alignment=TA_CENTER, fontName="Helvetica-Bold", fontSize=15, leading=19, textColor=INK)
-MARKED_ROWS = (("enrolled", "Inscrits"), ("left", "Abandons"), ("taking_part", "Participants"), ("unranked", "Non classés"), ("passed", "Ont réussi"),
+MARKED_ROWS = (("enrolled", "Inscrits"), ("left", "Abandons"), ("deceased", "Décès"), ("taking_part", "Participants"), ("unranked", "Non classés"), ("passed", "Ont réussi"),
                ("passed_after", "Ont réussi après le repêchage"), ("waiting", "Au repêchage"), ("failed", "N’ont pas réussi"))
-UNMARKED_ROWS = (("enrolled", "Inscrits"), ("left", "Abandons"), ("taking_part", "Ont terminé l’année"))
+UNMARKED_ROWS = (("enrolled", "Inscrits"), ("left", "Abandons"), ("deceased", "Décès"), ("taking_part", "Ont terminé l’année"))
 SECOND_SESSION = ("passed_after", "waiting")
 
 
@@ -81,7 +81,7 @@ def _build(story: list, school: Mapping[str, Any], title: str) -> bytes:
 
 def _rows(section: hn.Section, counts: Mapping[str, Mapping[str, Any]]) -> list[tuple[str, str]]:
     """The second session is only shown where there is one (never in the primary)."""
-    return [(k, label) for k, label in (MARKED_ROWS if section.marked else UNMARKED_ROWS) if k not in SECOND_SESSION or counts[k]["total"]]
+    return [(k, label) for k, label in (MARKED_ROWS if section.marked else UNMARKED_ROWS) if k not in (*SECOND_SESSION, "deceased") or counts[k]["total"]]
 
 
 def _counts(section: hn.Section, counts: Mapping[str, Mapping[str, Any]]) -> FitTable:
@@ -112,7 +112,7 @@ def _missing(section: hn.Section) -> list:
 
 def _pupils(outcome: str, pupils: list[hn.Pupil]) -> list:
     title = Paragraph(f"{hn.HEADINGS[outcome]} ({len(pupils)})", ParagraphStyle("hn-k", parent=HEAD, fontSize=10, spaceBefore=3 * mm))
-    if outcome in (hn.LEFT, hn.FINISHED):
+    if outcome in (hn.LEFT, hn.DECEASED, hn.FINISHED):
         return [title, _grid([["N°", "Nom, post-nom et prénom", "Sexe"], *([n, p.name, p.sex or ""] for n, p in enumerate(pupils, 1))], [14, 140, 20], 1)]
     if outcome == hn.UNRANKED:
         return [title, _grid([["N°", "Nom, post-nom et prénom", "Sexe", "Motif"], *([n, p.name, p.sex or "", Paragraph(_e(p.note), NOTE)] for n, p in enumerate(pupils, 1))], [12, 66, 13, 85], 1)]

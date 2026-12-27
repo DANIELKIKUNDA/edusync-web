@@ -45,16 +45,18 @@ class HeadcountRow:
     abandoned: FGT
     transferred: FGT
     active: FGT
+    deceased: FGT = FGT()              # apart from the dropouts (owner, 2026-12-27)
 
 
 def total_headcount(rows: Iterable[HeadcountRow]) -> HeadcountRow:
-    enrolled=abandoned=transferred=active=FGT()
+    enrolled=abandoned=transferred=active=deceased=FGT()
     for row in rows:
         enrolled=enrolled+row.enrolled
         abandoned=abandoned+row.abandoned
         transferred=transferred+row.transferred
         active=active+row.active
-    return HeadcountRow(section="",label="Total général",code="TOTAL",enrolled=enrolled,abandoned=abandoned,transferred=transferred,active=active)
+        deceased=deceased+row.deceased
+    return HeadcountRow(section="",label="Total général",code="TOTAL",enrolled=enrolled,abandoned=abandoned,transferred=transferred,active=active,deceased=deceased)
 
 
 def row_from_mapping(row: Mapping[str, Any]) -> HeadcountRow:
@@ -64,7 +66,7 @@ def row_from_mapping(row: Mapping[str, Any]) -> HeadcountRow:
         section=str(row.get("section_label") or row.get("section") or "—"),
         label=str(row.get("label") or "—"),
         code=str(row.get("code") or ""),
-        enrolled=f("enrolled"), abandoned=f("abandoned"), transferred=f("transferred"), active=f("active")
+        enrolled=f("enrolled"), abandoned=f("abandoned"), transferred=f("transferred"), active=f("active"), deceased=f("deceased")
     )
 
 

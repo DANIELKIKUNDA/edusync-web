@@ -140,7 +140,7 @@ def export_schooling_xlsx_bytes(*, school: dict[str, Any], title: str, filters: 
 
 
 def _student_status_label(value: Any) -> str:
-    return {'ACTIVE':'Actif','ACTIF':'Actif','ABANDON':'Abandonné','ABANDONNE':'Abandonné','TRANSFERRED':'Transféré','TRANSFERE':'Transféré','SUSPENDED':'Suspendu','SUSPENDU':'Suspendu','INACTIVE':'Inactif'}.get(str(value or ''),str(value or '—'))
+    return {'ACTIVE':'Actif','ACTIF':'Actif','ABANDON':'Abandonné','ABANDONNE':'Abandonné','DECEASED':'Décès','TRANSFERRED':'Transféré','TRANSFERE':'Transféré','SUSPENDED':'Suspendu','SUSPENDU':'Suspendu','INACTIVE':'Inactif'}.get(str(value or ''),str(value or '—'))
 
 
 def _student_rows(rows:list[dict[str,Any]]) -> list[list[object]]:
@@ -148,7 +148,7 @@ def _student_rows(rows:list[dict[str,Any]]) -> list[list[object]]:
     for i,r in enumerate(rows,1):
         name=' '.join(str(r.get(k) or '') for k in ('last_name','middle_name','first_name')).strip()
         guardian=r.get('primary_responsible') or r.get('family_name') or '—'
-        out.append([i,r.get('matricule'),name,r.get('gender') or r.get('sex') or '—',r.get('academic_year_label') or r.get('year_label') or '—',r.get('section_label') or r.get('section_name') or '—',r.get('class_label') or '—',r.get('birth_date') or '—',r.get('birth_place') or '—',guardian,r.get('family_phone') or '—',_student_status_label(r.get('status'))])
+        out.append([i,r.get('matricule'),name,r.get('gender') or r.get('sex') or '—',r.get('academic_year_label') or r.get('year_label') or '—',r.get('section_label') or r.get('section_name') or '—',r.get('class_label') or '—',r.get('birth_date') or '—',r.get('birth_place') or '—',guardian,r.get('family_phone') or '—',_student_status_label('DECEASED' if r.get('deceased') else r.get('status'))])
     return out
 
 

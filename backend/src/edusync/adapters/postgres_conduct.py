@@ -44,7 +44,7 @@ class PostgresConductDesk:
                          s=str(school_id), y=str(year_id), m=str(membership_id)).mappings().all()
 
     def pupils(self, school_id, class_id, year_id):
-        return self._run("""SELECT st.id,st.last_name,st.middle_name,st.first_name,st.status,
+        return self._run("""SELECT st.id,st.last_name,st.middle_name,st.first_name,CASE WHEN st.deceased THEN 'DECEASED' ELSE st.status END AS status,
               (SELECT max(ev.effective_date) FROM student_status_events ev WHERE ev.school_id=st.school_id AND ev.student_id=st.id
                  AND ev.event_type IN ('ABANDON','TRANSFER')) AS left_on
             FROM enrollments e JOIN students st ON st.id=e.student_id

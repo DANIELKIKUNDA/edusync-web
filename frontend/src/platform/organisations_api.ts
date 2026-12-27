@@ -63,10 +63,10 @@ export const ownOrganisation = (token: string, signal?: AbortSignal) => read<Own
 // the dashboards of the organisation: the server adds up, the screen shows
 export type People = {girls: number; boys: number; total: number};
 export type FigureLine = {code: string; label: string; schools: number; classes: number; pupils: People; girls_share: number; per_class: number; largest: number; detail: FigureLine[];
-  enrolled?: People; dropouts?: People; transfers?: People; dropout_rate?: number; alarming?: boolean};
+  enrolled?: People; dropouts?: People; transfers?: People; deaths?: number; dropout_rate?: number; alarming?: boolean};
 type Synthesis = {organisation: string; movements: boolean; dropout_alert: number; years: string[]; total: FigureLine; by_section: FigureLine[]; by_level: FigureLine[]; by_option: FigureLine[]};
 export type OrganisationFigures = Synthesis & {schools: number; by_school: FigureLine[]; most_dropouts: FigureLine[]; missing: {id: string; name: string; why: string}[]};
-export type ClassLine = {id: string; label: string; section: string; level: string; pupils: People; dropouts?: People; transfers?: People};
+export type ClassLine = {id: string; label: string; section: string; level: string; pupils: People; dropouts?: People; transfers?: People; deaths?: number};
 export type SchoolFigures = Synthesis & {school: {id: string; name: string; place: string; code: string; sees: string[]}; missing: string | null; classes: ClassLine[]};
 const figuresPath = (school?: string) => school ? `/organisation/schools/${school}/figures` : '/organisation/figures';
 export const organisationFigures = (token: string, signal?: AbortSignal) => read<OrganisationFigures>(token, figuresPath(), signal);

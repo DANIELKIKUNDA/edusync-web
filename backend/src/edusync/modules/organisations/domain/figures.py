@@ -39,6 +39,7 @@ class ClassFigures:
     abandoned: FGT
     transferred: FGT
     active: FGT
+    deceased: FGT = FGT()              # never among the dropouts, nor in their rate
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,6 +70,7 @@ class Line:
     active: FGT
     largest: int
     detail: tuple["Line", ...] = ()
+    deceased: FGT = FGT()
 
     @property
     def dropout_rate(self) -> float:
@@ -92,7 +94,7 @@ def _line(code: str, label: str, held: list[tuple[SchoolFigures, ClassFigures]],
     def total(of: Callable[[ClassFigures], FGT]) -> FGT:
         return sum((of(c) for _s, c in held), FGT())
     return Line(code, label, len({s.id for s, _c in held}), len(held), total(lambda c: c.enrolled), total(lambda c: c.abandoned),
-                total(lambda c: c.transferred), total(lambda c: c.active), max((c.active.total for _s, c in held), default=0), detail)
+                total(lambda c: c.transferred), total(lambda c: c.active), max((c.active.total for _s, c in held), default=0), detail, total(lambda c: c.deceased))
 
 
 def _by_school(held: list[tuple[SchoolFigures, ClassFigures]]) -> tuple[Line, ...]:

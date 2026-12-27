@@ -24,14 +24,15 @@ from edusync.modules.audit.domain.audit import AuditRecord
 from edusync.modules.pedagogy.api.calendar import active_year, period_states
 from edusync.modules.pedagogy.application.followup import FollowupQueries
 from edusync.modules.pedagogy.domain import grades as gd
+from edusync.modules.pedagogy.domain import results as rs
 from edusync.modules.school_modules.api.guard import require_pedagogy
 from edusync.shared.application.context import ActorContext
 
 router = APIRouter(tags=["Pédagogie (V2) — cotes"])
 ENTER, READ = "pedagogy.grades.enter", "pedagogy.grades.read"
 ENROLLED = ("VALIDATED", "COMPLETED")
-DEPARTED = ("ABANDON", "TRANSFERRED")
-LEFT_WORD = {"ABANDON": "Abandon", "TRANSFERRED": "Transféré"}
+DEPARTED = rs.DEPARTED
+LEFT_WORD = {"ABANDON": "Abandon", "DECEASED": "Décès", "TRANSFERRED": "Transféré"}
 
 
 class CellIn(BaseModel):

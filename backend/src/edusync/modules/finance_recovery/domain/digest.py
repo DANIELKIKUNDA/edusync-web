@@ -73,7 +73,7 @@ class Digest:
     other_cash: dict[str, dict[str, Any]] = field(default_factory=dict)
     recovery: dict[str, Any] | None = None      # {expected, regularized, remaining, rate}
     weakest_class: dict[str, Any] | None = None # {label, rate}
-    pupils: dict[str, Any] | None = None        # {active, abandons: [..labels..], transfers: [..]}
+    pupils: dict[str, Any] | None = None        # {active, abandons: [..labels..], deaths: [..], transfers: [..]}
     attention: dict[str, Any] = field(default_factory=dict)  # {reversals: n, open_sessions: n}
 
 
@@ -131,7 +131,7 @@ def paragraphs(d: Digest) -> list[tuple[str, str]]:
     p = d.pupils
     if p is not None:
         s = f"{p['active']} élève{'s' if p['active'] > 1 else ''} actif{'s' if p['active'] > 1 else ''}."
-        ab, tr = p.get("abandons") or [], p.get("transfers") or []
+        ab, tr, lost = p.get("abandons") or [], p.get("transfers") or [], p.get("deaths") or []
         if not ab and not tr:
             s += f" Aucun abandon ni transfert {when}."
         else:
@@ -139,6 +139,8 @@ def paragraphs(d: Digest) -> list[tuple[str, str]]:
                 s += f" {len(ab)} abandon{'s' if len(ab) > 1 else ''} {when} ({', '.join(ab[:4])}{'…' if len(ab) > 4 else ''})."
             if tr:
                 s += f" {len(tr)} transfert{'s' if len(tr) > 1 else ''} vers une autre école ({', '.join(tr[:4])}{'…' if len(tr) > 4 else ''})."
+        if lost:
+            s += f" Décès {when} : {len(lost)} ({', '.join(lost[:4])}{'…' if len(lost) > 4 else ''})."
         out.append(("Les élèves", s))
     a = d.attention
     points = []

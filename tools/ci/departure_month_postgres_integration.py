@@ -90,6 +90,42 @@ def run(A: dict) -> None:
     leave(sec(), st, "2026-09-10")
     check("un mois déjà payé n'est jamais annulé", status(ch["Septembre"]) == "ACTIVE" and status(ch["Octobre"]) == "CANCELLED",
           [status(x) for x in ch.values()])
+    # A death (owner, 2026-12-27): every effect of a departure, never counted as a dropout, only its day kept.
+    a_read = actor_for("SECRETARIAT", sid, extra={"students.lifecycle.abandon", "students.lifecycle.reintegrate", "students.read", "headcounts.read", "headcounts.by_class.read", "headcounts.movements.read", "headcounts.export"})
+    seen = lambda: as_(a_read)  # noqa: E731
+    before = seen().get("/api/v1/schooling/summary").json()
+    st, ch = pupil(A, "DECES")
+    ver = lambda: str(one("SELECT version FROM students WHERE id=:i", i=st)[0])  # noqa: E731
+    r = seen().post(f"/api/v1/schooling/students/{st}/death", json={"effective_date": "2026-09-20", "reason": "un mot de trop"}, headers={**key(), "If-Match": ver()})
+    row = one("SELECT st.status,st.deceased,ev.event_type,ev.cause,ev.reason FROM students st JOIN student_status_events ev ON ev.student_id=st.id WHERE st.id=:s", s=st)
+    check("décès noté : seulement la date, jamais ce qui est écrit", r.status_code == 200 and tuple(row) == ("ABANDON", True, "ABANDON", "DEATH", "Décès"), (r.text[:200], row))
+    check("décès : septembre reste dû selon la règle de l'école, la suite non", (status(ch["Septembre"]), status(ch["Octobre"])) == ("ACTIVE", "CANCELLED"), [status(x) for x in ch.values()])
+    after = seen().get("/api/v1/schooling/summary").json()
+    check("les cartes : un décès, aucun abandon de plus", (after["abandoned"], after["deceased"], after["active_students"]) == (before["abandoned"], before["deceased"] + 1, before["active_students"]), (before, after))
+    r = seen().get(f"/api/v1/schooling/students/{st}")
+    check("la fiche dit « décès » dans l'histoire", r.status_code == 200 and r.json()["deceased"] is True and r.json()["history"][0]["event_type"] == "DEATH", r.text[:300])
+    r = seen().get("/api/v1/effectifs/counts")
+    check("effectifs : colonne à part", r.status_code == 200 and r.json()["total"]["deceased"]["total"] == 1 and r.json()["total"]["abandoned"]["total"] == after["abandoned"], r.text[:300])
+    for kind, there in (("DEATH", True), ("ABANDON", False)):
+        r = seen().get(f"/api/v1/effectifs/movements?event_type={kind}")
+        check(f"mouvements « {kind} »", r.status_code == 200 and (str(st) in r.text or "DECES" in r.text) is there, r.text[:300])
+    for paper in ("pdf", "xlsx"):
+        r = seen().get(f"/api/v1/effectifs/exports/counts.{paper}")
+        check(f"document {paper} avec la colonne des décès", r.status_code == 200 and len(r.content) > 1500, r.text[:200] if r.status_code != 200 else "")
+    from edusync.adapters.postgres_schooling import PostgresSchoolingRepository
+    from edusync.modules.schooling.domain.models import Enrollment
+    refused = ""
+    try:
+        with H.ENGINE.begin() as c:
+            PostgresSchoolingRepository(c).create_enrollment(Enrollment(school_id=sid, student_id=st, academic_year_id=A["year"], class_id=A["classes"]["PRIMAIRE"]))
+    except ValueError as e:
+        refused = str(e)
+    check("il ne peut pas être réinscrit", "décès" in refused, refused)
+    r = seen().post(f"/api/v1/schooling/students/{st}/reintegrate", json={"effective_date": "2026-09-21", "reason": "Erreur de saisie"}, headers={**key(), "If-Match": ver()})
+    row = one("SELECT status,deceased FROM students WHERE id=:s", s=st)
+    check("une erreur se corrige : réintégré, plus aucun décès compté", r.status_code == 200 and tuple(row) == ("ACTIVE", False)
+          and seen().get("/api/v1/schooling/summary").json()["deceased"] == before["deceased"], (r.text[:200], row))
+
     st, _ = pupil(A, "FUTUR")
     r = leave(sec(), st, "2099-01-01")
     check("date d'abandon dans le futur refusée", r.status_code in (400, 409, 422), r.status_code)

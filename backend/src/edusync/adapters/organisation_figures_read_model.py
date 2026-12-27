@@ -16,7 +16,8 @@ AT_ONCE = 4                                       # of the 15 connections a serv
 
 _COUNT = "\n".join(f"""count(*) FILTER (WHERE {which} AND gender='F')::int {name}_f,count(*) FILTER (WHERE {which} AND gender='M')::int {name}_m,
           count(*) FILTER (WHERE {which})::int {name}_t,""" for name, which in (
-    ("enrolled", "true"), ("abandoned", "abandoned"), ("transferred", "transferred"), ("active", "NOT abandoned AND NOT transferred"))).rstrip(",")
+    ("enrolled", "true"), ("abandoned", "abandoned"), ("transferred", "transferred"), ("deceased", "deceased"),
+    ("active", "NOT abandoned AND NOT transferred AND NOT deceased"))).rstrip(",")
 
 
 class PostgresSchoolCounts:
@@ -53,4 +54,4 @@ def _class(r) -> ClassFigures:
     return ClassFigures(r["class_id"], r["class_label"], Heading(r["section_code"].upper(), r["section_label"], r["section_order"]),
                         Heading(r["level_code"], r["level_label"], r["level_order"]) if r["level_code"] else NO_LEVEL,
                         Heading(r["option_code"].upper(), r["option_label"]) if r["option_code"] else NO_OPTION,
-                        count.enrolled, count.abandoned, count.transferred, count.active)
+                        count.enrolled, count.abandoned, count.transferred, count.active, count.deceased)

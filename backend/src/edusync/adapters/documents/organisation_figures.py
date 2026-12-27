@@ -51,12 +51,13 @@ def figures_pdf(d: dict[str, Any]) -> bytes:
 
 
 def _table(first: str, lines: list[dict[str, Any]], d: dict[str, Any], width: float, *, rooms: bool = False) -> FitTable:
-    """`rooms`: each line is one class, so no number of classes and no rate."""
+    """`rooms`: each line is one class, so no number of classes and no rate. The deaths have their column only when there is one."""
+    deaths = d["movements"] and bool(d["total"]["deaths"])
     def row(x: dict[str, Any], label: str) -> list[str]:
         p = x["pupils"]
         cells = [label, *([] if rooms else [_n(x["classes"])]), _n(p["girls"]), _n(p["boys"]), _n(p["total"])]
-        return cells + ([_n(x["dropouts"]["total"]), _n(x["transfers"]["total"]), *([] if rooms else [f"{_n(x['dropout_rate'])} %"])] if d["movements"] else [])
-    rows = [[first, *([] if rooms else ["Classes"]), "Filles", "Garçons", "Élèves", *(["Abandons", "Transferts", *([] if rooms else ["Taux"])] if d["movements"] else [])],
+        return cells + ([_n(x["dropouts"]["total"]), _n(x["transfers"]["total"]), *([_n(x["deaths"])] if deaths else []), *([] if rooms else [f"{_n(x['dropout_rate'])} %"])] if d["movements"] else [])
+    rows = [[first, *([] if rooms else ["Classes"]), "Filles", "Garçons", "Élèves", *(["Abandons", "Transferts", *(["Décès"] if deaths else []), *([] if rooms else ["Taux"])] if d["movements"] else [])],
             *(row(x, x["label"]) for x in lines), row(d["total"], "Total")]
     table = FitTable(rows, colWidths=full_widths([46, *[15] * (len(rows[0]) - 1)], width), repeatRows=1)
     table.setStyle(TableStyle([

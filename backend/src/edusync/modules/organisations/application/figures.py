@@ -20,14 +20,14 @@ def _line(line: Line, sight: Sight) -> dict[str, Any]:
     seen = {"code": line.code, "label": line.label, "schools": line.schools, "classes": line.classes, "pupils": _people(line.active), "girls_share": line.girls_share,
             "per_class": line.per_class, "largest": line.largest, "detail": [_line(d, sight) for d in line.detail]}
     if sight.movements:
-        seen |= {"enrolled": _people(line.enrolled), "dropouts": _people(line.abandoned), "transfers": _people(line.transferred),
+        seen |= {"enrolled": _people(line.enrolled), "dropouts": _people(line.abandoned), "transfers": _people(line.transferred), "deaths": line.deceased.total,
                  "dropout_rate": line.dropout_rate, "alarming": sight.alarming(line)}
     return seen
 
 
 def _class(one: ClassFigures, sight: Sight) -> dict[str, Any]:
     seen = {"id": str(one.id), "label": one.label, "section": one.section.label, "level": one.level.label, "pupils": _people(one.active)}
-    return seen | ({"dropouts": _people(one.abandoned), "transfers": _people(one.transferred)} if sight.movements else {})
+    return seen | ({"dropouts": _people(one.abandoned), "transfers": _people(one.transferred), "deaths": one.deceased.total} if sight.movements else {})
 
 
 @dataclass(slots=True)

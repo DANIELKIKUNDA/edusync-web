@@ -5,13 +5,13 @@ type Row = {
   matricule?: string; last_name?: string; middle_name?: string; first_name?: string;
   gender?: string; academic_year_label?: string; section_label?: string; class_label?: string;
   birth_date?: string; birth_place?: string; family_name?: string; family_phone?: string;
-  primary_responsible?: string; primary_responsible_phone?: string; status?: string;
+  primary_responsible?: string; primary_responsible_phone?: string; status?: string; deceased?: boolean;
 };
 
 const HEADERS = ['N°','Matricule','Élève','Sexe','Année','Section','Classe','Date naissance',
   'Lieu naissance','Responsable / foyer','Téléphone','Statut'];
 const WIDTHS = [28,60,101,33,54,67,66,58,69,106,67,60];
-const STATUS: Record<string,string> = {ACTIVE:'Actif',ABANDON:'Abandon',TRANSFERRED:'Transféré',SUSPENDED:'Suspendu',GRADUATED:'Diplômé'};
+const STATUS: Record<string,string> = {ACTIVE:'Actif',ABANDON:'Abandon',DECEASED:'Décès',TRANSFERRED:'Transféré',SUSPENDED:'Suspendu',GRADUATED:'Diplômé'};
 const TITLE = 'Annuaire des élèves';
 const XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
 const SPREADSHEET = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
@@ -25,7 +25,7 @@ function tableRows(rows: Row[]): string[][] {
     row.gender||'',row.academic_year_label||'',row.section_label||'',row.class_label||'',
     row.birth_date?.split('-').reverse().join('/')||'',row.birth_place||'',
     row.primary_responsible||row.family_name||'',row.family_phone||row.primary_responsible_phone||'',
-    STATUS[row.status||'']||row.status||'',
+    STATUS[row.deceased?'DECEASED':row.status||'']||row.status||'',
   ]);
 }
 

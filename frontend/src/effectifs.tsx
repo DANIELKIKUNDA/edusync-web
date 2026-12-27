@@ -20,7 +20,8 @@ type Props={token:string;permissions:string[];schoolName:string;yearId?:string};
 type Tab='class'|'section'|'option'|'movements';
 type Mode='headcounts'|'deposits';
 
-const MOVE_FR:Record<EffectifsMovement['event_type'],string>={ABANDON:'Abandon',TRANSFER:'Transfert',SUSPEND:'Suspension',REINTEGRATE:'Réintégration',CLASS_CHANGE:'Changement de classe'};
+const NONE={female:0,male:0,total:0};
+const MOVE_FR:Record<EffectifsMovement['event_type'],string>={ABANDON:'Abandon',DEATH:'Décès',TRANSFER:'Transfert',SUSPEND:'Suspension',REINTEGRATE:'Réintégration',CLASS_CHANGE:'Changement de classe'};
 const GROUP_FR:Record<Exclude<Tab,'movements'>,string>={class:'classe',section:'section',option:'filière / option'};
 const nf=(v:number)=>new Intl.NumberFormat('fr-FR').format(v);
 const dateFr=(d:string)=>{const t=new Date(`${d}T12:00:00`);return Number.isNaN(t.getTime())?d:t.toLocaleDateString('fr-FR',{day:'2-digit',month:'short',year:'numeric'})};
@@ -98,7 +99,8 @@ export default function EffectifsPage({token,permissions,schoolName,yearId}:Prop
  const allRows=counts?.items??[];const total=counts?.total;
  const rows=useMemo(()=>{const f=rowFilter.trim().toLowerCase();return f?allRows.filter(r=>`${r.section} ${r.label} ${r.code}`.toLowerCase().includes(f)):allRows},[allRows,rowFilter]);
  const girlsShare=overview&&overview.active_students?Math.round(overview.active_girls*100/overview.active_students):null;
- const moves=total?total.abandoned.total+total.transferred.total:null;
+ const moves=total?total.abandoned.total+total.transferred.total+(total.deceased?.total??0):null;
+ const deaths=!!total?.deceased?.total;
  async function exportNow(kind:'pdf'|'xlsx'|'print'){try{const group=tab==='movements'?'class':tab;const blob=await fetchEffectifsExport(token,kind,group,scope,overview?.academic_year.id);const name=`effectifs_${group}.${kind==='xlsx'?'xlsx':'pdf'}`;if(kind==='print')previewPdf(blob);else await exportManaged(blob,{school:schoolName,academicYear:overview?.academic_year.label,module:'Effectifs & dépôts',category:'Effectifs',filename:name})}catch(e){setError(friendlyError(e))}}
  const go=(m:Mode,t?:Tab)=>{setMode(m);if(t)setTab(allowed(t)?t:firstTab)};
  return <div className="effectifsPage">
@@ -110,7 +112,7 @@ export default function EffectifsPage({token,permissions,schoolName,yearId}:Prop
    <button type="button" onClick={()=>go('headcounts','class')}><i><Icon name="classes"/></i><div><b>{overview?nf(overview.active_classes):'—'}</b><span>Classes actives</span><small>{overview?.academic_year.label??'Année active'}</small></div></button>
    <button type="button" onClick={()=>go('headcounts','section')}><i><Icon name="average"/></i><div><b>{overview?.average_per_class??'—'}</b><span>Moyenne</span><small>élèves / classe · voir par section</small></div></button>
    <button type="button" onClick={()=>go('headcounts','class')}><i><Icon name="girl"/></i><div><b>{girlsShare===null?'—':`${girlsShare} %`}</b><span>Part des filles</span><small>parmi les élèves actifs</small></div></button>
-   <button type="button" onClick={()=>go('headcounts',canMoves?'movements':'class')}><i><Icon name="move"/></i><div><b>{moves===null?'—':nf(moves)}</b><span>Abandons & transferts</span><small>{moves===null?'ouvrez un tableau d’effectifs':canMoves?'voir les mouvements':'colonnes du tableau par classe'}</small></div></button></>}
+   <button type="button" onClick={()=>go('headcounts',canMoves?'movements':'class')}><i><Icon name="move"/></i><div><b>{moves===null?'—':nf(moves)}</b><span>{deaths?'Abandons, décès & transferts':'Abandons & transferts'}</span><small>{moves===null?'ouvrez un tableau d’effectifs':canMoves?'voir les mouvements':'colonnes du tableau par classe'}</small></div></button></>}
    {can('contributions.register.read')&&<button type="button" onClick={()=>go('deposits')}><i><Icon name="box"/></i><div><b>{mode==='deposits'?nf(deposits.total):'›'}</b><span>Dépôts matériels</span><small>registre exigé / déposé / reste</small></div></button>}
   </div>
   {mode==='headcounts'?<section className="fxPanel">
@@ -118,10 +120,10 @@ export default function EffectifsPage({token,permissions,schoolName,yearId}:Prop
    {tab!=='movements'?<>
     {allRows.length>0&&<Distribution rows={allRows} group={GROUP_FR[tab]} onPick={l=>setRowFilter(l)}/>}
     <div className="fx2Bar"><label className="fx2Search"><Icon name="search"/><input value={rowFilter} onChange={e=>setRowFilter(e.target.value)} placeholder={`Filtrer par ${GROUP_FR[tab]} ou section…`} aria-label="Filtrer le tableau"/>{rowFilter&&<button type="button" aria-label="Effacer le filtre" onClick={()=>setRowFilter('')}><Icon name="close"/></button>}</label><small>{rows.length} ligne(s){rowFilter?` sur ${allRows.length}`:''}</small></div>
-    <div className="fxTableWrap"><div className="fxTable" role="table"><div className="fxGroupRow"><span className="fxDouble">Section</span><span className="fxDouble">{tab==='class'?'Classe':tab==='section'?'Section':'Filière / option'}</span><span className="fxTriple">Inscrits</span><span className="fxTriple">Abandons</span><span className="fxTriple">Transférés</span><span className="fxTriple">Élèves actifs</span></div><div className="fxSubRow"><span/><span/><span>F</span><span>G</span><span>T</span><span>F</span><span>G</span><span>T</span><span>F</span><span>G</span><span>T</span><span>F</span><span>G</span><span>T</span></div>
+    <div className="fxTableWrap"><div className={`fxTable${deaths?' fxDeaths':''}`} role="table"><div className="fxGroupRow"><span className="fxDouble">Section</span><span className="fxDouble">{tab==='class'?'Classe':tab==='section'?'Section':'Filière / option'}</span><span className="fxTriple">Inscrits</span><span className="fxTriple">Abandons</span>{deaths&&<span className="fxTriple">Décès</span>}<span className="fxTriple">Transférés</span><span className="fxTriple">Élèves actifs</span></div><div className="fxSubRow"><span/><span/>{deaths&&<><span>F</span><span>G</span><span>T</span></>}<span>F</span><span>G</span><span>T</span><span>F</span><span>G</span><span>T</span><span>F</span><span>G</span><span>T</span><span>F</span><span>G</span><span>T</span></div>
      {busy&&!allRows.length?[0,1,2,3].map(i=><div className="fxDataRow fx2Skel" key={i}><i/><i/></div>)
-      :rows.map((r:EffectifsRow)=><div className={`fxDataRow${r.abandoned.total+r.transferred.total>0?' fx2HasMoves':''}`} key={`${r.section}-${r.code}`}><span>{r.section}</span><strong>{r.label}</strong><FgtCell r={r.enrolled}/><FgtCell r={r.abandoned}/><FgtCell r={r.transferred}/><FgtCell r={r.active}/></div>)}
-     {total&&!rowFilter&&<div className="fxDataRow total"><span/><strong>Total général</strong><FgtCell r={total.enrolled}/><FgtCell r={total.abandoned}/><FgtCell r={total.transferred}/><FgtCell r={total.active}/></div>}
+      :rows.map((r:EffectifsRow)=><div className={`fxDataRow${r.abandoned.total+r.transferred.total+(r.deceased?.total??0)>0?' fx2HasMoves':''}`} key={`${r.section}-${r.code}`}><span>{r.section}</span><strong>{r.label}</strong><FgtCell r={r.enrolled}/><FgtCell r={r.abandoned}/>{deaths&&<FgtCell r={r.deceased??NONE}/>}<FgtCell r={r.transferred}/><FgtCell r={r.active}/></div>)}
+     {total&&!rowFilter&&<div className="fxDataRow total"><span/><strong>Total général</strong><FgtCell r={total.enrolled}/><FgtCell r={total.abandoned}/>{deaths&&<FgtCell r={total.deceased??NONE}/>}<FgtCell r={total.transferred}/><FgtCell r={total.active}/></div>}
      {!busy&&rows.length===0&&<div className="fxEmpty">{rowFilter?`Aucune ligne ne correspond à « ${rowFilter} ».`:'Aucun effectif dans ce périmètre pour l’année consultée.'}</div>}</div></div>
    </>:<MovementsView items={movements.items} total={movements.total} busy={busy} q={q} setQ={setQ} type={movementType} setType={setMovementType}/>}
    {tab==='movements'&&<RegisterPagination total={movements.total} index={pageIndex} size={pageSize} busy={busy} onChange={changePage}/>}
@@ -145,7 +147,7 @@ function Distribution({rows,group,onPick}:{rows:EffectifsRow[];group:string;onPi
  </figure>}
 
 function MovementsView({items,total,busy,q,setQ,type,setType}:{items:EffectifsMovement[];total:number;busy:boolean;q:string;setQ:(x:string)=>void;type:string;setType:(x:string)=>void}){
- const types:[string,string][]=[['','Tous'],['ABANDON','Abandons'],['TRANSFER','Transferts'],['REINTEGRATE','Réintégrations'],['CLASS_CHANGE','Changements de classe'],['SUSPEND','Suspensions']];
+ const types:[string,string][]=[['','Tous'],['ABANDON','Abandons'],['DEATH','Décès'],['TRANSFER','Transferts'],['REINTEGRATE','Réintégrations'],['CLASS_CHANGE','Changements de classe'],['SUSPEND','Suspensions']];
  return <div className="fx2Stack"><div className="fx2Bar"><label className="fx2Search"><Icon name="search"/><input value={q} onChange={e=>setQ(e.target.value)} placeholder="Élève, matricule, motif…" aria-label="Rechercher un mouvement"/></label><small>{busy?'Recherche…':`${nf(total)} mouvement(s)`}</small></div>
   <div className="fx2Chips" role="group" aria-label="Type de mouvement">{types.map(([v,l])=><button type="button" key={v} aria-pressed={type===v} className={type===v?'on':''} onClick={()=>setType(v)}>{l}</button>)}</div>
   <div className="fxMoveTable"><div className="fxMoveRow head"><span>Date</span><span>Élève</span><span>Classe</span><span>Type</span><span>Motif / destination</span></div>

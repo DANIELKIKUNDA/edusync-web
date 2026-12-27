@@ -351,7 +351,7 @@ def _primary_values(layout: dict, ref_class: str, lines: list[rs.Line], pupil: P
             put(x, s["PLACE"] - .3, str(r.place), 7.5)
         elif r.status == "NON_CLASSE":
             put(x, s["PLACE"] - .3, "N.C.", 7, RED)
-        if r.status != "ABANDON":
+        if r.status not in rs.GONE:
             put(x, s["NBRE"] - .3, str(pupil.ranked(col)), 7.5)
         # owner 2026-11-26: on the primary page application and conduct exist under every column
         put(x, s["APPLICATION"] - .3, rs.application(r, col, every_column=True), 7.5)

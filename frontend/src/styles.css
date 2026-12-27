@@ -701,3 +701,7 @@ button.personMetric.clickable:focus-visible{outline:2px solid #2563eb;outline-of
 .rhythmFound{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 12px;border-radius:10px;background:#eef2ff;border:1px solid #c7d2fe}
 .rhythmFound span{display:flex;flex-direction:column;gap:2px}.rhythmFound small{color:#475569}
 .rhythmWarn{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:#92400e}
+/* A column group for the deaths, only when there is one. */
+.fxDeaths .fxGroupRow,.fxDeaths .fxSubRow,.fxDeaths .fxDataRow{grid-template-columns:130px 190px repeat(15,minmax(52px,1fr))}.fxDeaths{min-width:1210px}.movement.death{background:#f2f4f7;color:#344054}
+/* The question windows (reason, date, confirmation): large enough for a finger. */
+.eduDialog input:where(:not([type=checkbox],[type=radio])){width:100%;box-sizing:border-box;min-height:46px;border:1px solid #cbd5e1;border-radius:10px;padding:0 12px;font:inherit;font-size:16px;font-weight:500}.eduDialogActions button{min-height:46px;font-size:15px;font-weight:650}.eduDialogClose{min-width:44px;min-height:44px}

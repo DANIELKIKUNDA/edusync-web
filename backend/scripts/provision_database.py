@@ -297,6 +297,8 @@ def main() -> None:
             # 2026-12-26: organisations, étape 1 — several schools followed together, what is seen of them, who may enter.
             ("0157_organisations", "0157_organisations.sql"),
             ("0158_organisation_signals", "0158_organisation_signals.sql"),
+            # 2026-12-27: a death is counted apart from the dropouts.
+            ("0159_pupil_deaths", "0159_pupil_deaths.sql"),
         ]
         # CI only (rbac-contract job): stop after a given migration to snapshot the state BEFORE a later one.
         until = os.environ.get("EDUSYNC_MIGRATE_UNTIL", "").strip()

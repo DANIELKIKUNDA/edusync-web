@@ -30,7 +30,7 @@ const open = () => render(<SchoolingPage token="t" schoolName="École" permissio
 it.each([
   ['Élèves actifs : 8', '/schooling/students', {status: 'ACTIVE'}], ['Nouvelles inscriptions : 6', '/schooling/students', {kind: 'NEW'}],
   ['Réinscriptions : 5', '/schooling/students', {kind: 'REENROLLMENT'}], ['Enfants d’agents : 2', '/schooling/students', {kind: 'STAFF_CHILD'}],
-  ['Abandons et transferts : 1', '/schooling/students', {kind: 'MOVED'}], ['Familles de l’année : 4', '/schooling/families', {enrolled_only: 'true'}],
+  ['Départs : 1', '/schooling/students', {kind: 'MOVED'}], ['Familles de l’année : 4', '/schooling/families', {enrolled_only: 'true'}],
   ['Contacts à compléter : 3', '/schooling/families', {enrolled_only: 'true', contact_status: 'TO_COMPLETE'}],
 ])('la carte « %s » ouvre sa propre liste', async (name, path, want) => {
   open();

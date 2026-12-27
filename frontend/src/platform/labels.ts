@@ -137,7 +137,7 @@ const SCHOOL_ACTIONS: Record<string, string> = {
   STAFF_ACCESS_LINKED: 'Agent relié à un compte', STAFF_ASSIGNMENT_ADDED: 'Affectation d’un agent', STAFF_CHILD_FINANCE_MODE_CHANGED: 'Mode de paiement d’un enfant du personnel modifié',
   STAFF_CHILD_LINKED: 'Enfant du personnel relié', STAFF_CREATED: 'Agent ajouté au personnel', STAFF_EXITED: 'Départ d’un agent',
   STAFF_FUNCTION_CREATED: 'Fonction créée', STAFF_IMPORT_ANALYZED: 'Import du personnel analysé', STAFF_IMPORT_EXECUTED: 'Import du personnel exécuté', STAFF_UPDATED: 'Agent modifié',
-  STUDENT_ABANDON: 'Abandon d’un élève', STUDENT_CLASS_CHANGED: 'Changement de classe', STUDENT_IMPORT_ANALYZED: 'Import d’élèves analysé',
+  STUDENT_ABANDON: 'Abandon d’un élève', STUDENT_DEATH: 'Décès d’un élève', STUDENT_CLASS_CHANGED: 'Changement de classe', STUDENT_IMPORT_ANALYZED: 'Import d’élèves analysé',
   STUDENT_IMPORT_EXECUTED: 'Import d’élèves exécuté', STUDENT_PROFILE_UPDATED: 'Fiche élève modifiée', STUDENT_REINTEGRATE: 'Réintégration d’un élève',
   STUDENT_SUSPEND: 'Suspension d’un élève', STUDENT_TRANSFER: 'Transfert d’un élève',
   TARIFF_CREATED: 'Tarif créé', TARIFF_RULE_UPSERTED: 'Règle tarifaire enregistrée', TARIFFS_APPLIED: 'Barèmes appliqués aux classes',

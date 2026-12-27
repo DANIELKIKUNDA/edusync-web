@@ -58,7 +58,7 @@ const OFFLINE_WRITES: Array<[RegExp, string, string]> = [
   // server replays safely with their Idempotency-Key (tools/ci/offline_replay_postgres_integration.py). Kept online on
   // purpose: accounts and access (/access), imports (/import), document generation and devices — the screen says the network is needed.
   [/^\/api\/v1\/schooling\/students\/[0-9a-f-]{36}$/, 'STUDENT', 'Fiche élève'],
-  [/^\/api\/v1\/schooling\/students\/[0-9a-f-]{36}\/(abandon|suspend|transfer|reintegrate|class-change)$/, 'STUDENT', 'Mouvement d’élève'],
+  [/^\/api\/v1\/schooling\/students\/[0-9a-f-]{36}\/(abandon|death|suspend|transfer|reintegrate|class-change)$/, 'STUDENT', 'Mouvement d’élève'],
   [/^\/api\/v1\/schooling\/families\/[0-9a-f-]{36}(\/guardians(\/[0-9a-f-]{36})?)?$/, 'FAMILY', 'Famille et responsables'],
   [/^\/api\/v1\/personnel$/, 'STAFF', 'Nouvel agent'],
   [/^\/api\/v1\/personnel\/[0-9a-f-]{36}$/, 'STAFF', 'Fiche agent'],

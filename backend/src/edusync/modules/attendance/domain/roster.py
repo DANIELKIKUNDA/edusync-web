@@ -17,7 +17,7 @@ from typing import Iterable, Mapping
 from edusync.modules.attendance.domain.averages import Tally
 from edusync.modules.attendance.domain.roll import ABSENT, PRESENT
 
-LEFT_LABELS = {"ABANDON": "Abandon", "TRANSFER": "Transféré", "CLASS_CHANGE": "Changé de classe"}
+LEFT_LABELS = {"ABANDON": "Abandon", "DEATH": "Décès", "TRANSFER": "Transféré", "CLASS_CHANGE": "Changé de classe"}
 
 
 @dataclass(frozen=True, slots=True)

@@ -78,7 +78,7 @@ export default function FinanceFollowup({token, can, yearId, schoolName}: {token
         <div className="ff-table" role="table" aria-label="Situation des élèves">
           <div className="ff-row ff-th" role="row"><span>Élève</span><span>Situation</span><span>Reste dû</span><span>Périodes non réglées</span></div>
           {rows.map(r => <div className={`ff-row ${r.status.toLowerCase()}`} role="row" key={r.student_id}>
-            <span><b>{r.student_name}</b><small>{r.matricule}{r.terminal ? ` · ${r.terminal === 'ABANDON' ? 'abandon' : 'transféré'}` : ''}</small></span>
+            <span><b>{r.student_name}</b><small>{r.matricule}{r.terminal ? ` · ${r.terminal === 'ABANDON' ? 'abandon' : r.terminal === 'DEATH' ? 'décès' : 'transféré'}` : ''}</small></span>
             <span><em className={`ff-chip ${r.status.toLowerCase()}`}>{r.status_label}</em></span>
             <span className={r.status === 'OK' ? '' : 'ff-due'}>{formatMoney(r.remaining, d.currency)}</span>
             <span className="ff-missing">{r.missing.length ? r.missing.join(', ') : '—'}</span></div>)}
