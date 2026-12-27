@@ -71,6 +71,7 @@ class ClassRoll:
     pupils: tuple[Pupil, ...] = ()
     proclaimed_on: str | None = None
     decided: bool = False                # the conseil de classe has decided (end of the year)
+    level: str = ""                      # « 5e primaire »: what the classes of several schools are compared on
 
     def of(self, outcome: str) -> list[Pupil]:
         return [p for p in self.pupils if p.outcome == outcome]

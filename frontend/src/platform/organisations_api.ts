@@ -71,7 +71,7 @@ export type SchoolFigures = Synthesis & {school: {id: string; name: string; plac
 const figuresPath = (school?: string) => school ? `/organisation/schools/${school}/figures` : '/organisation/figures';
 export const organisationFigures = (token: string, signal?: AbortSignal) => read<OrganisationFigures>(token, figuresPath(), signal);
 export const schoolFigures = (token: string, school: string, signal?: AbortSignal) => read<SchoolFigures>(token, figuresPath(school), signal);
-const paper = async (token: string, path: string): Promise<Blob> => { const r = await fetch(`${API}${path}.pdf`, {headers: auth(token)}); return r.ok ? r.blob() : answer<Blob>(r); };
+const paper = async (token: string, path: string, query = ''): Promise<Blob> => { const r = await fetch(`${API}${path}.pdf${query}`, {headers: auth(token)}); return r.ok ? r.blob() : answer<Blob>(r); };
 export const figuresPaper = (token: string, school?: string) => paper(token, figuresPath(school));
 
 // the money, only for a private promoter; amounts stay strings, francs and dollars are never added
@@ -85,6 +85,20 @@ const moneyPath = (school?: string) => school ? `/organisation/schools/${school}
 export const organisationMoney = (token: string, signal?: AbortSignal) => read<OrganisationMoney>(token, moneyPath(), signal);
 export const schoolMoney = (token: string, school: string, signal?: AbortSignal) => read<SchoolMoney>(token, moneyPath(school), signal);
 export const moneyPaper = (token: string, school?: string) => paper(token, moneyPath(school));
+
+// the results, one section and one period at a time; the names only when the organisation may see the pupils
+export type ResultsChoice = {section: string; column: string};
+export type ResultLine = {code: string; label: string; schools: number; classes: number; waiting_classes: number; taking_part: number; passed: number; rate: number | null; detail: ResultLine[]};
+export type OrganisationLaureate = {student_id: string; place: number; name: string; sex: string | null; school_id: string; school: string; class: string; percent: string; mention: string};
+export type ResultsSynthesis = {organisation: string; sections: {code: string; label: string; columns: {code: string; label: string}[]}[]; section: string | null; column: string | null; names: boolean;
+  total: ResultLine; by_level: ResultLine[]; by_option: ResultLine[]; best?: OrganisationLaureate[]; best_by_option?: {label: string; best: OrganisationLaureate[]}[]};
+export type OrganisationResults = ResultsSynthesis & {schools: number; by_school: ResultLine[]; missing: {id: string; name: string; why: string}[]};
+export type SchoolResults = ResultsSynthesis & {school: {id: string; name: string}; missing: string | null; classes: ResultLine[]};
+const chosen = (c: ResultsChoice) => { const q = new URLSearchParams(); if (c.section) q.set('section', c.section); if (c.column) q.set('column', c.column); return q.size ? `?${q}` : ''; };
+const resultsPath = (school?: string) => school ? `/organisation/schools/${school}/results` : '/organisation/results';
+export const organisationResults = (token: string, c: ResultsChoice, signal?: AbortSignal) => read<OrganisationResults>(token, resultsPath() + chosen(c), signal);
+export const schoolResults = (token: string, school: string, c: ResultsChoice, signal?: AbortSignal) => read<SchoolResults>(token, resultsPath(school) + chosen(c), signal);
+export const resultsPaper = (token: string, c: ResultsChoice, school?: string) => paper(token, resultsPath(school), chosen(c));
 
 // inside a school, by name, when the policy opens it
 export type PupilRow = {id: string; name: string; matricule: string | null; gender: string | null; class_id: string; class_label: string; state?: 'PRESENT' | 'LEFT' | 'MOVED'; state_label?: string};

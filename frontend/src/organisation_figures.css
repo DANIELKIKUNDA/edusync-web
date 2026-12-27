@@ -27,7 +27,7 @@ button.of-tile,.of-line>button,.of-rank button,.of-watch button{cursor:pointer}
 .of-line svg{flex:none;color:var(--es-muted)}
 .of-top{display:flex;gap:10px;align-items:baseline;justify-content:space-between}
 .of-top b{font-size:14.5px;overflow-wrap:anywhere;min-width:0}
-.of-top strong{font-size:18px;font-variant-numeric:tabular-nums}
+.of-top strong{flex:none;white-space:nowrap;font-size:18px;font-variant-numeric:tabular-nums}
 .of-line small,.of-rank small,.of-watch small{color:var(--es-muted);font-size:12.5px}
 .of-page small.of-bad{color:var(--es-bad);font-weight:700}
 .of-bad svg{display:inline-block;color:inherit;margin-right:4px;vertical-align:-2px}
@@ -85,3 +85,14 @@ button.of-tile,.of-line>button,.of-rank button,.of-watch button{cursor:pointer}
 .of-new{margin-left:8px;padding:1px 8px;border-radius:999px;background:var(--es-brand);color:var(--es-surface);font-size:11.5px;font-style:normal;font-weight:700;white-space:nowrap}
 .of-watch .of-where{color:var(--es-ink);font-weight:700}
 .of-go{color:var(--es-brand-strong);font-size:13.5px;font-style:normal;font-weight:700;text-decoration:underline}
+/* the results */
+.of-pick{display:flex;flex-wrap:wrap;gap:8px;align-items:center;color:var(--es-ink);font-size:14.5px}
+.of-pick select{flex:1 1 180px;min-height:44px;min-width:0;padding:0 10px;border:1px solid var(--es-line);border-radius:10px;background:var(--es-surface);color:var(--es-ink);font:inherit}
+.of-best{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.of-best li{display:flex;gap:10px;align-items:center;min-height:52px;padding:8px 10px;border:1px solid var(--es-line);border-radius:12px;color:var(--es-ink)}
+.of-best i{flex:none;min-width:38px;padding:7px 4px;border-radius:9px;background:var(--es-brand-soft);color:var(--es-brand-strong);font-style:normal;font-weight:700;font-size:13px;text-align:center}
+.of-best .is-top i{background:var(--es-brand);color:#fff}
+.of-best span{flex:1;display:grid;gap:2px;min-width:0}
+.of-best b{font-size:14.5px;overflow-wrap:anywhere}
+.of-best small{color:var(--es-muted);font-size:12.5px;overflow-wrap:anywhere}
+.of-best strong{flex:none;font-variant-numeric:tabular-nums}

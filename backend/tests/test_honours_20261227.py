@@ -79,7 +79,7 @@ class Reader:
     def sections(self, year_id): return [{"code": "MATERNELLE", "label": "Maternelle", "classes": 1, "structure": None}, {"code": "PRIMAIRE", "label": "Primaire", "classes": 3, "structure": "TRIMESTRIEL"}]
     def classes(self, year_id, code):
         rows = [(M1, "1re mat", False)] if code == "MATERNELLE" else [(P1, "1re", True), (P2, "2e", True), (P3, "3e", False)]
-        return [{"id": i, "label": label, "option": None, "cycle": None, "structure": None, "has_programme": p} for i, label, p in rows]
+        return [{"id": i, "label": label, "level": label, "option": None, "cycle": None, "structure": None, "has_programme": p} for i, label, p in rows]
     def lists(self, year_id, column): return {P1: {"snapshot": snapshot(("ANNA", 80), ("BEN", 45))}} if column == "TG" else {}
     def decisions(self, year_id): return {}
     def rolls(self, year_id, code): return {M1: [on_roll("PETIT"), on_roll("PARTI", "ABANDON")]} if code == "MATERNELLE" else {c: [on_roll("X")] for c in (P1, P2, P3)}

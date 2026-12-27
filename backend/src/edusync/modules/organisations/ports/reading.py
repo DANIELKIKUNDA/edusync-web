@@ -1,9 +1,9 @@
 """Reading side: what the screens ask. Nothing here changes anything."""
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from contextlib import AbstractContextManager
-from typing import Any, Protocol
+from typing import Any, Protocol, TypeVar
 from uuid import UUID
 
 from edusync.modules.organisations.domain.figures import SchoolFigures
@@ -11,8 +11,10 @@ from edusync.modules.organisations.domain.money import SchoolMoney
 from edusync.modules.organisations.domain.policy import Policy
 from edusync.modules.organisations.domain.pupils import Guardian, Pupil
 from edusync.modules.parents.ports.child_file import ChildFile
+from edusync.modules.pedagogy.ports.honours import HonoursReader
 
 Row = Mapping[str, Any]
+T = TypeVar("T")
 
 
 class OrganisationDirectory(Protocol):
@@ -57,6 +59,12 @@ class SchoolAccounts(Protocol):
     """The money of several schools, each in its own active year."""
     def of(self, schools: list[Row]) -> list[SchoolMoney]:
         """One answer per school, in the same order; one that cannot be read never stops the others."""
+
+
+class SchoolPalmares(Protocol):
+    """What the palmarès of several schools reads, each in its own active year (None when it has none)."""
+    def each(self, schools: list[Row], read: Callable[[Row, HonoursReader, Row | None], T], unreadable: Callable[[Row], T]) -> list[T]:
+        """One answer per school, in the same order; one that cannot be read answers `unreadable` and never stops the others."""
 
 
 class SchoolPupils(Protocol):

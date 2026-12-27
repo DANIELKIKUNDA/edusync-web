@@ -16,6 +16,12 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.41.0] — 2026-12-27
+
+- **Organisation › Résultats** : le taux de réussite de toutes les écoles, une section à la fois, comparées sur la même période ; par école, par niveau et par option, avec le détail de chaque école et de ses classes.
+- **Les meilleurs élèves de toutes les écoles**, par section et par option, avec leur école et leur classe — seulement si l’organisation peut voir les noms des élèves.
+- Mêmes calculs que le palmarès de l’école : seuls les résultats proclamés comptent, et une école qui n’a rien proclamé est nommée, jamais comptée à zéro. Une feuille à imprimer reprend tout.
+
 ## [1.40.0] — 2026-12-27
 
 - **Pédagogie › Palmarès** : un palmarès par section (maternelle, primaire, secondaire), comme une école à part, pour la fin de l'année et pour chaque période, examen, trimestre ou semestre.
