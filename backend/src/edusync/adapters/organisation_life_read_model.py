@@ -47,7 +47,7 @@ class PostgresSchoolLives:
             with self.tenant_db.tenant_transaction(school_id=school["id"]) as conn:
                 def run(sql, **params):
                     return conn.execute(text(sql), {"s": school["id"], **params}).mappings()
-                days = school_days(conn, school["id"])
+                days = school_days(conn, school["id"], calls=True)
                 life = run(_LIFE, days=last_school_days(days, today), week=today - timedelta(days=6)).one()
                 marks = run(_MARKS, month=today - timedelta(days=30)).one()
                 results = tuple(ClassResult(r["level"], r["level_label"], r["column_code"], LABELS[r["column_code"]], r["classified"], r["passed"]) for r in run(_RESULTS))
