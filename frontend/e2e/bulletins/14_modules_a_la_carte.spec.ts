@@ -54,7 +54,7 @@ test('modules à la carte — école sans Finance : aucun argent à l\'écran, i
   });
   await test.step('la fiche de l\'élève : pas d\'onglet « Frais »', async () => {
     await desk.getByRole('tab', {name: /Annuaire/}).or(desk.getByRole('button', {name: /Annuaire/})).locator('visible=true').first().click();
-    await desk.getByText(/SANSFRAIS/).locator('visible=true').first().click();
+    await desk.locator('button.kp-row').filter({hasText: 'SANSFRAIS'}).first().click();                  // the line, not the green message that also says the name
     const sheet = desk.getByRole('dialog').filter({hasText: 'SANSFRAIS'});
     await expect(sheet.getByText('Historique').first()).toBeVisible();
     await noMoney(desk, 'fiche de l\'élève');
