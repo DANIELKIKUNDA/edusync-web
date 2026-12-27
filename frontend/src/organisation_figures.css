@@ -96,3 +96,11 @@ button.of-tile,.of-line>button,.of-rank button,.of-watch button{cursor:pointer}
 .of-best b{font-size:14.5px;overflow-wrap:anywhere}
 .of-best small{color:var(--es-muted);font-size:12.5px;overflow-wrap:anywhere}
 .of-best strong{flex:none;font-variant-numeric:tabular-nums}
+/* this year beside last year */
+.of-line .oe-beside{display:grid;gap:3px}
+.oe-beside>span{display:grid;grid-template-columns:78px minmax(0,1fr) auto;gap:8px;align-items:center}
+.oe-beside i{display:block;height:8px;border-radius:3px;background:var(--es-bg)}
+.oe-beside u{display:block;height:100%;border-radius:3px;background:var(--es-brand)}
+.oe-beside .is-last u{background:color-mix(in srgb,var(--es-brand) 32%,var(--es-surface))}
+.oe-beside b{min-width:34px;font-size:13px;text-align:right;font-variant-numeric:tabular-nums}
+.oe-words{margin:0;padding-left:18px;display:grid;gap:6px;color:var(--es-ink);font-size:14.5px;line-height:1.45}

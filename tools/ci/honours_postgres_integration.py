@@ -15,8 +15,10 @@ from bulletin_robot_seed import ENGINE, school_with_a_palmares, sql  # noqa: E40
 from fastapi.testclient import TestClient  # noqa: E402
 from pypdf import PdfReader  # noqa: E402
 
+from edusync.adapters.organisation_evolution_read_model import PostgresSchoolYears  # noqa: E402
 from edusync.adapters.organisation_palmares_read_model import PostgresSchoolPalmares  # noqa: E402
 from edusync.bootstrap.app import create_app  # noqa: E402
+from edusync.modules.organisations.application.evolution import EvolutionQueries  # noqa: E402
 from edusync.modules.organisations.application.schooling import ResultQueries  # noqa: E402
 from edusync.modules.organisations.domain.members import RESPONSIBLE, OrganisationActor  # noqa: E402
 from edusync.modules.organisations.domain.organisation import PRIVATE  # noqa: E402
@@ -60,6 +62,20 @@ def organisation(services, own: dict) -> None:
           and [(x["place"], x["name"]) for x in d["best"]] == [(x["place"], x["name"]) for x in own["best"]], d["total"])
     check("par niveau, par option, et la classe pas encore proclamée", d["by_level"][0]["label"] != "Niveau non précisé par l’école" and len(d["by_option"]) == 2 and d["total"]["waiting_classes"] == 1, d["by_level"])
     check("seulement les sections à points et les périodes proclamées", [(s["code"], [c["code"] for c in s["columns"]]) for s in d["sections"]] == [("PRIMAIRE", ["P1", "TG"]), ("SECONDAIRE", ["P1", "TG"])], d["sections"])
+
+
+    beside = EvolutionQueries(Portfolio(), PostgresSchoolYears(services.tenant_db), actor, date.today())
+    e = beside.school(school["id"]); t, primary = e["total"], next(x for x in e["by_section"] if x["code"] == "PRIMAIRE")
+    check("d'une année à l'autre : les deux années de la base", e["missing"] is None and e["years"] == [{"last": "2025-2026", "now": "2026-2027"}] and (primary["pupils_last"], primary["pupils"], t["pupils"]) == (17, 14, own_enrolled(school["id"])), t)
+    check("les abandons de l'an passé s'arrêtent au même jour de l'année", (primary["dropouts_same_day"], primary["dropouts_last_year"], primary["dropouts"]) == (1, 2, 0), primary)      # this year's two have no dated event in this seed: « Effectifs » does not count them either
+    check("attendus : ceux de 4e restés jusqu'à la fin, jamais ceux de 6e", (primary["expected"], primary["back"], primary["not_back"], primary["new"]) == (10, 8, 2, 6), primary)
+    r = beside.results(school["id"], None, None)
+    check("la réussite sur la même période, proclamée les deux années", [(s["code"], [c["code"] for c in s["columns"]]) for s in r["sections"]] == [("PRIMAIRE", ["TG"])] and (r["total"]["rate"], r["total"]["rate_last"]) == (83.3, 73.3), r)
+
+
+def own_enrolled(school_id) -> int:
+    with ENGINE.begin() as c:
+        return sql(c, "SELECT count(*) FROM enrollments e JOIN academic_years y ON y.id=e.academic_year_id WHERE e.school_id=:s AND y.status='ACTIVE' AND e.status<>'CANCELLED'", s=school_id).scalar_one()
 
 
 def one_school() -> dict:

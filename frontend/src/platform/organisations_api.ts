@@ -112,6 +112,21 @@ export const organisationAttendance = (token: string, month: string, signal?: Ab
 export const schoolAttendance = (token: string, school: string, month: string, signal?: AbortSignal) => read<SchoolAttendance>(token, callsPath(school) + inMonth(month), signal);
 export const attendancePaper = (token: string, month: string, school?: string) => paper(token, callsPath(school), inMonth(month));
 
+// this year beside last year; the movements come only when the policy opens them
+export type EvolutionLine = {code: string; label: string; schools: number; pupils: number; pupils_last: number; difference: number; growth: number | null; shrinking: boolean; girls_share: number | null; girls_share_last: number | null;
+  detail: EvolutionLine[]; dropouts?: number; dropout_rate?: number | null; dropouts_same_day?: number; dropout_rate_same_day?: number | null; dropouts_last_year?: number; new?: number; expected?: number; back?: number;
+  not_back?: number; back_rate?: number | null};
+export type EvolutionSynthesis = {organisation: string; movements: boolean; years: {last: string; now: string}[]; total: EvolutionLine; by_section: EvolutionLine[]; by_level: EvolutionLine[]};
+export type OrganisationEvolution = EvolutionSynthesis & {schools: number; by_school: EvolutionLine[]; missing: {id: string; name: string; why: string}[]};
+export type SchoolEvolution = EvolutionSynthesis & {school: {id: string; name: string}; missing: string | null};
+export type RateLine = {code: string; label: string; rate: number; rate_last: number; difference: number};
+export type EvolutionResults = {sections: {code: string; label: string; columns: {code: string; label: string}[]}[]; section: string | null; column: string | null; total: RateLine | null; by_school: RateLine[]};
+const evolutionPath = (school?: string) => school ? `/organisation/schools/${school}/evolution` : '/organisation/evolution';
+export const organisationEvolution = (token: string, signal?: AbortSignal) => read<OrganisationEvolution>(token, evolutionPath(), signal);
+export const schoolEvolution = (token: string, school: string, signal?: AbortSignal) => read<SchoolEvolution>(token, evolutionPath(school), signal);
+export const evolutionResults = (token: string, c: ResultsChoice, school?: string, signal?: AbortSignal) => read<EvolutionResults>(token, `${evolutionPath(school)}/results${chosen(c)}`, signal);
+export const evolutionPaper = (token: string, school?: string) => paper(token, evolutionPath(school));
+
 // inside a school, by name, when the policy opens it
 export type PupilRow = {id: string; name: string; matricule: string | null; gender: string | null; class_id: string; class_label: string; state?: 'PRESENT' | 'LEFT' | 'MOVED'; state_label?: string};
 export type PupilList = {items: PupilRow[]; movements: boolean; limit: number};

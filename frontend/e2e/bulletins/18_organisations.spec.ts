@@ -183,6 +183,21 @@ test('promoteur privé — argent, classe, élève', async ({browser}, info) => 
     await expect(boss.getByRole('heading', {name: 'Par classe'})).toBeVisible();
     await shot(boss, '20-resultats-ecole'); await phoneQuality(boss, 'Résultats d’une école');
   });
+  await test.step('d’une année à l’autre : le groupe, le papier, puis une école', async () => {
+    await boss.reload(); await expect(boss.getByRole('heading', {name: 'D’une année à l’autre'})).toBeVisible({timeout: 60_000});
+    await open(boss, 'D’une année à l’autre');
+    await expect(boss.getByText('2025-2026 et 2026-2027')).toBeVisible();
+    await expect(boss.locator('.of-watch').filter({hasText: PARENTS})).toContainText('Pas d’année précédente dans EduSync');
+    await expect(boss.getByRole('heading', {name: 'Réussite'})).toBeVisible(); await expect(boss.getByText(/l’an passé : /).first()).toBeVisible();
+    await shot(boss, '23-evolution'); await phoneQuality(boss, 'D’une année à l’autre');
+    await boss.getByRole('button', {name: 'Imprimer'}).click();
+    await expect(boss.getByText(/^D’une année à l’autre/).last()).toBeVisible({timeout: 30_000}); await boss.waitForTimeout(1500); await shot(boss, '24-evolution-imprimee');
+    await boss.keyboard.press('Escape');
+    await boss.locator('.of-line button').filter({hasText: PALMARES}).first().click();
+    await expect(boss.getByRole('button', {name: 'D’une année à l’autre', exact: true}).locator('visible=true').first()).toHaveAttribute('aria-pressed', 'true');
+    await expect(boss.getByRole('heading', {name: 'Par niveau'})).toBeVisible();
+    await shot(boss, '25-evolution-ecole'); await phoneQuality(boss, 'Une école, d’une année à l’autre');
+  });
   await test.step('les présences, du groupe puis d’une école', async () => {
     await boss.reload(); await open(boss, 'Présences');
     await expect(boss.getByText(/^Mois de/)).toBeVisible({timeout: 60_000});

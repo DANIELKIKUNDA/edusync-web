@@ -8,6 +8,7 @@ GET /organisation/schools/{id}/figures[.pdf]  the same for one school, down to i
 GET /organisation/money[.pdf], /organisation/schools/{id}/money[.pdf]   the money, for a private promoter only
 GET /organisation/results[.pdf], /organisation/schools/{id}/results[.pdf]   ?section&column: the results of one section, from the proclaimed lists
 GET /organisation/attendance[.pdf], /organisation/schools/{id}/attendance[.pdf]   ?month=YYYY-MM: the calls of one month
+GET /organisation/evolution[.pdf], /organisation/schools/{id}/evolution[.pdf]   this year beside last year; …/evolution/results?section&column for the rates
 GET /organisation/alerts, POST /organisation/alerts/seen    what differs between the schools, and « I have read it »
 GET|PUT|DELETE /organisation/push              the notifications of this phone
 GET /organisation/schools/{id}/pupils?q=, /classes/{class}/pupils, /pupils/{pupil}   inside a school, by name, when the policy opens it
@@ -21,9 +22,11 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 
 from edusync.adapters.documents.organisation_attendance import attendance_pdf
+from edusync.adapters.documents.organisation_evolution import evolution_pdf
 from edusync.adapters.documents.organisation_figures import figures_pdf
 from edusync.adapters.documents.organisation_money import money_pdf
 from edusync.adapters.documents.organisation_results import results_pdf
+from edusync.adapters.organisation_evolution_read_model import PostgresSchoolYears
 from edusync.adapters.organisation_figures_read_model import PostgresSchoolCounts
 from edusync.adapters.organisation_money_read_model import PostgresSchoolAccounts
 from edusync.adapters.organisation_palmares_read_model import PostgresSchoolPalmares
@@ -35,6 +38,7 @@ from edusync.bootstrap.dependencies import get_services
 from edusync.bootstrap.services import AppServices
 from edusync.modules.organisations.api.session import current_session, require_organisation_actor
 from edusync.modules.organisations.application.attendance import AttendanceFigures
+from edusync.modules.organisations.application.evolution import EvolutionQueries
 from edusync.modules.organisations.application.figures import FigureQueries
 from edusync.modules.organisations.application.money import MoneyQueries
 from edusync.modules.organisations.application.pupils import PupilQueries
@@ -73,6 +77,11 @@ def _results(actor: OrganisationActor = Depends(require_organisation_actor), ser
 def _attendance(actor: OrganisationActor = Depends(require_organisation_actor), services: AppServices = Depends(get_services)) -> Iterator[AttendanceFigures]:
     with services.platform_db.platform_transaction() as conn:
         yield AttendanceFigures(PostgresPortfolio(conn), PostgresSchoolRollCalls(services.tenant_db), actor, school_now().date())
+
+
+def _evolution(actor: OrganisationActor = Depends(require_organisation_actor), services: AppServices = Depends(get_services)) -> Iterator[EvolutionQueries]:
+    with services.platform_db.platform_transaction() as conn:
+        yield EvolutionQueries(PostgresPortfolio(conn), PostgresSchoolYears(services.tenant_db), actor, school_now().date())
 
 
 def _pupils(actor: OrganisationActor = Depends(require_organisation_actor), services: AppServices = Depends(get_services)) -> Iterator[PupilQueries]:
@@ -184,6 +193,36 @@ def school_attendance(school_id: UUID, month: str | None = MONTH, read: Attendan
 @router.get("/schools/{school_id}/attendance.pdf")
 def school_attendance_on_paper(school_id: UUID, month: str | None = MONTH, read: AttendanceFigures = Depends(_attendance)):
     return _paper(attendance_pdf(read.school(school_id, month)), "Presences")
+
+
+@router.get("/evolution")
+def evolution(read: EvolutionQueries = Depends(_evolution)):
+    return read.whole()
+
+
+@router.get("/evolution.pdf")
+def evolution_on_paper(read: EvolutionQueries = Depends(_evolution)):
+    return _paper(evolution_pdf(read.whole()), "Evolution")
+
+
+@router.get("/evolution/results")
+def evolution_of_results(section: str | None = SECTION, column: str | None = COLUMN, read: EvolutionQueries = Depends(_evolution)):
+    return read.results(None, section, column)
+
+
+@router.get("/schools/{school_id}/evolution")
+def school_evolution(school_id: UUID, read: EvolutionQueries = Depends(_evolution)):
+    return read.school(school_id)
+
+
+@router.get("/schools/{school_id}/evolution.pdf")
+def school_evolution_on_paper(school_id: UUID, read: EvolutionQueries = Depends(_evolution)):
+    return _paper(evolution_pdf(read.school(school_id)), "Evolution")
+
+
+@router.get("/schools/{school_id}/evolution/results")
+def school_evolution_of_results(school_id: UUID, section: str | None = SECTION, column: str | None = COLUMN, read: EvolutionQueries = Depends(_evolution)):
+    return read.results(school_id, section, column)
 
 
 @router.get("/schools/{school_id}/classes/{class_id}/pupils")
