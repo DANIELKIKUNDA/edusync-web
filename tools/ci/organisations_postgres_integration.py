@@ -94,6 +94,36 @@ def refused_in_sql(school_id, query: str) -> bool:
     return False
 
 
+def figures(inspector: Browser, mine: dict, other: dict) -> None:
+    """The dashboard: exactly what the school itself reads, added up."""
+    print("\n== Tableaux de bord")
+    fam, prim = mine["families"]["PRIMAIRE"], mine["classes"]["PRIMAIRE"]
+    sql("UPDATE school_classes SET reference_code='P1' WHERE id=:c", c=prim)
+    pupils = []
+    for i, gender in enumerate("FMMMM"):
+        pid = uuid.uuid4(); pupils.append(pid)
+        sql("INSERT INTO students(id,school_id,family_id,matricule,last_name,middle_name,first_name,gender) VALUES(:i,:s,:f,:m,'CHIFFRE','TEST',:n,:g)", i=pid, s=mine["id"], f=fam, m=f"ORG-{RUN}-{i}", n=str(i), g=gender)
+        sql("INSERT INTO enrollments(id,school_id,student_id,academic_year_id,class_id) VALUES(:i,:s,:p,:y,:c)", i=uuid.uuid4(), s=mine["id"], p=pid, y=mine["year"], c=prim)
+    for pid, what in ((pupils[1], "ABANDON"), (pupils[2], "TRANSFER"), (pupils[3], "ABANDON"), (pupils[3], "REINTEGRATE")):
+        sql("INSERT INTO student_status_events(school_id,student_id,event_type,effective_date,reason,destination) VALUES(:s,:p,:t,'2026-10-05','essai',:d)", s=mine["id"], p=pid, t=what, d="Autre école" if what == "TRANSFER" else None)
+    r = inspector.get("/organisation/figures")
+    d = r.json()
+    check("accueil : élèves, filles et garçons de toute l'organisation", r.status_code == 200 and d["total"]["pupils"] == {"girls": 3, "boys": 2, "total": 5}, r.text[:600])
+    check("un abandon, un transfert ; l'élève revenu est compté", d["total"]["dropouts"]["total"] == 1 and d["total"]["transfers"]["total"] == 1 and d["total"]["dropout_rate"] == 14.3, d["total"])
+    check("les écoles sans élève sont nommées, pas comptées à zéro", d["schools"] == 2 and len(d["missing"]) == 1 and "année" in d["missing"][0]["why"].lower(), d["missing"])
+    check("par section et par niveau, avec le détail par école", [x["code"] for x in d["by_section"]] == ["PRIMAIRE", "SECONDAIRE"] and d["by_level"][0]["label"] == "1re primaire"
+          and d["by_level"][0]["detail"][0]["code"] == str(mine["id"]), d["by_level"])
+    check("au-dessus du seuil de 10 % : l'école est signalée", d["by_school"][0]["alarming"] is True and d["most_dropouts"][0]["code"] == str(mine["id"]))
+    APP.dependency_overrides[require_school_actor] = lambda: actor_for("PREFET_ETUDES", mine["id"])
+    own = CLIENT.get("/api/v1/effectifs/counts?group_by=section").json()["total"]
+    check("mêmes chiffres que l'écran « Effectifs » de l'école", own["active"]["total"] == 5 and own["abandoned"]["total"] == 1 and own["enrolled"]["total"] == d["total"]["enrolled"]["total"], own)
+    r = inspector.get(f"/organisation/schools/{mine['id']}/figures")
+    check("une école : ses classes", r.status_code == 200 and len(r.json()["classes"]) == 2 and "CHIFFRE" not in r.text, r.text[:400])
+    check("école d'une autre organisation : 404, écran et papier", all(inspector.get(f"/organisation/schools/{other['id']}/figures{x}").status_code == 404 for x in ("", ".pdf")))
+    check("impression", all(inspector.get(p).content[:4] == b"%PDF" for p in ("/organisation/figures.pdf", f"/organisation/schools/{mine['id']}/figures.pdf")))
+    check("sans connexion : refusé", CLIENT.get("/api/v1/organisation/figures").status_code in (401, 403))
+
+
 def main() -> None:
     a, b, c, alone = school("OA"), school("OB"), school("OC"), school("OD")
     prefet, _ = account("prefet"); join(prefet, a["id"], "PREFET_ETUDES")
@@ -156,6 +186,7 @@ def main() -> None:
     seen = {s["id"] for s in inspector.get("/organisation/schools").json()["items"]}
     check("il voit ses écoles, jamais celles de l'autre organisation", str(c["id"]) in seen and not seen & {str(a["id"]), str(b["id"]), str(alone["id"])})
     check("identifiant d'une autre école dans l'adresse : 404", inspector.get(f"/organisation/schools/{a['id']}").status_code == 404 and inspector.get(f"/organisation/schools/{c['id']}").status_code == 200)
+    figures(inspector, c, a)
     del APP.dependency_overrides[require_school_actor], APP.dependency_overrides[require_platform_actor]
     check("sa connexion n'ouvre ni une école ni la plateforme", inspector.get("/settings/overview").status_code == 403 and inspector.get("/platform/schools").status_code == 403
           and inspector.get("/finance/standing/classes").status_code == 403)

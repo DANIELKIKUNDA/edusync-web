@@ -32,6 +32,9 @@ class FGT:
         m=sum(1 for x in values if x == "M")
         return cls(female=f, male=m, total=len(values))
 
+    def __add__(self, other: "FGT") -> "FGT":
+        return FGT(self.female+other.female, self.male+other.male, self.total+other.total)
+
 
 @dataclass(frozen=True, slots=True)
 class HeadcountRow:
@@ -44,17 +47,13 @@ class HeadcountRow:
     active: FGT
 
 
-def _fgt_add(a: FGT, b: FGT) -> FGT:
-    return FGT(a.female+b.female, a.male+b.male, a.total+b.total)
-
-
 def total_headcount(rows: Iterable[HeadcountRow]) -> HeadcountRow:
     enrolled=abandoned=transferred=active=FGT()
     for row in rows:
-        enrolled=_fgt_add(enrolled,row.enrolled)
-        abandoned=_fgt_add(abandoned,row.abandoned)
-        transferred=_fgt_add(transferred,row.transferred)
-        active=_fgt_add(active,row.active)
+        enrolled=enrolled+row.enrolled
+        abandoned=abandoned+row.abandoned
+        transferred=transferred+row.transferred
+        active=active+row.active
     return HeadcountRow(section="",label="Total général",code="TOTAL",enrolled=enrolled,abandoned=abandoned,transferred=transferred,active=active)
 
 

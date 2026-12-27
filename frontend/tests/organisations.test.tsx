@@ -89,6 +89,7 @@ test('the space of the organisation lists its schools and says what an observer 
   answers = {'GET /api/v1/organisation/me': {organisation: {id: 'o1', name: 'Coordination Est', kind_label: 'Coordination'}, role: 'OBSERVER', role_label: 'Observateur', sees: ['HEADCOUNTS'],
     policy: {...POLICY, subjects: SUBJECTS.map(s => s.code === 'PUPIL_NAMES' ? {...s, state: 'OPEN'} : s)}}, 'GET /api/v1/organisation/schools': {items: [SCHOOL]}};
   render(<OrganisationApp session={{token: 't', organisation: {id: 'o1', code: 'ORG-000001', name: 'Coordination Est', role_label: 'Observateur'}, user: {id: 'u', email: 'a@b.cd', full_name: 'Personne Une'}}} onLogout={() => undefined}/>);
+  fireEvent.click((await screen.findAllByRole('button', {name: /Mes écoles/}))[0]);
   expect(await screen.findByText('École Une')).toBeTruthy();
   fireEvent.click(screen.getAllByRole('button', {name: /Ce que je vois/})[0]);
   const names = (await screen.findByText('Noms des élèves')).closest('li')!;
@@ -106,4 +107,40 @@ test('a school alone sees nothing new in its settings; an attached one reads wha
   render(<OwnOrganisationCard token="t"/>);
   expect(await screen.findByText('Votre organisation : Coordination Est')).toBeTruthy();
   expect(screen.getByText('Argent').closest('li')!.textContent).toContain('Jamais visible');
+});
+
+const people = (girls: number, boys: number) => ({girls, boys, total: girls + boys});
+const line = (code: string, label: string, girls: number, boys: number, more: object = {}) => ({code, label, schools: 1, classes: 2, pupils: people(girls, boys), girls_share: 50, per_class: 20, largest: 25, detail: [],
+  enrolled: people(girls, boys), dropouts: people(0, 0), transfers: people(0, 0), dropout_rate: 0, alarming: false, ...more});
+const BAD = line('s1', 'École Une', 20, 20, {dropouts: people(3, 2), dropout_rate: 12.5, alarming: true});
+const FIGURES = {organisation: 'Coordination Est', movements: true, dropout_alert: 10, years: ['2026-2027'], schools: 2, total: line('', 'Total', 1020, 980, {schools: 2, classes: 50}),
+  by_section: [line('PRIMAIRE', 'Primaire', 20, 20, {detail: [BAD]})], by_level: [line('P1', '1re primaire', 9, 8, {detail: [BAD]})], by_option: [], by_school: [BAD], most_dropouts: [BAD],
+  missing: [{id: 's2', name: 'École Neuve', why: 'Aucune année scolaire en cours'}]};
+const space = () => render(<OrganisationApp session={{token: 't', organisation: {id: 'o1', code: 'ORG-000001', name: 'Coordination Est', role_label: 'Responsable'}, user: {id: 'u', email: 'a@b.cd', full_name: 'Personne Une'}}} onLogout={() => undefined}/>);
+
+test('the home speaks at once: totals, what to look at, sections that open to their schools', async () => {
+  answers = {'GET /api/v1/organisation/figures': FIGURES}; space();
+  expect((await screen.findByText('Élèves')).closest('button')!.textContent?.replace(/\s/g, ' ')).toContain('2 000');
+  const watch = screen.getByText('À regarder').closest('section')!;
+  expect(watch.textContent).toContain('5 abandons (12,5 %)'); expect(watch.textContent).toContain('n’est pas dans les totaux');
+  const row = screen.getByRole('button', {name: /^Primaire/}); expect(row.getAttribute('aria-expanded')).toBe('false');
+  fireEvent.click(row); expect(row.getAttribute('aria-expanded')).toBe('true');
+  expect(within(row.closest('li')!).getByRole('button', {name: /École Une/})).toBeTruthy();
+  expect(screen.queryByRole('button', {name: 'Par option'})).toBeNull(); expect(write()).toHaveLength(0);
+});
+
+test('a school opens to its classes, and back returns', async () => {
+  answers = {'GET /api/v1/organisation/figures': FIGURES, 'GET /api/v1/organisation/schools/s1/figures': {...FIGURES, missing: null, school: {id: 's1', name: 'École Une', place: 'Goma', code: 'ECO-1'},
+    classes: [{id: 'c1', label: '1re A', section: 'Primaire', level: '1re primaire', pupils: people(11, 12), dropouts: people(1, 0), transfers: people(0, 0)}]}}; space();
+  fireEvent.click(within((await screen.findByText('À regarder')).closest('section')!).getByRole('button', {name: /École Une/}));
+  expect((await screen.findByText('1re A')).closest('li')!.textContent).toContain('11 filles · 12 garçons');
+  fireEvent.click(screen.getAllByRole('button', {name: /Retour/})[0]);
+  expect(await screen.findByText('À regarder')).toBeTruthy();
+});
+
+test('when the organisation does not see the movements, the word does not appear', async () => {
+  const {dropouts, transfers, enrolled, dropout_rate, alarming, ...bare} = BAD;
+  answers = {'GET /api/v1/organisation/figures': {...FIGURES, movements: false, total: bare, by_section: [bare], by_level: [bare], by_school: [bare], most_dropouts: [], missing: []}};
+  const {container} = space(); await screen.findByText('Filles et garçons');
+  expect(container.textContent).not.toMatch(/abandon/i);
 });

@@ -16,6 +16,12 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.37.0] — 2026-12-27
+
+- **L’accueil de l’organisation parle** : nombre d’écoles, d’élèves (filles et garçons), de classes et d’abandons ; les écoles à regarder (alerte d’abandons atteinte, école sans année ou sans élèves) ; les écoles qui ont le plus d’abandons.
+- **Synthèses** par section, par niveau (« toutes les 1res primaires : autant d’élèves, autant de classes »), par option et par école. Chaque total s’ouvre école par école, et chaque école s’ouvre jusqu’à ses classes. Impression en PDF.
+- Mêmes chiffres que l’écran « Effectifs » de chaque école. Une école dont les chiffres manquent est nommée, jamais comptée à zéro. Une organisation qui ne voit pas les mouvements ne voit aucun chiffre d’abandon. Rien n’est modifié dans les écoles.
+
 ## [1.36.0] — 2026-12-27
 
 - **Organisations, première partie** : la plateforme peut créer une organisation (promoteur privé, coordination ou écoles publiques) à part, puis lui rattacher des écoles déjà créées. Une école peut rester seule : rien ne change pour elle. Détachée, elle garde toutes ses données et l’organisation ne la voit plus.

@@ -66,7 +66,7 @@ class PostgresEffectifsRepository:
     def _base_flags_cte(self,where:str)->str:
         return f"""
         WITH base AS (
-          SELECT e.id enrollment_id,e.student_id,e.class_id,s.gender,sc.code class_code,sc.label class_label,
+          SELECT e.id enrollment_id,e.student_id,e.class_id,sc.reference_code,s.gender,sc.code class_code,sc.label class_label,
                  ss.code section_code,ss.label section_label,coalesce(so.code,'') option_code,coalesce(so.label,'Sans option') option_label,
                  ay.start_date,ay.end_date,
                  EXISTS(SELECT 1 FROM student_status_events ev WHERE ev.school_id=e.school_id AND ev.student_id=e.student_id AND ev.event_type='ABANDON' AND ev.effective_date BETWEEN ay.start_date AND ay.end_date
