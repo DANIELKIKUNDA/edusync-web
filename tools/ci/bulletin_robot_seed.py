@@ -332,6 +332,58 @@ def school_with_a_portal(c) -> dict:
     return accounts
 
 
+def school_with_a_palmares(c) -> dict:
+    """« Palmarès » (owner, 2026-12-27): the last days of a year — a maternelle, a primary and a secondary with two options, their
+    results proclaimed but for one class, one class decided by the conseil. The names are invented."""
+    sid, yid, fam = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    code = "PALMARES-" + uuid.uuid4().hex[:4].upper()
+    sql(c, """INSERT INTO schools(id,code,name,address,city,province,phone,mineduc_code,commune,educational_province)
+              VALUES(:i,:c,'ÉCOLE ROBOT DU PALMARÈS','Av. des Lauréats 3','Lubumbashi','Haut-Katanga','+243 990 000 778','7-710626','Kampemba','HAUT-KATANGA 1')""", i=sid, c=code)
+    GiveModules(PostgresSchoolModules(c)).at_creation(sid, finance=False, pedagogy=True)
+    sql(c, "INSERT INTO academic_years(id,school_id,code,label,start_date,end_date,status) VALUES(:i,:s,'2026-2027','2026-2027',CURRENT_DATE-300,CURRENT_DATE+5,'ACTIVE')", i=yid, s=sid)
+    sql(c, "INSERT INTO families(id,school_id,code,display_name) VALUES(:i,:s,'F-PALMARES','Famille du palmarès')", i=fam, s=sid)
+    accounts = accounts_of(c, sid, code, {"pl_admin": "ADMIN_SYSTEME_ECOLE", "pl_prefet": "PREFET_ETUDES", "pl_teacher": "ENSEIGNANT"})
+    teacher = sql(c, "SELECT m.id FROM school_memberships m JOIN users u ON u.id=m.user_id WHERE m.school_id=:s AND u.email='robot-pl-teacher@exemple.test'", s=sid).scalar_one()
+    humanities = [tuple(r) for r in sql(c, "SELECT DISTINCT ON (option_code) code,option_code FROM ref_classes WHERE cycle='HUMANITE' AND level_order=(SELECT max(level_order) FROM ref_classes) ORDER BY option_code LIMIT 2")]
+    sections, number = {}, 0
+    for section, label, reference, ref, option, percents in (
+            ("MATERNELLE", "3e maternelle", "M3", "3MAT", None, (None,) * 12), ("PRIMAIRE", "5e A", "P5", "5PR", None, (84, 77, 77, 71, 66, 58, 51, 43)), ("PRIMAIRE", "5e B", "P5", "5PR", None, (91, 70, 62, 48)),
+            ("SECONDAIRE", "4e Option A", "H4", humanities[0][0], "Option A", (88, 79, 73, 64, 57, 53, 49, 41)), ("SECONDAIRE", "4e Option B", "H4", humanities[1][0], "Option B", (82, 79, 68, 55, 45)),
+            ("SECONDAIRE", "3e Option A", "H3", humanities[0][0], "Option A", ())):
+        if section not in sections:
+            sections[section] = uuid.uuid4()
+            sql(c, "INSERT INTO school_sections(id,school_id,code,label) VALUES(:i,:s,:k,:l)", i=sections[section], s=sid, k=section, l=section.title())
+        opt = None
+        if option:
+            opt = sql(c, """INSERT INTO school_options(school_id,section_id,code,label) SELECT :s,:x,upper(:l),:l WHERE NOT EXISTS (SELECT 1 FROM school_options WHERE school_id=:s AND label=:l) RETURNING id""",
+                      s=sid, x=sections[section], l=option).scalar() or sql(c, "SELECT id FROM school_options WHERE school_id=:s AND label=:l", s=sid, l=option).scalar_one()
+        cls = uuid.uuid4()
+        sql(c, "INSERT INTO school_classes(id,school_id,academic_year_id,section_id,option_id,reference_code,code,label) VALUES(:i,:s,:y,:x,:o,:r,:l,:l)", i=cls, s=sid, y=yid, x=sections[section], o=opt, r=reference, l=label)
+        sql(c, "INSERT INTO pedagogy_class_links(class_id,school_id,ref_class_code) VALUES(:c,:s,:r)", c=cls, s=sid, r=ref)
+        sql(c, "INSERT INTO pedagogy_class_titulars(school_id,class_id,membership_id) VALUES(:s,:c,:m)", s=sid, c=cls, m=teacher)
+        if section != "MATERNELLE":
+            sql(c, """INSERT INTO pedagogy_programmes(id,school_id,academic_year_id,ref_class_code,structure,status,validated_at) SELECT gen_random_uuid(),:s,:y,code,structure,'VALIDATED',now() FROM ref_classes
+                      WHERE code=:r AND NOT EXISTS (SELECT 1 FROM pedagogy_programmes WHERE school_id=:s AND academic_year_id=:y AND ref_class_code=:r)""", s=sid, y=yid, r=ref)
+        lines, last = [], ("ABANDON",)
+        for place, value in enumerate((*(percents or (None, None)), *last), 1):
+            number += 1; pid = uuid.uuid4(); gone = value == "ABANDON"; sex = "F" if number % 2 else "M"; name = f"{('KABEYA', 'ILUNGA', 'MWAMBA', 'NGALULA', 'KASONGO', 'BANZA')[number % 6]} ROBOT Élève {number}"
+            sql(c, "INSERT INTO students(id,school_id,family_id,matricule,last_name,middle_name,first_name,gender,status) VALUES(:i,:s,:f,:m,:l,'ROBOT',:n,:g,:t)", i=pid, s=sid, f=fam, m=f"PL-{number:03d}", l=name.split()[0], n=f"Élève {number}", g=sex, t="ABANDON" if gone else "ACTIVE")
+            sql(c, "INSERT INTO enrollments(id,school_id,student_id,academic_year_id,class_id,status) VALUES(:i,:s,:p,:y,:c,'VALIDATED')", i=uuid.uuid4(), s=sid, p=pid, y=yid, c=cls)
+            if isinstance(value, int):
+                first = percents.index(value) + 1
+                lines.append({"student_id": str(pid), "name": name, "sex": sex, "status": "CLASSE", "total": value * 10, "maximum": 1000, "percent": f"{value}.0", "place": first, "missing": [], "success": value >= 50})
+        if lines:
+            for column in ("P1", "TG"):
+                snap = {"version": 1, "title": "", "year": "2026-2027", "date": "2027-06-28", "school": {"name": "", "address": "", "city": ""}, "class": label, "section": section.title(), "titular": "Robot Teacher", "statistics": {}, "results": lines}
+                sql(c, "INSERT INTO pedagogy_proclamations(school_id,academic_year_id,class_id,column_code,snapshot,classified,non_classified) VALUES(:s,:y,:c,:k,CAST(:j AS jsonb),:n,0)", s=sid, y=yid, c=cls, k=column, j=json.dumps(snap), n=len(lines))
+        if label == "4e Option A":
+            decided = [{"student_id": x["student_id"], "name": x["name"], "decision": "REUSSITE" if x["total"] >= 550 else "REPECHAGE" if x["total"] >= 450 else "ECHEC", "repechage": ["Mathématiques"] if 450 <= x["total"] < 550 else []} for x in lines]
+            second = [{"student_id": x["student_id"], "decision": "A_REUSSI" if k == 0 else "A_ECHOUE"} for k, x in enumerate(x for x in decided if x["decision"] == "REPECHAGE")]
+            for turn, proposals in ((1, decided), (2, second)):
+                sql(c, "INSERT INTO pedagogy_deliberations(school_id,academic_year_id,class_id,round,criteria,proposals) VALUES(:s,:y,:c,:r,'{}',CAST(:p AS jsonb))", s=sid, y=yid, c=cls, r=turn, p=json.dumps(proposals))
+    return accounts
+
+
 def main(out_path: Path) -> None:
     sid, yid = uuid.uuid4(), uuid.uuid4()
     code = "ROBOT-" + uuid.uuid4().hex[:4].upper()
@@ -398,6 +450,7 @@ def main(out_path: Path) -> None:
         out["accounts"].update(school_with_late_families(c))
         out["accounts"].update(school_that_calls_the_roll(c))
         out["accounts"].update(school_with_a_portal(c))
+        out["accounts"].update(school_with_a_palmares(c))
         out["accounts"].update(platform_manager(c))
         school_of_an_organisation(c)
 

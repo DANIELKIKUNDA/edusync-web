@@ -1,0 +1,19 @@
+/* « Palmarès » (2026-12-27): one section at a time, the best pupils in full, the rest folded. */
+.pgh{display:grid;gap:12px}
+.pgh-sections{display:flex;gap:8px}
+.pgh-sections button{all:unset;cursor:pointer;min-height:44px;box-sizing:border-box;flex:0 1 auto;min-width:0;padding:0 12px;font-size:14.5px;display:grid;place-items:center;border:1px solid var(--es-line);border-radius:12px;font-weight:700;color:var(--es-ink);background:var(--es-surface)}
+.pgh-sections button[aria-pressed="true"]{background:var(--es-brand-soft);border-color:var(--es-brand);color:var(--es-brand)}
+.pgh-sections button:focus-visible,.pgh-fold>button:focus-visible{outline:2px solid var(--es-brand);outline-offset:2px}
+.pgh-print{display:grid;gap:6px}.pgh-print .ui-btn{min-height:48px;justify-content:center}.pgh-print small{color:var(--es-muted);font-size:12.5px;margin-bottom:6px}
+.pgh-best{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.pgh-best li{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 10px;border:1px solid var(--es-line);border-radius:12px;background:var(--es-surface)}
+.pgh-best b,.pgh-fold b{display:block;overflow-wrap:anywhere;color:var(--es-ink)}.pgh-best small,.pgh-fold small{display:block;color:var(--es-muted);font-size:12.5px}
+.pgh-best strong{font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--es-ink)}
+.pgh-place{display:grid;place-items:center;height:36px;border-radius:10px;background:var(--es-brand-soft);color:var(--es-brand);font-weight:800;font-variant-numeric:tabular-nums}
+.pgh-top .pgh-place{background:var(--es-brand);color:#fff}
+.pgh-folds{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.pgh-fold{border:1px solid var(--es-line);border-radius:12px;background:var(--es-surface);overflow:hidden}
+.pgh-fold>button{all:unset;cursor:pointer;box-sizing:border-box;width:100%;min-height:52px;padding:8px 12px;display:flex;align-items:center;justify-content:space-between;gap:10px;color:var(--es-brand)}
+.pgh-off{padding:10px 12px}
+.pgh-fold>div .pgh-best{padding:0 8px 8px}
+@media (min-width:760px){.pgh-print{grid-template-columns:max-content 1fr;align-items:center;column-gap:12px}.pgh-print small{margin:0}}

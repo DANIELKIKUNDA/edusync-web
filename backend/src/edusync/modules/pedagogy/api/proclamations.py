@@ -219,17 +219,35 @@ def archived_proclamation(proclamation_id: UUID, actor: ActorContext = Depends(r
     return _pdf(pp.from_snapshot(row["snapshot"], head.logo), f"proclamation-{row['snapshot']['class']}-{row['column_code']}")
 
 
+def readable_sections(actor: ActorContext) -> frozenset[str] | None:
+    """The sections whose results this person directs (None: the whole school)."""
+    if READ not in actor.permissions:
+        raise HTTPException(403, "Seule la direction imprime la synthèse des résultats")
+    scopes = actor.scopes_for(READ)
+    return None if not scopes or any(t == "SCHOOL" for t, _ in scopes) else frozenset(str(v).upper() for t, v in scopes if t == "SECTION" and v)
+
+
+def directed_section(actor: ActorContext, section_code: str) -> str:
+    section, allowed = section_code.strip().upper(), readable_sections(actor)
+    if allowed is not None and section not in allowed:
+        raise HTTPException(403, "Cette section n’est pas sous votre direction")
+    return section
+
+
+def signatory(conn, services: AppServices, actor: ActorContext) -> str:
+    """« Préfet des études : NOM » — the person who prints signs, with the first title held."""
+    from edusync.modules.access.api.router import _user_cards
+    roles = {r["code"]: r["label"] for r in PostgresProclamationsDesk(conn).member_roles({"m": str(actor.membership_id)})}
+    title = next((roles[c] for c in SIGNATORY_ROLES if c in roles), next(iter(roles.values()), "La direction"))
+    me = _user_cards(services, {str(actor.user_id)}).get(str(actor.user_id), {}).get("full_name", "")
+    return f"{title} : {me}" if me else title
+
+
 @router.get("/proclamations/synthesis.pdf")
 def section_synthesis(section_code: str = Query(min_length=1, max_length=32), column: str = Query(default="P1", max_length=8),
                       actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services),
                       _module: ActorContext = Depends(require_pedagogy)):
-    from edusync.modules.access.api.router import _user_cards
-    section = section_code.strip().upper()
-    if READ not in actor.permissions:
-        raise HTTPException(403, "Seule la direction imprime la synthèse des résultats")
-    scopes = actor.scopes_for(READ)
-    if scopes and not any(t == "SCHOOL" for t, _ in scopes) and section not in {str(v).upper() for t, v in scopes if t == "SECTION" and v}:
-        raise HTTPException(403, "Cette section n’est pas sous votre direction")
+    section = directed_section(actor, section_code)
     rows: list[tuple[str, dict]] = []
     with _tx(services, actor) as conn:
         year = active_year(conn, actor)
@@ -244,11 +262,9 @@ def section_synthesis(section_code: str = Query(min_length=1, max_length=32), co
         for c in usable:
             data = class_data(conn, actor, c["id"])
             rows.append((c["label"], rs.statistics(rs.class_results(data["lines"], c["structure"] or "SEMESTRIEL", wanted, data["pupils"], data["marks"]))))
-        roles = {r["code"]: r["label"] for r in PostgresProclamationsDesk(conn).member_roles({"m": str(actor.membership_id)})}
+        signed = signatory(conn, services, actor)
         head = _letterhead(conn, actor)
-    me = _user_cards(services, {str(actor.user_id)}).get(str(actor.user_id), {}).get("full_name", "")
-    title = next((roles[c] for c in SIGNATORY_ROLES if c in roles), next(iter(roles.values()), "La direction"))
     pdf = pp.synthesis_pdf(head, classes[0]["section_label"], year["label"], pc.column_title(wanted, structure), rows,
-                           pc.sum_statistics([s for _, s in rows]), f"{title} : {me}" if me else title)
+                           pc.sum_statistics([s for _, s in rows]), signed)
     name = ascii_name(f"synthese-{classes[0]['section_label']}-{rs.LABELS[wanted]}")
     return Response(pdf, media_type="application/pdf", headers={"Content-Disposition": f'inline; filename="{name}.pdf"'})
