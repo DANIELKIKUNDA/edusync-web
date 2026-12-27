@@ -100,6 +100,18 @@ export const organisationResults = (token: string, c: ResultsChoice, signal?: Ab
 export const schoolResults = (token: string, school: string, c: ResultsChoice, signal?: AbortSignal) => read<SchoolResults>(token, resultsPath(school) + chosen(c), signal);
 export const resultsPaper = (token: string, c: ResultsChoice, school?: string) => paper(token, resultsPath(school), chosen(c));
 
+// the calls of one month: no pupil is named
+export type CallLine = {code: string; label: string; called: number; absent: number; late: number; absence_rate: number | null; late_rate: number | null; calls: number; expected: number; missing_calls: number;
+  unjustified: number; alarming: boolean; detail: CallLine[]};
+export type AttendanceSynthesis = {organisation: string; month: string; until: string; months: string[]; total: CallLine; by_section: CallLine[]; by_level: CallLine[]};
+export type OrganisationAttendance = AttendanceSynthesis & {schools: number; by_school: CallLine[]; missing: {id: string; name: string; why: string}[]};
+export type SchoolAttendance = AttendanceSynthesis & {school: {id: string; name: string}; missing: string | null; classes: CallLine[]};
+const callsPath = (school?: string) => school ? `/organisation/schools/${school}/attendance` : '/organisation/attendance';
+const inMonth = (m: string) => m ? `?month=${m}` : '';
+export const organisationAttendance = (token: string, month: string, signal?: AbortSignal) => read<OrganisationAttendance>(token, callsPath() + inMonth(month), signal);
+export const schoolAttendance = (token: string, school: string, month: string, signal?: AbortSignal) => read<SchoolAttendance>(token, callsPath(school) + inMonth(month), signal);
+export const attendancePaper = (token: string, month: string, school?: string) => paper(token, callsPath(school), inMonth(month));
+
 // inside a school, by name, when the policy opens it
 export type PupilRow = {id: string; name: string; matricule: string | null; gender: string | null; class_id: string; class_label: string; state?: 'PRESENT' | 'LEFT' | 'MOVED'; state_label?: string};
 export type PupilList = {items: PupilRow[]; movements: boolean; limit: number};

@@ -7,6 +7,7 @@ GET /organisation/figures[.pdf]               the dashboard: every school added 
 GET /organisation/schools/{id}/figures[.pdf]  the same for one school, down to its classes
 GET /organisation/money[.pdf], /organisation/schools/{id}/money[.pdf]   the money, for a private promoter only
 GET /organisation/results[.pdf], /organisation/schools/{id}/results[.pdf]   ?section&column: the results of one section, from the proclaimed lists
+GET /organisation/attendance[.pdf], /organisation/schools/{id}/attendance[.pdf]   ?month=YYYY-MM: the calls of one month
 GET /organisation/alerts, POST /organisation/alerts/seen    what differs between the schools, and « I have read it »
 GET|PUT|DELETE /organisation/push              the notifications of this phone
 GET /organisation/schools/{id}/pupils?q=, /classes/{class}/pupils, /pupils/{pupil}   inside a school, by name, when the policy opens it
@@ -19,6 +20,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 
+from edusync.adapters.documents.organisation_attendance import attendance_pdf
 from edusync.adapters.documents.organisation_figures import figures_pdf
 from edusync.adapters.documents.organisation_money import money_pdf
 from edusync.adapters.documents.organisation_results import results_pdf
@@ -27,10 +29,12 @@ from edusync.adapters.organisation_money_read_model import PostgresSchoolAccount
 from edusync.adapters.organisation_palmares_read_model import PostgresSchoolPalmares
 from edusync.adapters.organisation_pupils_read_model import PostgresSchoolDoors
 from edusync.adapters.organisation_read_model import PostgresPortfolio
+from edusync.adapters.organisation_roll_calls_read_model import PostgresSchoolRollCalls
 from edusync.adapters.postgres_organisation_watch import PostgresSignalDesk
 from edusync.bootstrap.dependencies import get_services
 from edusync.bootstrap.services import AppServices
 from edusync.modules.organisations.api.session import current_session, require_organisation_actor
+from edusync.modules.organisations.application.attendance import AttendanceFigures
 from edusync.modules.organisations.application.figures import FigureQueries
 from edusync.modules.organisations.application.money import MoneyQueries
 from edusync.modules.organisations.application.pupils import PupilQueries
@@ -64,6 +68,11 @@ def _money(actor: OrganisationActor = Depends(require_organisation_actor), servi
 def _results(actor: OrganisationActor = Depends(require_organisation_actor), services: AppServices = Depends(get_services)) -> Iterator[ResultQueries]:
     with services.platform_db.platform_transaction() as conn:
         yield ResultQueries(PostgresPortfolio(conn), PostgresSchoolPalmares(services.tenant_db), actor, school_now().date())
+
+
+def _attendance(actor: OrganisationActor = Depends(require_organisation_actor), services: AppServices = Depends(get_services)) -> Iterator[AttendanceFigures]:
+    with services.platform_db.platform_transaction() as conn:
+        yield AttendanceFigures(PostgresPortfolio(conn), PostgresSchoolRollCalls(services.tenant_db), actor, school_now().date())
 
 
 def _pupils(actor: OrganisationActor = Depends(require_organisation_actor), services: AppServices = Depends(get_services)) -> Iterator[PupilQueries]:
@@ -152,6 +161,29 @@ def school_results(school_id: UUID, section: str | None = SECTION, column: str |
 @router.get("/schools/{school_id}/results.pdf")
 def school_results_on_paper(school_id: UUID, section: str | None = SECTION, column: str | None = COLUMN, read: ResultQueries = Depends(_results)):
     return _paper(results_pdf(read.school(school_id, section, column)), "Resultats")
+
+
+MONTH = Query(default=None, pattern=r"^20\d\d-(0[1-9]|1[0-2])$")
+
+
+@router.get("/attendance")
+def attendance(month: str | None = MONTH, read: AttendanceFigures = Depends(_attendance)):
+    return read.whole(month)
+
+
+@router.get("/attendance.pdf")
+def attendance_on_paper(month: str | None = MONTH, read: AttendanceFigures = Depends(_attendance)):
+    return _paper(attendance_pdf(read.whole(month)), "Presences")
+
+
+@router.get("/schools/{school_id}/attendance")
+def school_attendance(school_id: UUID, month: str | None = MONTH, read: AttendanceFigures = Depends(_attendance)):
+    return read.school(school_id, month)
+
+
+@router.get("/schools/{school_id}/attendance.pdf")
+def school_attendance_on_paper(school_id: UUID, month: str | None = MONTH, read: AttendanceFigures = Depends(_attendance)):
+    return _paper(attendance_pdf(read.school(school_id, month)), "Presences")
 
 
 @router.get("/schools/{school_id}/classes/{class_id}/pupils")

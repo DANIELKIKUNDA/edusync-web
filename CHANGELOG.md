@@ -16,6 +16,11 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.42.0] — 2026-12-27
+
+- **Organisation › Présences** : les absences, les retards, les absences sans motif et les appels pas faits, mois par mois, par école, par section, par niveau et par classe ; l’école avec le plus d’absences vient en premier. Une feuille à imprimer reprend tout.
+- Seuls les jours de classe et les appels faits sont comptés, comme dans le rapport de l’école. Une école où personne n’a fait l’appel est nommée, jamais comptée comme sans absence. Aucun nom d’élève.
+
 ## [1.41.0] — 2026-12-27
 
 - **Organisation › Résultats** : le taux de réussite de toutes les écoles, une section à la fois, comparées sur la même période ; par école, par niveau et par option, avec le détail de chaque école et de ses classes.

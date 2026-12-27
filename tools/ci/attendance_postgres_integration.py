@@ -220,6 +220,9 @@ def run(A: dict, B: dict) -> None:
     check("le registre du mois s’imprime", pdf.status_code == 200 and pdf.content[:5] == b"%PDF-", pdf.text[:200])
     check("le registre d’une autre classe : introuvable", as_(teacher).get(f"{BASE}/register/{pri}/pdf?month={d1:%Y-%m}").status_code == 404)
 
+    print("\n-- vu par son organisation")
+    organisation(A, B, head, d1)
+
     print("\n-- autre école, base")
     alien = actor_for("DIRECTEUR_ETUDES", B["id"])
     check("une autre école ne voit et ne fait rien ici", as_(alien).get(f"{BASE}/class/{sec}").status_code == 404 and call(alien, sec, d1, P).status_code == 404
@@ -227,6 +230,24 @@ def run(A: dict, B: dict) -> None:
     check("ni élève à suivre, ni contact", as_(alien).get(BASE + "/watch").json()["items"] == [] and tell(alien).status_code == 404)
     rights = {r[0] for r in sql("SELECT privilege_type FROM information_schema.role_table_grants WHERE table_name IN ('attendance_rolls','attendance_corrections','attendance_family_contacts') AND grantee='edusync_tenant'")}
     check("la base interdit d’effacer un appel ou une correction", rights == {"SELECT", "INSERT"}, rights)
+
+
+def organisation(A: dict, B: dict, head, day: date) -> None:
+    """The month seen by the organisation, against the school's own report of the same days, with one and with two calls a day."""
+    from edusync.adapters.organisation_roll_calls_read_model import PostgresSchoolRollCalls
+    from edusync.modules.organisations.domain.attendance import NO_CALL, NO_CLASS, Attendance, Month
+    read = lambda month: PostgresSchoolRollCalls(H.APP.state.services.tenant_db).of([{"id": s["id"], "name": s["tag"] if "tag" in s else "École"} for s in (A, B)], month)      # noqa: E731
+    chosen = as_(head).get(BASE + "/settings").json()
+    for twice in ([], ["PRIMAIRE"]):
+        as_(head).put(BASE + "/settings", json={"saturday": chosen["saturday"], "twice": twice})
+        month = Month.of(f"{day:%Y-%m}", TODAY)
+        own = as_(head).get(f"{BASE}/report?since={month.first}&until={month.last}").json()["summary"]
+        mine, other = read(month)
+        t = Attendance((mine, other)).total
+        check(f"mêmes chiffres que le rapport de l’école ({2 if twice else 1} appel par jour au primaire)", own["absent"] > 0 and (t.tally.rolls, t.tally.called, t.tally.absent, t.tally.late, t.missing, t.unjustified)
+              == tuple(own[k] for k in ("rolls", "called", "absent", "late", "missing_calls", "unjustified")) and t.absence_rate == own["absence_rate"], (t, own))
+        check("l’école sans appel est nommée à part", other.state in (NO_CALL, NO_CLASS), other)
+    as_(head).put(BASE + "/settings", json={"saturday": chosen["saturday"], "twice": chosen["twice"]})
 
 
 def main() -> int:
