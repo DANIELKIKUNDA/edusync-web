@@ -17,7 +17,7 @@ def _rhythm(conn, school_id) -> Rhythm:
     return Rhythm(*row) if row else Rhythm()
 
 
-def _days(conn, school_id) -> SchoolDays | None:
+def school_days(conn, school_id) -> SchoolDays | None:
     year = conn.execute(text("SELECT id,start_date,end_date FROM academic_years WHERE school_id=:s AND status='ACTIVE'"), {"s": str(school_id)}).first()
     if year is None or year[1] is None or year[2] is None:
         return None
@@ -60,7 +60,7 @@ class PostgresReminderWork(PostgresNoticeWork):
         return _rhythm(self.conn, school_id)
 
     def days(self, school_id):
-        return _days(self.conn, school_id)
+        return school_days(self.conn, school_id)
 
     def owing(self, school_id):
         salary = {r[0] for r in self._run("""SELECT l.student_id::text FROM staff_student_links l JOIN staff_student_finance_preferences p ON p.staff_student_link_id=l.id AND p.school_id=l.school_id
@@ -91,7 +91,7 @@ class PostgresReminderChoices:
         return _rhythm(self.conn, self.school_id)
 
     def days(self):
-        return _days(self.conn, self.school_id)
+        return school_days(self.conn, self.school_id)
 
     def save_rhythm(self, r):
         self.conn.execute(text("""INSERT INTO parent_portal_settings(school_id,fee_reminders,reminder_day,stop_day,turns_away,updated_by) VALUES(:s,:o,:r,:d,:t,:u)

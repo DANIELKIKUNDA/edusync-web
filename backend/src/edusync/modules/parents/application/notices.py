@@ -5,10 +5,11 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from edusync.modules.parents.domain import notices as say
-from edusync.modules.parents.domain.delivery import OVERLAP, WAITING, verdict
+from edusync.modules.parents.domain.delivery import OVERLAP, WAITING
 from edusync.modules.parents.domain.notices import Words
 from edusync.modules.parents.ports.notices import Fact, NoticeSource, PushQueue
 from edusync.modules.pedagogy.domain.results import LABELS
+from edusync.shared.application.phones import Call, ring_phones
 
 WORDS: dict[str, Callable[..., Words]] = {say.PAYMENT: say.payment, say.CANCELLED: say.cancelled, say.ABSENCE: say.absence, say.LATE: say.late, say.RESULTS: lambda child, period: say.results(child, LABELS[period])}
 
@@ -35,14 +36,6 @@ def deliver_one(queue: PushQueue, send: Callable[[str, str, str, str], str]) -> 
     push = queue.take()
     if push is None:
         return False
-    outcomes = []
-    for device_id, sealed in push.devices:
-        outcome = send(device_id, sealed, push.notice_id, f"{say.ON_LOCK_SCREEN[push.kind]} — {push.school}")
-        outcomes.append(outcome)
-        if outcome == "SENT":
-            queue.device_used(device_id)
-        elif outcome == "INVALID_TOKEN":
-            queue.forget_device(device_id, outcome)
-    state, retry_in = verdict(outcomes, push.attempts)
-    queue.settle(push.notice_id, state, retry_in=retry_in)
+    title = f"{say.ON_LOCK_SCREEN[push.kind]} — {push.school}"
+    ring_phones(queue, Call(push.notice_id, title, push.attempts, push.devices), send)
     return True

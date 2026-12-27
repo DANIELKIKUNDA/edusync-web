@@ -24,7 +24,6 @@ from edusync.bootstrap.services import AppServices
 from edusync.bootstrap.settings import is_protected_env
 from edusync.modules.iam.api.router import _assert_same_origin
 from edusync.modules.parents.api.session import Parent, ParentSecrets, access_token, client_ip, family_of, require_parent
-from edusync.modules.parents.application.devices import DeviceHandler
 from edusync.modules.parents.application.entry import Activate, EntryHandler, SignIn
 from edusync.modules.parents.application.family import FamilyQueries
 from edusync.modules.parents.domain.access import AccountExists, CodeRefused, phone_of
@@ -32,6 +31,7 @@ from edusync.modules.parents.ports.gate import Account
 from edusync.shared.infrastructure.login_guard import LoginAttemptGuard
 from edusync.shared.infrastructure.school_time import school_now
 from edusync.shared.infrastructure.persistent_sessions import describe_user_agent, hash_token, new_session_token
+from edusync.shared.application.phones import DeviceHandler
 from edusync.shared.messaging.public_config import public_push_config
 from edusync.shared.messaging.sealing import PUSH_TOKEN, cipher, token_hash
 

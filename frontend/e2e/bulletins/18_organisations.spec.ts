@@ -165,6 +165,13 @@ test('promoteur privé — argent, classe, élève', async ({browser}, info) => 
     await expect(boss.getByText(/^Argent — /).first()).toBeVisible({timeout: 30_000}); await boss.waitForTimeout(1500); await shot(boss, '14-argent-imprime');
     await boss.keyboard.press('Escape');
   });
+  await test.step('la cloche ouvre les alertes ; une alerte ouvre son école', async () => {
+    await boss.getByRole('button', {name: /^Alertes/}).first().click();
+    await expect(boss.getByText(/EduSync compare vos écoles chaque matin/)).toBeVisible();
+    await shot(boss, '17-alertes'); await phoneQuality(boss, 'Alertes de l’organisation');
+    const first = boss.locator('.of-watch button').first();
+    if (await first.isVisible().catch(() => false)) { await first.click(); await expect(boss.getByRole('button', {name: 'Effectifs', exact: true})).toBeVisible(); }
+  });
   await test.step('une classe, puis un élève', async () => {
     await boss.reload(); await open(boss, 'Mes écoles');
     await boss.locator('.or-open-row').filter({hasText: PARENTS}).click();

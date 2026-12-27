@@ -186,6 +186,72 @@ def money_and_door(promoter: Browser, inspector: Browser, mine: dict, second: di
                                               for m in ("POST", "PUT", "PATCH", "DELETE") for p in ("/money", "/pupils", f"/pupils/{pupil}")))
 
 
+def alerts(promoter: Browser, inspector: Browser, private: str, coord: str, mine: dict) -> None:
+    """The daily watch, on the real schools; then the worker rings with its own least-privilege connection."""
+    print("\n== Alertes comparatives")
+    from datetime import timedelta
+    from edusync.adapters import organisation_ringer as R
+    from edusync.adapters.postgres_organisation_watch import watch_all
+    from edusync.bootstrap.settings import Settings, worker_url
+    from edusync.shared.infrastructure.school_time import school_now
+    from sqlalchemy import create_engine
+    services = APP.state.services
+    now = school_now().replace(hour=9)
+    now += timedelta(days=1) if now.weekday() == 0 else timedelta(0)                      # not a Monday: no weekly summary here
+    sql("UPDATE finance_cash_sessions SET business_date=CURRENT_DATE-3 WHERE school_id=:s", s=mine["id"])
+    services.settings.push_provider = "fake"
+    check("les notifications du téléphone : acceptées", promoter.http.put("/api/v1/organisation/push", json={"token": "tel-" + "a" * 40}, headers={"Authorization": f"Bearer {promoter.token}"}).status_code == 204
+          and inspector.http.put("/api/v1/organisation/push", json={"token": "dead-" + "b" * 40}, headers={"Authorization": f"Bearer {inspector.token}"}).status_code == 204)
+    check("le jeton du téléphone n'est pas lisible en base", one("SELECT count(*) FROM organisation_devices WHERE token_ciphertext LIKE '%aaaa%' OR token_hash LIKE '%aaaa%'")[0] == 0)
+    check("avant 7 heures : rien", watch_all(services, now.replace(hour=5)) == {})
+    first = watch_all(services, now)
+    check("le tour du jour est fait pour chaque organisation, une seule fois", {private, coord} <= set(first) and watch_all(services, now) == {}, first)
+    d = promoter.get("/organisation/alerts").json()
+    kinds = {x["title"] for x in d["open"]}
+    check("le promoteur : paiements trop bas et caisse restée ouverte, dans la bonne école", {"Paiements trop bas", "Caisse restée ouverte"} <= kinds and {x["school"]["id"] for x in d["open"]} == {str(mine["id"])}
+          and d["unseen"] == len(d["open"]) and d["open"][0]["urgent"] is True and d["checked_at"], d)
+    coordination = inspector.get("/organisation/alerts")
+    check("la coordination : jamais un mot sur l'argent", coordination.status_code == 200 and "Paiement" not in coordination.text and "aisse" not in coordination.text and str(mine["id"]) not in coordination.text, coordination.text)
+    check("rien sur l'argent n'est même écrit pour elle", one("SELECT count(*) FROM organisation_signals WHERE organisation_id=:o AND kind IN ('PAYMENTS','SLOWING','CANCELLED','DESK_OPEN')", o=coord)[0] == 0)
+    promoter.http.post("/api/v1/organisation/alerts/seen", headers={"Authorization": f"Bearer {promoter.token}"})
+    check("lu : plus rien de nouveau", promoter.get("/organisation/alerts").json()["unseen"] == 0 or now > school_now())
+    rung = []
+
+    class Phones:
+        async def send_push(self, *, token, title, body, link, data):
+            from edusync.shared.messaging.ports import INVALID_TOKEN, SENT, SendResult
+            rung.append((token[:4], title, body, link))
+            return SendResult(INVALID_TOKEN if token.startswith("dead-") else SENT, provider_message_id="x")
+    R.build_push_provider = lambda _: Phones()
+    cfg = services.settings
+    engine = create_engine(worker_url(Settings()))
+    sql("INSERT INTO organisation_rings(organisation_id,user_id,words) SELECT organisation_id,user_id,'Essai' FROM organisation_members WHERE organisation_id=:o", o=coord)
+    R.ring_organisations(cfg, engine)
+    mine_rung = [r for r in rung if r[0] == "tel-"]
+    check("le téléphone du promoteur sonne une fois, sans nom d'école ni montant", len(mine_rung) == 1 and mine_rung[0][1].endswith("urgentes dans vos écoles — Groupe Espoir") and mine_rung[0][3] == "/?page=alertes", rung)
+    check("un téléphone mort est oublié", [r[0] for r in sql("SELECT d.revoked_reason FROM organisation_devices d JOIN user_device_sessions s ON s.id=d.session_id WHERE d.revoked_at IS NOT NULL AND s.organisation_id=:o", o=coord)] == ["INVALID_TOKEN"], rung)
+    check("rien ne sonne deux fois", R.ring_organisations(cfg, engine) == 0)
+    def refused(query: str) -> bool:
+        try:
+            with engine.begin() as c:
+                c.execute(text(query))
+        except Exception:  # noqa: BLE001
+            return True
+        return False
+    check("le facteur ne lit ni les alertes, ni les adresses, ni les contacts", all(refused(q) for q in ("SELECT * FROM organisation_signals", "SELECT email FROM users", "SELECT password_hash FROM users",
+          "SELECT contact_phone FROM organisations", "SELECT token_hash FROM user_device_sessions")))
+    check("une école ne lit rien des alertes", all(refused_in_sql(mine["id"], f"SELECT * FROM {t}") for t in ("organisation_signals", "organisation_measures", "organisation_rings", "organisation_devices", "organisation_signal_reads")))
+    sql("UPDATE finance_cash_sessions SET status='CLOSED',closed_at=now() WHERE school_id=:s", s=mine["id"])
+    for days in (1, 2, 3):
+        watch_all(services, now + timedelta(days=days))
+    d = promoter.get("/organisation/alerts").json()
+    check("caisse fermée : l'alerte passe dans « réglé » après deux jours calmes", "Caisse restée ouverte" in {x["title"] for x in d["settled"]} and "Caisse restée ouverte" not in {x["title"] for x in d["open"]}, d)
+    check("le reste n'est pas répété", one("SELECT count(*) FROM organisation_signals WHERE organisation_id=:o AND kind='PAYMENTS'", o=private)[0] == 1)
+    check("ne plus m'avertir ici", promoter.http.delete("/api/v1/organisation/push", headers={"Authorization": f"Bearer {promoter.token}"}).status_code == 204
+          and one("SELECT count(*) FROM organisation_devices d JOIN user_device_sessions s ON s.id=d.session_id WHERE d.revoked_at IS NULL AND s.organisation_id=:o", o=private)[0] == 0)
+    check("sans connexion : refusé", CLIENT.get("/api/v1/organisation/alerts").status_code in (401, 403))
+
+
 def main() -> None:
     a, b, c, alone = school("OA"), school("OB"), school("OC"), school("OD")
     prefet, _ = account("prefet"); join(prefet, a["id"], "PREFET_ETUDES")
@@ -261,6 +327,7 @@ def main() -> None:
     r = promoter.sign_in(scope="ORGANISATION", organisation_code=code)
     check("espace de l'organisation ouvert", r.status_code == 200 and "MONEY" in promoter.get("/organisation/me").json()["sees"], r.text)
     money_and_door(promoter, inspector, a, b, c, boss)
+    alerts(promoter, inspector, private, coord, a)
     other = one("SELECT code FROM organisations WHERE id=:i", i=coord)[0]
     check("le code d'une autre organisation ne s'ouvre pas", Browser(boss_mail).sign_in(scope="ORGANISATION", organisation_code=other).status_code == 403
           and promoter.post("/switch", {"scope": "ORGANISATION", "organisation_code": other}).status_code == 403)

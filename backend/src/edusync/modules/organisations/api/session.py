@@ -16,6 +16,11 @@ from edusync.modules.organisations.domain.members import OrganisationActor
 _bearer = HTTPBearer(auto_error=False)
 
 
+def current_session(credentials: HTTPAuthorizationCredentials | None = Depends(_bearer), services: AppServices = Depends(get_services)) -> str:
+    """The session of this phone. Only after `require_organisation_actor`, which checks that it is alive."""
+    return str(_claims(credentials, services)["sid"])
+
+
 def require_organisation_actor(credentials: HTTPAuthorizationCredentials | None = Depends(_bearer), services: AppServices = Depends(get_services)) -> OrganisationActor:
     claims = _claims(credentials, services)
     if claims.get("scope") != "organisation":

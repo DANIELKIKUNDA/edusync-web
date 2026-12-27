@@ -24,6 +24,7 @@ from uuid import uuid4
 import redis
 from sqlalchemy import create_engine
 
+from edusync.adapters.organisation_ringer import ring_organisations
 from edusync.adapters.postgres_delivery_queue import PostgresDeliveryQueue
 from edusync.adapters.postgres_messaging import PostgresSmsWallet
 from edusync.bootstrap.settings import Settings, worker_url
@@ -337,6 +338,10 @@ def run():
                     tell_parents(cfg, engine)
                 except Exception:  # noqa: BLE001 — the other messages leave whatever happens here
                     log.exception('parents notices failed')
+                try:
+                    ring_organisations(cfg, engine)
+                except Exception:  # noqa: BLE001
+                    log.exception('organisation rings failed')
             dispatched = dispatch_pending(cfg, engine)
             if not run_once(cfg, r, engine, throttle) and not dispatched:
                 time.sleep(.5)
