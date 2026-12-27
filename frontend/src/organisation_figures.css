@@ -54,3 +54,24 @@ button.of-tile,.of-line>button,.of-rank button,.of-watch button{cursor:pointer}
   .of-tiles{grid-template-columns:repeat(4,minmax(0,1fr))}
   .of-wide{width:auto;justify-self:start}
 }
+/* the money and the pupils */
+.of-cur{margin:6px 0 -4px;color:var(--es-ink);font-size:16px}
+.of-tile strong.of-long{font-size:clamp(15px,4.6vw,20px);line-height:1.5;overflow-wrap:anywhere}
+.of-sums{display:grid;gap:8px;margin:0;color:var(--es-ink);font-size:14px}
+.of-sums>div{display:flex;flex-wrap:wrap;gap:2px 12px;justify-content:space-between}
+.of-sums dt{color:var(--es-ink-2)}
+.of-sums dd{margin:0;font-weight:700;font-variant-numeric:tabular-nums}
+.of-sums .of-late dd{color:var(--es-bad)}
+.of-rate{display:grid;gap:5px;margin-top:10px;color:var(--es-ink-2);font-size:13px}
+.of-glance{display:flex;gap:12px;align-items:center;width:100%;min-height:56px;margin-bottom:10px;padding:12px;border:1px solid var(--es-line);border-radius:12px;background:none;color:var(--es-ink);font:inherit;text-align:left;cursor:pointer}
+.of-glance svg{flex:none;color:var(--es-brand)}
+.of-glance span{flex:1;display:grid;min-width:0}
+.of-glance b{font-size:20px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.of-glance small{color:var(--es-muted);font-size:12.5px}
+.of-pick{display:grid;gap:6px;color:var(--es-ink-2);font-size:14px}
+.of-pick select{min-height:48px;width:100%;padding:0 12px;border:1px solid var(--es-line);border-radius:12px;background:var(--es-surface);color:var(--es-ink);font:inherit;font-size:16px}
+.of-calm.is-bad{background:var(--es-bad-soft)}
+.of-calm.is-bad svg{color:var(--es-bad)}
+.of-calm+.of-sums{margin-top:12px}
+.of-more{margin-top:12px}
+.of-more summary{display:flex;align-items:center;min-height:44px;color:var(--es-brand-strong);font-weight:700;cursor:pointer}

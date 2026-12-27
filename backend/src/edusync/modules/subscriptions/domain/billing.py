@@ -7,6 +7,7 @@ from decimal import Decimal
 from typing import Any, Mapping
 
 from edusync.modules.subscriptions.domain.subscription import SubscriptionStatus
+from edusync.shared.domain.errors import RuleViolation
 
 AUTOMATIC_REASON = "Politique automatique d’échéance"
 _LEFT_ALONE = frozenset({SubscriptionStatus.CANCELLED, SubscriptionStatus.EXPIRED, SubscriptionStatus.SUSPENDED})
@@ -54,6 +55,25 @@ def settle(payment: Mapping[str, Any], invoice: Mapping[str, Any]) -> Settlement
         raise ValueError("Montant ou devise incompatible avec la facture")
     paid = already + amount
     return Settlement(paid, "PAID" if paid == total else "PARTIALLY_PAID")
+
+
+def invoice_total(subtotal: Decimal, *, discount: Decimal, fees: Decimal) -> Decimal:
+    total = subtotal - discount + fees
+    if total < 0:
+        raise RuleViolation("La remise ne peut pas dépasser le montant facturé augmenté des frais")
+    return total
+
+
+def settle_by_hand(amount: Decimal, currency: str, invoice: Mapping[str, Any]) -> Settlement:
+    """A payment typed by a person: same rule as `settle`, said so that the person can correct it."""
+    left = Decimal(invoice["total"]) - Decimal(invoice["paid_total"])
+    if currency != invoice["currency"]:
+        raise RuleViolation("La devise du paiement doit être celle de la facture")
+    if left <= 0:
+        raise RuleViolation("Cette facture est déjà entièrement payée")
+    if amount > left:
+        raise RuleViolation(f"Le paiement dépasse le solde restant de {left} {invoice['currency']}")
+    return settle({"amount": amount, "currency": currency}, invoice)
 
 
 @dataclass(frozen=True, slots=True)

@@ -4,7 +4,10 @@ import {NavGlyph} from './platform/nav_icons';
 import {AppShell, StatusChip, type ShellAccount, type ShellNavItem} from './platform/shell';
 import {PreferencesDialog, ProfileDialog, SecurityDialog} from './platform/account';
 import {spaceMe, spaceSchools, type OrganisationSchool, type SpaceMe} from './platform/organisations_api';
-import {OrganisationHome, OrganisationSchoolPage, OrganisationSyntheses, type View} from './organisation_figures';
+import {OrganisationHome, OrganisationSyntheses, type View} from './organisation_figures';
+import {MoneyGlance, OrganisationMoneyPage} from './organisation_money';
+import {PupilPage} from './organisation_pupils';
+import {OrganisationSchoolPage, type Part} from './organisation_school';
 import {OfflineAdminBanner} from './platform/spaces';
 import {SubjectList} from './platform/subject_list';
 import {useReducedMotion} from './platform/personal_preferences';
@@ -16,25 +19,32 @@ export type OrganisationSession = {token: string; organisation: {id: string; cod
 
 export default function OrganisationApp({session, onLogout, onSwitchSpace}: {session: OrganisationSession; onLogout: () => void; onSwitchSpace?: () => void}) {
   const {token, organisation, user} = session;
-  const [page, setPage] = useState<'home' | 'figures' | 'schools' | 'policy'>('home'); const [school, setSchool] = useState(''); const [view, setView] = useState<View>('section');
+  const [page, setPage] = useState<'home' | 'money' | 'figures' | 'schools' | 'policy'>('home'); const [school, setSchool] = useState(''); const [view, setView] = useState<View>('section');
+  const [part, setPart] = useState<Part>('counts'); const [room, setRoom] = useState(''); const [pupil, setPupil] = useState('');
   const [dialog, setDialog] = useState<'' | 'profile' | 'security' | 'preferences'>('');
   const [reducedMotion, setReducedMotion] = useReducedMotion(user.email, `organisation:${organisation.id}`);
   const [me, setMe] = useState<SpaceMe | null>(null); const [error, setError] = useState('');
   useEffect(() => { const ctl = new AbortController(); spaceMe(token, ctl.signal).then(m => { setMe(m); setError(''); }).catch(e => { if (!ctl.signal.aborted) setError(friendlyError(e)); }); return () => ctl.abort(); }, [token]);
-  const go = (to: typeof page) => { setPage(to); setSchool(''); window.scrollTo(0, 0); };
-  const openSchool = (id: string) => { setSchool(id); window.scrollTo(0, 0); };
+  const top = () => window.scrollTo(0, 0);
+  const go = (to: typeof page) => { setPage(to); setSchool(''); setPupil(''); top(); };
+  const openSchool = (id: string, first: Part = 'counts') => { setSchool(id); setPart(first); setRoom(''); setPupil(''); top(); };
+  const openMoney = (id: string) => openSchool(id, 'money');
+  const back = pupil ? () => { setPupil(''); top(); } : school ? () => { setSchool(''); top(); } : page !== 'home' ? () => go('home') : undefined;
+  const money = !!me?.sees.includes('MONEY');
   const openView = (v: View) => { setView(v); go('figures'); };
   const entry = (key: typeof page, label: string, icon: string, shortLabel = label): ShellNavItem => ({key, label, icon, active: page === key, onSelect: () => go(key), primary: true, shortLabel});
-  const nav = [entry('home', 'Accueil', 'home'), entry('figures', 'Synthèses', 'chart'), entry('schools', 'Mes écoles', 'school'), entry('policy', 'Ce que je vois', 'eye', 'Mon accès')];
+  const nav = [entry('home', 'Accueil', 'home'), ...(money ? [entry('money', 'Argent', 'finance')] : []), entry('figures', 'Synthèses', 'chart'), entry('schools', 'Mes écoles', 'school'), entry('policy', 'Ce que je vois', 'eye', 'Mon accès')];
   const account: ShellAccount = {name: user.full_name, email: user.email, context: organisation.name, role: organisation.role_label, items: [
     ...(onSwitchSpace ? [{key: 'space', label: 'Changer d’espace', icon: 'layers', onSelect: onSwitchSpace}] : []),
     {key: 'profile', label: 'Mon profil', icon: 'user', onSelect: () => setDialog('profile')}, {key: 'security', label: 'Sécurité et appareils', icon: 'shield', onSelect: () => setDialog('security')},
     {key: 'preferences', label: 'Préférences', icon: 'sliders', onSelect: () => setDialog('preferences')}, {key: 'logout', label: 'Se déconnecter', icon: 'logout', onSelect: onLogout, danger: true}]};
-  return <AppShell accountDock orgLabel={organisation.name} orgCode={me?.organisation.kind_label ?? organisation.code} nav={nav} title={school ? 'École' : nav.find(x => x.active)!.label} context={organisation.name}
-    onBack={school ? () => { setSchool(''); window.scrollTo(0, 0); } : page !== 'home' ? () => go('home') : undefined} tools={<StatusChip compact={false}/>} account={account}>
+  return <AppShell accountDock orgLabel={organisation.name} orgCode={me?.organisation.kind_label ?? organisation.code} nav={nav} title={pupil ? 'Élève' : school ? 'École' : nav.find(x => x.active)!.label} context={organisation.name}
+    onBack={back} tools={<StatusChip compact={false}/>} account={account}>
     <OfflineAdminBanner/>
     {error && <div className="es-alert es-alert-bad" role="alert"><NavGlyph g="alert" size={16}/><span>{error}</span></div>}
-    {school ? <OrganisationSchoolPage token={token} id={school}/> : page === 'home' ? <OrganisationHome token={token} onSchool={openSchool} onView={openView} onSchools={() => go('schools')}/>
+    {pupil ? <PupilPage token={token} school={school} id={pupil}/> : school ? <OrganisationSchoolPage token={token} id={school} part={part} onPart={setPart} room={room} onRoom={setRoom} onPupil={id => { setPupil(id); top(); }}/>
+      : page === 'home' ? <OrganisationHome token={token} onSchool={openSchool} onView={openView} onSchools={() => go('schools')} money={money && <MoneyGlance token={token} onMoney={() => go('money')} onSchool={openMoney}/>}/>
+      : page === 'money' ? <OrganisationMoneyPage token={token} onSchool={openMoney}/>
       : page === 'figures' ? <OrganisationSyntheses token={token} view={view} onView={setView} onSchool={openSchool}/> : page === 'schools' ? <Schools token={token} onOpen={openSchool}/> : <section className="sc-card"><div className="sc-card-head"><h3>Ce que votre organisation voit</h3></div>
       {me && <SubjectList subjects={me.policy.subjects.map(s => s.state === 'OPEN' && !me.sees.includes(s.code) ? {...s, state: 'CLOSED' as const} : s)}/>}
       <p className="sc-hint">Vous regardez, vous ne modifiez rien dans les écoles. Pour changer ces réglages, écrivez à l’équipe EduSync.</p></section>}

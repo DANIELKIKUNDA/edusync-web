@@ -1,4 +1,5 @@
 /* Organisations (2026-12-26): the platform's register, the space of an organisation, and what a school reads about its own. */
+import type {Payments, Presence, Results} from '../parents/api';
 import {UserFacingError, friendlyHttpMessage} from './errors';
 
 const API = import.meta.env.VITE_API_BASE_URL ?? '/api/v1';
@@ -65,11 +66,29 @@ export type FigureLine = {code: string; label: string; schools: number; classes:
 type Synthesis = {organisation: string; movements: boolean; dropout_alert: number; years: string[]; total: FigureLine; by_section: FigureLine[]; by_level: FigureLine[]; by_option: FigureLine[]};
 export type OrganisationFigures = Synthesis & {schools: number; by_school: FigureLine[]; most_dropouts: FigureLine[]; missing: {id: string; name: string; why: string}[]};
 export type ClassLine = {id: string; label: string; section: string; level: string; pupils: People; dropouts?: People; transfers?: People};
-export type SchoolFigures = Synthesis & {school: {id: string; name: string; place: string; code: string}; missing: string | null; classes: ClassLine[]};
+export type SchoolFigures = Synthesis & {school: {id: string; name: string; place: string; code: string; sees: string[]}; missing: string | null; classes: ClassLine[]};
 const figuresPath = (school?: string) => school ? `/organisation/schools/${school}/figures` : '/organisation/figures';
 export const organisationFigures = (token: string, signal?: AbortSignal) => read<OrganisationFigures>(token, figuresPath(), signal);
 export const schoolFigures = (token: string, school: string, signal?: AbortSignal) => read<SchoolFigures>(token, figuresPath(school), signal);
-export async function figuresPaper(token: string, school?: string): Promise<Blob> {
-  const r = await fetch(`${API}${figuresPath(school)}.pdf`, {headers: auth(token)});
-  return r.ok ? r.blob() : answer<Blob>(r);
-}
+const paper = async (token: string, path: string): Promise<Blob> => { const r = await fetch(`${API}${path}.pdf`, {headers: auth(token)}); return r.ok ? r.blob() : answer<Blob>(r); };
+export const figuresPaper = (token: string, school?: string) => paper(token, figuresPath(school));
+
+// the money, only for a private promoter; amounts stay strings, francs and dollars are never added
+export type Fees = {currency: string; expected: string; settled: string; left: string; due: string; due_settled: string; late: string; rate: number | null};
+export type Received = {currency: string; today: string; week: string; month: string; year: string};
+export type MoneyLine = {code: string; label: string; fees: Fees[]; received: Received[]; alarming: boolean};
+type MoneySynthesis = {organisation: string; payment_alert: number; years: string[]; total: MoneyLine; by_section: MoneyLine[]};
+export type OrganisationMoney = MoneySynthesis & {schools: number; by_school: MoneyLine[]; missing: {id: string; name: string; why: string}[]};
+export type SchoolMoney = MoneySynthesis & {school: {id: string; name: string}; missing: string | null; classes: MoneyLine[]};
+const moneyPath = (school?: string) => school ? `/organisation/schools/${school}/money` : '/organisation/money';
+export const organisationMoney = (token: string, signal?: AbortSignal) => read<OrganisationMoney>(token, moneyPath(), signal);
+export const schoolMoney = (token: string, school: string, signal?: AbortSignal) => read<SchoolMoney>(token, moneyPath(school), signal);
+export const moneyPaper = (token: string, school?: string) => paper(token, moneyPath(school));
+
+// inside a school, by name, when the policy opens it
+export type PupilRow = {id: string; name: string; matricule: string | null; gender: string | null; class_id: string; class_label: string; state?: 'PRESENT' | 'LEFT' | 'MOVED'; state_label?: string};
+export type PupilList = {items: PupilRow[]; movements: boolean; limit: number};
+export type PupilFile = {pupil: PupilRow; validated: boolean; guardians?: {name: string; role: string; phone: string | null; main: boolean}[]; money?: Payments; results?: Results; presence?: Presence};
+export const classPupils = (token: string, school: string, cls: string, signal?: AbortSignal) => read<PupilList>(token, `/organisation/schools/${school}/classes/${cls}/pupils`, signal);
+export const findPupils = (token: string, school: string, q: string, signal?: AbortSignal) => read<PupilList>(token, `/organisation/schools/${school}/pupils${search(q)}`, signal);
+export const pupilFile = (token: string, school: string, id: string, signal?: AbortSignal) => read<PupilFile>(token, `/organisation/schools/${school}/pupils/${id}`, signal);

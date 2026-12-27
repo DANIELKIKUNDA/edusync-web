@@ -97,7 +97,7 @@ def test_nothing_at_all_does_not_break():
 class Schools:
     """The portfolio and the counts of the schools, in memory."""
     def __init__(self, *schools): self.held = {s.id: s for s in schools}; self.asked = []
-    def _row(self, s): return {"id": s.id, "code": "ECO", "name": s.name, "city": "Goma", "province": None}
+    def _row(self, s): return {"id": s.id, "code": "ECO", "name": s.name, "city": "Goma", "province": None, "modules": ("FINANCE", "PEDAGOGY")}
     def schools(self, organisation_id, q=None): return [self._row(s) for s in self.held.values()]
     def school(self, organisation_id, school_id): return self._row(self.held[school_id]) if school_id in self.held else None
     def of(self, schools): self.asked += [s["id"] for s in schools]; return [self.held[s["id"]] for s in schools]

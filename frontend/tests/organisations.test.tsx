@@ -130,7 +130,7 @@ test('the home speaks at once: totals, what to look at, sections that open to th
 });
 
 test('a school opens to its classes, and back returns', async () => {
-  answers = {'GET /api/v1/organisation/figures': FIGURES, 'GET /api/v1/organisation/schools/s1/figures': {...FIGURES, missing: null, school: {id: 's1', name: 'École Une', place: 'Goma', code: 'ECO-1'},
+  answers = {'GET /api/v1/organisation/figures': FIGURES, 'GET /api/v1/organisation/schools/s1/figures': {...FIGURES, missing: null, school: {id: 's1', name: 'École Une', place: 'Goma', code: 'ECO-1', sees: ['HEADCOUNTS', 'MOVEMENTS']},
     classes: [{id: 'c1', label: '1re A', section: 'Primaire', level: '1re primaire', pupils: people(11, 12), dropouts: people(1, 0), transfers: people(0, 0)}]}}; space();
   fireEvent.click(within((await screen.findByText('À regarder')).closest('section')!).getByRole('button', {name: /École Une/}));
   expect((await screen.findByText('1re A')).closest('li')!.textContent).toContain('11 filles · 12 garçons');
@@ -143,4 +143,47 @@ test('when the organisation does not see the movements, the word does not appear
   answers = {'GET /api/v1/organisation/figures': {...FIGURES, movements: false, total: bare, by_section: [bare], by_level: [bare], by_school: [bare], most_dropouts: [], missing: []}};
   const {container} = space(); await screen.findByText('Filles et garçons');
   expect(container.textContent).not.toMatch(/abandon/i);
+});
+
+/* part 3: the money and the entry in a school */
+const fee = (due: string, paid: string, late: string, rate: number | null, currency = 'CDF') => ({currency, expected: '900000', settled: paid, left: '500000', due, due_settled: paid, late, rate});
+const PAID = {code: 's1', label: 'École Une', fees: [fee('100000', '40000', '60000', 40)], received: [{currency: 'CDF', today: '12500', week: '12500', month: '40000', year: '40000'}], alarming: true};
+const MONEY = {organisation: 'Groupe', payment_alert: 60, years: ['2026-2027'], total: {...PAID, code: '', label: 'Total'}, by_section: [], schools: 1, by_school: [PAID], missing: []};
+const see = (...sees: string[]) => ({organisation: {id: 'o1', name: 'Groupe', kind_label: 'Promoteur privé'}, role: 'RESPONSIBLE', role_label: 'Responsable', sees, policy: POLICY});
+const inSchool = (...sees: string[]) => ({...FIGURES, school: {id: 's1', name: 'École Une', place: 'Goma', code: 'ECO-1', sees}, missing: null,
+  classes: [{id: 'c1', label: '1re A', section: 'Primaire', level: '1re', pupils: {girls: 1, boys: 1, total: 2}}]});
+const plain = (e: Element) => (e.textContent ?? '').replace(/\s/g, ' ');
+
+test('a promoter reads the money of the day and is told which school collects too little', async () => {
+  answers = {'GET /api/v1/organisation/me': see('HEADCOUNTS', 'MONEY'), 'GET /api/v1/organisation/figures': {...FIGURES, missing: []}, 'GET /api/v1/organisation/money': MONEY};
+  const {container} = space();
+  const glance = (await screen.findByText('Reçu aujourd’hui')).closest('button')!;
+  expect(plain(glance)).toContain('12 500 FC'); expect(plain(container)).toContain('40 % payé : votre alerte est à 60 %');
+  fireEvent.click(glance);
+  expect(await screen.findByText('À payer jusqu’à aujourd’hui')).toBeTruthy(); expect(plain(container)).toContain('En retard60 000 FC');
+});
+
+test('without the money, nothing is asked and the word does not appear', async () => {
+  answers = {'GET /api/v1/organisation/me': see('HEADCOUNTS'), 'GET /api/v1/organisation/figures': {...FIGURES, missing: []}, 'GET /api/v1/organisation/schools/s1/figures': inSchool('HEADCOUNTS')};
+  const {container} = space(); await screen.findByText('Filles et garçons');
+  expect(container.textContent).not.toMatch(/argent|reçu/i); expect(calls.some(c => c.url.includes('/money'))).toBe(false);
+});
+
+test('a class opens to its pupils, and a pupil to the parts that were sent, nothing else', async () => {
+  answers = {'GET /api/v1/organisation/me': see('HEADCOUNTS', 'PUPIL_NAMES', 'ENTER_SCHOOL'), 'GET /api/v1/organisation/figures': {...FIGURES, missing: []},
+    'GET /api/v1/organisation/schools': {items: [SCHOOL]}, 'GET /api/v1/organisation/schools/s1/figures': inSchool('HEADCOUNTS', 'PUPIL_NAMES', 'ENTER_SCHOOL'),
+    'GET /api/v1/organisation/schools/s1/classes/c1/pupils': {items: [{id: 'p1', name: 'Amani Un', matricule: 'A1', gender: 'F', class_id: 'c1', class_label: '1re A', state: 'LEFT', state_label: 'Abandon'}], movements: true, limit: 40},
+    'GET /api/v1/organisation/schools/s1/pupils/p1': {pupil: {id: 'p1', name: 'Amani Un', matricule: 'A1', gender: 'F', class_id: 'c1', class_label: '1re A'}, validated: true,
+      guardians: [{name: 'Maman Un', role: 'Mère', phone: '0990000001', main: true}]}};
+  const {container} = space();
+  fireEvent.click((await screen.findAllByRole('button', {name: /Mes écoles/}))[0]);
+  fireEvent.click(await screen.findByRole('button', {name: /École Une/}));
+  fireEvent.click(await screen.findByRole('button', {name: /1re A/}));
+  const one = await screen.findByRole('button', {name: /Amani Un/}); expect(one.textContent).toContain('Abandon');
+  fireEvent.click(one);
+  expect((await screen.findByRole('link', {name: /0990000001/})).getAttribute('href')).toBe('tel:0990000001');
+  expect(container.textContent).not.toMatch(/Paiements|Résultats|Présences/);
+  fireEvent.click(screen.getAllByRole('button', {name: 'Retour'})[0]);
+  expect(await screen.findByRole('button', {name: /Amani Un/})).toBeTruthy();
+  expect(write()).toHaveLength(0);
 });

@@ -49,7 +49,7 @@ class FigureQueries:
             raise NotFound("École introuvable dans votre organisation")
         figures = Synthesis(tuple(self.counts.of([found])))
         one = figures.schools[0]
-        return {**self._synthesis(figures, sight), "school": {"id": str(one.id), "name": one.name, "place": one.place, "code": found["code"]},
+        return {**self._synthesis(figures, sight), "school": {"id": str(one.id), "name": one.name, "place": one.place, "code": found["code"], "sees": sorted(self.actor.sees_at(found["modules"]))},
                 "missing": WHY_MISSING.get(one.state), "classes": [_class(c, sight) for c in one.classes]}
 
     def _synthesis(self, figures: Synthesis, sight: Sight) -> dict[str, Any]:

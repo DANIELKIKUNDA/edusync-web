@@ -2,11 +2,15 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from contextlib import AbstractContextManager
 from typing import Any, Protocol
 from uuid import UUID
 
 from edusync.modules.organisations.domain.figures import SchoolFigures
+from edusync.modules.organisations.domain.money import SchoolMoney
 from edusync.modules.organisations.domain.policy import Policy
+from edusync.modules.organisations.domain.pupils import Guardian, Pupil
+from edusync.modules.parents.ports.child_file import ChildFile
 
 Row = Mapping[str, Any]
 
@@ -47,3 +51,23 @@ class SchoolCounts(Protocol):
     """The pupils of several schools, class by class, each in its own active year."""
     def of(self, schools: list[Row]) -> list[SchoolFigures]:
         """One answer per school, in the same order. A school that cannot be read is said so: it never stops the others."""
+
+
+class SchoolAccounts(Protocol):
+    """The money of several schools, each in its own active year."""
+    def of(self, schools: list[Row]) -> list[SchoolMoney]:
+        """One answer per school, in the same order; one that cannot be read never stops the others."""
+
+
+class SchoolPupils(Protocol):
+    """The pupils of ONE school in its active year. Read only: nothing here can write."""
+    def of_class(self, class_id: UUID) -> list[Pupil]: ...
+    def named(self, words: str, limit: int) -> list[Pupil]: ...
+    def one(self, student_id: UUID) -> Pupil | None: ...
+    def guardians(self, student_id: UUID) -> list[Guardian]: ...
+    def file(self, pupil: Pupil) -> ChildFile: ...
+
+
+class SchoolDoors(Protocol):
+    def enter(self, school_id: UUID) -> AbstractContextManager[SchoolPupils]:
+        """On the school's own connection, under its own row-level rules."""
