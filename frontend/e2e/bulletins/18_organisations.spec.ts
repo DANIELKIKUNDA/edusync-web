@@ -6,7 +6,7 @@ import {PlatformPage} from './pages/platform';
 import {mkdirSync} from 'node:fs';
 
 const NAME = 'Coordination Robot'; const FAMILIES = 'ÉCOLE ROBOT DES FAMILLES'; const PARENTS = 'ÉCOLE ROBOT DES PARENTS'; const GROUP = 'ÉCOLE ROBOT DU GROUPE';
-const GROUPE = 'Groupe Privé Robot';
+const GROUPE = 'Groupe Privé Robot'; const PALMARES = 'ÉCOLE ROBOT DU PALMARÈS';
 test.describe.configure({mode: 'serial'});
 const OUT = `${process.env.ROBOT_OUT || 'robot-bulletins'}/organisations`; mkdirSync(OUT, {recursive: true});
 const shot = (p: Page, name: string) => p.screenshot({path: `${OUT}/${name}.png`, fullPage: true});
@@ -134,10 +134,12 @@ test('organisations — création, écoles, personnes, espace, école prévenue,
     const box = console_.getByRole('dialog', {name: 'Nouvelle organisation'});
     await box.getByLabel('Nom *').fill(GROUPE); await box.getByRole('radio', {name: /Promoteur privé/}).check();
     await platform.confirmed(() => box.getByRole('button', {name: 'Créer l’organisation'}).click(), console_.getByRole('heading', {name: GROUPE}));
-    await console_.getByRole('button', {name: 'Rattacher une école'}).click();
-    await console_.getByRole('searchbox', {name: 'Chercher une école'}).fill(PARENTS);
-    await console_.getByRole('dialog').getByRole('button', {name: new RegExp(PARENTS)}).click();
-    await platform.confirmed(() => console_.getByRole('dialog').getByRole('button', {name: 'Rattacher', exact: true}).click(), console_.locator('.or-item').filter({hasText: PARENTS}));
+    for (const name of [PARENTS, PALMARES]) {
+      await console_.getByRole('button', {name: 'Rattacher une école'}).click();
+      await console_.getByRole('searchbox', {name: 'Chercher une école'}).fill(name);
+      await console_.getByRole('dialog').getByRole('button', {name: new RegExp(name)}).click();
+      await platform.confirmed(() => console_.getByRole('dialog').getByRole('button', {name: 'Rattacher', exact: true}).click(), console_.locator('.or-item').filter({hasText: name}));
+    }
     await console_.getByRole('button', {name: 'Ajouter une personne'}).click();
     const add = console_.getByRole('dialog', {name: 'Ajouter une personne'});
     await add.getByLabel('Nom complet *').fill('Robot Promoteur'); await add.getByLabel('Adresse e-mail *').fill(school.accounts.ag_promoteur.email);
@@ -164,6 +166,22 @@ test('promoteur privé — argent, classe, élève', async ({browser}, info) => 
     await boss.getByRole('button', {name: 'Imprimer'}).click();
     await expect(boss.getByText(/^Argent — /).first()).toBeVisible({timeout: 30_000}); await boss.waitForTimeout(1500); await shot(boss, '14-argent-imprime');
     await boss.keyboard.press('Escape');
+  });
+  await test.step('les résultats, une section à la fois, puis une école', async () => {
+    await open(boss, 'Résultats');
+    await expect(boss.getByRole('heading', {name: 'Les meilleurs élèves'})).toBeVisible();
+    await boss.getByRole('button', {name: 'Secondaire', exact: true}).click();
+    await expect(boss.getByRole('button', {name: 'Secondaire', exact: true})).toHaveAttribute('aria-pressed', 'true');
+    await boss.getByLabel(/Résultats de/).selectOption('TG');
+    await expect(boss.locator('.of-best').first()).toContainText('88,0 %');
+    await shot(boss, '18-resultats'); await phoneQuality(boss, 'Résultats de l’organisation');
+    await boss.getByRole('button', {name: 'Imprimer'}).click();
+    await expect(boss.getByText(/^Résultats des écoles/).first()).toBeVisible({timeout: 30_000}); await boss.waitForTimeout(1500); await shot(boss, '19-resultats-imprimes');
+    await boss.keyboard.press('Escape');
+    await boss.locator('.of-line button').filter({hasText: PALMARES}).first().click();
+    await expect(boss.getByRole('button', {name: 'Résultats', exact: true}).locator('visible=true').first()).toHaveAttribute('aria-pressed', 'true');
+    await expect(boss.getByRole('heading', {name: 'Par classe'})).toBeVisible();
+    await shot(boss, '20-resultats-ecole'); await phoneQuality(boss, 'Résultats d’une école');
   });
   await test.step('la cloche ouvre les alertes ; une alerte ouvre son école', async () => {
     await boss.getByRole('button', {name: /^Alertes/}).first().click();

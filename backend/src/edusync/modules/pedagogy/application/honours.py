@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from typing import Any
 from uuid import UUID
@@ -41,7 +41,7 @@ class HonoursQueries:
             return hn.Section(code, found["label"], column, structure, tuple(hn.unmarked_class(str(c["id"]), c["label"], titulars.get(c["id"], ""), rolls.get(c["id"], []), hn.year_ends(self.year["end_date"], self.today)) for c in rows))
         lists = self.reader.lists(self.year["id"], column)
         decided = self.reader.decisions(self.year["id"]) if column == hn.YEAR else {}
-        return hn.Section(code, found["label"], column, structure, tuple(self._class(c, column, lists.get(c["id"]), decided.get(c["id"], {}), rolls.get(c["id"], []), titulars.get(c["id"], "")) for c in rows))
+        return hn.Section(code, found["label"], column, structure, tuple(replace(self._class(c, column, lists.get(c["id"]), decided.get(c["id"], {}), rolls.get(c["id"], []), titulars.get(c["id"], "")), level=c["level"]) for c in rows))
 
     def _titulars(self) -> dict[Any, str]:
         held = self.reader.titulars(self.year["id"])

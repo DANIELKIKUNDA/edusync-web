@@ -6,14 +6,22 @@ from __future__ import annotations
 
 import io
 import sys
+from datetime import date
 from pathlib import Path
+from uuid import uuid4
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from bulletin_robot_seed import ENGINE, school_with_a_palmares, sql  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from pypdf import PdfReader  # noqa: E402
 
+from edusync.adapters.organisation_palmares_read_model import PostgresSchoolPalmares  # noqa: E402
 from edusync.bootstrap.app import create_app  # noqa: E402
+from edusync.modules.organisations.application.schooling import ResultQueries  # noqa: E402
+from edusync.modules.organisations.domain.members import RESPONSIBLE, OrganisationActor  # noqa: E402
+from edusync.modules.organisations.domain.organisation import PRIVATE  # noqa: E402
+from edusync.modules.organisations.domain.policy import Policy  # noqa: E402
+from edusync.modules.school_modules.domain.catalog import PEDAGOGY  # noqa: E402
 
 RESULTS: list[bool] = []
 BASE = "/api/v1/pedagogy/honours"
@@ -36,6 +44,28 @@ class Person:
 
 def words(answer) -> str:
     return "\n".join(p.extract_text() for p in PdfReader(io.BytesIO(answer.content)).pages) if answer.content[:5] == b"%PDF-" else answer.text
+
+
+def organisation(services, own: dict) -> None:
+    """The same school seen by its organisation: the two can never disagree."""
+    school = one_school()
+
+    class Portfolio:
+        def schools(self, _organisation, q=None): return [school]
+        def school(self, _organisation, school_id): return school if school_id == school["id"] else None
+    actor = OrganisationActor(user_id=uuid4(), organisation_id=uuid4(), organisation_code="G", organisation_name="Groupe", role=RESPONSIBLE, policy=Policy.model(PRIVATE))
+    read = ResultQueries(Portfolio(), PostgresSchoolPalmares(services.tenant_db), actor, date.today())
+    d, counts = read.whole("SECONDAIRE", "TG"), own["counts"]
+    check("organisation : mêmes sommes et mêmes meilleurs que l'école", (d["total"]["passed"], d["total"]["taking_part"]) == (counts["passed"]["total"] + counts["passed_after"]["total"], counts["taking_part"]["total"])
+          and [(x["place"], x["name"]) for x in d["best"]] == [(x["place"], x["name"]) for x in own["best"]], d["total"])
+    check("par niveau, par option, et la classe pas encore proclamée", d["by_level"][0]["label"] != "Niveau non précisé par l’école" and len(d["by_option"]) == 2 and d["total"]["waiting_classes"] == 1, d["by_level"])
+    check("seulement les sections à points et les périodes proclamées", [(s["code"], [c["code"] for c in s["columns"]]) for s in d["sections"]] == [("PRIMAIRE", ["P1", "TG"]), ("SECONDAIRE", ["P1", "TG"])], d["sections"])
+
+
+def one_school() -> dict:
+    with ENGINE.begin() as c:
+        row = sql(c, "SELECT id,name FROM schools WHERE code LIKE 'PALMARES-%' ORDER BY created_at DESC LIMIT 1").one()
+    return {"id": row[0], "name": row[1], "modules": (PEDAGOGY,)}
 
 
 def main() -> int:
@@ -63,6 +93,8 @@ def main() -> int:
         check("la classe pas encore proclamée est nommée, jamais comptée", [c["why"] for c in s["classes"] if not c["ready"]] == ["Résultats pas encore proclamés"], [c["label"] for c in s["classes"]])
         check("une période sans proclamation : rien à compter", prefet.get("/section", section_code="SECONDAIRE", column="P2").json()["counts"]["enrolled"]["total"] == 0)
         check("une période du primaire est refusée au secondaire", prefet.get("/section", section_code="SECONDAIRE", column="TOT_T1").status_code == 422)
+
+        organisation(started.app.state.services, s)
 
         m = admin.get("/section", section_code="MATERNELLE").json()
         check("maternelle : 12 ont terminé, 1 abandon, aucune place", [m["counts"][k]["total"] for k in ("taking_part", "left")] == [12, 1] and m["best"] == [], m["counts"])

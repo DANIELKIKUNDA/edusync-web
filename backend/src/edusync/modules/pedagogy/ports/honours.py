@@ -10,10 +10,13 @@ Row = Mapping[str, Any]
 
 class HonoursReader(Protocol):
     def sections(self, year_id: UUID) -> list[Row]:
-        """code, label, classes, structure: every section of the school with a class this year, the maternelle included."""
+        """code, label (as the school writes it), official, rank, classes, structure: every section of the school with a class this year, the maternelle included."""
 
     def classes(self, year_id: UUID, section_code: str) -> list[Row]:
-        """id, label, option, cycle, structure, has_programme, in the order of the school."""
+        """id, label, level, option, cycle, structure, has_programme, in the order of the school."""
+
+    def proclaimed(self, year_id: UUID) -> dict[str, dict[str, int]]:
+        """section → column → number of classes whose list is in force."""
 
     def lists(self, year_id: UUID, column: str) -> dict[UUID, Row]:
         """class → snapshot, proclaimed_at: the lists in force only."""

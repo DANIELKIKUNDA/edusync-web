@@ -6,6 +6,7 @@ GET /organisation/schools/{id}   one of them; the identifier of another school a
 GET /organisation/figures[.pdf]               the dashboard: every school added up by section, level, option and school
 GET /organisation/schools/{id}/figures[.pdf]  the same for one school, down to its classes
 GET /organisation/money[.pdf], /organisation/schools/{id}/money[.pdf]   the money, for a private promoter only
+GET /organisation/results[.pdf], /organisation/schools/{id}/results[.pdf]   ?section&column: the results of one section, from the proclaimed lists
 GET /organisation/alerts, POST /organisation/alerts/seen    what differs between the schools, and « I have read it »
 GET|PUT|DELETE /organisation/push              the notifications of this phone
 GET /organisation/schools/{id}/pupils?q=, /classes/{class}/pupils, /pupils/{pupil}   inside a school, by name, when the policy opens it
@@ -20,8 +21,10 @@ from pydantic import BaseModel, Field
 
 from edusync.adapters.documents.organisation_figures import figures_pdf
 from edusync.adapters.documents.organisation_money import money_pdf
+from edusync.adapters.documents.organisation_results import results_pdf
 from edusync.adapters.organisation_figures_read_model import PostgresSchoolCounts
 from edusync.adapters.organisation_money_read_model import PostgresSchoolAccounts
+from edusync.adapters.organisation_palmares_read_model import PostgresSchoolPalmares
 from edusync.adapters.organisation_pupils_read_model import PostgresSchoolDoors
 from edusync.adapters.organisation_read_model import PostgresPortfolio
 from edusync.adapters.postgres_organisation_watch import PostgresSignalDesk
@@ -32,6 +35,7 @@ from edusync.modules.organisations.application.figures import FigureQueries
 from edusync.modules.organisations.application.money import MoneyQueries
 from edusync.modules.organisations.application.pupils import PupilQueries
 from edusync.modules.organisations.application.queries import SpaceQueries
+from edusync.modules.organisations.application.schooling import ResultQueries
 from edusync.modules.organisations.application.signals import SeenHandler, SignalQueries
 from edusync.modules.organisations.domain.members import OrganisationActor
 from edusync.shared.application.phones import DeviceHandler
@@ -55,6 +59,11 @@ def _figures(actor: OrganisationActor = Depends(require_organisation_actor), ser
 def _money(actor: OrganisationActor = Depends(require_organisation_actor), services: AppServices = Depends(get_services)) -> Iterator[MoneyQueries]:
     with services.platform_db.platform_transaction() as conn:
         yield MoneyQueries(PostgresPortfolio(conn), PostgresSchoolAccounts(services.tenant_db), actor)
+
+
+def _results(actor: OrganisationActor = Depends(require_organisation_actor), services: AppServices = Depends(get_services)) -> Iterator[ResultQueries]:
+    with services.platform_db.platform_transaction() as conn:
+        yield ResultQueries(PostgresPortfolio(conn), PostgresSchoolPalmares(services.tenant_db), actor, school_now().date())
 
 
 def _pupils(actor: OrganisationActor = Depends(require_organisation_actor), services: AppServices = Depends(get_services)) -> Iterator[PupilQueries]:
@@ -120,6 +129,29 @@ def school_money(school_id: UUID, read: MoneyQueries = Depends(_money)):
 @router.get("/schools/{school_id}/money.pdf")
 def school_money_on_paper(school_id: UUID, read: MoneyQueries = Depends(_money)):
     return _paper(money_pdf(read.school(school_id)), "Argent")
+
+
+SECTION, COLUMN = Query(default=None, max_length=32), Query(default=None, max_length=8)
+
+
+@router.get("/results")
+def results(section: str | None = SECTION, column: str | None = COLUMN, read: ResultQueries = Depends(_results)):
+    return read.whole(section, column)
+
+
+@router.get("/results.pdf")
+def results_on_paper(section: str | None = SECTION, column: str | None = COLUMN, read: ResultQueries = Depends(_results)):
+    return _paper(results_pdf(read.whole(section, column)), "Resultats")
+
+
+@router.get("/schools/{school_id}/results")
+def school_results(school_id: UUID, section: str | None = SECTION, column: str | None = COLUMN, read: ResultQueries = Depends(_results)):
+    return read.school(school_id, section, column)
+
+
+@router.get("/schools/{school_id}/results.pdf")
+def school_results_on_paper(school_id: UUID, section: str | None = SECTION, column: str | None = COLUMN, read: ResultQueries = Depends(_results)):
+    return _paper(results_pdf(read.school(school_id, section, column)), "Resultats")
 
 
 @router.get("/schools/{school_id}/classes/{class_id}/pupils")
