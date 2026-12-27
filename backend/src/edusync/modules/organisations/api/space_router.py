@@ -9,6 +9,8 @@ GET /organisation/money[.pdf], /organisation/schools/{id}/money[.pdf]   the mone
 GET /organisation/results[.pdf], /organisation/schools/{id}/results[.pdf]   ?section&column: the results of one section, from the proclaimed lists
 GET /organisation/attendance[.pdf], /organisation/schools/{id}/attendance[.pdf]   ?month=YYYY-MM: the calls of one month
 GET /organisation/evolution[.pdf], /organisation/schools/{id}/evolution[.pdf]   this year beside last year; …/evolution/results?section&column for the rates
+GET /organisation/work[.pdf]   what each school still has to finish, and its pupils in danger (counted, never named)
+GET /organisation/report.pdf   the month on one page, for a meeting
 GET /organisation/alerts, POST /organisation/alerts/seen    what differs between the schools, and « I have read it »
 GET|PUT|DELETE /organisation/push              the notifications of this phone
 GET /organisation/schools/{id}/pupils?q=, /classes/{class}/pupils, /pupils/{pupil}   inside a school, by name, when the policy opens it
@@ -25,7 +27,9 @@ from edusync.adapters.documents.organisation_attendance import attendance_pdf
 from edusync.adapters.documents.organisation_evolution import evolution_pdf
 from edusync.adapters.documents.organisation_figures import figures_pdf
 from edusync.adapters.documents.organisation_money import money_pdf
+from edusync.adapters.documents.organisation_report import report_pdf
 from edusync.adapters.documents.organisation_results import results_pdf
+from edusync.adapters.documents.organisation_work import work_pdf
 from edusync.adapters.organisation_evolution_read_model import PostgresSchoolYears
 from edusync.adapters.organisation_figures_read_model import PostgresSchoolCounts
 from edusync.adapters.organisation_money_read_model import PostgresSchoolAccounts
@@ -33,6 +37,7 @@ from edusync.adapters.organisation_palmares_read_model import PostgresSchoolPalm
 from edusync.adapters.organisation_pupils_read_model import PostgresSchoolDoors
 from edusync.adapters.organisation_read_model import PostgresPortfolio
 from edusync.adapters.organisation_roll_calls_read_model import PostgresSchoolRollCalls
+from edusync.adapters.organisation_work_read_model import PostgresSchoolWorks
 from edusync.adapters.postgres_organisation_watch import PostgresSignalDesk
 from edusync.bootstrap.dependencies import get_services
 from edusync.bootstrap.services import AppServices
@@ -43,8 +48,10 @@ from edusync.modules.organisations.application.figures import FigureQueries
 from edusync.modules.organisations.application.money import MoneyQueries
 from edusync.modules.organisations.application.pupils import PupilQueries
 from edusync.modules.organisations.application.queries import SpaceQueries
+from edusync.modules.organisations.application.report import ReportQueries
 from edusync.modules.organisations.application.schooling import ResultQueries
 from edusync.modules.organisations.application.signals import SeenHandler, SignalQueries
+from edusync.modules.organisations.application.work import WorkQueries
 from edusync.modules.organisations.domain.members import OrganisationActor
 from edusync.shared.application.phones import DeviceHandler
 from edusync.shared.infrastructure.school_time import school_now
@@ -82,6 +89,20 @@ def _attendance(actor: OrganisationActor = Depends(require_organisation_actor), 
 def _evolution(actor: OrganisationActor = Depends(require_organisation_actor), services: AppServices = Depends(get_services)) -> Iterator[EvolutionQueries]:
     with services.platform_db.platform_transaction() as conn:
         yield EvolutionQueries(PostgresPortfolio(conn), PostgresSchoolYears(services.tenant_db), actor, school_now().date())
+
+
+def _work(actor: OrganisationActor = Depends(require_organisation_actor), services: AppServices = Depends(get_services)) -> Iterator[WorkQueries]:
+    with services.platform_db.platform_transaction() as conn:
+        yield WorkQueries(PostgresPortfolio(conn), PostgresSchoolWorks(services.tenant_db), actor, school_now().date())
+
+
+def _report(actor: OrganisationActor = Depends(require_organisation_actor), services: AppServices = Depends(get_services)) -> Iterator[ReportQueries]:
+    today = school_now().date()
+    with services.platform_db.platform_transaction() as conn:
+        schools = PostgresPortfolio(conn)
+        yield ReportQueries(FigureQueries(schools, PostgresSchoolCounts(services.tenant_db), actor), AttendanceFigures(schools, PostgresSchoolRollCalls(services.tenant_db), actor, today),
+                            MoneyQueries(schools, PostgresSchoolAccounts(services.tenant_db), actor), WorkQueries(schools, PostgresSchoolWorks(services.tenant_db), actor, today),
+                            SignalQueries(PostgresSignalDesk(conn), actor), actor, today)
 
 
 def _pupils(actor: OrganisationActor = Depends(require_organisation_actor), services: AppServices = Depends(get_services)) -> Iterator[PupilQueries]:
@@ -193,6 +214,21 @@ def school_attendance(school_id: UUID, month: str | None = MONTH, read: Attendan
 @router.get("/schools/{school_id}/attendance.pdf")
 def school_attendance_on_paper(school_id: UUID, month: str | None = MONTH, read: AttendanceFigures = Depends(_attendance)):
     return _paper(attendance_pdf(read.school(school_id, month)), "Presences")
+
+
+@router.get("/work")
+def work(read: WorkQueries = Depends(_work)):
+    return read.whole()
+
+
+@router.get("/work.pdf")
+def work_on_paper(read: WorkQueries = Depends(_work)):
+    return _paper(work_pdf(read.whole()), "Suivi")
+
+
+@router.get("/report.pdf")
+def report_on_paper(read: ReportQueries = Depends(_report)):
+    return _paper(report_pdf(read.month()), "Rapport-du-mois")
 
 
 @router.get("/evolution")

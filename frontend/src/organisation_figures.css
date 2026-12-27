@@ -104,3 +104,9 @@ button.of-tile,.of-line>button,.of-rank button,.of-watch button{cursor:pointer}
 .oe-beside .is-last u{background:color-mix(in srgb,var(--es-brand) 32%,var(--es-surface))}
 .oe-beside b{min-width:34px;font-size:13px;text-align:right;font-variant-numeric:tabular-nums}
 .oe-words{margin:0;padding-left:18px;display:grid;gap:6px;color:var(--es-ink);font-size:14.5px;line-height:1.45}
+/* what each school still has to finish */
+.of-lines .of-line>.ow-open{display:grid;grid-template-columns:minmax(0,1fr);justify-items:stretch;gap:14px;padding:0 12px 12px}
+.ow-tasks{list-style:none;margin:0;padding:0;display:grid;gap:12px;color:var(--es-ink)}
+.ow-tasks li{display:grid;gap:5px}
+.ow-tasks strong{font-size:14px}
+.of-page small.ow-done{color:var(--es-ok);font-weight:700}

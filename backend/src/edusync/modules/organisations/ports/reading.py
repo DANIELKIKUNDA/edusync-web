@@ -13,6 +13,7 @@ from edusync.modules.organisations.domain.figures import SchoolFigures
 from edusync.modules.organisations.domain.money import SchoolMoney
 from edusync.modules.organisations.domain.policy import Policy
 from edusync.modules.organisations.domain.pupils import Guardian, Pupil
+from edusync.modules.organisations.domain.work import SchoolWork
 from edusync.modules.parents.ports.child_file import ChildFile
 from edusync.modules.pedagogy.ports.honours import HonoursReader
 
@@ -91,6 +92,12 @@ class SchoolYears(Protocol):
     """The school years of several schools."""
     def each(self, schools: list[Row], read: Callable[[Row, YearBook], T], unreadable: Callable[[Row], T]) -> list[T]:
         """One answer per school, in the same order; one that cannot be read answers `unreadable` and never stops the others."""
+
+
+class SchoolWorks(Protocol):
+    """What several schools did in EduSync this year, each in its own active year."""
+    def of(self, schools: list[Row], today: date) -> list[SchoolWork]:
+        """One answer per school, in the same order; one that cannot be read never stops the others. No pupil is named."""
 
 
 class SchoolPupils(Protocol):

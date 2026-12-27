@@ -29,10 +29,10 @@ export function Waiting({error, again}: {error: string; again: () => void}) {
     : <div className="es-skeleton" aria-busy="true"><i/><i/><i/></div>;
 }
 
-export function PrintPaper({load, title}: {load: () => Promise<Blob>; title: string}) {
+export function PrintPaper({load, title, label = 'Imprimer'}: {load: () => Promise<Blob>; title: string; label?: string}) {
   const [busy, setBusy] = useState(false); const [error, setError] = useState('');
   const print = async () => { setBusy(true); setError(''); try { previewPdf(await load(), title); } catch (e) { setError(friendlyError(e)); } finally { setBusy(false); } };
-  return <><button type="button" className="sc-btn of-print" disabled={busy} onClick={print}><NavGlyph g="print" size={16}/>{busy ? 'Préparation…' : 'Imprimer'}</button>
+  return <><button type="button" className="sc-btn of-print" disabled={busy} onClick={print}><NavGlyph g="print" size={16}/>{busy ? 'Préparation…' : label}</button>
     {error && <span className="es-alert es-alert-bad" role="alert">{error}</span>}</>;
 }
 

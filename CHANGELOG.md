@@ -16,6 +16,13 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.45.0] — 2026-12-27
+
+### Ajouté
+- Organisations : « Suivi des écoles ». Pour chaque école, ce qui reste à finir dans EduSync : appels des derniers jours de classe, résultats à proclamer, titulaires, numéros des familles, dates de naissance, niveaux des classes. Une école en congé ne doit aucun appel ; une période n’est demandée que dix jours après sa fin.
+- Organisations : les élèves en danger, comptés par école (beaucoup d’absences et un échec à la dernière proclamation). Jamais un nom à ce niveau ; un jour renvoyé pour les frais ne compte pas.
+- Organisations : « Rapport du mois », une feuille à imprimer pour une réunion. Chacun n’y trouve que ce que son organisation lui ouvre.
+
 ## [1.44.0] — 2026-12-27
 
 - **Organisation › D’une année à l’autre** : les élèves inscrits de cette année à côté de ceux de l’an passé, par école, par section et par niveau. L’école qui a perdu le plus d’élèves vient en premier ; une baisse de 10 % et d’au moins 10 élèves est signalée.
