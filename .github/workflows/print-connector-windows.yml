@@ -67,7 +67,7 @@ jobs:
           if (-not $launcher.Contains($expected) -or $launcher.Contains($other)) { throw "Le connecteur ${{ matrix.edition }} doit faire confiance à $expected seulement." }
           $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $setup.FullName).Hash
           "$hash  $($setup.Name)" | Set-Content -Encoding ascii (Join-Path $setup.DirectoryName 'SHA256SUMS.txt')
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.artifact }}
           path: |
