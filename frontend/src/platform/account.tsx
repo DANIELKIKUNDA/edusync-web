@@ -5,7 +5,7 @@ import {useForm, type UseFormRegisterReturn} from 'react-hook-form';
 import {z} from 'zod';
 import {zodResolver} from '@hookform/resolvers/zod';
 import {toast} from 'sonner';
-import {changeMyPassword, changePlatformPassword, dismissNotification, listMySessions, listNotifications, listPlatformSessions, logoutAllDevices, MfaError, platformMfaStatus, platformStepUp, regenerateRecoveryCodes, revokeMySession, revokePlatformSession, type DeviceSession, type InternalNotification, type PlatformMfaStatus} from '../api';
+import {changeMyPassword, changeOrganisationPassword, changePlatformPassword, dismissNotification, listMySessions, listNotifications, listPlatformSessions, logoutAllDevices, MfaError, platformMfaStatus, platformStepUp, regenerateRecoveryCodes, revokeMySession, revokePlatformSession, type DeviceSession, type InternalNotification, type PlatformMfaStatus} from '../api';
 import {FormField, formDefaults} from './forms';
 import {friendlyError, UserFacingError} from './errors';
 import {NavGlyph} from './nav_icons';
@@ -149,16 +149,17 @@ function relative(iso: string) {
   return d.toLocaleDateString('fr-FR', {day: '2-digit', month: 'short', year: 'numeric'});
 }
 
-export function SecurityDialog({token, onClose, onPasswordChanged, platform}: {token: string; onClose: () => void; onPasswordChanged: () => void; platform?: boolean}) {
-  const [tab, setTab] = useState<'devices' | 'password' | 'mfa'>('devices');
+export function SecurityDialog({token, onClose, onPasswordChanged, platform, space}: {token: string; onClose: () => void; onPasswordChanged: () => void; platform?: boolean; space?: 'organisation'}) {
+  const passwordOnly = space === 'organisation';   // the list of devices belongs to the school and platform spaces
+  const [tab, setTab] = useState<'devices' | 'password' | 'mfa'>(passwordOnly ? 'password' : 'devices');
   const [sessions, setSessions] = useState<DeviceSession[] | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState('');
   const [confirmAll, setConfirmAll] = useState(false);
   const form = useForm<PasswordForm>({resolver: zodResolver(passwordSchema), defaultValues: {current: '', next: '', confirm: ''}, ...formDefaults});
-  const api = platform ? {list: listPlatformSessions, revoke: revokePlatformSession, password: changePlatformPassword} : {list: listMySessions, revoke: revokeMySession, password: changeMyPassword};
+  const api = platform ? {list: listPlatformSessions, revoke: revokePlatformSession, password: changePlatformPassword} : {list: listMySessions, revoke: revokeMySession, password: passwordOnly ? changeOrganisationPassword : changeMyPassword};
   async function load() { try { setError(''); setSessions((await api.list(token)).items); } catch (e) { setError(friendlyError(e)); } }
-  useEffect(() => { void load(); }, [token]);
+  useEffect(() => { if (!passwordOnly) void load(); }, [token]);
   const active = (sessions || []).filter(s => !s.revoked_at);
   async function revoke(s: DeviceSession) {
     try { setBusy(s.id); await api.revoke(token, s.id); toast.success('Appareil déconnecté'); if (s.current) { onPasswordChanged(); return; } await load(); }
@@ -175,7 +176,7 @@ export function SecurityDialog({token, onClose, onPasswordChanged, platform}: {t
   });
   return <Modal title="Sécurité et appareils" subtitle="Vos connexions actives et votre mot de passe." onClose={onClose} wide>
     <div className="es-tabs" role="tablist">
-      <button role="tab" aria-selected={tab === 'devices'} className={tab === 'devices' ? 'es-on' : ''} onClick={() => setTab('devices')}><NavGlyph g="device" size={16}/>Appareils connectés</button>
+      {!passwordOnly && <button role="tab" aria-selected={tab === 'devices'} className={tab === 'devices' ? 'es-on' : ''} onClick={() => setTab('devices')}><NavGlyph g="device" size={16}/>Appareils connectés</button>}
       <button role="tab" aria-selected={tab === 'password'} className={tab === 'password' ? 'es-on' : ''} onClick={() => setTab('password')}><NavGlyph g="key" size={16}/>Mot de passe</button>
       {platform && <button role="tab" aria-selected={tab === 'mfa'} className={tab === 'mfa' ? 'es-on' : ''} onClick={() => setTab('mfa')}><NavGlyph g="shield" size={16}/>Validation en 2 étapes</button>}
     </div>

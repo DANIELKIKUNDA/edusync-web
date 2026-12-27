@@ -331,6 +331,11 @@ jobs:
         env:
           CI: "true"
         run: python ../tools/ci/school_modules_postgres_integration.py
+      - name: Intégration — Organisations, rattachement des écoles, réglages et blocage sur le serveur (PostgreSQL réel)
+        working-directory: backend
+        env:
+          CI: "true"
+        run: python ../tools/ci/organisations_postgres_integration.py
       - name: Intégration — V2 lot 1, référentiel officiel MINEDUC et correspondance des classes (PostgreSQL réel)
         working-directory: backend
         env:

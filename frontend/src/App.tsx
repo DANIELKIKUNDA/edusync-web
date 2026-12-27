@@ -14,8 +14,11 @@ import {setSchoolCurrency} from './school_currency';
 import {clearPlatformContext, getPlatformAuthState, getSessionCheckState, knownContext, knownPlatform, OFFLINE_PLATFORM_TOKEN, OFFLINE_SCHOOL_TOKEN, rememberPlatformContext, rememberSchoolContext, restoreOfflineContext, setPlatformAuthState, setSessionCheckState, shouldRetryCachedSession, CACHED_SESSION_RETRY_MS, SESSION_CHECK_MS} from './platform/offline_session';
 import React,{Suspense,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {SecureLogin} from './login';
+import type {OrganisationSession} from './organisation_space';
 import {takeAccountLink,type AccountLink} from './account_links';
 import {dismissBoot} from './platform/boot';
+const OrganisationApp=lazyPage(()=>import('./organisation_space'));
+const OrganisationsModule=lazyPage(()=>import('./platform/organisations').then(m=>({default:m.OrganisationsModule})));
 const PersonnelPage=lazyPage(()=>import('./personnel'));
 const SchoolingPage=lazyPage(()=>import('./schooling'));
 const EffectifsPage=lazyPage(()=>import('./effectifs'));
@@ -80,7 +83,7 @@ export type SavedSchoolSession={token:string;school:SchoolLoginResult['school'];
 /** A reloaded or shared link to the schools or accounts screen (?school=<id>, ?user=<id>, filters) opens that screen, not the dashboard. */
 const schoolsDeepLink=():'dashboard'|'schools'|'billing'|'access'|'team'|'notifications'|'audit'|'diagnostics'|'messaging'=>/[?&]billing=/.test(window.location.search)?'billing':/[?&]msg=/.test(window.location.search)?'messaging':/[?&]service=/.test(window.location.search)?'diagnostics':/[?&](aevent|aq|acat|aact|asch|aactor|ares|afrom|ato|asort)=/.test(window.location.search)?'audit':/[?&]campaign=/.test(window.location.search)?'notifications':/[?&]member=/.test(window.location.search)?'team':ACCESS_URL_KEYS.test(window.location.search)?'access':/[?&](school|q|status|config|sort|page|needs_admin)=/.test(window.location.search)?'schools':'dashboard';
 function AtelierPro({token,user,onLogout,onSwitchSpace}:{token:string;user:PlatformUser;onLogout:()=>void;onSwitchSpace?:()=>void}){
-  const [tab,setTab]=useState<'dashboard'|'schools'|'billing'|'access'|'team'|'notifications'|'audit'|'diagnostics'|'messaging'>(schoolsDeepLink);
+  const [tab,setTab]=useState<'dashboard'|'schools'|'organisations'|'billing'|'access'|'team'|'notifications'|'audit'|'diagnostics'|'messaging'>(schoolsDeepLink);
   // Server-computed identity and menu: a PLATFORM_CUSTOM account only sees (and only loads) what its roles open.
   const [me,setMe]=useState<PlatformMe|null>(()=>knownPlatform()?.me||null);
   const can=(key:string)=>!!me?.menu.some(m=>m.key===key);
@@ -116,7 +119,7 @@ function AtelierPro({token,user,onLogout,onSwitchSpace}:{token:string;user:Platf
   useEffect(()=>{if(me?.avatar_version)void loadAvatar()},[me?.avatar_version]);
   useEffect(()=>()=>{if(avatarUrl)URL.revokeObjectURL(avatarUrl)},[avatarUrl]);
   const photo={url:avatarUrl,upload:async(f:File)=>{await uploadPlatformAvatar(token,f);await loadAvatar()},remove:async()=>{await deletePlatformAvatar(token);setAvatarUrl(undefined)}};
-  const NAV_DEF:[typeof tab,string,string][]=[['dashboard','cockpit','Tableau de bord'],['schools','school','Écoles'],['access','lock','Utilisateurs & accès'],['team','users','Équipe plateforme'],['billing','finance','Abonnements'],['notifications','bell','Notifications système'],['audit','audit','Journal d’audit'],['diagnostics','pulse','État du service'],['messaging','bell','Messagerie']];
+  const NAV_DEF:[typeof tab,string,string][]=[['dashboard','cockpit','Tableau de bord'],['schools','school','Écoles'],['organisations','layers','Organisations'],['access','lock','Utilisateurs & accès'],['team','users','Équipe plateforme'],['billing','finance','Abonnements'],['notifications','bell','Notifications système'],['audit','audit','Journal d’audit'],['diagnostics','pulse','État du service'],['messaging','bell','Messagerie']];
   const roleLabel=me?.roles.map(r=>r.label.replace(/^Manager syst[eè]me$/i,'Manager Système')).join(' · ');
   const nav:any[]=NAV_DEF.filter(([k])=>can(k)).map(([k,icon,label])=>[icon,label,tab===k,()=>goTab(k),k]);
   // Phone « ‹ » (06/12/2026): below the account's first screen (the dashboard, or its first allowed screen) it goes back.
@@ -132,6 +135,7 @@ function AtelierPro({token,user,onLogout,onSwitchSpace}:{token:string;user:Platf
     {me&&can('dashboard')&&<div hidden={tab!=='dashboard'}><ScreenBoundary label='dashboard'><PlatformDashboard key={dashKey} token={token} userName={me?.user.full_name||user.full_name} can={can} has={has} onOpen={openTarget} onCreateSchool={()=>setCreatingSchool(true)}/></ScreenBoundary></div>}
     {can('schools')&&(schoolsVisited||tab==='schools')&&<div hidden={tab!=='schools'}><ScreenBoundary label="schools"><SchoolsModule token={token} has={has} preset={schoolsPreset} active={tab==='schools'} onChanged={()=>setDashKey(k=>k+1)}/></ScreenBoundary></div>}
     {can('access')&&(accessVisited||tab==='access')&&<div hidden={tab!=='access'}><ScreenBoundary label="access"><AccessDirectory token={token} has={has} preset={accessPreset} active={tab==='access'} onOpenSchool={id=>{setSchoolsPreset({nonce:Date.now(),openId:id});goTab('schools')}} onOpenTeam={t=>{setTeamPreset({...t,nonce:Date.now()});goTab('team')}}/></ScreenBoundary></div>}
+    {tab==='organisations'&&can('organisations')&&<ScreenBoundary resetKey={tab} label={tab}><Suspense fallback={<div className="es-skeleton" aria-busy="true"><i/><i/><i/></div>}><OrganisationsModule token={token}/></Suspense></ScreenBoundary>}
     {tab==='notifications'&&can('notifications')&&<ScreenBoundary resetKey={tab} label={tab}><Suspense fallback={<div className="es-skeleton" aria-busy="true"><i/><i/><i/></div>}><CampaignsPanel token={token} canTeam={has('platform.collaborators.manage')}/></Suspense></ScreenBoundary>}
     {tab==='audit'&&can('audit')&&<ScreenBoundary resetKey={tab} label={tab}><Suspense fallback={<div className="es-skeleton" aria-busy="true"><i/><i/><i/></div>}><AuditPanel token={token} canExport={has('platform.audit.export')} links={{canSchools:can('schools'),canTeam:can('team'),canAccess:can('access'),canNotify:can('notifications'),
       onOpenSchool:id=>{setSchoolsPreset({nonce:Date.now(),openId:id});goTab('schools')},onOpenMember:id=>{setTeamPreset({openMember:id,nonce:Date.now()});goTab('team')},
@@ -155,7 +159,7 @@ function Panel({title,subtitle,children}:{title:string;subtitle?:string;children
 
 type PlatformUser={full_name:string;email:string};
 // Platform bottom bar: short labels that are never cut (mobile-first pass, 2026-10-31).
-const PLATFORM_SHORT:Record<string,string>={dashboard:'Pilotage',schools:'Écoles',billing:'Abonnements',access:'Accès',team:'Équipe',notifications:'Alertes',audit:'Journal',diagnostics:'Service',messaging:'Messages'};
+const PLATFORM_SHORT:Record<string,string>={dashboard:'Pilotage',schools:'Écoles',organisations:'Groupes',billing:'Abonnements',access:'Accès',team:'Équipe',notifications:'Alertes',audit:'Journal',diagnostics:'Service',messaging:'Messages'};
 function Shell({title,subtitle,onLogout,onSwitchSpace,nav,children,user,token,roleLabel,theme,onTheme,reducedMotion,onReducedMotion,photo,onBack}:{onBack?:()=>void;onSwitchSpace?:()=>void;title:string;subtitle:string;token:string;roleLabel?:string;theme:ThemePref;onTheme:(t:ThemePref)=>void;reducedMotion:boolean;onReducedMotion:(v:boolean)=>void;photo:{url?:string;upload:(f:File)=>Promise<void>;remove:()=>Promise<void>};onLogout:()=>void;nav:[string,string,boolean,(()=>void)?,string?][];children:React.ReactNode;user:PlatformUser}){const [dialog,setDialog]=useState<''|'profile'|'security'|'preferences'>('');const shellNav:ShellNavItem[]=nav.map(([icon,label,active,go,key],i)=>({key:key||label,label,icon,active,onSelect:()=>go?.(),primary:i<4,shortLabel:PLATFORM_SHORT[key||'']??label.split(' ')[0]}));const role=roleLabel||'Équipe plateforme';const context=`Plateforme EduSync · ${role}`;const account:ShellAccount={name:user.full_name||'Membre de l’équipe',email:user.email,context,role,avatarUrl:photo.url,items:[...(onSwitchSpace?[{key:'space',label:'Changer d’espace',icon:'layers',onSelect:onSwitchSpace}]:[]),{key:'profile',label:'Mon profil',icon:'user',onSelect:()=>setDialog('profile')},{key:'security',label:'Sécurité et appareils',icon:'shield',onSelect:()=>setDialog('security')},{key:'preferences',label:'Préférences',icon:'sliders',onSelect:()=>setDialog('preferences')},{key:'logout',label:'Se déconnecter',icon:'logout',onSelect:onLogout,danger:true}]};return <AppShell accountDock onBack={onBack} orgLabel="Plateforme" orgCode="Administration de la plateforme" mobileTitle="Plateforme EduSync" nav={shellNav} title={nav.find(n=>n[2])?.[1]||title} context={subtitle} tools={<>{token&&<NotificationBell token={token} canDismiss scope="platform"/>}<StatusChip/></>} account={account}>{children}{dialog==='profile'&&<ProfileDialog platform name={account.name} email={user.email} context={context} avatarUrl={photo.url} onPhotoUpload={photo.upload} onPhotoRemove={photo.remove} onClose={()=>setDialog('')}/>}{dialog==='security'&&token&&<SecurityDialog platform token={token} onClose={()=>setDialog('')} onPasswordChanged={onLogout}/>}{dialog==='preferences'&&<PreferencesDialog theme={theme} onTheme={onTheme} reducedMotion={reducedMotion} onReducedMotion={onReducedMotion} token={token} pushScope="platform" platform onClose={()=>setDialog('')}/>}</AppShell>}
 
 // POINT 4D frozen navigation contract: ['settings','personnel','students','headcounts','home']
@@ -264,10 +268,11 @@ export function App({initialLink=null}:{initialLink?:AccountLink|null}={}){
   const [platformToken,setPlatformToken]=useState('');
   const [platformUser,setPlatformUser]=useState<PlatformUser>({full_name:'',email:''});
   const [schoolSession,setSchoolSession]=useState<SavedSchoolSession|null>(null);
+  const [organisationSession,setOrganisationSession]=useState<OrganisationSession|null>(null);
   const [restoring,setRestoring]=useState(true);
   const [signInRequired,setSignInRequired]=useState(false);
   const currentAccessToken=useRef('');
-  currentAccessToken.current=schoolSession?.token||platformToken;
+  currentAccessToken.current=schoolSession?.token||organisationSession?.token||platformToken;
   const sessionRevision=useRef(0);
   const sessionCheck=useRef<AbortController|null>(null);
   function invalidateSessionCheck(){
@@ -277,7 +282,7 @@ export function App({initialLink=null}:{initialLink?:AccountLink|null}={}){
   }
   // Spaces of the identity (server truth): the "Changer d’espace" entry only exists when there is more than one.
   const [spaces,setSpaces]=useState<SpacesState|null>(null);const [switching,setSwitching]=useState(false);const [recovery,setRecovery]=useState<SpacesState|null>(null);
-  const activeKey=schoolSession?spaceKey({scope:'SCHOOL',school_code:schoolSession.school.code}):platformToken?'PLATFORM':'';
+  const activeKey=schoolSession?spaceKey({scope:'SCHOOL',school_code:schoolSession.school.code}):organisationSession?spaceKey({scope:'ORGANISATION',organisation_code:organisationSession.organisation.code}):platformToken?'PLATFORM':'';
   useEffect(()=>{if(!activeKey){setSpaces(null);return}let alive=true;rememberSpace(activeKey);fetchSpaces().then(x=>{if(alive)setSpaces(x)}).catch(()=>undefined);return()=>{alive=false}},[activeKey]);
   /* Applies the server's answer to a change of space: the previous space is forgotten entirely (its screens are
      unmounted, its token is already dead server-side); each space keeps its own last page and filters. */
@@ -286,12 +291,13 @@ export function App({initialLink=null}:{initialLink?:AccountLink|null}={}){
     if(!r){clear();return}
     invalidateSessionCheck();
     try{if(activeKey)sessionStorage.setItem(`edusync.url.${activeKey}`,window.location.search)}catch{/* facultatif */}
-    const next=r.scope==='SCHOOL'?spaceKey({scope:'SCHOOL',school_code:r.school?.code}):'PLATFORM';
+    const next=spaceKey({scope:r.scope,school_code:r.school?.code,organisation_code:r.organisation?.code});
     let saved='';try{saved=sessionStorage.getItem(`edusync.url.${next}`)||''}catch{/* facultatif */}
     history.replaceState(null,'',window.location.pathname+saved);
-    if(r.scope==='SCHOOL'){setPlatformToken('');openSchool({token:r.access_token,school:r.school,user:r.user,permissions:r.permissions||[]})}
-    else{setSchoolSession(null);setPlatformUser({full_name:r.user?.full_name||'',email:r.user?.email||''});setPlatformToken(r.access_token)}
-    toast.success(r.scope==='SCHOOL'?`Espace ouvert : ${r.school?.name}`:'Espace ouvert : Plateforme EduSync');
+    if(r.scope==='ORGANISATION')openOrganisation({token:r.access_token,organisation:r.organisation,user:r.user});
+    else if(r.scope==='SCHOOL'){setPlatformToken('');openSchool({token:r.access_token,school:r.school,user:r.user,permissions:r.permissions||[]})}
+    else{setSchoolSession(null);setOrganisationSession(null);setPlatformUser({full_name:r.user?.full_name||'',email:r.user?.email||''});setPlatformToken(r.access_token)}
+    toast.success(r.scope==='SCHOOL'?`Espace ouvert : ${r.school?.name}`:r.scope==='ORGANISATION'?`Espace ouvert : ${r.organisation?.name}`:'Espace ouvert : Plateforme EduSync');
   }
   // The token of the current space can no longer be renewed: either the session is over (sign-in screen) or only
   // this space was withdrawn (the identity picks another one without signing in again).
@@ -356,7 +362,7 @@ export function App({initialLink=null}:{initialLink?:AccountLink|null}={}){
             if(!isCurrent())return;
             if(st?.current_valid)throw new Error('SESSION_SERVICE_UNAVAILABLE');
             if(knownContext())setSignInRequired(true);
-            clearPlatformContext();setPlatformToken('');setSchoolSession(null);
+            clearPlatformContext();setPlatformToken('');setSchoolSession(null);setOrganisationSession(null);
             if(st&&!st.current_valid&&st.contexts.length)setRecovery(st);
             return;
           }
@@ -366,6 +372,7 @@ export function App({initialLink=null}:{initialLink?:AccountLink|null}={}){
         if(!d.access_token)throw new Error('SESSION_SERVICE_UNAVAILABLE');
         lastSuccessfulCheck=Date.now();
         if(d.scope==='SCHOOL'&&d.school&&d.user){setPlatformAuthState('ONLINE_AUTHENTICATED');setPlatformToken('');openSchool({token:d.access_token,school:d.school,user:d.user,permissions:d.permissions||[]});}
+        else if(d.scope==='ORGANISATION'&&d.organisation&&d.user)openOrganisation({token:d.access_token,organisation:d.organisation,user:d.user});
         else if(d.scope==='PLATFORM'){
           const previous=knownPlatform();
           if(previous&&d.user?.email&&previous.me.user.email.toLowerCase()!==d.user.email.toLowerCase())clearPlatformContext();
@@ -415,24 +422,27 @@ export function App({initialLink=null}:{initialLink?:AccountLink|null}={}){
     void restore();
     return()=>{alive=false;sessionCheck.current?.abort();window.clearInterval(retry);window.removeEventListener('edusync:session-retry',retryNow);window.removeEventListener('edusync:connectivity',probe)};
   },[]);
-  useEffect(()=>{const h=(e:Event)=>{const d=(e as CustomEvent).detail||{};if(!d.token)return;if(d.scope==='SCHOOL')setSchoolSession(prev=>prev?{...prev,token:d.token}:prev);else setPlatformToken(prev=>prev?d.token:prev)};window.addEventListener('edusync:token-refreshed',h);return()=>window.removeEventListener('edusync:token-refreshed',h)},[]);
-  function clear(){invalidateSessionCheck();setSignInRequired(false);clearAllCashierBaskets();clearPlatformContext();setRecovery(null);setSwitching(false);void fetch('/api/v1/auth/logout',{method:'POST',credentials:'include'}).catch(()=>{});localStorage.removeItem(PLATFORM_TOKEN);localStorage.removeItem(SCHOOL_SESSION);setPlatformToken('');setSchoolSession(null)}
+  useEffect(()=>{const h=(e:Event)=>{const d=(e as CustomEvent).detail||{};if(!d.token)return;if(d.scope==='SCHOOL')setSchoolSession(prev=>prev?{...prev,token:d.token}:prev);else if(d.scope==='ORGANISATION')setOrganisationSession(prev=>prev?{...prev,token:d.token}:prev);else setPlatformToken(prev=>prev?d.token:prev)};window.addEventListener('edusync:token-refreshed',h);return()=>window.removeEventListener('edusync:token-refreshed',h)},[]);
+  function clear(){invalidateSessionCheck();setSignInRequired(false);clearAllCashierBaskets();clearPlatformContext();setRecovery(null);setSwitching(false);void fetch('/api/v1/auth/logout',{method:'POST',credentials:'include'}).catch(()=>{});localStorage.removeItem(PLATFORM_TOKEN);localStorage.removeItem(SCHOOL_SESSION);setPlatformToken('');setSchoolSession(null);setOrganisationSession(null)}
+  // The space of an organisation is online only: nothing of it is kept on the device, and no other space stays open behind it.
+  function openOrganisation(next:OrganisationSession){clearPlatformContext();setPlatformAuthState('ONLINE_AUTHENTICATED');setPlatformToken('');setSchoolSession(null);setOrganisationSession(next)}
   // A school session validated online becomes the school's offline context BEFORE its screens mount, so their first
   // reads (/access/me, settings…) are already kept for an offline reopening.
-  function openSchool(next:SavedSchoolSession){if(next.token!==OFFLINE_SCHOOL_TOKEN)rememberSchoolContext(next);setSchoolSession(next)}
+  function openSchool(next:SavedSchoolSession){if(next.token!==OFFLINE_SCHOOL_TOKEN)rememberSchoolContext(next);setOrganisationSession(null);setSchoolSession(next)}
   // A school session validated online becomes the school's offline context (display only, no token).
   useEffect(()=>{if(schoolSession&&schoolSession.token!==OFFLINE_SCHOOL_TOKEN&&getPlatformAuthState()!=='OFFLINE_AUTHENTICATED_CACHED')rememberSchoolContext(schoolSession)},[schoolSession]);
   useEffect(()=>{if(!restoring)dismissBoot()},[restoring]);
   // While the persistent session is checked, the static boot screen (index.html) stays on screen: one continuous start.
   if(restoring)return null;
   // A link received while a session is open (PWA already open): the link screen first, then back to the open space.
-  if(pendingLink&&(schoolSession||platformToken))return <SecureLogin key={`link:${pendingLink.token.slice(0,8)}`} initialLink={pendingLink} onLinkHandled={()=>setPendingLink(null)}
-    onPlatform={(token,user)=>{invalidateSessionCheck();setPendingLink(null);setSchoolSession(null);setPlatformUser(user);setPlatformToken(token)}} onSchool={s=>{invalidateSessionCheck();setPendingLink(null);setPlatformToken('');openSchool(s)}}/>;
+  if(pendingLink&&(schoolSession||organisationSession||platformToken))return <SecureLogin key={`link:${pendingLink.token.slice(0,8)}`} initialLink={pendingLink} onLinkHandled={()=>setPendingLink(null)}
+    onPlatform={(token,user)=>{invalidateSessionCheck();setPendingLink(null);setSchoolSession(null);setOrganisationSession(null);setPlatformUser(user);setPlatformToken(token)}} onOrganisation={s=>{invalidateSessionCheck();setPendingLink(null);openOrganisation(s)}} onSchool={s=>{invalidateSessionCheck();setPendingLink(null);setPlatformToken('');openSchool(s)}}/>;
   if(recovery)return <SpaceRecovery spaces={recovery} onSwitched={applySpace} onLogout={()=>{setRecovery(null);clear()}}/>;
   const switcher=switching&&<div className="es-stepup-layer es-space-layer"><SpaceSwitcher onClose={()=>setSwitching(false)} onSwitched={applySpace}/></div>;
   const openSwitcher=spaces&&spaces.contexts.length>1?()=>setSwitching(true):undefined;
   if(schoolSession)return <><SchoolApp key={`school:${schoolSession.school.id}`} session={schoolSession} onLogout={clear} onSwitchSpace={openSwitcher}/>{switcher}<PdfPreviewHost/></>;
+  if(organisationSession)return <><ScreenBoundary label="organisation"><Suspense fallback={<div className="es-skeleton" aria-busy="true"><i/><i/><i/></div>}><OrganisationApp key={`organisation:${organisationSession.organisation.id}`} session={organisationSession} onLogout={clear} onSwitchSpace={openSwitcher}/></Suspense></ScreenBoundary>{switcher}</>;
   if(platformToken)return <><AtelierPro key="platform" token={platformToken} user={platformUser} onLogout={clear} onSwitchSpace={openSwitcher}/>{switcher}<PdfPreviewHost/></>;
   return <SecureLogin key='login' signInRequired={signInRequired} initialLink={pendingLink} onLinkHandled={()=>setPendingLink(null)}
-    onPlatform={(token,user)=>{invalidateSessionCheck();setSignInRequired(false);setPendingLink(null);setPlatformUser(user);setPlatformToken(token)}} onSchool={s=>{invalidateSessionCheck();setSignInRequired(false);setPendingLink(null);openSchool(s)}}/>;
+    onPlatform={(token,user)=>{invalidateSessionCheck();setSignInRequired(false);setPendingLink(null);setPlatformUser(user);setPlatformToken(token)}} onOrganisation={s=>{invalidateSessionCheck();setSignInRequired(false);setPendingLink(null);openOrganisation(s)}} onSchool={s=>{invalidateSessionCheck();setSignInRequired(false);setPendingLink(null);openSchool(s)}}/>;
 }

@@ -20,6 +20,7 @@ class Challenge:
     scope: str = "PLATFORM"
     school_id: UUID | None = None
     membership_id: UUID | None = None
+    organisation_id: UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)

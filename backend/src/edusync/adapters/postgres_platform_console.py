@@ -181,7 +181,7 @@ class PostgresPlatformConsoleDesk:
         return self.connection.execute(text("UPDATE users SET is_platform_admin=false,version=version+1 WHERE id=:uid"), params)
 
     def update_user_device_sessions_3(self, params):
-        return self.connection.execute(text("UPDATE user_device_sessions SET revoked_at=coalesce(revoked_at,now()),revoked_reason=coalesce(revoked_reason,'PLATFORM_ROLE_REVOKED') WHERE user_id=:uid AND school_id IS NULL AND revoked_at IS NULL"), params)
+        return self.connection.execute(text("UPDATE user_device_sessions SET revoked_at=coalesce(revoked_at,now()),revoked_reason=coalesce(revoked_reason,'PLATFORM_ROLE_REVOKED') WHERE user_id=:uid AND school_id IS NULL AND organisation_id IS NULL AND revoked_at IS NULL"), params)
 
     def end_school_sessions(self, params):
         """Real effect of a suspension: every open session of the school ends now."""

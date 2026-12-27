@@ -28,7 +28,7 @@ function auth(token:string){return {'Authorization':`Bearer ${token}`,'Content-T
 function mutationHeaders(token:string,extra:Record<string,string>={}){return {...auth(token),'Idempotency-Key':crypto.randomUUID(),...extra}}
 
 /** Platform accounts (option B): after the password the server asks for the second factor instead of opening a session. */
-export type MfaStep={mfa_required:boolean;mfa_enrollment_required:boolean;mfa_token:string;expires_in:number;scope:'PLATFORM'|'SCHOOL';methods:('TOTP'|'RECOVERY_CODE')[]};
+export type MfaStep={mfa_required:boolean;mfa_enrollment_required:boolean;mfa_token:string;expires_in:number;scope:'PLATFORM'|'SCHOOL'|'ORGANISATION';methods:('TOTP'|'RECOVERY_CODE')[]};
 export function isMfaStep(r:unknown):r is MfaStep{return !!r&&typeof (r as {mfa_token?:unknown}).mfa_token==='string'}
 export type MfaEnrollment={secret:string;otpauth_uri:string;qr_svg:string;account:string;issuer:string;digits:number;period:number};
 export type PlatformMfaStatus={enrolled:boolean;method:'TOTP'|null;confirmed_at:string|null;recovery_codes_remaining:number;required:boolean;self_disable_allowed:boolean};
@@ -51,8 +51,9 @@ export async function loginPlatform(email:string,password:string):Promise<Platfo
   const r=await fetch(`${API}/auth/login`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password,scope:'PLATFORM'})});
   if(!r.ok)throw new HttpLoginError(r.status);return r.json();
 }
-export type LoginContext={scope:'SCHOOL'|'PLATFORM';school_code:string|null;label:string};
-export type AutoLoginResult=PlatformLoginResult|SchoolLoginResult|MfaStep|PasswordChangeStep|{choice_required:true;contexts:LoginContext[]};
+export type LoginContext={scope:'SCHOOL'|'PLATFORM'|'ORGANISATION';school_code:string|null;organisation_code?:string|null;label:string};
+export type OrganisationLoginResult={access_token:string;token_type:'bearer';expires_in:number;scope:'ORGANISATION';user:{id:string;email:string;full_name:string};organisation:{id:string;code:string;name:string;role_label:string}};
+export type AutoLoginResult=PlatformLoginResult|SchoolLoginResult|OrganisationLoginResult|MfaStep|PasswordChangeStep|{choice_required:true;contexts:LoginContext[]};
 /** Sign-in without a school code: the server determines the context after authentication. When the account
  * opens several spaces it returns the list and no session is created until the user picks one. */
 export async function loginAuto(email:string,password:string):Promise<AutoLoginResult>{
@@ -63,6 +64,11 @@ export class HttpLoginError extends Error{constructor(public status:number){supe
 export async function loginSchool(email:string,password:string,schoolCode:string):Promise<SchoolLoginResult>{
   const r=await fetch(`${API}/auth/login`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password,scope:'SCHOOL',school_code:schoolCode})});
   if(!r.ok)throw new Error(await errorDetail(r,'Connexion école impossible'));return r.json();
+}
+
+export async function loginOrganisation(email:string,password:string,organisationCode:string):Promise<OrganisationLoginResult|MfaStep>{
+  const r=await fetch(`${API}/auth/login`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password,scope:'ORGANISATION',organisation_code:organisationCode})});
+  if(!r.ok)throw new HttpLoginError(r.status);return r.json();
 }
 
 export async function changeMyPassword(token:string,input:{current_password:string;new_password:string}){const r=await fetch(`${API}/auth/password`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify(input)});if(!r.ok)throw new Error(await errorDetail(r,'Modification du mot de passe impossible'));return r.json();}
@@ -603,6 +609,7 @@ export async function dismissNotification(token:string,id:string){return json<{i
 export async function listMySessions(token:string){return json<{items:DeviceSession[]}>(await fetch(`${API}/auth/sessions`,{headers:auth(token)}),'Sessions indisponibles')}
 export async function listPlatformSessions(token:string){return json<{items:DeviceSession[]}>(await fetch(`${API}/auth/platform/sessions`,{headers:auth(token),credentials:'include'}),'Sessions indisponibles')}
 export async function revokePlatformSession(token:string,id:string){const r=await fetch(`${API}/auth/platform/sessions/${id}/revoke`,{method:'POST',headers:mutationHeaders(token)});if(!r.ok)throw new UserFacingError(await serverDetail(r,'Révocation impossible'))}
+export async function changeOrganisationPassword(token:string,input:{current_password:string;new_password:string}){const r=await fetch(`${API}/auth/organisation/password`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify(input)});if(!r.ok)throw new UserFacingError(await serverDetail(r,'Modification du mot de passe impossible'));return r.json()}
 export async function changePlatformPassword(token:string,input:{current_password:string;new_password:string}){const r=await fetch(`${API}/auth/platform/password`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify(input)});if(!r.ok)throw new UserFacingError(await serverDetail(r,'Modification du mot de passe impossible'));return r.json()}
 /** Signs this account out of every device (cookie-authenticated on the server, audited). */
 export async function logoutAllDevices(){const r=await fetch(`${API}/auth/logout-all`,{method:'POST',credentials:'include'});if(!r.ok&&r.status!==401)throw new UserFacingError(await serverDetail(r,'Déconnexion impossible'))}

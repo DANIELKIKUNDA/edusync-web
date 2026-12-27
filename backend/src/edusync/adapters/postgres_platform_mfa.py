@@ -40,17 +40,17 @@ class PostgresFactorBook:
     def end_challenges(self, user_id):
         self._run("UPDATE mfa_challenges SET consumed_at=now() WHERE user_id=:u AND consumed_at IS NULL", u=str(user_id))
 
-    def open_challenge(self, *, user_id, purpose, digest, user_version, seconds, scope, school_id, membership_id):
-        self._run("""INSERT INTO mfa_challenges(user_id,purpose,token_hash,user_version,expires_at,scope,school_id,membership_id)
-        VALUES(:u,:p,:h,:v,now()+make_interval(secs=>:s),:scope,:sid,:mid)""", u=str(user_id), p=purpose, h=digest, v=user_version, s=seconds, scope=scope,
-                  sid=_s(school_id), mid=_s(membership_id))
+    def open_challenge(self, *, user_id, purpose, digest, user_version, seconds, scope, school_id, membership_id, organisation_id):
+        self._run("""INSERT INTO mfa_challenges(user_id,purpose,token_hash,user_version,expires_at,scope,school_id,membership_id,organisation_id)
+        VALUES(:u,:p,:h,:v,now()+make_interval(secs=>:s),:scope,:sid,:mid,:oid)""", u=str(user_id), p=purpose, h=digest, v=user_version, s=seconds, scope=scope,
+                  sid=_s(school_id), mid=_s(membership_id), oid=_s(organisation_id))
 
     def usable_challenge(self, digest, purpose, max_attempts):
-        row = self._run("""SELECT c.id, c.user_id, c.purpose, c.attempts, c.scope, c.school_id, c.membership_id
+        row = self._run("""SELECT c.id, c.user_id, c.purpose, c.attempts, c.scope, c.school_id, c.membership_id, c.organisation_id
         FROM mfa_challenges c JOIN users u ON u.id=c.user_id
         WHERE c.token_hash=:h AND c.purpose=:p AND c.consumed_at IS NULL AND c.expires_at>now() AND c.attempts<:max
           AND u.active AND u.version=c.user_version FOR UPDATE OF c""", h=digest, p=purpose, max=max_attempts).mappings().first()
-        return Challenge(str(row["id"]), row["user_id"], row["purpose"], int(row["attempts"]), row["scope"], row["school_id"], row["membership_id"]) if row else None
+        return Challenge(str(row["id"]), row["user_id"], row["purpose"], int(row["attempts"]), row["scope"], row["school_id"], row["membership_id"], row["organisation_id"]) if row else None
 
     def challenge_state(self, digest):
         return self._run("""SELECT c.purpose, c.consumed_at IS NOT NULL AS consumed, c.expires_at<=now() AS expired, c.attempts,

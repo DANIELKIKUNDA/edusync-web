@@ -163,15 +163,16 @@ SRC = ROOT / "src" / "edusync"
 def test_d6_access_tokens_are_bound_to_a_live_device_session():
     iam = (SRC / "modules/iam/api/router.py").read_text(encoding="utf-8")
     deps = (SRC / "bootstrap/dependencies.py").read_text(encoding="utf-8")
-    # platform login, school login and refresh all embed the device session id
-    assert iam.count('"sid": str(session_id)') == 2 and "'sid':str(row['id'])" in iam
-    # Closure 2026-10: both logins create their device session through one helper (with server-side expiry).
-    assert iam.count("_new_device_session(conn, services.settings") == 2 and "RETURNING id,expires_at" in (iam + _adapters())
+    # platform, school and organisation logins, and refresh, all embed the device session id
+    assert iam.count('"sid": str(session_id)') == 3 and "'sid':str(row['id'])" in iam
+    # Closure 2026-10: every login creates their device session through one helper (with server-side expiry).
+    assert iam.count("_new_device_session(conn, services.settings") == 3 and "RETURNING id,expires_at" in (iam + _adapters())
     # both actor resolvers reject a token whose session was revoked (logout / device revocation); since option B
     # (2026-10-13) the platform resolver additionally requires a session that passed the second factor.
     assert deps.count("_assert_device_session_live(conn, claims, user_id") == 2
     assert "_assert_device_session_live(conn, claims, user_id, require_mfa=" in deps
     assert "revoked_at IS NULL" in deps
+    assert "_assert_device_session_live(conn, claims, user_id" in (SRC / "modules/organisations/api/session.py").read_text(encoding="utf-8")
 
 
 def test_d6_token_without_session_claim_is_rejected():

@@ -1,0 +1,59 @@
+/* Organisations (2026-12-26): the platform's register, the space of an organisation, and what a school reads about its own. */
+import {UserFacingError, friendlyHttpMessage} from './errors';
+
+const API = import.meta.env.VITE_API_BASE_URL ?? '/api/v1';
+const auth = (token: string) => ({Authorization: `Bearer ${token}`, 'Content-Type': 'application/json'});
+
+export type OrganisationKind = 'PRIVATE' | 'COORDINATION' | 'PUBLIC';
+export type OrganisationRole = 'RESPONSIBLE' | 'OBSERVER';
+export type SubjectState = 'OPEN' | 'CLOSED' | 'FORBIDDEN' | 'NO_MODULE';
+export type Subject = {code: string; label: string; state: SubjectState; fixed: boolean; needs: string | null};
+export type Policy = {subjects: Subject[]; dropout_alert: number; payment_alert: number; version: number};
+export type OrganisationRow = {id: string; code: string; name: string; kind: OrganisationKind; kind_label: string; status: 'ACTIVE' | 'SUSPENDED'; schools: number; members: number};
+export type OrganisationSchool = {id: string; code: string; name: string; city: string | null; province: string | null; status: string; attached_at: string};
+export type OrganisationMember = {id: string; email: string; full_name: string; active: boolean; role: OrganisationRole; role_label: string; waiting: boolean; last_seen_at: string | null};
+export type OrganisationSheet = Omit<OrganisationRow, 'schools' | 'members'> & {contact_name: string | null; contact_phone: string | null; contact_email: string | null;
+  version: number; policy: Policy; schools: OrganisationSchool[]; members: OrganisationMember[]; can_manage: boolean;
+  history: {occurred_at: string; action: string; reason: string | null; actor: string | null; school: string | null}[]};
+export type FreeSchool = {id: string; code: string; name: string; city: string | null; province: string | null};
+export type Description = {name: string; kind: OrganisationKind; contact_name: string; contact_phone: string; contact_email: string};
+export type SpaceMe = {organisation: {id: string; name: string; kind_label: string}; role: OrganisationRole; role_label: string; sees: string[]; policy: Policy};
+export type OwnOrganisation = {attached: false} | {attached: true; name: string; kind_label: string; since: string; suspended: boolean; subjects: Subject[]};
+
+export const KINDS: [OrganisationKind, string, string][] = [
+  ['PRIVATE', 'Promoteur privé', 'Suit tout : élèves, résultats et argent'],
+  ['COORDINATION', 'Coordination d’écoles conventionnées', 'Suit la scolarité seulement, jamais l’argent'],
+  ['PUBLIC', 'Écoles publiques', 'Suit la scolarité seulement, jamais l’argent']];
+export const ROLES: [OrganisationRole, string, string][] = [
+  ['RESPONSIBLE', 'Responsable', 'Voit tout ce que l’organisation a le droit de voir'],
+  ['OBSERVER', 'Observateur', 'Voit les chiffres, jamais les noms des élèves']];
+
+async function answer<T>(r: Response): Promise<T> {
+  if (r.ok) return r.json();
+  let detail = '';
+  try { const b = await r.json(); if (typeof b?.detail === 'string' && b.detail.length < 300) detail = b.detail; } catch { /* non JSON */ }
+  throw new UserFacingError(detail || friendlyHttpMessage(r.status));
+}
+const read = async <T,>(token: string, path: string, signal?: AbortSignal) => answer<T>(await fetch(`${API}${path}`, {headers: auth(token), signal}));
+const send = async <T,>(token: string, method: 'POST' | 'PUT', path: string, body: unknown, key: string = crypto.randomUUID()) =>
+  answer<T>(await fetch(`${API}/platform/organisations${path}`, {method, headers: {...auth(token), 'Idempotency-Key': key}, body: JSON.stringify(body)}));
+const search = (q: string) => q.trim() ? `?q=${encodeURIComponent(q.trim())}` : '';
+
+// platform
+export const listOrganisations = (token: string, q = '', signal?: AbortSignal) => read<{items: OrganisationRow[]; can_manage: boolean}>(token, `/platform/organisations${search(q)}`, signal);
+export const organisationSheet = (token: string, id: string, signal?: AbortSignal) => read<OrganisationSheet>(token, `/platform/organisations/${id}`, signal);
+export const freeSchools = (token: string, q: string, signal?: AbortSignal) => read<{items: FreeSchool[]}>(token, `/platform/organisations/free-schools${search(q)}`, signal);
+export const createOrganisation = (token: string, key: string, v: Description) => send<{id: string}>(token, 'POST', '', v, key);
+export const updateOrganisation = (token: string, id: string, version: number, v: Description) => send(token, 'PUT', `/${id}`, {...v, version});
+export const savePolicy = (token: string, id: string, v: {subjects: string[]; dropout_alert: number; payment_alert: number; version: number}) => send(token, 'PUT', `/${id}/policy`, v);
+export const switchOrganisation = (token: string, id: string, action: 'suspend' | 'reopen', reason: string) => send(token, 'POST', `/${id}/${action}`, {reason});
+export const attachSchool = (token: string, id: string, schoolId: string) => send(token, 'POST', `/${id}/schools`, {school_id: schoolId});
+export const detachSchool = (token: string, id: string, schoolId: string, reason: string) => send(token, 'POST', `/${id}/schools/${schoolId}/detach`, {reason});
+export const addMember = (token: string, id: string, key: string, v: {email: string; full_name: string; role: OrganisationRole}) =>
+  send<{account: 'CREATED' | 'EXISTING'; full_name: string; temporary_password: string | null}>(token, 'POST', `/${id}/members`, v, key);
+export const changeMemberRole = (token: string, id: string, userId: string, role: OrganisationRole) => send(token, 'PUT', `/${id}/members/${userId}`, {role});
+export const withdrawMember = (token: string, id: string, userId: string, reason: string) => send(token, 'POST', `/${id}/members/${userId}/withdraw`, {reason});
+// the space of the organisation, then the school
+export const spaceMe = (token: string, signal?: AbortSignal) => read<SpaceMe>(token, '/organisation/me', signal);
+export const spaceSchools = (token: string, q: string, signal?: AbortSignal) => read<{items: OrganisationSchool[]}>(token, `/organisation/schools${search(q)}`, signal);
+export const ownOrganisation = (token: string, signal?: AbortSignal) => read<OwnOrganisation>(token, '/settings/organisation', signal);
