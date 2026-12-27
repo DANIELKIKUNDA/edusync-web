@@ -1,4 +1,5 @@
 /* Organisations (2026-12-26): the platform's register, the space of an organisation, and what a school reads about its own. */
+import type {BellConfig} from './phone_bell';
 import type {Payments, Presence, Results} from '../parents/api';
 import {UserFacingError, friendlyHttpMessage} from './errors';
 
@@ -92,3 +93,16 @@ export type PupilFile = {pupil: PupilRow; validated: boolean; guardians?: {name:
 export const classPupils = (token: string, school: string, cls: string, signal?: AbortSignal) => read<PupilList>(token, `/organisation/schools/${school}/classes/${cls}/pupils`, signal);
 export const findPupils = (token: string, school: string, q: string, signal?: AbortSignal) => read<PupilList>(token, `/organisation/schools/${school}/pupils${search(q)}`, signal);
 export const pupilFile = (token: string, school: string, id: string, signal?: AbortSignal) => read<PupilFile>(token, `/organisation/schools/${school}/pupils/${id}`, signal);
+
+// the alerts, and the notifications of this phone
+export type Alert = {id: string; school: {id: string; name: string}; urgent: boolean; title: string; body: string; since: string; settled_on: string | null; new: boolean; opens: 'counts' | 'money'};
+export type Alerts = {checked_at: string | null; open: Alert[]; settled: Alert[]; unseen: number};
+const act = async (token: string, method: 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<void> => {
+  const r = await fetch(`${API}/organisation${path}`, {method, headers: auth(token), body: body ? JSON.stringify(body) : undefined});
+  if (!r.ok) await answer(r);
+};
+export const organisationAlerts = (token: string, signal?: AbortSignal) => read<Alerts>(token, '/organisation/alerts', signal);
+export const alertsSeen = (token: string) => act(token, 'POST', '/alerts/seen');
+export const phoneConfig = (token: string, signal?: AbortSignal) => read<BellConfig>(token, '/organisation/push', signal);
+export const keepPhone = (token: string, phone: string) => act(token, 'PUT', '/push', {token: phone});
+export const silencePhone = (token: string) => act(token, 'DELETE', '/push');

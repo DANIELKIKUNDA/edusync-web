@@ -16,6 +16,13 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.39.0] — 2026-12-27
+
+- **Alertes de l’organisation** : chaque matin, EduSync compare les écoles entre elles et signale ce qui sort de l’ordinaire : abandons, baisse des effectifs, classe très chargée, école silencieuse, appels non faits, absences, résultats loin derrière au même niveau et à la même période, paiements trop bas ou qui ralentissent, reçus annulés, caisse restée ouverte.
+- Un problème est dit une fois, puis seulement s’il s’aggrave ; quand il est réglé, c’est dit aussi. Chaque alerte donne l’école, le chiffre, la comparaison et ouvre l’école.
+- **Sur le téléphone** : tout de suite quand c’est urgent, un résumé le lundi matin pour le reste. L’écran verrouillé ne montre jamais un nom d’école ni un montant.
+- Une coordination et les écoles publiques ne reçoivent jamais rien sur l’argent. Migration 0158.
+
 ## [1.38.0] — 2026-12-27
 
 - **Le promoteur privé suit l’argent de ses écoles** : reçu aujourd’hui, cette semaine, ce mois et depuis la rentrée ; ce qui est déjà à payer, ce qui est payé et ce qui est en retard ; par école (celle qui encaisse le moins vient en premier), par section et par classe. Francs et dollars ne sont jamais additionnés. Alerte de paiement propre à l’organisation. Impression en PDF.

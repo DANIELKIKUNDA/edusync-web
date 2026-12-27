@@ -69,7 +69,7 @@ export function Tiles({items}: {items: {icon: string; value: string; label: stri
 export const yearText = (years: string[]) => years.length > 1 ? `Années scolaires ${years.join(', ')} : toutes les écoles ne sont pas dans la même année.` : years.length ? `Année scolaire ${years[0]}` : '';
 export type View = 'section' | 'level' | 'option' | 'school' | 'dropouts';
 
-export function OrganisationHome({token, onSchool, onView, onSchools, money}: {token: string; onSchool: OpenSchool; onView: (v: View) => void; onSchools: () => void; money?: React.ReactNode}) {
+export function OrganisationHome({token, onSchool, onView, onSchools, money, alerts}: {token: string; onSchool: OpenSchool; onView: (v: View) => void; onSchools: () => void; money?: React.ReactNode; alerts?: React.ReactNode}) {
   const {data: d, error, again} = useFigures<OrganisationFigures>(s => organisationFigures(token, s), 'home');
   if (!d) return <Waiting error={error} again={again}/>;
   if (!d.schools) return <p className="sc-muted">Aucune école n’est encore rattachée à votre organisation.</p>;
@@ -81,6 +81,7 @@ export function OrganisationHome({token, onSchool, onView, onSchools, money}: {t
       {icon: 'students', value: n(t.pupils.total), label: 'Élèves', note: 'encore à l’école', onOpen: () => onView('section')},
       {icon: 'layers', value: n(t.classes), label: t.classes > 1 ? 'Classes' : 'Classe', note: `${perClass(t)}`, onOpen: () => onView('level')},
       ...(d.movements ? [{icon: 'logout', value: n(t.dropouts?.total ?? 0), label: 'Abandons', note: `${n(t.dropout_rate ?? 0)} % des inscrits`, bad: t.alarming, onOpen: () => onView('dropouts')}] : [])]}/>
+    {alerts}
     {t.pupils.total > 0 && <Card title="Filles et garçons"><div className="of-sexes"><span><i/><b>{n(t.pupils.girls)}</b> filles ({n(t.girls_share)} %)</span><span><i/><b>{n(t.pupils.boys)}</b> garçons</span></div><Split p={t.pupils}/>
       {t.pupils.total > t.pupils.girls + t.pupils.boys && <p className="sc-hint">{some(t.pupils.total - t.pupils.girls - t.pupils.boys, 'élève')} sans sexe noté par l’école.</p>}</Card>}
     {(alarms.length > 0 || d.missing.length > 0) ? <Card title="À regarder"><ul className="of-watch">

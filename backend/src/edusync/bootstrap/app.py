@@ -201,6 +201,15 @@ def create_app(*, settings: Settings | None = None, services: AppServices | None
             pass
 
     @app.on_event("startup")
+    def start_organisation_watch() -> None:
+        """Once a day: what differs between the schools of an organisation (owner, 2026-12-27)."""
+        from edusync.adapters.postgres_organisation_watch import start_watch_loop
+        try:
+            start_watch_loop(app.state.services)
+        except Exception:  # noqa: BLE001 — the watch must never prevent startup
+            pass
+
+    @app.on_event("startup")
     def start_subscription_billing() -> None:
         """Commercial subscription deadlines: grace, limited access and overdue invoices."""
         from edusync.adapters.postgres_subscription_lifecycle import start_billing_loop

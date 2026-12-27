@@ -6,6 +6,8 @@ GET /organisation/schools/{id}   one of them; the identifier of another school a
 GET /organisation/figures[.pdf]               the dashboard: every school added up by section, level, option and school
 GET /organisation/schools/{id}/figures[.pdf]  the same for one school, down to its classes
 GET /organisation/money[.pdf], /organisation/schools/{id}/money[.pdf]   the money, for a private promoter only
+GET /organisation/alerts, POST /organisation/alerts/seen    what differs between the schools, and « I have read it »
+GET|PUT|DELETE /organisation/push              the notifications of this phone
 GET /organisation/schools/{id}/pupils?q=, /classes/{class}/pupils, /pupils/{pupil}   inside a school, by name, when the policy opens it
 """
 from __future__ import annotations
@@ -13,7 +15,8 @@ from __future__ import annotations
 from collections.abc import Iterator
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from pydantic import BaseModel, Field
 
 from edusync.adapters.documents.organisation_figures import figures_pdf
 from edusync.adapters.documents.organisation_money import money_pdf
@@ -21,15 +24,20 @@ from edusync.adapters.organisation_figures_read_model import PostgresSchoolCount
 from edusync.adapters.organisation_money_read_model import PostgresSchoolAccounts
 from edusync.adapters.organisation_pupils_read_model import PostgresSchoolDoors
 from edusync.adapters.organisation_read_model import PostgresPortfolio
+from edusync.adapters.postgres_organisation_watch import PostgresSignalDesk
 from edusync.bootstrap.dependencies import get_services
 from edusync.bootstrap.services import AppServices
-from edusync.modules.organisations.api.session import require_organisation_actor
+from edusync.modules.organisations.api.session import current_session, require_organisation_actor
 from edusync.modules.organisations.application.figures import FigureQueries
 from edusync.modules.organisations.application.money import MoneyQueries
 from edusync.modules.organisations.application.pupils import PupilQueries
 from edusync.modules.organisations.application.queries import SpaceQueries
+from edusync.modules.organisations.application.signals import SeenHandler, SignalQueries
 from edusync.modules.organisations.domain.members import OrganisationActor
+from edusync.shared.application.phones import DeviceHandler
 from edusync.shared.infrastructure.school_time import school_now
+from edusync.shared.messaging.public_config import public_push_config
+from edusync.shared.messaging.sealing import PUSH_TOKEN, cipher, token_hash
 
 router = APIRouter(tags=["Espace de l’organisation"])
 
@@ -127,3 +135,44 @@ def pupils_by_name(school_id: UUID, q: str = Query("", max_length=80), read: Pup
 @router.get("/schools/{school_id}/pupils/{student_id}")
 def one_pupil(school_id: UUID, student_id: UUID, read: PupilQueries = Depends(_pupils)):
     return read.one(school_id, student_id)
+
+
+# ----------------------------------------------------------------------------------------------------------------- the alerts
+class PushInput(BaseModel):
+    token: str = Field(min_length=20, max_length=4096)
+
+
+@router.get("/alerts")
+def alerts(actor: OrganisationActor = Depends(require_organisation_actor), services: AppServices = Depends(get_services)):
+    with services.platform_db.platform_transaction() as conn:
+        return SignalQueries(PostgresSignalDesk(conn), actor).mine(school_now().date())
+
+
+@router.post("/alerts/seen", status_code=204)
+def alerts_seen(actor: OrganisationActor = Depends(require_organisation_actor), services: AppServices = Depends(get_services)):
+    with services.platform_db.platform_transaction() as conn:
+        SeenHandler(PostgresSignalDesk(conn), actor)()
+
+
+def _phones(conn, services: AppServices) -> DeviceHandler:
+    box = cipher(services.settings, PUSH_TOKEN)
+    return DeviceHandler(PostgresSignalDesk(conn), lambda token, device_id: box.encrypt(token, owner=device_id), token_hash)
+
+
+@router.get("/push")
+def push_config(_: OrganisationActor = Depends(require_organisation_actor), services: AppServices = Depends(get_services)):
+    return public_push_config(services.settings)
+
+
+@router.put("/push", status_code=204)
+def accept_push(body: PushInput, _: OrganisationActor = Depends(require_organisation_actor), session: str = Depends(current_session), services: AppServices = Depends(get_services)):
+    if public_push_config(services.settings)["provider"] == "disabled":
+        raise HTTPException(409, "Les notifications ne sont pas encore ouvertes. Vos alertes restent visibles ici.")
+    with services.platform_db.platform_transaction() as conn:
+        _phones(conn, services).accept(session, body.token)
+
+
+@router.delete("/push", status_code=204)
+def silence(_: OrganisationActor = Depends(require_organisation_actor), session: str = Depends(current_session), services: AppServices = Depends(get_services)):
+    with services.platform_db.platform_transaction() as conn:
+        _phones(conn, services).silence(session)

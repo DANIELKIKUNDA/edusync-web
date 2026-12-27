@@ -5,6 +5,7 @@ import {AppShell, StatusChip, type ShellAccount, type ShellNavItem} from './plat
 import {PreferencesDialog, ProfileDialog, SecurityDialog} from './platform/account';
 import {spaceMe, spaceSchools, type OrganisationSchool, type SpaceMe} from './platform/organisations_api';
 import {OrganisationHome, OrganisationSyntheses, type View} from './organisation_figures';
+import {AlertsBell, AlertsGlance, AlertsPage, useAlerts, wantsAlerts} from './organisation_alerts';
 import {MoneyGlance, OrganisationMoneyPage} from './organisation_money';
 import {PupilPage} from './organisation_pupils';
 import {OrganisationSchoolPage, type Part} from './organisation_school';
@@ -19,15 +20,21 @@ export type OrganisationSession = {token: string; organisation: {id: string; cod
 
 export default function OrganisationApp({session, onLogout, onSwitchSpace}: {session: OrganisationSession; onLogout: () => void; onSwitchSpace?: () => void}) {
   const {token, organisation, user} = session;
-  const [page, setPage] = useState<'home' | 'money' | 'figures' | 'schools' | 'policy'>('home'); const [school, setSchool] = useState(''); const [view, setView] = useState<View>('section');
+  const [page, setPage] = useState<'home' | 'money' | 'figures' | 'schools' | 'policy' | 'alerts'>(() => wantsAlerts() ? 'alerts' : 'home'); const [school, setSchool] = useState(''); const [view, setView] = useState<View>('section');
   const [part, setPart] = useState<Part>('counts'); const [room, setRoom] = useState(''); const [pupil, setPupil] = useState('');
   const [dialog, setDialog] = useState<'' | 'profile' | 'security' | 'preferences'>('');
   const [reducedMotion, setReducedMotion] = useReducedMotion(user.email, `organisation:${organisation.id}`);
   const [me, setMe] = useState<SpaceMe | null>(null); const [error, setError] = useState('');
   useEffect(() => { const ctl = new AbortController(); spaceMe(token, ctl.signal).then(m => { setMe(m); setError(''); }).catch(e => { if (!ctl.signal.aborted) setError(friendlyError(e)); }); return () => ctl.abort(); }, [token]);
+  const alerts = useAlerts(token);
   const top = () => window.scrollTo(0, 0);
   const go = (to: typeof page) => { setPage(to); setSchool(''); setPupil(''); top(); };
   const openSchool = (id: string, first: Part = 'counts') => { setSchool(id); setPart(first); setRoom(''); setPupil(''); top(); };
+  useEffect(() => {        // the notification of the phone, touched while EduSync is open
+    const rung = (e: Event) => { if (String((e as CustomEvent).detail?.path).includes('page=alertes')) { wantsAlerts(); alerts.again(); go('alerts'); } };
+    window.addEventListener('edusync:navigate', rung); return () => window.removeEventListener('edusync:navigate', rung);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const openMoney = (id: string) => openSchool(id, 'money');
   const back = pupil ? () => { setPupil(''); top(); } : school ? () => { setSchool(''); top(); } : page !== 'home' ? () => go('home') : undefined;
   const money = !!me?.sees.includes('MONEY');
@@ -38,12 +45,13 @@ export default function OrganisationApp({session, onLogout, onSwitchSpace}: {ses
     ...(onSwitchSpace ? [{key: 'space', label: 'Changer d’espace', icon: 'layers', onSelect: onSwitchSpace}] : []),
     {key: 'profile', label: 'Mon profil', icon: 'user', onSelect: () => setDialog('profile')}, {key: 'security', label: 'Sécurité et appareils', icon: 'shield', onSelect: () => setDialog('security')},
     {key: 'preferences', label: 'Préférences', icon: 'sliders', onSelect: () => setDialog('preferences')}, {key: 'logout', label: 'Se déconnecter', icon: 'logout', onSelect: onLogout, danger: true}]};
-  return <AppShell accountDock orgLabel={organisation.name} orgCode={me?.organisation.kind_label ?? organisation.code} nav={nav} title={pupil ? 'Élève' : school ? 'École' : nav.find(x => x.active)!.label} context={organisation.name}
-    onBack={back} tools={<StatusChip compact={false}/>} account={account}>
+  return <AppShell accountDock orgLabel={organisation.name} orgCode={me?.organisation.kind_label ?? organisation.code} nav={nav} title={pupil ? 'Élève' : school ? 'École' : page === 'alerts' ? 'Alertes' : nav.find(x => x.active)!.label} context={organisation.name}
+    onBack={back} tools={<><StatusChip compact={false}/><AlertsBell count={alerts.data?.unseen ?? 0} onOpen={() => go('alerts')}/></>} account={account}>
     <OfflineAdminBanner/>
     {error && <div className="es-alert es-alert-bad" role="alert"><NavGlyph g="alert" size={16}/><span>{error}</span></div>}
     {pupil ? <PupilPage token={token} school={school} id={pupil}/> : school ? <OrganisationSchoolPage token={token} id={school} part={part} onPart={setPart} room={room} onRoom={setRoom} onPupil={id => { setPupil(id); top(); }}/>
-      : page === 'home' ? <OrganisationHome token={token} onSchool={openSchool} onView={openView} onSchools={() => go('schools')} money={money && <MoneyGlance token={token} onMoney={() => go('money')} onSchool={openMoney}/>}/>
+      : page === 'alerts' ? <AlertsPage token={token} alerts={alerts} onSchool={openSchool}/>
+      : page === 'home' ? <OrganisationHome token={token} onSchool={openSchool} onView={openView} onSchools={() => go('schools')} alerts={<AlertsGlance alerts={alerts.data} onOpen={() => go('alerts')}/>} money={money && <MoneyGlance token={token} onMoney={() => go('money')} onSchool={openMoney}/>}/>
       : page === 'money' ? <OrganisationMoneyPage token={token} onSchool={openMoney}/>
       : page === 'figures' ? <OrganisationSyntheses token={token} view={view} onView={setView} onSchool={openSchool}/> : page === 'schools' ? <Schools token={token} onOpen={openSchool}/> : <section className="sc-card"><div className="sc-card-head"><h3>Ce que votre organisation voit</h3></div>
       {me && <SubjectList subjects={me.policy.subjects.map(s => s.state === 'OPEN' && !me.sees.includes(s.code) ? {...s, state: 'CLOSED' as const} : s)}/>}

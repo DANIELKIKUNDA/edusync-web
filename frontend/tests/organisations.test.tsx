@@ -187,3 +187,32 @@ test('a class opens to its pupils, and a pupil to the parts that were sent, noth
   expect(await screen.findByRole('button', {name: /Amani Un/})).toBeTruthy();
   expect(write()).toHaveLength(0);
 });
+
+const ALERT = {id: 'a1', school: {id: 's1', name: 'École Une'}, urgent: true, title: 'Paiements trop bas', body: '40 % payé, contre 80 % en moyenne dans vos autres écoles.', since: '2026-12-20', settled_on: null, new: true, opens: 'money'};
+const ALERTS = {checked_at: '2026-12-27T07:05:00+02:00', unseen: 1, open: [ALERT, {...ALERT, id: 'a2', urgent: false, new: false, title: 'Classe très chargée', body: '2e B a 84 élèves.', opens: 'counts'}],
+  settled: [{...ALERT, id: 'a3', new: false, title: 'Caisse restée ouverte', settled_on: '2026-12-26'}]};
+
+test('the alerts: the bell counts, the page says the school and the comparison, and opening it is told once', async () => {
+  answers = {'GET /api/v1/organisation/figures': FIGURES, 'GET /api/v1/organisation/alerts': ALERTS, 'POST /api/v1/organisation/alerts/seen': {}}; space();
+  const bell = await screen.findByRole('button', {name: 'Alertes, 1 nouvelle'});
+  expect((await screen.findByRole('button', {name: /1 alerte urgente · 1 à surveiller/})).textContent).toContain('École Une');
+  fireEvent.click(bell);
+  const urgent = (await screen.findByRole('heading', {name: 'Urgent'})).closest('section')!;
+  expect(urgent.textContent).toContain('École Une'); expect(urgent.textContent).toContain('contre 80 %'); expect(urgent.textContent).toContain('Nouveau');
+  expect(screen.getByRole('heading', {name: 'À surveiller'}).closest('section')!.textContent).toContain('84 élèves');
+  expect(screen.getByRole('heading', {name: 'Réglé ces derniers jours'}).closest('section')!.textContent).toContain('réglé le 26 décembre');
+  await waitFor(() => expect(screen.queryByRole('button', {name: 'Alertes, 1 nouvelle'})).toBeNull());
+  expect(write().map(c => c.url)).toEqual(['/api/v1/organisation/alerts/seen']);
+});
+
+test('no alert: a calm sentence, and nothing on the home', async () => {
+  answers = {'GET /api/v1/organisation/figures': FIGURES, 'GET /api/v1/organisation/alerts': {...ALERTS, open: [], settled: [], unseen: 0}, 'POST /api/v1/organisation/alerts/seen': {}}; space();
+  fireEvent.click(await screen.findByRole('button', {name: 'Alertes'}));
+  expect(await screen.findByText('Rien à signaler dans vos écoles.')).toBeTruthy(); expect(screen.queryByRole('heading', {name: 'Urgent'})).toBeNull();
+});
+
+test('touching the notification of the phone opens the alerts', async () => {
+  answers = {'GET /api/v1/organisation/figures': FIGURES, 'GET /api/v1/organisation/alerts': ALERTS, 'POST /api/v1/organisation/alerts/seen': {}};
+  sessionStorage.setItem('edusync.pending.push', '/?page=alertes'); space();
+  expect(await screen.findByRole('heading', {name: 'Urgent'})).toBeTruthy(); expect(sessionStorage.getItem('edusync.pending.push')).toBeNull();
+});
