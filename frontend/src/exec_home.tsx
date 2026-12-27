@@ -110,11 +110,11 @@ export function ExecutiveHeadcounts({common,token,yearId,breakdowns,scoped}:{com
   const c=s.data;
   return <Card level="info" wide icon={common.icon} title={common.title} index={common.index} className="ex-heads">
     {s.loading&&!c?<Skeleton lines={3}/>:s.error?<ScreenError compact error={s.error} onRetry={s.retry}/>:!c?<p className="ui-card-hint">Ventilation des effectifs non autorisée.</p>:<>
-      <p className="ex-sub">Élèves actifs (hors abandons et transferts) · {hover?'survolez':'touchez'} une section pour voir le détail{sections.some(b=>b.byOption.length)?' par classe et par option':' par classe'}.</p>
+      <p className="ex-sub">Élèves actifs (sans ceux qui sont partis) · {hover?'survolez':'touchez'} une section pour voir le détail{sections.some(b=>b.byOption.length)?' par classe et par option':' par classe'}.</p>
       <div className="ex-heads-grid">
         <button type="button" className="ex-tile ex-total" onClick={common.onClick} aria-label={`${n(c.total.active.total)} élèves actifs — ouvrir les effectifs`}>
           <small>{sections.length===1&&(scoped||sections.length===1)?'Total de votre section':scoped?'Total de vos sections':'Total de l’école'}</small><strong>{n(c.total.active.total)}</strong><span>{n(c.total.active.female)} filles · {n(c.total.active.male)} garçons</span>
-          <span className="ex-muted">{n(c.total.enrolled.total)} inscrits · {n(c.total.abandoned.total)} abandons · {n(c.total.transferred.total)} transferts</span></button>
+          <span className="ex-muted">{n(c.total.enrolled.total)} inscrits · {n(c.total.abandoned.total)} abandons · {c.total.deceased?.total ? `${n(c.total.deceased.total)} décès · ` : ''}{n(c.total.transferred.total)} transferts</span></button>
         {sections.map(b=>{const isOpen=open===b.label;const share=c.total.active.total?Math.round(b.total*100/c.total.active.total):0;const opts=b.byOption.length>0;
           const rows=(view==='option'&&opts?b.byOption:b.rows);
           return <div key={b.label} className={`ex-sec${isOpen?' open':''}`} onMouseEnter={hover?()=>setOpen(b.label):undefined} onMouseLeave={hover?()=>setOpen(x=>x===b.label?null:x):undefined}>

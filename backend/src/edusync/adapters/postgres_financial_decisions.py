@@ -91,7 +91,7 @@ class PostgresFinancialDecisionsRepository:
             raise LookupError("Inscription introuvable pour cet élève")
         rows, charges, lives = [], self._charges(school_id, enr["id"]), {}
         explained = self._explained(charges)
-        for r in self.c.execute(text("""SELECT ls.charge_id, ls.effective_on, ls.reason, ev.event_type FROM finance_charge_lifecycle_states ls
+        for r in self.c.execute(text("""SELECT ls.charge_id, ls.effective_on, ls.reason, coalesce(ev.cause,ev.event_type) AS event_type FROM finance_charge_lifecycle_states ls
                 JOIN student_status_events ev ON ev.id=ls.event_id WHERE ls.charge_id=ANY(CAST(:c AS uuid[]))"""), {"c": [str(ch["id"]) for ch in charges]}).mappings():
             lives.setdefault(r["charge_id"], {k: r[k] for k in ("effective_on", "reason", "event_type")})
         for ch in charges:
@@ -102,7 +102,7 @@ class PostgresFinancialDecisionsRepository:
                          "decisions": ex["decisions"], "responsibility": ex["responsibilities"][0] if ex["responsibilities"] else None,
                          "fee_code": ch["fee_code"] or None, "fee_label": ch["fee_label"],   # multi-fee exemptions (2026-10-24)
                          "lifecycle": life})
-        events = [dict(r) for r in self.c.execute(text("""SELECT event_type, effective_date, reason, destination, created_at FROM student_status_events
+        events = [dict(r) for r in self.c.execute(text("""SELECT coalesce(cause,event_type) AS event_type, effective_date, reason, destination, created_at FROM student_status_events
             WHERE school_id=:s AND student_id=:st ORDER BY created_at DESC"""), {"s": school_id, "st": student_id}).mappings().all()]
         summary: dict[str, dict[str, str]] = {}
         for r in rows:

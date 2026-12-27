@@ -26,7 +26,7 @@ def class_sheet(year: Row, class_: Row, lines: Iterable[Row], pupils: Iterable[R
         "line_meta": {r["course_code"]: {"domain": r["domain"], "subdomain": r["subdomain"], "sort_order": r["sort_order"]} for r in lines},
         "pupils": [{"student_id": str(p["id"]), "name": " ".join(x for x in (p["last_name"], p["middle_name"], p["first_name"]) if x),
                     "sex": p["gender"] if p["gender"] in ("M", "F") else None,
-                    "left": p["status"] if p["status"] in ("ABANDON", "TRANSFERRED") else None} for p in pupils],
+                    "left": p["status"] if p["status"] in rs.DEPARTED else None} for p in pupils],
         "marks": marks, "absent": absent,
     }
 

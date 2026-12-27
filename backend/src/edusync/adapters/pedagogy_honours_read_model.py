@@ -44,7 +44,7 @@ class PostgresHonoursReader:
     def rolls(self, year_id, section_code):
         out: dict = {}
         for r in self._rows("""SELECT e.class_id,st.id::text AS student_id,concat_ws(' ',st.last_name,nullif(st.middle_name,''),nullif(st.first_name,'')) AS name,
-                 CASE WHEN st.gender IN ('F','M') THEN st.gender END AS sex,CASE WHEN st.status IN ('ABANDON','TRANSFERRED') THEN st.status END AS left
+                 CASE WHEN st.gender IN ('F','M') THEN st.gender END AS sex,CASE WHEN st.deceased THEN 'DECEASED' WHEN st.status IN ('ABANDON','TRANSFERRED') THEN st.status END AS left
               FROM enrollments e JOIN students st ON st.id=e.student_id JOIN school_classes c ON c.id=e.class_id JOIN school_sections s ON s.id=c.section_id
              WHERE e.school_id=:s AND e.academic_year_id=:y AND e.status IN ('VALIDATED','COMPLETED') AND upper(s.code)=:sec ORDER BY name""", y=year_id, sec=section_code):
             out.setdefault(r["class_id"], []).append(r)

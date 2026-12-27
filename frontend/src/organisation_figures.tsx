@@ -42,11 +42,13 @@ function Split({p}: {p: People}) {
 const sexes = (p: People) => `${some(p.girls, 'fille')} · ${some(p.boys, 'garçon')}${p.total > p.girls + p.boys ? ` · ${n(p.total - p.girls - p.boys)} sans sexe noté` : ''}`;
 const left = (x: {dropouts?: People; dropout_rate?: number}) => x.dropouts?.total ? `${some(x.dropouts.total, 'abandon')}${x.dropout_rate === undefined ? '' : ` (${n(x.dropout_rate)} %)`}` : '';
 
+const lost = (x: {deaths?: number}) => x.deaths ? `${n(x.deaths)} décès` : '';
+
 /** One line; with a detail it opens to its schools. `count` says what the line adds up besides pupils. */
 function Line({x, count, onSchool}: {x: FigureLine; count: string; onSchool?: OpenSchool}) {
   const [open, setOpen] = useState(false); const id = useId(); const more = x.detail.length > 0 && !!onSchool;
   const body = <><span className="of-top"><b>{x.label}</b><strong>{n(x.pupils.total)}</strong></span><Split p={x.pupils}/><small>{sexes(x.pupils)}</small><small>{count}</small>
-    {left(x) && <small className={x.alarming ? 'of-bad' : ''}>{x.alarming && <NavGlyph g="alert" size={13}/>}{left(x)}</small>}</>;
+    {left(x) && <small className={x.alarming ? 'of-bad' : ''}>{x.alarming && <NavGlyph g="alert" size={13}/>}{left(x)}</small>}{lost(x) && <small>{lost(x)}</small>}</>;
   return <li className="of-line">
     {more ? <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}><span>{body}</span><NavGlyph g={open ? 'minus' : 'plus'} size={16}/></button>
       : onSchool ? <button type="button" onClick={() => onSchool(x.code)}><span>{body}</span><NavGlyph g="eye" size={16}/></button> : <div><span>{body}</span></div>}
@@ -84,6 +86,7 @@ export function OrganisationHome({token, onSchool, onView, onSchools, money, ale
     {alerts}
     {t.pupils.total > 0 && <Card title="Filles et garçons"><div className="of-sexes"><span><i/><b>{n(t.pupils.girls)}</b> filles ({n(t.girls_share)} %)</span><span><i/><b>{n(t.pupils.boys)}</b> garçons</span></div><Split p={t.pupils}/>
       {t.pupils.total > t.pupils.girls + t.pupils.boys && <p className="sc-hint">{some(t.pupils.total - t.pupils.girls - t.pupils.boys, 'élève')} sans sexe noté par l’école.</p>}</Card>}
+    {!!t.deaths && <p className="of-calm is-soft"><NavGlyph g="info" size={16}/>{lost(t)} cette année, comptés à part des abandons.</p>}
     {(alarms.length > 0 || d.missing.length > 0) ? <Card title="À regarder"><ul className="of-watch">
       {alarms.map(x => <li key={x.code}><button type="button" onClick={() => onSchool(x.code)}><NavGlyph g="alert" size={18}/><span><b>{x.label}</b><small>{left(x)} : votre alerte est à {d.dropout_alert} %</small></span></button></li>)}
       {d.missing.map(m => <li key={m.id} className="is-soft"><div><NavGlyph g="info" size={18}/><span><b>{m.name}</b><small>{m.why}. Cette école n’est pas dans les totaux.</small></span></div></li>)}</ul></Card>
@@ -129,13 +132,14 @@ export function SchoolCountsPart({token, d, onClass}: {token: string; d: SchoolF
     {d.missing ? <p className="of-calm is-soft"><NavGlyph g="info" size={16}/>{d.missing}.</p> : <>
       <Tiles items={[{icon: 'students', value: n(t.pupils.total), label: 'Élèves', note: `${sexes(t.pupils)}`}, {icon: 'layers', value: n(t.classes), label: t.classes > 1 ? 'Classes' : 'Classe', note: `${perClass(t)}`},
         ...(d.movements ? [{icon: 'logout', value: n(t.dropouts?.total ?? 0), label: 'Abandons', note: `${n(t.dropout_rate ?? 0)} % des inscrits`, bad: t.alarming},
-          {icon: 'external', value: n(t.transfers?.total ?? 0), label: 'Transferts', note: 'partis dans une autre école'}] : [])]}/>
+          {icon: 'external', value: n(t.transfers?.total ?? 0), label: 'Transferts', note: 'partis dans une autre école'}, ...(t.deaths ? [{icon: 'info', value: n(t.deaths), label: 'Décès', note: 'à part des abandons'}] : [])] : [])]}/>
       <Card title="Par section"><ul className="of-lines">{d.by_section.map(x => <Line key={x.code} x={x} count={classesOf(x)}/>)}</ul></Card>
       {d.by_option.length > 0 && <Card title="Par option"><ul className="of-lines">{d.by_option.map(x => <Line key={x.code} x={x} count={classesOf(x)}/>)}</ul></Card>}
       {sections.map(s => <Card key={s} title={`Classes : ${s}`}><ul className="of-lines">{d.classes.filter(c => c.section === s).map(c => <Room key={c.id} onOpen={onClass && (() => onClass(c.id))}>
         <span className="of-top"><b>{c.label}</b><strong>{n(c.pupils.total)}</strong></span><Split p={c.pupils}/><small>{sexes(c.pupils)}</small>
-        {[left(c), c.transfers?.total ? some(c.transfers.total, 'transfert') : ''].filter(Boolean).length > 0 && <small>{[left(c), c.transfers?.total ? some(c.transfers.total, 'transfert') : ''].filter(Boolean).join(' · ')}</small>}</Room>)}</ul></Card>)}
+        {gone(c) && <small>{gone(c)}</small>}</Room>)}</ul></Card>)}
     </>}
   </>;
 }
+const gone = (c: SchoolFigures['classes'][number]) => [left(c), lost(c), c.transfers?.total ? some(c.transfers.total, 'transfert') : ''].filter(Boolean).join(' · ');
 const Room = ({onOpen, children}: {onOpen?: () => void; children: React.ReactNode}) => <li className="of-line">{onOpen ? <button type="button" onClick={onOpen}><span>{children}</span><NavGlyph g="eye" size={16}/></button> : <div><span>{children}</span></div>}</li>;

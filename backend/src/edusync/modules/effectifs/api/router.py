@@ -85,7 +85,7 @@ def classes(year_id:UUID|None=None,scope:HeadcountScope=HeadcountScope.ALL,actor
         repo=PostgresEffectifsRepository(conn);y=_year(repo,actor.school_id,year_id);return _json(repo.classes(actor.school_id,y["id"],scopes=scopes,scope=scope.value))
 
 @router.get("/movements")
-def movements(year_id:UUID|None=None,scope:HeadcountScope=HeadcountScope.ALL,class_id:UUID|None=None,event_type:Literal["ABANDON","TRANSFER","SUSPEND","REINTEGRATE","CLASS_CHANGE"]|None=None,q:str|None=None,limit:int=Query(50,ge=1,le=250),offset:int=Query(0,ge=0),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
+def movements(year_id:UUID|None=None,scope:HeadcountScope=HeadcountScope.ALL,class_id:UUID|None=None,event_type:Literal["ABANDON","DEATH","TRANSFER","SUSPEND","REINTEGRATE","CLASS_CHANGE"]|None=None,q:str|None=None,limit:int=Query(50,ge=1,le=250),offset:int=Query(0,ge=0),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
     _need(actor,"headcounts.movements.read");scopes=_scopes(actor,"headcounts.movements.read")
     with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
         repo=PostgresEffectifsRepository(conn);y=_year(repo,actor.school_id,year_id);return _json(repo.movements(actor.school_id,y["id"],scopes=scopes,scope=scope.value,class_id=class_id,event_type=event_type,q=q,limit=limit,offset=offset))

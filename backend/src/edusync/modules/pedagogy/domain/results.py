@@ -84,12 +84,17 @@ def course_cell(line: Line, structure: str, column: str, marks: dict[str, int | 
     return sum(marks[s] for s in src), maximum          # type: ignore[misc]
 
 
+# Out of the ranking and of those who took part, each counted by its own name (a death is no dropout: owner, 2026-12-27).
+GONE = ("ABANDON", "DECEASED")
+DEPARTED = (*GONE, "TRANSFERRED")
+
+
 @dataclass
 class PupilResult:
     student_id: str
     name: str
     sex: str | None
-    status: str                                          # CLASSE | NON_CLASSE | ABANDON
+    status: str                                          # CLASSE | NON_CLASSE | ABANDON | DECEASED
     total: int | None = None
     maximum: int = 0
     percent: Decimal | None = None
@@ -124,7 +129,7 @@ def pupil_column(lines: list[Line], structure: str, column: str, marks: dict[str
 
 def class_results(lines: list[Line], structure: str, column: str, pupils: list[dict],
                   marks: dict[str, dict[str, dict[str, int | None]]]) -> list[PupilResult]:
-    """pupils: {student_id, name, sex, left: None | 'ABANDON' | 'TRANSFERRED'} in register order;
+    """pupils: {student_id, name, sex, left: None | 'ABANDON' | 'DECEASED' | 'TRANSFERRED'} in register order;
     marks[student_id][course_code][simple column] = value (None or absent = missing). Ranked first, then the
     non classés, then the abandons (register order inside each block)."""
     if structure not in STRUCTURES:
@@ -134,8 +139,8 @@ def class_results(lines: list[Line], structure: str, column: str, pupils: list[d
     for p in pupils:
         if p.get("left") == "TRANSFERRED":
             continue
-        if p.get("left") == "ABANDON":
-            out.append(PupilResult(p["student_id"], p["name"], p.get("sex"), "ABANDON"))
+        if p.get("left") in GONE:
+            out.append(PupilResult(p["student_id"], p["name"], p.get("sex"), p["left"]))
             continue
         total, maximum, missing = pupil_column(lines, structure, column, marks.get(p["student_id"], {}))
         if total is None:
@@ -148,7 +153,7 @@ def class_results(lines: list[Line], structure: str, column: str, pupils: list[d
     for i, r in enumerate(ranked):
         prev = ranked[i - 1] if i else None
         r.place = prev.place if prev and prev.total == r.total and prev.percent == r.percent else i + 1
-    order = {"CLASSE": 0, "NON_CLASSE": 1, "ABANDON": 2}
+    order = {"CLASSE": 0, "NON_CLASSE": 1, "ABANDON": 2, "DECEASED": 3}
     rank = {id(r): n for n, r in enumerate(ranked)}
     return sorted(out, key=lambda r: (order[r.status], rank.get(id(r), 0)))
 
@@ -171,14 +176,14 @@ def conduct_periods(structure: str, column: str) -> tuple[str, ...]:
 
 def statistics(results: list[PupilResult]) -> dict:
     """The proclamation table: rows × (F, G, T) and the percentage. Unknown sex counts in T only (flagged)."""
-    rows = {"inscrits": lambda r: True, "abandons": lambda r: r.status == "ABANDON",
-            "participants": lambda r: r.status != "ABANDON", "non_classes": lambda r: r.status == "NON_CLASSE",
+    rows = {"inscrits": lambda r: True, "abandons": lambda r: r.status == "ABANDON", "deces": lambda r: r.status == "DECEASED",
+            "participants": lambda r: r.status not in GONE, "non_classes": lambda r: r.status == "NON_CLASSE",
             "reussite": lambda r: r.status == "CLASSE" and r.success, "echec": lambda r: r.status == "CLASSE" and not r.success}
     table = {}
     for key, keep in rows.items():
         kept = [r for r in results if keep(r)]
         table[key] = {"F": sum(1 for r in kept if r.sex == "F"), "G": sum(1 for r in kept if r.sex == "M"), "T": len(kept)}
-    base = {"inscrits": None, "abandons": "inscrits", "participants": "inscrits",
+    base = {"inscrits": None, "abandons": "inscrits", "deces": "inscrits", "participants": "inscrits",
             "non_classes": "participants", "reussite": "participants", "echec": "participants"}
     for key, over in base.items():
         whole = table[over]["T"] if over else 0

@@ -8,6 +8,7 @@ from uuid import UUID
 from sqlalchemy import bindparam, text
 from sqlalchemy.engine import Connection
 
+from edusync.modules.schooling.domain.departures import check_may_enroll, movement, reason_of
 from edusync.modules.schooling.domain.models import Family, Guardian, Enrollment, Student, StudentBenefit, normalized_phone
 from edusync.shared.domain.concurrency import OptimisticConcurrencyError
 
@@ -303,6 +304,7 @@ class PostgresSchoolingRepository:
         return _row(r)
 
     def create_enrollment(self, enrollment: Enrollment) -> dict[str, Any]:
+        check_may_enroll(bool(self.connection.execute(text("SELECT deceased FROM students WHERE school_id=:sid AND id=:id"),{"sid":enrollment.school_id,"id":enrollment.student_id}).scalar()))
         r=self.connection.execute(text("""INSERT INTO enrollments(id,school_id,student_id,academic_year_id,class_id,status,enrollment_kind,enrolled_on,origin_school,notes,version)
           VALUES (:id,:sid,:student,:year,:class,:status,:kind,:day,:origin,:notes,:version) RETURNING *"""),
           {"id":enrollment.id,"sid":enrollment.school_id,"student":enrollment.student_id,"year":enrollment.academic_year_id,"class":enrollment.class_id,"status":enrollment.status.value,"kind":enrollment.enrollment_kind,"day":enrollment.enrolled_on,"origin":enrollment.origin_school,"notes":enrollment.notes,"version":enrollment.version}).first()
@@ -418,7 +420,7 @@ class PostgresSchoolingRepository:
         out['enrollments']=[_row(x) for x in self.connection.execute(history_stmt,history_params).all()]
         out['guardians']=[_row(x) for x in self.connection.execute(text("""SELECT g.*,fg.role,fg.is_primary FROM family_guardians fg JOIN guardians g ON g.id=fg.guardian_id WHERE fg.school_id=:sid AND fg.family_id=:fid AND fg.active ORDER BY fg.is_primary DESC"""),{"sid":school_id,"fid":out['family_id']}).all()]
         out['benefits']=[_row(x) for x in self.connection.execute(text("SELECT * FROM student_benefits WHERE school_id=:sid AND student_id=:id ORDER BY created_at DESC"),{"sid":school_id,"id":student_id}).all()]
-        out['history']=[_row(x) for x in self.connection.execute(text("SELECT * FROM student_status_events WHERE school_id=:sid AND student_id=:id ORDER BY effective_date DESC,created_at DESC"),{"sid":school_id,"id":student_id}).all()]
+        out['history']=[_row(x) for x in self.connection.execute(text("SELECT id,school_id,student_id,coalesce(cause,event_type) AS event_type,effective_date,reason,destination,actor_user_id,created_at FROM student_status_events WHERE school_id=:sid AND student_id=:id ORDER BY effective_date DESC,created_at DESC"),{"sid":school_id,"id":student_id}).all()]
         return out
 
     def update_student(self, school_id:UUID, student_id:UUID, *, expected_version:int, patch:dict[str,Any])->dict[str,Any]:
@@ -446,18 +448,16 @@ class PostgresSchoolingRepository:
         start=self.connection.execute(text("SELECT max(effective_from) FROM class_assignments WHERE school_id=:sid AND student_id=:student AND effective_until IS NULL"),
                                       {"sid":school_id,"student":student_id}).scalar()
         if start and effective_date<start:
-            what={'ABANDON':'L’abandon','TRANSFER':'Le transfert','REINTEGRATE':'La réintégration','CLASS_CHANGE':'Le changement de classe'}.get(event_type,'Ce changement')
+            what='Le changement de classe' if event_type=='CLASS_CHANGE' else movement(event_type).label
             raise ValueError(f"{what} ne peut pas être daté du {effective_date:%d/%m/%Y} : l’élève est inscrit dans sa classe depuis le {start:%d/%m/%Y}. Choisissez une date à partir du {start:%d/%m/%Y}.")
 
     def change_status(self, school_id:UUID, student_id:UUID, *, expected_version:int, event_type:str, effective_date:date, reason:str, actor_user_id:UUID, destination:str|None=None)->dict[str,Any]:
         before=self.connection.execute(text("SELECT * FROM students WHERE school_id=:sid AND id=:id FOR UPDATE"),{"sid":school_id,"id":student_id}).first()
         if not before:raise LookupError("Élève introuvable")
         if int(before._mapping['version'])!=expected_version:raise OptimisticConcurrencyError("Fiche élève modifiée par un autre utilisateur")
-        reason=reason.strip()
-        if not reason:raise ValueError("Motif obligatoire")
+        reason,kind,move=reason_of(event_type,reason),event_type,movement(event_type)
+        event_type,target=move.event,move.status
         if effective_date>date.today():raise ValueError("La date d’effet ne peut pas être dans le futur")
-        target={"ABANDON":"ABANDON","TRANSFER":"TRANSFERRED","SUSPEND":"SUSPENDED","REINTEGRATE":"ACTIVE"}.get(event_type)
-        if target is None:raise ValueError("Transition invalide")
         # N3-H — Desktop change_student_status invariants.
         previous=before._mapping['status']
         if previous==target:raise ValueError("L’élève possède déjà ce statut")
@@ -465,17 +465,17 @@ class PostgresSchoolingRepository:
             raise ValueError("Une réintégration suppose un statut antérieur abandon, transfert ou suspension")
         if event_type=='TRANSFER' and not (destination or '').strip():raise ValueError("Destination du transfert obligatoire")
         if event_type in {'ABANDON','TRANSFER','REINTEGRATE'}:
-            self._effective_date_after_class_entry(school_id,student_id,effective_date,event_type)
-        event_id=self.connection.execute(text("INSERT INTO student_status_events(school_id,student_id,event_type,effective_date,reason,destination,actor_user_id) VALUES (:sid,:student,:event,:d,:reason,:destination,:actor) RETURNING id"),{"sid":school_id,"student":student_id,"event":event_type,"d":effective_date,"reason":reason,"destination":destination,"actor":actor_user_id}).scalar_one()
-        self._apply_lifecycle_to_future_charges(school_id,student_id,event_id=event_id,event_type=event_type,effective_date=effective_date,reason=reason)
+            self._effective_date_after_class_entry(school_id,student_id,effective_date,kind)
+        event_id=self.connection.execute(text("INSERT INTO student_status_events(school_id,student_id,event_type,cause,effective_date,reason,destination,actor_user_id) VALUES (:sid,:student,:event,:cause,:d,:reason,:destination,:actor) RETURNING id"),{"cause":move.cause,"sid":school_id,"student":student_id,"event":event_type,"d":effective_date,"reason":reason,"destination":destination,"actor":actor_user_id}).scalar_one()
+        self._apply_lifecycle_to_future_charges(school_id,student_id,event_id=event_id,event_type=event_type,effective_date=effective_date,reason=f'{kind}: {reason}')
         if event_type in {'ABANDON','TRANSFER'}:
-            self.connection.execute(text("UPDATE class_assignments SET effective_until=:d,reason=:reason WHERE school_id=:sid AND student_id=:student AND effective_until IS NULL"),{"d":effective_date,"reason":event_type+': '+reason,"sid":school_id,"student":student_id})
+            self.connection.execute(text("UPDATE class_assignments SET effective_until=:d,reason=:reason WHERE school_id=:sid AND student_id=:student AND effective_until IS NULL"),{"d":effective_date,"reason":kind+': '+reason,"sid":school_id,"student":student_id})
         elif event_type=='REINTEGRATE':
             active_enrollment=self.connection.execute(text("""SELECT e.id,e.class_id FROM enrollments e JOIN academic_years ay ON ay.id=e.academic_year_id WHERE e.school_id=:sid AND e.student_id=:student AND ay.status='ACTIVE' AND e.status<>'CANCELLED' ORDER BY e.enrolled_on DESC LIMIT 1"""),{"sid":school_id,"student":student_id}).first()
             if not active_enrollment: raise ValueError("Réintégration impossible sans inscription dans l’année active")
             self.connection.execute(text("UPDATE class_assignments SET effective_until=:d,reason='REINTEGRATION_REPLACEMENT' WHERE school_id=:sid AND enrollment_id=:eid AND effective_until IS NULL"),{"d":effective_date,"sid":school_id,"eid":active_enrollment._mapping['id']})
             self.connection.execute(text("INSERT INTO class_assignments(school_id,student_id,enrollment_id,class_id,effective_from,reason) VALUES (:sid,:student,:eid,:class,:d,'REINTEGRATE')"),{"sid":school_id,"student":student_id,"eid":active_enrollment._mapping['id'],"class":active_enrollment._mapping['class_id'],"d":effective_date})
-        r=self.connection.execute(text("UPDATE students SET status=:status WHERE school_id=:sid AND id=:id AND version=:expected RETURNING *"),{"status":target,"sid":school_id,"id":student_id,"expected":expected_version}).first()
+        r=self.connection.execute(text("UPDATE students SET status=:status,deceased=:deceased WHERE school_id=:sid AND id=:id AND version=:expected RETURNING *"),{"deceased":move.deceased,"status":target,"sid":school_id,"id":student_id,"expected":expected_version}).first()
         return _row(r)
 
     def _apply_lifecycle_to_future_charges(self, school_id:UUID, student_id:UUID, *, event_id, event_type:str, effective_date:date, reason:str)->None:
@@ -497,7 +497,7 @@ class PostgresSchoolingRepository:
         for (cid,) in rows:
             self.connection.execute(text("""INSERT INTO finance_charge_lifecycle_states(charge_id,school_id,event_id,effective_on,reason)
               VALUES (:c,:sid,:ev,:d,:r) ON CONFLICT (charge_id) DO UPDATE SET event_id=EXCLUDED.event_id,effective_on=EXCLUDED.effective_on,reason=EXCLUDED.reason"""),
-              {"c":cid,"sid":school_id,"ev":event_id,"d":effective_date,"r":f"{event_type}: {reason}"})
+              {"c":cid,"sid":school_id,"ev":event_id,"d":effective_date,"r":reason})
             self.connection.execute(text("UPDATE finance_charges SET status='CANCELLED' WHERE id=:c AND school_id=:sid"),{"c":cid,"sid":school_id})
 
     def departure_cutoff(self, school_id:UUID, event_type:str, effective_date:date)->date:
@@ -515,14 +515,14 @@ class PostgresSchoolingRepository:
         clauses=[c for k,c in (("scope_sections","upper(ss.code) IN :scope_sections"),("scope_classes","upper(sc.code) IN :scope_classes")) if k in params]
         enrollment_scope="TRUE" if any(t=="SCHOOL" for t,_ in scopes) else "("+" OR ".join(clauses)+")" if clauses else "FALSE"
         flags=",".join(f"({sql}) AS is_{kind.lower()}" for kind,sql in STUDENT_KINDS.items())
-        stmt=_bind_scope(text(f"""WITH current AS (SELECT DISTINCT ON (s.id) s.id,s.family_id,s.status,{flags}
+        stmt=_bind_scope(text(f"""WITH current AS (SELECT DISTINCT ON (s.id) s.id,s.family_id,s.status,s.deceased,{flags}
               FROM students s JOIN enrollments e ON e.student_id=s.id AND e.school_id=s.school_id AND e.status<>'CANCELLED'
               JOIN academic_years ay ON ay.id=e.academic_year_id AND ay.status='ACTIVE'
               JOIN school_classes sc ON sc.id=e.class_id JOIN school_sections ss ON ss.id=sc.section_id
              WHERE s.school_id=:sid AND {where} AND {enrollment_scope} ORDER BY s.id,e.enrolled_on DESC)
           SELECT count(*) total_students,count(*) FILTER(WHERE status='ACTIVE') active_students,
             count(*) FILTER(WHERE is_to_complete) profiles_to_complete,
-            count(*) FILTER(WHERE status='ABANDON') abandoned,count(*) FILTER(WHERE status='TRANSFERRED') transferred,
+            count(*) FILTER(WHERE status='ABANDON' AND NOT deceased) abandoned,count(*) FILTER(WHERE deceased) deceased,count(*) FILTER(WHERE status='TRANSFERRED') transferred,
             count(*) FILTER(WHERE is_new) new_enrollments,count(*) FILTER(WHERE is_reenrollment) reenrollments,
             count(DISTINCT family_id) families,
             (SELECT count(*) FROM families f WHERE f.contact_status='TO_COMPLETE' AND f.id IN (SELECT family_id FROM current)) families_to_complete,

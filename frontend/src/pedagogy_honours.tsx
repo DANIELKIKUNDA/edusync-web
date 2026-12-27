@@ -36,6 +36,7 @@ function Figures({data}: {data: Honours}) {
       <div className={c.failed.total ? 'bad' : ''}><b>{c.failed.total}</b><small>{c.failed.total > 1 ? 'n’ont' : 'n’a'} pas réussi</small></div>
       <div className={c.unranked.total ? 'warn' : ''}><b>{c.unranked.total}</b><small>non classé{c.unranked.total > 1 ? 's' : ''}</small></div></>
       : <div className="pg-ok"><b>{c.taking_part.total}</b><small>{c.taking_part.total > 1 ? 'ont' : 'a'} terminé l’année</small></div>}
+    {c.deceased?.total > 0 && <div><b>{c.deceased.total}</b><small>décès</small></div>}
     <div><b>{c.left.total}</b><small>abandon{c.left.total > 1 ? 's' : ''}</small></div>
   </div>;
 }

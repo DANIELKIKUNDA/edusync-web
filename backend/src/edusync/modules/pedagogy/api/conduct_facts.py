@@ -25,6 +25,7 @@ from edusync.bootstrap.dependencies import get_services, require_school_actor
 from edusync.bootstrap.services import AppServices
 from edusync.modules.attendance.application.conduct import ConductFromCalls
 from edusync.modules.audit.domain.audit import AuditRecord
+from edusync.modules.pedagogy.domain.results import DEPARTED
 from edusync.modules.pedagogy.api.calendar import active_year, period_states
 from edusync.modules.pedagogy.domain import conduct as cd
 from edusync.modules.pedagogy.domain.grades import conduct_period
@@ -126,7 +127,7 @@ def _pupils(conn, actor: ActorContext, cls: dict, *, with_departed: bool = False
     rows = PostgresConductDesk(conn).pupils(actor.school_id, cls["id"], cls["year"]["id"])
     return [{"student_id": str(r["id"]), "name": " ".join(x for x in (r["last_name"], r["middle_name"], r["first_name"]) if x),
              "suspended": r["status"] == "SUSPENDED"}
-            for r in rows if with_departed or r["status"] not in ("ABANDON", "TRANSFERRED")]
+            for r in rows if with_departed or r["status"] not in DEPARTED]
 
 
 def _conducts(conn, actor: ActorContext, cls: dict, period: str, student_id: str | None = None) -> dict[str, dict]:

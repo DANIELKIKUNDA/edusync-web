@@ -155,7 +155,7 @@ class PostgresFinanceRecoveryRepository:
              LEFT JOIN fee_types ft ON ft.id=fc.fee_type_id
              WHERE e.school_id=%s AND e.academic_year_id=%s AND e.class_id=%s AND e.status<>'CANCELLED' AND fc.status='ACTIVE'
              ORDER BY s.last_name,s.middle_name,s.first_name,coalesce(fc.period_order,999),coalesce(fc.sequence_order,999),fc.label""",(currency,school_id,year_id,class_id)); charges=[dict(r) for r in c.fetchall()]
-            c.execute("""SELECT e.student_id,ev.event_type,ev.effective_date FROM enrollments e JOIN student_status_events ev ON ev.student_id=e.student_id AND ev.school_id=e.school_id WHERE e.school_id=%s AND e.academic_year_id=%s AND e.class_id=%s AND ev.event_type IN('ABANDON','TRANSFER') AND ev.effective_date BETWEEN (SELECT start_date FROM academic_years WHERE id=%s) AND (SELECT end_date FROM academic_years WHERE id=%s) ORDER BY ev.effective_date""",(school_id,year_id,class_id,year_id,year_id)); events={str(r['student_id']):dict(r) for r in c.fetchall()}
+            c.execute("""SELECT e.student_id,coalesce(ev.cause,ev.event_type) AS event_type,ev.effective_date FROM enrollments e JOIN student_status_events ev ON ev.student_id=e.student_id AND ev.school_id=e.school_id WHERE e.school_id=%s AND e.academic_year_id=%s AND e.class_id=%s AND ev.event_type IN('ABANDON','TRANSFER') AND ev.effective_date BETWEEN (SELECT start_date FROM academic_years WHERE id=%s) AND (SELECT end_date FROM academic_years WHERE id=%s) ORDER BY ev.effective_date""",(school_id,year_id,class_id,year_id,year_id)); events={str(r['student_id']):dict(r) for r in c.fetchall()}
         students={}; columns={}
         for r in charges:
             sid=str(r['student_id']);students.setdefault(sid,{'student_id':sid,'matricule':r['matricule'],'student_name':r['student_name'],'enrolled_on':r['enrolled_on'],'cells':{}})
@@ -166,14 +166,14 @@ class PostgresFinanceRecoveryRepository:
             columns.setdefault(key,{'key':key,'group':group,'parent':parent,'label':label,'order':r['period_order'] or r['sequence_order'] or 999,'regulatory':r['regulatory']})
             students[sid]['cells'][key]={'net':r['net_amount'],'paid':r['paid_amount'],'advance':r['advance_amount'],'period_order':r['period_order'],'due_date':r['due_date'],'label':label}
         # Terminal status fills only obligations whose period is on/after the effective date; cancelled post-status charges should normally already be absent.
-        import datetime
+        from edusync.modules.finance_recovery.domain.class_register import terminal_label
         for sid,st in students.items():
             ev=events.get(sid)
             if ev:
                 st['terminal']={'type':ev['event_type'],'effective_date':ev['effective_date']}
                 for cell in st['cells'].values():
                     if cell.get('due_date') and cell['due_date']>=ev['effective_date']:
-                        cell['status_label']='Abandon' if ev['event_type']=='ABANDON' else 'Transféré'
+                        cell['status_label']=terminal_label(ev['event_type'])
         cols=sorted(columns.values(),key=lambda x:(0 if x['group']=='REGISTRATION' else 1 if x['group']=='MONTHLY' else 2,x['order'],x['parent'],x['label']))
         
         from edusync.modules.finance_recovery.domain.summaries import register_footer
@@ -306,13 +306,14 @@ class PostgresFinanceRecoveryRepository:
             c.execute(f"""SELECT count(DISTINCT e.student_id) n FROM enrollments e JOIN students st ON st.id=e.student_id
                           WHERE e.school_id=%(s)s AND e.academic_year_id=%(y)s AND e.status='VALIDATED' AND st.status='ACTIVE'{cls}""",args)
             active=c.fetchone()["n"]
-            c.execute(f"""SELECT ev.event_type,sc.label FROM student_status_events ev
+            c.execute(f"""SELECT coalesce(ev.cause,ev.event_type) AS event_type,sc.label FROM student_status_events ev
                           JOIN enrollments e ON e.student_id=ev.student_id AND e.school_id=ev.school_id AND e.academic_year_id=%(y)s
                           JOIN school_classes sc ON sc.id=e.class_id
                           WHERE ev.school_id=%(s)s AND ev.event_type IN ('ABANDON','TRANSFER') AND ev.effective_date BETWEEN %(a)s AND %(b)s{cls}
                           ORDER BY ev.effective_date""",args)
             rows=c.fetchall()
         return {"active":int(active),"abandons":[r["label"] for r in rows if r["event_type"]=="ABANDON"],
+                "deaths":[r["label"] for r in rows if r["event_type"]=="DEATH"],
                 "transfers":[r["label"] for r in rows if r["event_type"]=="TRANSFER"]}
 
     def scope_classes(self,school_id,scopes):

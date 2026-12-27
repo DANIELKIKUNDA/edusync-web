@@ -29,6 +29,7 @@ from edusync.modules.schooling.application.enroll_family import EnrollFamily, En
 from edusync.modules.schooling.application.family_scope import require_whole_family_scope as _require_whole_family_scope
 from edusync.modules.schooling.application.registers import ENROLL_HEADERS, EnrollmentRegister, family_list_criteria, student_list_criteria
 from edusync.modules.schooling.application.use_cases import SchoolingService
+from edusync.modules.schooling.domain.departures import DEATH, DEATH_NOTE
 from edusync.modules.schooling.domain.dossiers import approved_waivers, shown, without_payment_nor_waivers
 from edusync.modules.schooling.domain.models import Guardian, GuardianRole
 from edusync.modules.sync.domain.outbox import OutboxMessage
@@ -562,6 +563,14 @@ def patch_student(student_id:UUID,body:StudentPatch,if_match:str|None=Header(Non
 def abandon(student_id:UUID,body:LifecycleBody,if_match:str|None=Header(None,alias='If-Match'),idempotency_key:str|None=Header(None,alias='Idempotency-Key'),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
     return _lifecycle('students.lifecycle.abandon','ABANDON',student_id,body,if_match,idempotency_key,actor,services)
 
+class DeathBody(BaseModel):
+    effective_date:date=Field(default_factory=date.today)
+
+@router.post('/students/{student_id}/death')
+def death(student_id:UUID,body:DeathBody,if_match:str|None=Header(None,alias='If-Match'),idempotency_key:str|None=Header(None,alias='Idempotency-Key'),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
+    """Apart from the dropouts (owner, 2026-12-27). The same right as a dropout; only the day is asked."""
+    return _lifecycle('students.lifecycle.abandon',DEATH,student_id,LifecycleBody(effective_date=body.effective_date,reason=DEATH_NOTE),if_match,idempotency_key,actor,services)
+
 @router.post('/students/{student_id}/suspend')
 def suspend(student_id:UUID,body:LifecycleBody,if_match:str|None=Header(None,alias='If-Match'),idempotency_key:str|None=Header(None,alias='Idempotency-Key'),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
     """G-SCO-5 — Desktop change_student_status SUSPENSION (future unpaid charges neutralized, reversible)."""
@@ -655,7 +664,7 @@ def _year_label(repo:PostgresSchoolingRepository,school_id:UUID,academic_year_id
     year=repo.active_year(school_id) if academic_year_id is None else repo.year(school_id,academic_year_id)
     return (year or {}).get('label')
 
-STUDENT_KIND_FR={'NEW':'Nouvelles inscriptions','REENROLLMENT':'Réinscriptions','STAFF_CHILD':'Enfants d’agents','MOVED':'Abandons et transferts','TO_COMPLETE':'Dossiers à compléter'}
+STUDENT_KIND_FR={'NEW':'Nouvelles inscriptions','REENROLLMENT':'Réinscriptions','STAFF_CHILD':'Enfants d’agents','MOVED':'Départs','TO_COMPLETE':'Dossiers à compléter'}
 
 @router.get('/exports/students.pdf')
 def export_students_pdf(q:str|None=None,academic_year_id:UUID|None=None,section_id:UUID|None=None,class_id:UUID|None=None,status:str|None=None,gender:Literal['M','F']|None=None,all_years:bool=False,option_id:UUID|None=None,kind:Literal['NEW','REENROLLMENT','STAFF_CHILD','MOVED','TO_COMPLETE']|None=None,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):

@@ -279,7 +279,7 @@ function ClassBulletins({token, item, canChangeModel, onBack}: {token: string; i
   if (!data) return <>{head}<Skeleton lines={8}/></>;
   const st = data.statistics; const ready = !!avail?.ready;
   const ranked = data.results.filter(r => r.status === 'CLASSE'); const nc = data.results.filter(r => r.status === 'NON_CLASSE');
-  const gone = data.results.filter(r => r.status === 'ABANDON');
+  const gone = data.results.filter(r => r.status === 'ABANDON'); const lost = data.results.filter(r => r.status === 'DECEASED');
   return <div className="pgb">
     {head}
     <div className="pgb-print">
@@ -339,5 +339,7 @@ function ClassBulletins({token, item, canChangeModel, onBack}: {token: string; i
       onClose={() => setChanging(false)} onApplied={() => { loadAvail(); load(); }}/>}
     {gone.length > 0 && <section className="pg-section"><h3>Abandons ({gone.length})</h3>
       <ul className="pgb-list">{gone.map(r => <li key={r.student_id}><span className="pgb-place">—</span><div><b>{r.name}</b><small>Compté dans les statistiques, hors classement</small></div></li>)}</ul></section>}
+    {lost.length > 0 && <section className="pg-section"><h3>Décès ({lost.length})</h3>
+      <ul className="pgb-list">{lost.map(r => <li key={r.student_id}><span className="pgb-place">—</span><div><b>{r.name}</b><small>Compté à part, hors classement</small></div></li>)}</ul></section>}
   </div>;
 }

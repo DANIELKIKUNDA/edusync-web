@@ -137,7 +137,7 @@ export function GradeEntry({token, classId, course, onBack, period: first, backL
       if (!visible(p)) return null;
       if (p.departed) return <li key={p.student_id} className="pgr-row pgr-gone">
         <span className="pgr-n" aria-hidden="true">—</span>
-        <span className="pgr-name">{p.name}<small>{p.pupil_status === 'TRANSFERRED' ? 'Transféré' : 'Abandon'}{p.left_on ? ` le ${new Date(p.left_on + 'T12:00:00').toLocaleDateString('fr-FR', {day: 'numeric', month: 'short'})}` : ''} · plus noté</small></span>
+        <span className="pgr-name">{p.name}<small>{p.pupil_status === 'TRANSFERRED' ? 'Transféré' : p.pupil_status === 'DECEASED' ? 'Décès' : 'Abandon'}{p.left_on ? ` le ${new Date(p.left_on + 'T12:00:00').toLocaleDateString('fr-FR', {day: 'numeric', month: 'short'})}` : ''} · plus noté</small></span>
         <span className="pgr-value">{shown(p) === 'a' ? 'Absent' : shown(p) === 'd' ? 'Dispensé' : shown(p) || '—'}</span>
       </li>;
       return <li key={p.student_id} className={`pgr-row pgr-${r.state}`}>

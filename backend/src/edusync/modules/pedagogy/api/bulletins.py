@@ -136,7 +136,7 @@ def class_bulletins(class_id: UUID, student_id: UUID | None = Query(default=None
                for col in printable}
     classified = {col: sum(1 for r in res.values() if r.status == "CLASSE") for col, res in results.items()}
     present = [p for p in data["pupils"] if p.get("left") != "TRANSFERRED"]
-    participants = sum(1 for p in present if p.get("left") != "ABANDON")
+    participants = sum(1 for p in present if p.get("left") not in rs.GONE)
     wanted = [p for p in present if student_id is None or p["student_id"] == str(student_id)]
     if not wanted:
         raise HTTPException(404, "Élève introuvable dans cette classe")

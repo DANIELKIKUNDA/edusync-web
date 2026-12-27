@@ -69,8 +69,9 @@ class PostgresEffectifsRepository:
           SELECT e.id enrollment_id,e.student_id,e.class_id,sc.reference_code,s.gender,sc.code class_code,sc.label class_label,
                  ss.code section_code,ss.label section_label,coalesce(so.code,'') option_code,coalesce(so.label,'Sans option') option_label,
                  ay.start_date,ay.end_date,
-                 EXISTS(SELECT 1 FROM student_status_events ev WHERE ev.school_id=e.school_id AND ev.student_id=e.student_id AND ev.event_type='ABANDON' AND ev.effective_date BETWEEN ay.start_date AND ay.end_date
+                 EXISTS(SELECT 1 FROM student_status_events ev WHERE ev.school_id=e.school_id AND ev.student_id=e.student_id AND ev.event_type='ABANDON' AND ev.cause IS NULL AND ev.effective_date BETWEEN ay.start_date AND ay.end_date
                    AND NOT EXISTS(SELECT 1 FROM student_status_events ri WHERE ri.school_id=ev.school_id AND ri.student_id=ev.student_id AND ri.event_type='REINTEGRATE' AND ri.effective_date>=ev.effective_date AND ri.effective_date<=ay.end_date)) AS abandoned,
+                 s.deceased AND EXISTS(SELECT 1 FROM student_status_events ev WHERE ev.school_id=e.school_id AND ev.student_id=e.student_id AND ev.cause='DEATH' AND ev.effective_date BETWEEN ay.start_date AND ay.end_date) AS deceased,
                  EXISTS(SELECT 1 FROM student_status_events ev WHERE ev.school_id=e.school_id AND ev.student_id=e.student_id AND ev.event_type='TRANSFER' AND ev.effective_date BETWEEN ay.start_date AND ay.end_date) AS transferred
           FROM enrollments e JOIN students s ON s.id=e.student_id AND s.school_id=e.school_id
           JOIN school_classes sc ON sc.id=e.class_id AND sc.school_id=e.school_id
@@ -91,10 +92,11 @@ class PostgresEffectifsRepository:
         SELECT {section} section_label,{label} label,{code} code,
           count(*) FILTER (WHERE gender='F')::int enrolled_f,count(*) FILTER (WHERE gender='M')::int enrolled_m,count(*)::int enrolled_t,
           count(*) FILTER (WHERE abandoned AND gender='F')::int abandoned_f,count(*) FILTER (WHERE abandoned AND gender='M')::int abandoned_m,count(*) FILTER (WHERE abandoned)::int abandoned_t,
+          count(*) FILTER (WHERE deceased AND gender='F')::int deceased_f,count(*) FILTER (WHERE deceased AND gender='M')::int deceased_m,count(*) FILTER (WHERE deceased)::int deceased_t,
           count(*) FILTER (WHERE transferred AND gender='F')::int transferred_f,count(*) FILTER (WHERE transferred AND gender='M')::int transferred_m,count(*) FILTER (WHERE transferred)::int transferred_t,
-          count(*) FILTER (WHERE NOT abandoned AND NOT transferred AND gender='F')::int active_f,
-          count(*) FILTER (WHERE NOT abandoned AND NOT transferred AND gender='M')::int active_m,
-          count(*) FILTER (WHERE NOT abandoned AND NOT transferred)::int active_t
+          count(*) FILTER (WHERE NOT abandoned AND NOT transferred AND NOT deceased AND gender='F')::int active_f,
+          count(*) FILTER (WHERE NOT abandoned AND NOT transferred AND NOT deceased AND gender='M')::int active_m,
+          count(*) FILTER (WHERE NOT abandoned AND NOT transferred AND NOT deceased)::int active_t
         FROM base GROUP BY {group} ORDER BY section_label,label
         """
         stmt=_bind(text(sql),params)
@@ -110,7 +112,7 @@ class PostgresEffectifsRepository:
         clauses=[where,"ev.effective_date BETWEEN ay.start_date AND ay.end_date"]
         args={"sid":school_id,"yid":year_id,"limit":limit,"offset":offset,**params}
         if class_id:clauses.append("sc.id=:cid");args["cid"]=class_id
-        if event_type:clauses.append("ev.event_type=:etype");args["etype"]=event_type
+        if event_type:clauses.append("coalesce(ev.cause,ev.event_type)=:etype");args["etype"]=event_type
         if q:
             clauses.append("(s.matricule ILIKE :q OR concat_ws(' ',s.last_name,s.middle_name,s.first_name) ILIKE :q OR ev.reason ILIKE :q)");args["q"]="%"+q.strip()+"%"
         w=" AND ".join(clauses)
@@ -119,7 +121,7 @@ class PostgresEffectifsRepository:
           JOIN school_classes sc ON sc.id=e.class_id JOIN school_sections ss ON ss.id=sc.section_id JOIN academic_years ay ON ay.id=e.academic_year_id
           WHERE ev.school_id=:sid AND {w}"""
         count_stmt=_bind(text("SELECT count(*) "+base),params);total=int(self.connection.execute(count_stmt,args).scalar_one())
-        stmt=_bind(text(f"""SELECT ev.id,ev.event_type,ev.effective_date,ev.reason,ev.destination,s.matricule,concat_ws(' ',s.last_name,s.middle_name,s.first_name) student_name,s.gender,ss.label section_label,sc.label class_label,sc.id class_id
+        stmt=_bind(text(f"""SELECT ev.id,coalesce(ev.cause,ev.event_type) AS event_type,ev.effective_date,ev.reason,ev.destination,s.matricule,concat_ws(' ',s.last_name,s.middle_name,s.first_name) student_name,s.gender,ss.label section_label,sc.label class_label,sc.id class_id
           {base} ORDER BY ev.effective_date DESC,ev.created_at DESC LIMIT :limit OFFSET :offset"""),params)
         return {"items":_rows(self.connection.execute(stmt,args).all()),"total":total,"limit":limit,"offset":offset}
 

@@ -94,7 +94,7 @@ class PostgresRegister:
         rows = self._run(f"""SELECT e.student_id,{_NAME} AS name,st.gender,st.status IN ('ABANDON','TRANSFERRED') AS gone,e.enrolled_on,
               a.effective_from,a.effective_until,a.reason,a.effective_from=(SELECT min(x.effective_from) FROM class_assignments x WHERE x.enrollment_id=e.id) AS is_first,
               (SELECT max(v.effective_date) FROM student_status_events v WHERE v.school_id=e.school_id AND v.student_id=e.student_id AND v.event_type IN ('ABANDON','TRANSFER')) AS left_on,
-              (SELECT v.event_type FROM student_status_events v WHERE v.school_id=e.school_id AND v.student_id=e.student_id AND v.event_type IN ('ABANDON','TRANSFER')
+              (SELECT coalesce(v.cause,v.event_type) FROM student_status_events v WHERE v.school_id=e.school_id AND v.student_id=e.student_id AND v.event_type IN ('ABANDON','TRANSFER')
                  ORDER BY v.effective_date DESC,v.created_at DESC LIMIT 1) AS left_how
             FROM enrollments e JOIN students st ON st.id=e.student_id LEFT JOIN class_assignments a ON a.enrollment_id=e.id AND a.class_id=:c
             WHERE e.school_id=:s AND e.academic_year_id=:y AND e.status IN ('VALIDATED','COMPLETED') AND (a.id IS NOT NULL OR e.class_id=:c)

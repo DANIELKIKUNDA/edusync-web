@@ -18,11 +18,11 @@ from edusync.modules.pedagogy.domain import results as rs
 from edusync.modules.pedagogy.domain.deliberation import bulletin_decision
 from edusync.modules.pedagogy.domain.proclamation import observation
 
-PASSED, PASSED_AFTER, WAITING, FAILED, UNRANKED, LEFT, FINISHED = "PASSED", "PASSED_AFTER", "WAITING", "FAILED", "UNRANKED", "LEFT", "FINISHED"
-ORDER = (PASSED, PASSED_AFTER, WAITING, FAILED, UNRANKED, LEFT, FINISHED)
+PASSED, PASSED_AFTER, WAITING, FAILED, UNRANKED, LEFT, FINISHED, DECEASED = "PASSED", "PASSED_AFTER", "WAITING", "FAILED", "UNRANKED", "LEFT", "FINISHED", "DECEASED"
+ORDER = (PASSED, PASSED_AFTER, WAITING, FAILED, UNRANKED, LEFT, DECEASED, FINISHED)
 YEAR = "TG"
 HEADINGS = {PASSED: "Ont réussi", PASSED_AFTER: "Ont réussi après le repêchage", WAITING: "Au repêchage, pas encore décidé", FAILED: "N’ont pas réussi",
-            UNRANKED: "Non classés", LEFT: "Ont abandonné", FINISHED: "Ont terminé l’année"}
+            UNRANKED: "Non classés", LEFT: "Ont abandonné", DECEASED: "Décès", FINISHED: "Ont terminé l’année"}
 NOT_PROCLAIMED, NO_PROGRAMME, EMPTY, NOT_OVER, READY = "NOT_PROCLAIMED", "NO_PROGRAMME", "EMPTY", "NOT_OVER", "READY"
 WHY = {NOT_PROCLAIMED: "Résultats pas encore proclamés", NO_PROGRAMME: "Programme pas encore en service", EMPTY: "Aucun élève inscrit",
        NOT_OVER: "L’année scolaire n’est pas encore finie"}
@@ -102,6 +102,9 @@ def _outcome(result: rs.PupilResult, column: str, first: Mapping[str, Any] | Non
     return PASSED if result.success else FAILED, ""
 
 
+_GONE = {"ABANDON": LEFT, "DECEASED": DECEASED}
+
+
 def marked_class(id: str, label: str, group: str, titular: str, column: str, results: Iterable[rs.PupilResult], roll: Iterable[Mapping[str, Any]],
                  first: Iterable[Mapping[str, Any]] = (), second: Iterable[Mapping[str, Any]] = (), proclaimed_on: str | None = None) -> ClassRoll:
     """`results`: the list as it was read; `roll`: the pupils of the class, for those who left (the list does not name them)."""
@@ -111,12 +114,12 @@ def marked_class(id: str, label: str, group: str, titular: str, column: str, res
         outcome, note = _outcome(r, column, one.get(r.student_id), two.get(r.student_id))
         read.append(Pupil(r.student_id, r.name, r.sex, outcome, r.place, r.total, r.maximum, r.percent, note))
     named = {p.student_id for p in read}
-    read += [Pupil(p["student_id"], p["name"], p["sex"], LEFT) for p in roll if p["left"] == "ABANDON" and p["student_id"] not in named]
+    read += [Pupil(p["student_id"], p["name"], p["sex"], _GONE[p["left"]]) for p in roll if p["left"] in _GONE and p["student_id"] not in named]
     return ClassRoll(id, label, group, titular, READY, _sorted(read), proclaimed_on, column == YEAR and bool(one))
 
 
 def unmarked_class(id: str, label: str, titular: str, roll: Iterable[Mapping[str, Any]], over: bool) -> ClassRoll:
-    pupils = [Pupil(p["student_id"], p["name"], p["sex"], LEFT if p["left"] else FINISHED) for p in roll if p["left"] != "TRANSFERRED"]
+    pupils = [Pupil(p["student_id"], p["name"], p["sex"], _GONE.get(p["left"], FINISHED)) for p in roll if p["left"] != "TRANSFERRED"]
     return ClassRoll(id, label, "", titular, EMPTY if not pupils else READY if over else NOT_OVER, _sorted(pupils))
 
 
@@ -125,7 +128,7 @@ def _sorted(pupils: Iterable[Pupil]) -> tuple[Pupil, ...]:
 
 
 _ROWS: dict[str, Callable[[Pupil], bool]] = {
-    "enrolled": lambda p: True, "left": lambda p: p.outcome == LEFT, "taking_part": lambda p: p.outcome != LEFT, "passed": lambda p: p.outcome == PASSED,
+    "enrolled": lambda p: True, "left": lambda p: p.outcome == LEFT, "deceased": lambda p: p.outcome == DECEASED, "taking_part": lambda p: p.outcome not in _GONE.values(), "passed": lambda p: p.outcome == PASSED,
     "passed_after": lambda p: p.outcome == PASSED_AFTER, "waiting": lambda p: p.outcome == WAITING, "failed": lambda p: p.outcome == FAILED, "unranked": lambda p: p.outcome == UNRANKED}
 
 
@@ -137,7 +140,7 @@ def tally(classes: Iterable[ClassRoll]) -> dict[str, dict[str, Any]]:
         kept = [p for p in pupils if keep(p)]
         table[key] = {"girls": sum(p.sex == "F" for p in kept), "boys": sum(p.sex == "M" for p in kept), "total": len(kept)}
     for key, row in table.items():
-        row["percent"] = None if key == "enrolled" else rs.percent(row["total"], table["enrolled" if key in ("left", "taking_part") else "taking_part"]["total"])
+        row["percent"] = None if key == "enrolled" else rs.percent(row["total"], table["enrolled" if key in ("left", "deceased", "taking_part") else "taking_part"]["total"])
     return table
 
 

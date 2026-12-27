@@ -101,9 +101,9 @@ export function MyClassCard({token}: {token: string}) {
         <span className="mc-m"><i><NavGlyph g="male" size={18}/></i><b>{c.active_m}</b><small>garçons</small></span>
         <span className={`mc-out ${c.abandoned ? 'warn' : ''}`}><i><NavGlyph g="userMinus" size={18}/></i><b>{c.abandoned}</b><small>abandon{c.abandoned > 1 ? 's' : ''}</small></span>
       </div>
-      {(c.transferred > 0 || c.arrived_this_month > 0) && <small className="my-class-more">
-        {c.arrived_this_month > 0 ? `${c.arrived_this_month} arrivé${c.arrived_this_month > 1 ? 's' : ''} ce mois` : ''}
-        {c.arrived_this_month > 0 && c.transferred > 0 ? ' · ' : ''}{c.transferred > 0 ? `${c.transferred} transféré${c.transferred > 1 ? 's' : ''}` : ''}</small>}
+      {(c.transferred > 0 || c.arrived_this_month > 0 || !!c.deceased) && <small className="my-class-more">
+        {[c.arrived_this_month > 0 && `${c.arrived_this_month} arrivé${c.arrived_this_month > 1 ? 's' : ''} ce mois`, c.transferred > 0 && `${c.transferred} transféré${c.transferred > 1 ? 's' : ''}`,
+          !!c.deceased && `${c.deceased} décès`].filter(Boolean).join(' · ')}</small>}
     </li>)}</ul>
     {items.length > 3 && <button type="button" className="pcd-follow" onClick={() => setAll(x => !x)}>{all ? 'Voir moins' : `Voir toutes mes classes (${items.length})`}</button>}
   </section>;

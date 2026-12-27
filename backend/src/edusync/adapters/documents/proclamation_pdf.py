@@ -20,7 +20,7 @@ from reportlab.lib.utils import ImageReader, simpleSplit
 from reportlab.pdfgen import canvas
 
 from edusync.modules.pedagogy.domain import results as rs
-from edusync.modules.pedagogy.domain.proclamation import STAT_ROWS, ClassProclamation, Letterhead, observation, place_text, read_snapshot
+from edusync.modules.pedagogy.domain.proclamation import ClassProclamation, Letterhead, observation, place_text, read_snapshot, stat_rows
 
 BROWN = HexColor("#806000")        # header of the statistics table (paper model)
 SHADE = HexColor("#8EAADB")        # the « Inscrits / Pourcentage » cell, the « TG / CLASSES » cell
@@ -85,7 +85,7 @@ class _Doc:
             self.rect(x, y, w, h + 2, fill=BROWN)
             self.text(x + w / 2, y + h - 5, head, 9.5, "Helvetica-Bold", white, "center"); x += w
         y += h + 2
-        for key, label in STAT_ROWS:
+        for key, label in stat_rows(stats):
             row = stats.get(key, {})
             x = x0
             for i, w in enumerate(widths):
@@ -208,9 +208,11 @@ def synthesis_pdf(school: Letterhead, section_label: str, year_label: str, title
     y = d.stats_table(x0, y + 12, [108, 115, 120, 176, 182], total, h=19) + 30
     d.text(d.W / 2, y, "2.  SYNTHÈSE PAR CLASSES", 11.5, "Helvetica-Bold", align="center")
     y += 20
-    groups = ["INSCRITS", "ABANDONS", "PARTICIPANTS", "NON CLASSÉS", "RÉUSSITES", "ÉCHECS"]
-    keys = [k for k, _ in STAT_ROWS]
-    wn, wc, wsub = 38, 62, 33.4
+    heads = {"reussite": "RÉUSSITES", "echec": "ÉCHECS"}
+    keys = [k for k, _ in stat_rows(total)]
+    groups = [heads.get(k, label.upper()) for k, label in stat_rows(total)]
+    wn, wc = 38, 62
+    wsub = 33.4 * 6 / len(keys)
     rh = 13
 
     def head(y: float) -> float:

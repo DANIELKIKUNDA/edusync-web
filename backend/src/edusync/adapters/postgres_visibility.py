@@ -28,10 +28,10 @@ class PostgresClassReader:
         flags = PostgresEffectifsRepository(self.connection)._base_flags_cte("e.class_id = ANY(CAST(:ids AS uuid[]))")
         return [dict(r) for r in self.connection.execute(text(flags + """
             SELECT b.class_id, min(b.class_label) label, min(b.section_label) section_label,
-              count(*) FILTER (WHERE NOT abandoned AND NOT transferred)::int active,
-              count(*) FILTER (WHERE NOT abandoned AND NOT transferred AND gender='F')::int active_f,
-              count(*) FILTER (WHERE NOT abandoned AND NOT transferred AND gender='M')::int active_m,
-              count(*) FILTER (WHERE abandoned)::int abandoned, count(*) FILTER (WHERE transferred)::int transferred,
+              count(*) FILTER (WHERE NOT abandoned AND NOT transferred AND NOT deceased)::int active,
+              count(*) FILTER (WHERE NOT abandoned AND NOT transferred AND NOT deceased AND gender='F')::int active_f,
+              count(*) FILTER (WHERE NOT abandoned AND NOT transferred AND NOT deceased AND gender='M')::int active_m,
+              count(*) FILTER (WHERE abandoned)::int abandoned, count(*) FILTER (WHERE deceased)::int deceased, count(*) FILTER (WHERE transferred)::int transferred,
               count(*) FILTER (WHERE e2.enrolled_on >= date_trunc('month', CURRENT_DATE))::int arrived_this_month
             FROM base b JOIN enrollments e2 ON e2.id=b.enrollment_id GROUP BY b.class_id ORDER BY min(b.section_label), min(b.class_label)"""), {"sid": str(school_id), "yid": str(year), "ids": list(class_ids)}).mappings()]
 

@@ -39,7 +39,7 @@ button.kp-row{cursor:pointer;transition:background .12s}button.kp-row:hover{back
 .kp-who>span>:is(b,small){display:block}
 .kp-progress{grid-template-columns:1fr auto;align-items:center;gap:8px}.kp-progress i{display:block;height:6px;border-radius:999px;background:#eaecf0;overflow:hidden}.kp-progress i b{display:block;height:100%;background:#1557d6;border-radius:999px}
 .kp-status{justify-self:start;font-style:normal;font-size:12px;font-weight:750;padding:3px 10px;border-radius:999px;background:#f2f4f7;color:#475467}
-.kp-status.active{background:#ecfdf3;color:#05603a}.kp-status.abandon{background:#fef3f2;color:#b42318}.kp-status.transferred{background:#eff8ff;color:#175cd3}.kp-status.suspended{background:#fffaeb;color:#b54708}
+.kp-status.active{background:#ecfdf3;color:#05603a}.kp-status.deceased{background:#f2f4f7;color:#344054}.kp-status.abandon{background:#fef3f2;color:#b42318}.kp-status.transferred{background:#eff8ff;color:#175cd3}.kp-status.suspended{background:#fffaeb;color:#b54708}
 .kp-chev{color:#98a2b3}
 .kp-skel i{display:block;height:14px;border-radius:6px;background:linear-gradient(90deg,#f2f4f7 25%,#e4e7ec 50%,#f2f4f7 75%);background-size:200% 100%;animation:kp-sh 1.2s linear infinite}
 @keyframes kp-sh{to{background-position:-200% 0}}

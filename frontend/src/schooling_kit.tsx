@@ -23,7 +23,11 @@ import {isOfflineError} from './offline/admission_offline';
 
 export const STATUS_FR: Record<string, string> = {ACTIVE: 'Actif', ABANDON: 'Abandon', TRANSFERRED: 'Transféré', SUSPENDED: 'Suspendu', GRADUATED: 'Diplômé'};
 /** Lists opened by the cards at the top of the module. */
-export const KIND_FR: Record<StudentKind, string> = {NEW: 'Nouvelles inscriptions', REENROLLMENT: 'Réinscriptions', STAFF_CHILD: 'Enfants d’agents', MOVED: 'Abandons et transferts', TO_COMPLETE: 'Dossiers à compléter'};
+/** The word and the colour of a pupil: a death is never called a dropout. */
+type Situation = {status: string; deceased?: boolean};
+export const statusOf = (s: Situation) => s.deceased ? 'Décès' : STATUS_FR[s.status] ?? s.status;
+export const statusTone = (s: Situation) => s.deceased ? 'deceased' : s.status.toLowerCase();
+export const KIND_FR: Record<StudentKind, string> = {NEW: 'Nouvelles inscriptions', REENROLLMENT: 'Réinscriptions', STAFF_CHILD: 'Enfants d’agents', MOVED: 'Départs', TO_COMPLETE: 'Dossiers à compléter'};
 const fullName = (s: Pick<SchoolingStudent, 'last_name' | 'middle_name' | 'first_name'>) => [s.last_name, s.middle_name, s.first_name].filter(Boolean).join(' ');
 const initials = (s: Pick<SchoolingStudent, 'last_name' | 'first_name'>) => `${s.last_name?.[0] ?? ''}${s.first_name?.[0] ?? ''}`;
 const sections = (classes: SchoolClass[]) => [...new Map(classes.map(c => [c.section_id, {id: c.section_id, label: c.section_label ?? 'Section', code: c.section_code ?? ''}])).values()];
@@ -82,7 +86,7 @@ export function StudentDirectoryPro({token, schoolName, classes, filters, setFil
           <span><b>{s.class_label ?? '—'}</b><small>{s.section_label ?? ''}{filters.all_years && s.academic_year_label ? ` · ${s.academic_year_label}` : ''}</small></span>
           <span><b>{s.family_name ?? '—'}</b><small>{s.family_phone ?? 'Contact à compléter'}</small></span>
           <span className="kp-progress" title={`Dossier complété à ${s.profile_completeness} %`}><i><b style={{width: `${s.profile_completeness}%`}}/></i><small>{s.profile_completeness} %</small></span>
-          <span><em className={`kp-status ${s.status.toLowerCase()}`}>{STATUS_FR[s.status] ?? s.status}</em></span>
+          <span><em className={`kp-status ${statusTone(s)}`}>{statusOf(s)}</em></span>
           <span className="kp-chev" aria-hidden="true"><NavGlyph g="chevronRight" size={16}/></span>
         </button>)}
     </div>
@@ -175,14 +179,15 @@ export function ReenrollWizard({token, classes, refOrder, levelLabels, onClose, 
           {!pupil && <div className="kp-hits">{searching && <p className="kp-empty">Recherche…</p>}
             {!searching && q.trim().length >= 2 && hits.length === 0 && <p className="kp-empty">Aucun élève connu ne correspond. Pour un nouvel élève, utilisez « Nouvelle inscription ».</p>}
             {hits.map(s => <button key={s.id} type="button" className="kp-hit" onClick={() => choose(s)}><i>{initials(s)}</i><span><b>{fullName(s)}</b><small>{s.matricule} · {s.class_label ?? 'sans classe'}{s.academic_year_label ? ` · ${s.academic_year_label}` : ''}</small></span>
-              <em className={`kp-status ${s.status.toLowerCase()}`}>{STATUS_FR[s.status] ?? s.status}</em></button>)}</div>}
+              <em className={`kp-status ${statusTone(s)}`}>{statusOf(s)}</em></button>)}</div>}
           {pupil && <div className="kp-pupil"><i>{initials(pupil)}</i><div><b>{fullName(pupil)}</b><small>{pupil.matricule} · famille {pupil.family_name ?? '—'}{pupil.family_phone ? ` · ${pupil.family_phone}` : ''}</small>
-            <small>Dernière classe : <b>{pupil.class_label ?? '—'}</b>{pupil.academic_year_label ? ` (${pupil.academic_year_label})` : ''} · statut {STATUS_FR[pupil.status] ?? pupil.status}</small></div>
+            <small>Dernière classe : <b>{pupil.class_label ?? '—'}</b>{pupil.academic_year_label ? ` (${pupil.academic_year_label})` : ''} · statut {statusOf(pupil)}</small></div>
             <button type="button" className="kp-link" onClick={() => { setPupil(null); setClassId(''); }}>Changer</button></div>}
           {already && <div className="kp-warn" role="alert"><NavGlyph g="alert" size={16}/> Cet élève est déjà inscrit en {active?.label} ({pupil?.class_label}). Un changement de classe se fait depuis sa fiche.</div>}
-          {pupil && pupil.status !== 'ACTIVE' && <div className="kp-note"><NavGlyph g="info" size={16}/> Statut actuel : {STATUS_FR[pupil.status] ?? pupil.status}. La réinscription le remet dans l’année en cours{hasFinance() ? ' ; les dettes antérieures restent dues séparément' : ''}.</div>}
+          {pupil?.deceased && <div className="kp-warn" role="alert"><NavGlyph g="alert" size={16}/> Le décès de cet élève est noté : il ne peut pas être réinscrit. Si c’est une erreur, ouvrez sa fiche et touchez « Réintégrer ».</div>}
+          {pupil && !pupil.deceased && pupil.status !== 'ACTIVE' && <div className="kp-note"><NavGlyph g="info" size={16}/> Statut actuel : {statusOf(pupil)}. La réinscription le remet dans l’année en cours{hasFinance() ? ' ; les dettes antérieures restent dues séparément' : ''}.</div>}
         </section>
-        {pupil && !already && <section><h4><span>2</span>Nouvelle classe {suggested && <small>la classe suivante est proposée</small>}</h4>
+        {pupil && !already && !pupil.deceased && <section><h4><span>2</span>Nouvelle classe {suggested && <small>la classe suivante est proposée</small>}</h4>
           <ClassSelect classes={yearClasses} value={classId} onChange={setClassId} suggested={suggested} levelLabels={levelLabels} ariaLabel="Nouvelle classe"/></section>}
         {pupil && !already && classId && <section><h4><span>3</span>{hasFinance() ? 'Conditions de réinscription' : 'Vérification'}</h4>
           {previewOffline ? <div className="kp-note" role="status">Vous pouvez enregistrer le dossier sur cet appareil. Le serveur vérifiera les conditions au retour de la connexion, {hasFinance() ? 'avant tout paiement' : 'avant d’inscrire l’élève'}.</div> :

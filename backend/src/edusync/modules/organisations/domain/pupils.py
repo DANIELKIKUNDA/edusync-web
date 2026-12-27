@@ -13,8 +13,8 @@ from edusync.modules.organisations.domain.policy import ATTENDANCE, ENTER_SCHOOL
 from edusync.modules.parents.domain.opening import Opening
 from edusync.shared.domain.errors import RuleViolation
 
-PRESENT, LEFT, MOVED = "PRESENT", "LEFT", "MOVED"
-STATES = {PRESENT: "À l’école", LEFT: "Abandon", MOVED: "Transféré"}
+PRESENT, LEFT, MOVED, DECEASED = "PRESENT", "LEFT", "MOVED", "DECEASED"
+STATES = {PRESENT: "À l’école", LEFT: "Abandon", MOVED: "Transféré", DECEASED: "Décès"}
 SHORTEST_SEARCH = 2
 
 
@@ -28,11 +28,12 @@ class Pupil:
     class_label: str
     abandoned: bool = False
     transferred: bool = False
+    deceased: bool = False
     validated: bool = True                        # a draft enrolment has no money, no marks and no calls yet
 
     @property
     def state(self) -> str:
-        return LEFT if self.abandoned else MOVED if self.transferred else PRESENT
+        return DECEASED if self.deceased else LEFT if self.abandoned else MOVED if self.transferred else PRESENT
 
 
 @dataclass(frozen=True, slots=True)

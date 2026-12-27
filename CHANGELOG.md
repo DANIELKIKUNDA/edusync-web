@@ -16,6 +16,12 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.43.0] — 2026-12-27
+
+- **Un décès n’est plus compté comme un abandon** : sur la fiche de l’élève, le bouton « Noter un décès » demande seulement la date. EduSync ne demande ni ne garde la cause.
+- L’élève n’est plus appelé, les mois suivants ne sont plus dus et la famille ne reçoit plus de rappel pour lui. Il ne peut pas être réinscrit ; une erreur se corrige avec « Réintégrer ».
+- Le mot juste partout : effectifs, présences, cotes, palmarès, proclamation, recouvrement, organisation. La ligne ou la colonne « Décès » apparaît seulement quand il y en a un, et le taux d’abandon n’en tient pas compte.
+
 ## [1.42.0] — 2026-12-27
 
 - **Organisation › Présences** : les absences, les retards, les absences sans motif et les appels pas faits, mois par mois, par école, par section, par niveau et par classe ; l’école avec le plus d’absences vient en premier. Une feuille à imprimer reprend tout.

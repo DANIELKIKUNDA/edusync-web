@@ -75,8 +75,8 @@ async function movementsFinding(token:string,yearId?:string):Promise<Finding>{
   const since=new Date(Date.now()-30*864e5).toISOString().slice(0,10);
   const m=await getEffectifsMovements(token,'ALL',{yearId,limit:250});const recent=(m.items??[]).filter(x=>String(x.effective_date)>=since);
   const k=(t:string)=>recent.filter(x=>x.event_type===t).length;const ab=k('ABANDON'),tr=k('TRANSFER');
-  if(!recent.length)return {widget:'headcounts.movements',tone:'ok',icon:'students',title:'Aucun mouvement d’élève ce mois-ci',text:'Ni abandon, ni transfert, ni suspension sur les 30 derniers jours.'};
-  const parts=[[ab,'abandon'],[tr,'transfert'],[k('SUSPEND'),'suspension'],[k('REINTEGRATE'),'réintégration'],[k('CLASS_CHANGE'),'changement de classe']].filter(([v])=>v).map(([v,l])=>`${n(v)} ${l}${Number(v)>1&&l!=='changement de classe'?'s':''}`);
+  if(!recent.length)return {widget:'headcounts.movements',tone:'ok',icon:'students',title:'Aucun mouvement d’élève ce mois-ci',text:'Ni départ, ni suspension sur les 30 derniers jours.'};
+  const parts=[[ab,'abandon'],[k('DEATH'),'décès'],[tr,'transfert'],[k('SUSPEND'),'suspension'],[k('REINTEGRATE'),'réintégration'],[k('CLASS_CHANGE'),'changement de classe']].filter(([v])=>v).map(([v,l])=>`${n(v)} ${l}${Number(v)>1&&!['changement de classe','décès'].includes(String(l))?'s':''}`);
   return {widget:'headcounts.movements',tone:ab||tr?'warn':'info',icon:'students',title:ab?`${n(ab)} abandon${ab>1?'s':''} sur les 30 derniers jours`:`${n(recent.length)} mouvement${recent.length>1?'s':''} d’élèves ce mois-ci`,
     text:`${parts.join(' · ')}. Le dernier : ${recent[0].student_name} (${recent[0].class_label}).`};
 }

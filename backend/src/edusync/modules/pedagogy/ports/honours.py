@@ -25,7 +25,7 @@ class HonoursReader(Protocol):
         """class → round → what the conseil de classe decided, pupil by pupil."""
 
     def rolls(self, year_id: UUID, section_code: str) -> dict[UUID, list[Row]]:
-        """class → student_id, name, sex, left (ABANDON, TRANSFERRED or None), by name."""
+        """class → student_id, name, sex, left (ABANDON, DECEASED, TRANSFERRED or None), by name."""
 
     def titulars(self, year_id: UUID) -> dict[UUID, str]:
         """class → the account of its titular."""

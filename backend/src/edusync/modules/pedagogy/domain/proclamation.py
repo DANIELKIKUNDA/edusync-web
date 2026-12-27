@@ -9,8 +9,15 @@ from typing import Any
 
 from edusync.modules.pedagogy.domain import results as rs
 
-STAT_ROWS = (("inscrits", "Inscrits"), ("abandons", "Abandons"), ("participants", "Participants"),
+STAT_ROWS = (("inscrits", "Inscrits"), ("abandons", "Abandons"), ("deces", "Décès"), ("participants", "Participants"),
              ("non_classes", "Non classés"), ("reussite", "Réussite"), ("echec", "Échec"))
+
+
+def stat_rows(stats: dict) -> tuple[tuple[str, str], ...]:
+    """The rows of the State's table; the deaths only when there is one."""
+    return tuple(r for r in STAT_ROWS if r[0] != "deces" or stats.get("deces", {}).get("T"))
+
+
 ORD = {1: "1er", 2: "2e", 3: "3e"}
 ORD_F = {1: "1ère", 2: "2e", 3: "3e", 4: "4e", 5: "5e", 6: "6e"}
 
@@ -70,7 +77,7 @@ def sum_statistics(tables: list[dict]) -> dict:
     out: dict[str, dict] = {}
     for key, _ in STAT_ROWS:
         out[key] = {s: sum(t.get(key, {}).get(s, 0) for t in tables) for s in ("F", "G", "T")}
-    base = {"inscrits": None, "abandons": "inscrits", "participants": "inscrits", "non_classes": "participants", "reussite": "participants", "echec": "participants"}
+    base = {"inscrits": None, "abandons": "inscrits", "deces": "inscrits", "participants": "inscrits", "non_classes": "participants", "reussite": "participants", "echec": "participants"}
     for key, over in base.items():
         whole = out[over]["T"] if over else 0
         out[key]["percent"] = rs.percent(out[key]["T"], whole) if over and whole else None
@@ -91,7 +98,7 @@ def to_snapshot(doc: ClassProclamation, title: str, year_label: str, school: Let
             "class": doc.class_label, "section": doc.section_label, "titular": doc.titular, "statistics": _stat_json(doc.statistics),
             "results": [{"student_id": r.student_id, "name": r.name, "sex": r.sex, "status": r.status, "total": r.total, "maximum": r.maximum,
                          "percent": str(r.percent) if r.percent is not None else None, "place": r.place, "missing": r.missing, "success": r.success}
-                        for r in doc.results if r.status != "ABANDON"]}
+                        for r in doc.results if r.status not in rs.GONE]}
 
 
 @dataclass(frozen=True)

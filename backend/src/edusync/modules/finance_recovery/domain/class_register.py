@@ -1,7 +1,7 @@
 from __future__ import annotations
 from decimal import Decimal
 
-TERMINAL_LABELS={'ABANDON':'Abandon','TRANSFER':'Transféré'}
+TERMINAL_LABELS={'ABANDON':'Abandon','DEATH':'Décès','TRANSFER':'Transféré'}
 
 def terminal_label(event_type:str|None)->str|None:
     return TERMINAL_LABELS.get(event_type or '')
