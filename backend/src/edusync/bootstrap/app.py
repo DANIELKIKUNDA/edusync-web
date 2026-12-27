@@ -27,6 +27,9 @@ from edusync.modules.finance_cash.api.router import router as finance_cash_route
 from edusync.modules.finance_reports.api.router import router as finance_reports_router
 from edusync.modules.finance_controls.api.router import router as finance_controls_router
 from edusync.modules.attendance.api.router import router as attendance_router
+from edusync.modules.organisations.api.platform_router import router as organisations_platform_router
+from edusync.modules.organisations.api.school_router import router as organisations_school_router
+from edusync.modules.organisations.api.space_router import router as organisations_space_router
 from edusync.modules.parents.api.parent_router import router as parent_router
 from edusync.modules.parents.api.school_router import router as parents_school_router
 from edusync.modules.finance_agent.api.router import router as finance_agent_router
@@ -221,6 +224,9 @@ def create_app(*, settings: Settings | None = None, services: AppServices | None
     app.include_router(provider_webhooks_router, prefix="/api/v1/webhooks")
     app.include_router(notifications_center_router, prefix="/api/v1")
     app.include_router(school_modules_router, prefix="/api/v1/platform")
+    app.include_router(organisations_platform_router, prefix="/api/v1/platform")
+    app.include_router(organisations_space_router, prefix="/api/v1/organisation")
+    app.include_router(organisations_school_router, prefix="/api/v1/settings")
     app.include_router(platform_router, prefix="/api/v1/platform")
     app.include_router(subscriptions_router, prefix="/api/v1/platform/billing")
     app.include_router(school_subscription_router, prefix="/api/v1/subscription")

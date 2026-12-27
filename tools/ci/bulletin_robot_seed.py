@@ -225,6 +225,16 @@ def school_that_calls_the_roll(c) -> dict:
     return accounts
 
 
+def platform_manager(c) -> dict:
+    """« Organisations » (2026-12-26): the person of the platform who creates one. The second step of the sign-in is set up on the screen."""
+    email, password, uid = "robot-gestion@exemple.test", secrets.token_urlsafe(18) + "#7a", uuid.uuid4()
+    sql(c, "INSERT INTO users(id,email,full_name,password_hash,active,is_platform_admin,version) VALUES(:i,:e,'Robot Gestion',:h,true,true,1)", i=uid, e=email, h=hash_password(password))
+    a = sql(c, """INSERT INTO rbac_assignments(user_id,role_id,active,reason)
+                  SELECT :u,id,true,'robot' FROM rbac_roles WHERE code='MANAGER_SYSTEME' AND kind='PLATFORM_STANDARD' AND status='ACTIVE' RETURNING id""", u=uid).scalar_one()
+    sql(c, "INSERT INTO rbac_assignment_scopes(assignment_id,scope_type,scope_value) VALUES(:a,'PLATFORM',NULL)", a=a)
+    return {"pf_gestion": {"email": email, "password": password}}
+
+
 def school_with_a_portal(c) -> dict:
     """« Portail parents » (owner, 2026-12-25): a mother with two children in two classes, one of them late in his payments with
     two failures proclaimed; a neighbour, and a family without telephone."""
@@ -365,6 +375,7 @@ def main(out_path: Path) -> None:
         out["accounts"].update(school_with_late_families(c))
         out["accounts"].update(school_that_calls_the_roll(c))
         out["accounts"].update(school_with_a_portal(c))
+        out["accounts"].update(platform_manager(c))
 
     # The direction's set-up through the real API, school-wide as in the CI tests (préfet + primary director's work).
     app = create_app()

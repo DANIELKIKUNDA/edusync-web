@@ -1,0 +1,45 @@
+/* Organisations: register, sheet, space. Mobile first, tokens of the platform only. */
+.or-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.or-list>li{border:1px solid var(--es-line);border-radius:12px;background:var(--es-surface);min-width:0}
+.or-open-row{display:grid;grid-template-columns:36px minmax(0,1fr) 18px;gap:12px;align-items:center;width:100%;min-height:64px;padding:10px 12px;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;border-radius:12px}
+.or-open-row:focus-visible{outline:2px solid var(--es-brand);outline-offset:2px}
+.or-ico{display:grid;place-items:center;width:36px;height:36px;border-radius:10px;background:var(--es-brand-soft);color:var(--es-brand)}
+.or-txt{display:grid;gap:3px;min-width:0}
+.or-txt b{color:var(--es-ink);font-size:14.5px;overflow-wrap:anywhere}
+.or-txt small{color:var(--es-muted);font-size:12.5px;overflow-wrap:anywhere}
+.or-item{display:grid;grid-template-columns:36px minmax(0,1fr);gap:12px;align-items:center;padding:12px}
+.or-acts{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px}
+.or-acts .sc-btn,.or-head-acts .sc-btn,.or-save .sc-btn{min-height:44px}
+.or-head-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.or-subjects,.or-choices{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.or-subjects li{display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:10px;align-items:center;min-height:44px;padding:8px 12px;border-radius:10px;background:var(--es-bg);color:var(--es-muted);font-size:14px}
+.or-subjects em{font-style:normal;font-size:12px;font-weight:700;text-align:right}
+.or-subjects .or-open{background:var(--es-ok-soft);color:var(--es-ink)}
+.or-subjects .or-open em,.or-subjects .or-open svg{color:var(--es-ok)}
+.or-choices label{display:grid;grid-template-columns:22px minmax(0,1fr);gap:10px;align-items:center;min-height:48px;padding:8px 12px;border:1px solid var(--es-line);border-radius:10px;cursor:pointer}
+.or-choices label:has(input:checked){border-color:var(--es-ok);background:var(--es-ok-soft)}
+.or-choices label:has(input:disabled){cursor:default}
+.or-choices input{width:20px;height:20px;margin:0}
+.or-choices small{display:block;color:var(--es-muted);font-size:12.5px}
+.or-alerts{display:grid;gap:10px;margin-top:12px}
+.or-alerts label{display:grid;grid-template-columns:minmax(0,1fr) 92px;gap:10px;align-items:center;font-size:14px;color:var(--es-ink)}
+.or-alerts input{min-height:44px;width:100%;padding:0 10px;border:1px solid var(--es-line);border-radius:10px;background:var(--es-surface);color:var(--es-ink);font:inherit}
+.or-save{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.or-history{list-style:none;margin:0;padding:0;display:grid;gap:8px;font-size:13.5px}
+.or-history small{display:block;color:var(--es-muted)}
+.or-space{display:grid;gap:14px;min-width:0}
+.or-pick{max-height:46vh;overflow:auto;margin-top:8px}
+@media (min-width:760px){
+  .or-item{grid-template-columns:36px minmax(0,1fr) auto}
+  .or-acts{grid-column:auto}
+  .or-alerts{grid-template-columns:1fr 1fr}
+}
+/* always shown: the list of schools hides its own search behind a button on a phone, these short lists do not */
+.or-search{display:flex;align-items:center;gap:8px;min-height:46px;padding:0 12px;border:1px solid var(--es-line);border-radius:10px;background:var(--es-surface);color:var(--es-muted)}
+.or-search:focus-within{border-color:var(--es-brand);box-shadow:0 0 0 3px var(--es-brand-soft)}
+.or-search input{flex:1;min-width:0;min-height:44px;border:0;outline:0;background:transparent;color:var(--es-ink);font:inherit;font-size:16px}
+.or-refused{display:flex;gap:8px;align-items:center}
+.or-refused svg{flex:none}
+.or-head h2{margin:0;font-size:20px;overflow-wrap:anywhere;color:var(--es-ink)}
+.or-head p{margin:4px 0 0}
+.settingsPanel .or-subjects{margin-top:10px}

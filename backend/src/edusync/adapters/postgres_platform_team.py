@@ -45,7 +45,7 @@ SELECT u.id, u.email, u.full_name, u.account_active, u.created_at,
        CASE WHEN NOT u.account_active THEN 'DISABLED' WHEN coalesce(ps.status,'ACTIVE')='SUSPENDED' THEN 'SUSPENDED'
             WHEN {pending} THEN 'PENDING' ELSE 'ACTIVE' END AS status,
        rl.roles, rl.role_labels, gr.grants_count,
-       (SELECT max(d.last_seen_at) FROM user_device_sessions d WHERE d.user_id=u.id AND d.school_id IS NULL) AS last_activity,
+       (SELECT max(d.last_seen_at) FROM user_device_sessions d WHERE d.user_id=u.id AND d.school_id IS NULL AND d.organisation_id IS NULL) AS last_activity,
        EXISTS (SELECT 1 FROM user_mfa_factors f WHERE f.user_id=u.id AND f.status='ACTIVE') AS mfa_enrolled,
        {invitation} AS invitation_state
   FROM page u
@@ -240,11 +240,11 @@ class PostgresMemberBook(_Desk):
 
     def end_session(self, user_id, session_id):
         return bool(self._run("""UPDATE user_device_sessions SET revoked_at=coalesce(revoked_at,now()),revoked_reason='PLATFORM_ADMIN_REVOKED'
-            WHERE id=:s AND user_id=:u AND school_id IS NULL AND revoked_at IS NULL""", s=session_id, u=user_id).rowcount)
+            WHERE id=:s AND user_id=:u AND school_id IS NULL AND organisation_id IS NULL AND revoked_at IS NULL""", s=session_id, u=user_id).rowcount)
 
     def end_sessions(self, user_id, reason, *, every_space=False):
         return self._run("""UPDATE user_device_sessions SET revoked_at=coalesce(revoked_at,now()),revoked_reason=coalesce(revoked_reason,:r)
-            WHERE user_id=:u AND revoked_at IS NULL""" + ("" if every_space else " AND school_id IS NULL"), u=user_id, r=reason).rowcount
+            WHERE user_id=:u AND revoked_at IS NULL""" + ("" if every_space else " AND school_id IS NULL AND organisation_id IS NULL"), u=user_id, r=reason).rowcount
 
 
 class PostgresTeamReader(_Desk):
@@ -303,7 +303,7 @@ class PostgresTeamReader(_Desk):
 
     def activity(self, user_id):
         return self._run("SELECT coalesce(u.must_change_password,false) must_change_password, " + _INVITATION_STATE.replace("{u}", "u.id") + """ AS invitation_state,
-              (SELECT max(d.last_seen_at) FROM user_device_sessions d WHERE d.user_id=u.id AND d.school_id IS NULL) last_activity,
+              (SELECT max(d.last_seen_at) FROM user_device_sessions d WHERE d.user_id=u.id AND d.school_id IS NULL AND d.organisation_id IS NULL) last_activity,
               (SELECT count(*) FROM school_memberships m WHERE m.user_id=u.id AND m.active) school_memberships FROM users u WHERE u.id=:u""", u=user_id).mappings().one()
 
     def roles_of(self, user_id):
@@ -330,7 +330,7 @@ class PostgresTeamReader(_Desk):
 
     def sessions(self, user_id):
         return self._rows("""SELECT id, label, created_at, last_seen_at FROM user_device_sessions
-            WHERE user_id=:u AND school_id IS NULL AND revoked_at IS NULL ORDER BY last_seen_at DESC LIMIT 50""", u=user_id)
+            WHERE user_id=:u AND school_id IS NULL AND organisation_id IS NULL AND revoked_at IS NULL ORDER BY last_seen_at DESC LIMIT 50""", u=user_id)
 
     def history(self, user_id):
         return self._rows("""SELECT a.occurred_at, a.action, a.reason, u.full_name AS actor FROM audit_events a

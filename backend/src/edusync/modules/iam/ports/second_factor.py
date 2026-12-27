@@ -15,7 +15,8 @@ class FactorBook(Protocol):
         """Security events of an account; never a code, a secret or a token."""
 
     def end_challenges(self, user_id: UUID) -> None: ...
-    def open_challenge(self, *, user_id: UUID, purpose: str, digest: str, user_version: int, seconds: int, scope: str, school_id: UUID | None, membership_id: UUID | None) -> None: ...
+    def open_challenge(self, *, user_id: UUID, purpose: str, digest: str, user_version: int, seconds: int, scope: str, school_id: UUID | None, membership_id: UUID | None,
+                       organisation_id: UUID | None) -> None: ...
     def usable_challenge(self, digest: str, purpose: str, max_attempts: int) -> Challenge | None:
         """Right purpose, not consumed, not expired, attempts left, account unchanged and active."""
 

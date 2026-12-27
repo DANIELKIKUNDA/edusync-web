@@ -1,0 +1,58 @@
+import React, {useEffect, useState} from 'react';
+import {friendlyError} from './platform/errors';
+import {NavGlyph} from './platform/nav_icons';
+import {AppShell, StatusChip, type ShellAccount, type ShellNavItem} from './platform/shell';
+import {PreferencesDialog, ProfileDialog, SecurityDialog} from './platform/account';
+import {spaceMe, spaceSchools, type OrganisationSchool, type SpaceMe} from './platform/organisations_api';
+import {OfflineAdminBanner} from './platform/spaces';
+import {SubjectList} from './platform/subject_list';
+import {useReducedMotion} from './platform/personal_preferences';
+import './platform/schools.css';
+import './platform/organisations.css';
+
+/* The space of an organisation, step 1 (2026-12-26): its schools and what it may see. Read only, online. */
+export type OrganisationSession = {token: string; organisation: {id: string; code: string; name: string; role_label: string}; user: {id: string; email: string; full_name: string}};
+
+export default function OrganisationApp({session, onLogout, onSwitchSpace}: {session: OrganisationSession; onLogout: () => void; onSwitchSpace?: () => void}) {
+  const {token, organisation, user} = session;
+  const [page, setPage] = useState<'schools' | 'policy'>('schools');
+  const [dialog, setDialog] = useState<'' | 'profile' | 'security' | 'preferences'>('');
+  const [reducedMotion, setReducedMotion] = useReducedMotion(user.email, `organisation:${organisation.id}`);
+  const [me, setMe] = useState<SpaceMe | null>(null); const [error, setError] = useState('');
+  useEffect(() => { const ctl = new AbortController(); spaceMe(token, ctl.signal).then(m => { setMe(m); setError(''); }).catch(e => { if (!ctl.signal.aborted) setError(friendlyError(e)); }); return () => ctl.abort(); }, [token]);
+  const entry = (key: typeof page, label: string, icon: string): ShellNavItem => ({key, label, icon, active: page === key, onSelect: () => { setPage(key); window.scrollTo(0, 0); }, primary: true, shortLabel: label});
+  const nav = [entry('schools', 'Mes écoles', 'school'), entry('policy', 'Ce que je vois', 'eye')];
+  const account: ShellAccount = {name: user.full_name, email: user.email, context: organisation.name, role: organisation.role_label, items: [
+    ...(onSwitchSpace ? [{key: 'space', label: 'Changer d’espace', icon: 'layers', onSelect: onSwitchSpace}] : []),
+    {key: 'profile', label: 'Mon profil', icon: 'user', onSelect: () => setDialog('profile')}, {key: 'security', label: 'Sécurité et appareils', icon: 'shield', onSelect: () => setDialog('security')},
+    {key: 'preferences', label: 'Préférences', icon: 'sliders', onSelect: () => setDialog('preferences')}, {key: 'logout', label: 'Se déconnecter', icon: 'logout', onSelect: onLogout, danger: true}]};
+  return <AppShell accountDock orgLabel={organisation.name} orgCode={me?.organisation.kind_label ?? organisation.code} nav={nav} title={nav.find(x => x.active)!.label} context={organisation.name}
+    onBack={page !== 'schools' ? () => setPage('schools') : undefined} tools={<StatusChip compact={false}/>} account={account}>
+    <OfflineAdminBanner/>
+    {error && <div className="es-alert es-alert-bad" role="alert"><NavGlyph g="alert" size={16}/><span>{error}</span></div>}
+    {page === 'schools' ? <Schools token={token}/> : <section className="sc-card"><div className="sc-card-head"><h3>Ce que votre organisation voit</h3></div>
+      {me && <SubjectList subjects={me.policy.subjects.map(s => s.state === 'OPEN' && !me.sees.includes(s.code) ? {...s, state: 'CLOSED' as const} : s)}/>}
+      <p className="sc-hint">Vous regardez, vous ne modifiez rien dans les écoles. Pour changer ces réglages, écrivez à l’équipe EduSync.</p></section>}
+    {dialog === 'profile' && <ProfileDialog name={user.full_name} email={user.email} context={organisation.name} onClose={() => setDialog('')}/>}
+    {dialog === 'security' && <SecurityDialog space="organisation" token={token} onClose={() => setDialog('')} onPasswordChanged={onLogout}/>}
+    {dialog === 'preferences' && <PreferencesDialog reducedMotion={reducedMotion} onReducedMotion={setReducedMotion} token={token} pushScope={organisation.id} platform={false} canPush={false} onClose={() => setDialog('')}/>}
+  </AppShell>;
+}
+
+function Schools({token}: {token: string}) {
+  const [q, setQ] = useState(''); const [rows, setRows] = useState<OrganisationSchool[] | null>(null); const [total, setTotal] = useState(0); const [error, setError] = useState('');
+  useEffect(() => {
+    const ctl = new AbortController();
+    const wait = window.setTimeout(() => spaceSchools(token, q, ctl.signal).then(r => { setRows(r.items); if (!q) setTotal(r.items.length); setError(''); })
+      .catch(e => { if (!ctl.signal.aborted) setError(friendlyError(e)); }), q ? 250 : 0);
+    return () => { window.clearTimeout(wait); ctl.abort(); };
+  }, [token, q]);
+  return <div className="or-space">
+    {total > 6 && <label className="or-search"><NavGlyph g="search" size={16}/><input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Nom, code ou ville" aria-label="Chercher une école"/></label>}
+    {error && <div className="es-alert es-alert-bad" role="alert">{error}</div>}
+    {!rows && !error && <div className="es-skeleton" aria-busy="true"><i/><i/><i/></div>}
+    {rows?.length === 0 && <p className="sc-muted">{q ? 'Aucune école ne correspond.' : 'Aucune école n’est encore rattachée à votre organisation.'}</p>}
+    <ul className="or-list">{rows?.map(s => <li key={s.id} className="or-item"><span className="or-ico" aria-hidden="true"><NavGlyph g="school" size={18}/></span>
+      <span className="or-txt"><b>{s.name}</b><small>{[s.code, s.city, s.province].filter(Boolean).join(' · ')}</small>{s.status !== 'ACTIVE' && <small>École suspendue</small>}</span></li>)}</ul>
+  </div>;
+}

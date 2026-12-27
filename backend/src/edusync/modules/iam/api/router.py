@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, Cookie
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+from edusync.adapters.organisation_read_model import organisation_access
 from edusync.adapters.postgres_iam_sessions import PostgresIamSessionDesk
 from edusync.adapters.postgres_authorization import PostgresAuthorizationRepository
 from edusync.adapters.postgres_repositories import (
@@ -20,6 +21,8 @@ from edusync.bootstrap.dependencies import get_services, platform_account_suspen
 from edusync.bootstrap.services import AppServices
 from edusync.bootstrap.settings import is_protected_env
 from edusync.shared.application.context import ActorContext
+from edusync.modules.organisations.api.session import require_organisation_actor
+from edusync.modules.organisations.domain.members import ROLES as ORGANISATION_ROLES, OrganisationActor
 from edusync.modules.platform.domain.school import SchoolStatus
 from edusync.shared.infrastructure.security import create_access_token, verify_password, hash_password
 from edusync.shared.infrastructure.login_guard import LoginAttemptGuard
@@ -46,12 +49,13 @@ def _set_session_cookie(response: Response, services: AppServices, raw: str, exp
     response.set_cookie(services.settings.persistent_session_cookie, raw, max_age=max_age, httponly=True, secure=is_protected_env(services.settings.env), samesite="lax", path="/api/v1/auth")
 
 
-def _new_device_session(conn, settings, *, user, school=None, membership=None, user_agent: str = "", mfa_method: str | None = None,
+def _new_device_session(conn, settings, *, user, school=None, membership=None, organisation_id=None, user_agent: str = "", mfa_method: str | None = None,
                         mfa_required: bool = False, mfa_verified_at: datetime | None = None) -> tuple[str, str, datetime]:
     raw_session, session_hash = new_session_token()
     # A sign-in that has just passed the second factor also counts as a fresh confirmation (step-up) for a few minutes.
     row = PostgresIamSessionDesk(conn).create_device_session({
         "uid": str(user.id), "sid": str(school.id) if school else None, "mid": str(membership.id) if membership else None,
+        "oid": str(organisation_id) if organisation_id else None,
         "th": session_hash, "label": describe_user_agent(user_agent), "uah": hash_user_agent(user_agent), "uv": user.version,
         "mv": membership.version if membership else None, "days": settings.session_absolute_days, "mfa": mfa_method, "req": bool(mfa_required),
         "mva": mfa_verified_at})
@@ -132,18 +136,40 @@ def _issue_school_session(conn, services: AppServices, request: Request, respons
     }
 
 
+def _issue_organisation_session(conn, services: AppServices, request: Request, response: Response, user, space: OrganisationActor, *,
+                                mfa_method: str | None, mfa_required: bool = False, mfa_verified_at: datetime | None = None) -> dict:
+    """The space of an organisation: the token names it, the server asks again who the person is there at every request."""
+    _retire_browser_session(conn, request, services, user.id)
+    raw_session, session_id, session_expires = _new_device_session(conn, services.settings, user=user, organisation_id=space.organisation_id,
+                                                                   user_agent=request.headers.get("user-agent", ""), mfa_method=mfa_method,
+                                                                   mfa_required=mfa_required, mfa_verified_at=mfa_verified_at)
+    token = create_access_token(
+        subject=str(user.id), secret=services.settings.jwt_secret, issuer=services.settings.jwt_issuer, audience=services.settings.jwt_audience,
+        minutes=services.settings.access_token_minutes,
+        claims={"scope": "organisation", "organisation_id": str(space.organisation_id), "user_version": user.version, "sid": str(session_id)})
+    _set_session_cookie(response, services, raw_session, session_expires)
+    return {"access_token": token, "token_type": "bearer", "expires_in": services.settings.access_token_minutes * 60, "scope": "ORGANISATION",
+            "user": {"id": str(user.id), "email": user.email, "full_name": user.full_name}, "organisation": _organisation_json(space)}
+
+
+def _organisation_json(space: OrganisationActor) -> dict:
+    return {"id": str(space.organisation_id), "code": space.organisation_code, "name": space.organisation_name, "role_label": ORGANISATION_ROLES[space.role]}
+
+
 class LoginInput(BaseModel):
     email: str = Field(min_length=3, max_length=320)
     password: str = Field(min_length=1, max_length=512)
     # AUTO: the context is derived from the account after authentication (no school code to type).
-    scope: Literal["AUTO", "PLATFORM", "SCHOOL"] = "AUTO"
+    scope: Literal["AUTO", "PLATFORM", "SCHOOL", "ORGANISATION"] = "AUTO"
     school_code: str | None = Field(default=None, max_length=32)
+    organisation_code: str | None = Field(default=None, max_length=32)
 
 
 def _login_contexts(conn, user_id) -> list[dict]:
-    """Every context this account may open: active memberships of active schools, plus the platform console."""
+    """Every context this account may open: active schools, active organisations, the platform console."""
     rows = PostgresIamSessionDesk(conn).my_schools({"u": str(user_id)})
     out = [{"scope": "SCHOOL", "school_code": r["code"], "label": r["name"]} for r in rows]
+    out += [{"scope": "ORGANISATION", "school_code": None, "organisation_code": o["code"], "label": o["name"]} for o in organisation_access(conn).spaces(user_id)]
     platform = PostgresIamSessionDesk(conn).is_platform_member({"u": str(user_id)})
     if platform and not platform_account_suspended(conn, user_id):
         out.append({"scope": "PLATFORM", "school_code": None, "label": "Plateforme EduSync — administration"})
@@ -162,6 +188,15 @@ def _assert_same_origin(request: Request, services: AppServices) -> None:
     allowed = set(services.settings.cors_origin_list) | {f"http://{host}", f"https://{host}"}
     if origin not in allowed:
         raise HTTPException(403, "Origine refusée")
+
+
+def _ask_second_factor(conn, services: AppServices, user, scope: str, **space) -> dict:
+    """No session before the code: an opaque step token that only opens the space asked for."""
+    factor = platform_mfa(conn, services.settings)
+    purpose = "LOGIN" if factor.enrolled(user.id) else "ENROLL"
+    step = factor.create_challenge(user_id=user.id, user_version=user.version, purpose=purpose, scope=scope, **space)
+    return {"mfa_required": purpose == "LOGIN", "mfa_enrollment_required": purpose == "ENROLL", "mfa_token": step,
+            "expires_in": services.settings.mfa_challenge_seconds, "scope": scope, "methods": ["TOTP", "RECOVERY_CODE"] if purpose == "LOGIN" else ["TOTP"]}
 
 
 @router.post("/login")
@@ -196,7 +231,8 @@ def login(body: LoginInput, request: Request, response: Response, services: AppS
             if len(contexts) > 1:
                 # No session yet: the client asks the user which space to open, then signs in with that choice.
                 return {"choice_required": True, "contexts": contexts}
-            body = body.model_copy(update={"scope": contexts[0]["scope"], "school_code": contexts[0]["school_code"]})
+            body = body.model_copy(update={"scope": contexts[0]["scope"], "school_code": contexts[0]["school_code"],
+                                           "organisation_code": contexts[0].get("organisation_code")})
 
         if body.scope == "PLATFORM":
             authz = PostgresAuthorizationRepository(conn)
@@ -213,6 +249,14 @@ def login(body: LoginInput, request: Request, response: Response, services: AppS
                         "expires_in": services.settings.mfa_challenge_seconds, "scope": "PLATFORM",
                         "methods": ["TOTP", "RECOVERY_CODE"] if purpose == "LOGIN" else ["TOTP"]}
             return _issue_platform_session(conn, services, request, response, user, mfa_method=None)
+
+        if body.scope == "ORGANISATION":
+            space = organisation_access(conn).by_code(user.id, body.organisation_code)
+            if space is None:
+                raise HTTPException(status_code=403, detail="Connexion impossible")
+            if platform_mfa(conn, services.settings).mfa_required_everywhere(user.id):
+                return _ask_second_factor(conn, services, user, "ORGANISATION", organisation_id=space.organisation_id)
+            return _issue_organisation_session(conn, services, request, response, user, space, mfa_method=None)
 
         code = (body.school_code or "").strip().upper()
         if not code:
@@ -281,12 +325,17 @@ def _challenge_space_ok(conn, challenge) -> bool:
     """The space the step will open is still open to this account (role, suspension, school, membership)."""
     if challenge.scope == "PLATFORM":
         return _platform_access_ok(conn, challenge.user_id)
+    if challenge.scope == "ORGANISATION":
+        return organisation_access(conn).actor(challenge.organisation_id, challenge.user_id) is not None
     school = PostgresSchoolRepository(conn).get(challenge.school_id)
     membership = PostgresMembershipRepository(conn).get(challenge.membership_id)
     return bool(school and school.status == SchoolStatus.ACTIVE and membership and membership.active and membership.user_id == challenge.user_id)
 
 
 def _open_space(conn, services: AppServices, request: Request, response: Response, user, challenge, *, mfa_method: str) -> dict:
+    if challenge.scope == "ORGANISATION":
+        space = organisation_access(conn).actor(challenge.organisation_id, user.id)
+        return _issue_organisation_session(conn, services, request, response, user, space, mfa_method=mfa_method, mfa_required=True)
     if challenge.scope == "SCHOOL":
         school = PostgresSchoolRepository(conn).get(challenge.school_id)
         membership = PostgresMembershipRepository(conn).get(challenge.membership_id)
@@ -546,6 +595,11 @@ def change_platform_password(body: PasswordChangeInput, actor: ActorContext = De
     return _change_password(services, actor.user_id, body)
 
 
+@router.post("/organisation/password")
+def change_organisation_password(body: PasswordChangeInput, actor: OrganisationActor = Depends(require_organisation_actor), services: AppServices = Depends(get_services)):
+    return _change_password(services, actor.user_id, body)
+
+
 @router.post("/password")
 def change_password(body: PasswordChangeInput, actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services)):
     return _change_password(services, actor.user_id, body, actor.school_id)
@@ -693,6 +747,10 @@ def refresh_session(request:Request,response:Response,services:AppServices=Depen
             if PostgresIamSessionDesk(conn).school_status({'sid':row['school_id']})!='ACTIVE': raise HTTPException(401,'Session à renouveler')
             if row['mfa_required'] and row['mfa_verified_at'] is None: raise HTTPException(401,'Session à renouveler')
             claims.update({'scope':'school','school_id':str(row['school_id']),'membership_id':str(row['membership_id']),'membership_version':m['version']})
+        elif row['organisation_id']:
+            space=organisation_access(conn).actor(row['organisation_id'],row['user_id'])
+            if space is None or (row['mfa_required'] and row['mfa_verified_at'] is None): raise HTTPException(401,'Session à renouveler')
+            claims.update({'scope':'organisation','organisation_id':str(row['organisation_id'])})
         elif not PostgresIamSessionDesk(conn).is_platform_admin_role({'uid':row['user_id']}) or platform_account_suspended(conn,row['user_id']): raise HTTPException(401,'Session à renouveler')
         # Option B: a platform session opened without the second factor (before the policy, or by any bypass) is never renewed.
         elif row['mfa_verified_at'] is None and platform_mfa(conn, cfg).mfa_needed(row['user_id']): raise HTTPException(401,'Session à renouveler')
@@ -702,6 +760,7 @@ def refresh_session(request:Request,response:Response,services:AppServices=Depen
         PostgresIamSessionDesk(conn).touch_session({'id':row['id']})
         user_row=PostgresIamSessionDesk(conn).session_user({'id':row['user_id']})
         result={'access_token':token,'token_type':'bearer','expires_in':services.settings.access_token_minutes*60,'scope':claims['scope'].upper(),'user':dict(user_row)}
+        if row['organisation_id']: result['organisation']=_organisation_json(space)
         if row['school_id']:
             school_row=PostgresIamSessionDesk(conn).session_school({'id':row['school_id']})
             from edusync.adapters.postgres_visibility import narrow as _visibility_narrow
@@ -863,8 +922,9 @@ def school_avatar_version(actor: ActorContext = Depends(require_school_actor), s
 # server for the new space: a platform role never leaks into a school, a school role never leaks into the platform.
 
 class SwitchInput(BaseModel):
-    scope: Literal["PLATFORM", "SCHOOL"]
+    scope: Literal["PLATFORM", "SCHOOL", "ORGANISATION"]
     school_code: str | None = Field(default=None, max_length=32)
+    organisation_code: str | None = Field(default=None, max_length=32)
 
 
 def _live_session(conn, request: Request, services: AppServices, *, lock: bool = False):
@@ -876,6 +936,10 @@ def _live_session(conn, request: Request, services: AppServices, *, lock: bool =
     if not row or not row["active"] or int(row["user_version"]) != int(row["current_user_version"]):
         raise HTTPException(401, "Session à renouveler")
     return row
+
+
+def _scope_of(session) -> str:
+    return "SCHOOL" if session["school_id"] else "ORGANISATION" if session["organisation_id"] else "PLATFORM"
 
 
 def _space_roles(conn, user_id) -> tuple[list[str], dict[str, list[str]]]:
@@ -895,9 +959,16 @@ def my_contexts(request: Request, response: Response, services: AppServices = De
         contexts = _login_contexts(conn, row["user_id"])
         platform_roles, school_roles = _space_roles(conn, row["user_id"])
         current_code = PostgresIamSessionDesk(conn).school_code({"s": str(row["school_id"])}) if row["school_id"] else None
-    current = {"scope": "SCHOOL" if row["school_id"] else "PLATFORM", "school_code": current_code}
-    items = [{**c, "roles": platform_roles if c["scope"] == "PLATFORM" else school_roles.get(c["school_code"], []),
-              "current": c["scope"] == current["scope"] and c["school_code"] == current["school_code"]} for c in contexts]
+        organisations = {o["code"]: o for o in organisation_access(conn).spaces(row["user_id"])}
+    organisation_code = next((code for code, o in organisations.items() if o["id"] == row["organisation_id"]), None)
+    current = {"scope": _scope_of(row), "school_code": current_code, "organisation_code": organisation_code}
+
+    def roles(c: dict) -> list[str]:
+        if c["scope"] == "ORGANISATION":
+            return [organisations[c["organisation_code"]]["role_label"]]
+        return platform_roles if c["scope"] == "PLATFORM" else school_roles.get(c["school_code"], [])
+    items = [{**c, "roles": roles(c), "current": c["scope"] == current["scope"] and c["school_code"] == current["school_code"]
+              and c.get("organisation_code") == organisation_code} for c in contexts]
     return {"contexts": items, "current": current, "current_valid": any(i["current"] for i in items)}
 
 
@@ -908,8 +979,12 @@ def switch_space(body: SwitchInput, request: Request, response: Response, servic
     with services.platform_db.platform_transaction() as conn:
         row = _live_session(conn, request, services, lock=True)
         user = PostgresUserRepository(conn).get(row["user_id"])
-        school = membership = None
-        if body.scope == "PLATFORM":
+        school = membership = organisation = None
+        if body.scope == "ORGANISATION":
+            organisation = organisation_access(conn).by_code(user.id, body.organisation_code)
+            allowed = organisation is not None
+            needs_mfa = platform_mfa(conn, services.settings).mfa_required_everywhere(user.id)
+        elif body.scope == "PLATFORM":
             allowed = _platform_access_ok(conn, user.id)
             needs_mfa = platform_mfa(conn, services.settings).mfa_needed(user.id)
         else:
@@ -917,34 +992,33 @@ def switch_space(body: SwitchInput, request: Request, response: Response, servic
             membership = PostgresMembershipRepository(conn).get_for_user_school(user.id, school.id) if school else None
             allowed = bool(school and school.status == SchoolStatus.ACTIVE and membership and membership.active)
             needs_mfa = platform_mfa(conn, services.settings).mfa_required_everywhere(user.id)
-        target = {"scope": body.scope, "school_code": school.code if school else None}
+        target = {"scope": body.scope, "school_code": school.code if school else None,
+                  **({"organisation_code": organisation.organisation_code} if organisation else {})}
         if allowed:
-            return _switch_to(conn, services, request, response, row, user, body, school, membership, needs_mfa, target)
+            return _switch_to(conn, services, request, response, row, user, body, school, membership, organisation, needs_mfa, target)
     # the refusal is written in its own transaction (the one above is rolled back by the error)
     with services.platform_db.platform_transaction() as conn:
         platform_mfa(conn, services.settings).security_audit(user_id=row["user_id"], action="CONTEXT_SWITCH_REFUSED",
-                                    detail={**target, "requested": (body.school_code or "")[:32] or None}, rejected=True)
+                                    detail={**target, "requested": (body.school_code or body.organisation_code or "")[:32] or None}, rejected=True)
     raise HTTPException(403, "Cet espace ne vous est pas (ou plus) ouvert.")
 
 
-def _switch_to(conn, services, request, response, row, user, body, school, membership, needs_mfa, target) -> dict:
+def _switch_to(conn, services, request, response, row, user, body, school, membership, organisation, needs_mfa, target) -> dict:
     """Opens the checked target space (the caller verified that it is open to this identity)."""
     if needs_mfa and row["mfa_verified_at"] is None:
         # the current session was opened without a second factor (school account): the target space asks for it
-        purpose = "LOGIN" if platform_mfa(conn, services.settings).enrolled(user.id) else "ENROLL"
-        step = platform_mfa(conn, services.settings).create_challenge(user_id=user.id, user_version=user.version, purpose=purpose, scope=body.scope,
-                                             school_id=school.id if school else None, membership_id=membership.id if membership else None)
-        return {"mfa_required": purpose == "LOGIN", "mfa_enrollment_required": purpose == "ENROLL", "mfa_token": step,
-                "expires_in": services.settings.mfa_challenge_seconds, "scope": body.scope,
-                "methods": ["TOTP", "RECOVERY_CODE"] if purpose == "LOGIN" else ["TOTP"]}
+        return _ask_second_factor(conn, services, user, body.scope, school_id=school.id if school else None, membership_id=membership.id if membership else None,
+                                  organisation_id=organisation.organisation_id if organisation else None)
     carried = row["mfa_verified_at"] if needs_mfa else None
     if body.scope == "PLATFORM":
         result = _issue_platform_session(conn, services, request, response, user, mfa_method=row["mfa_method"] if carried else None, mfa_verified_at=carried)
+    elif body.scope == "ORGANISATION":
+        result = _issue_organisation_session(conn, services, request, response, user, organisation, mfa_method=row["mfa_method"] if carried else None,
+                                             mfa_required=needs_mfa, mfa_verified_at=carried)
     else:
         result = _issue_school_session(conn, services, request, response, user, school, membership, mfa_method=row["mfa_method"] if carried else None,
                                        mfa_required=needs_mfa, mfa_verified_at=carried)
     PostgresIamSessionDesk(conn).end_session_for_switch({"id": str(row["id"])})
-    frm = {"scope": "SCHOOL" if row["school_id"] else "PLATFORM"}
-    platform_mfa(conn, services.settings).security_audit(user_id=user.id, action="CONTEXT_SWITCHED", detail={"from": frm["scope"], "to": body.scope,
+    platform_mfa(conn, services.settings).security_audit(user_id=user.id, action="CONTEXT_SWITCHED", detail={"from": _scope_of(row), "to": body.scope, "organisation_code": target.get("organisation_code"),
                                                                                         "school_code": target["school_code"]})
     return result

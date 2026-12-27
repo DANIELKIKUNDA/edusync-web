@@ -294,6 +294,8 @@ def main() -> None:
             ("0154_parent_notices", "0154_parent_notices.sql"),
             ("0155_attendance_family_contacts", "0155_attendance_family_contacts.sql"),
             ("0156_parent_reminders", "0156_parent_reminders.sql"),
+            # 2026-12-26: organisations, étape 1 — several schools followed together, what is seen of them, who may enter.
+            ("0157_organisations", "0157_organisations.sql"),
         ]
         # CI only (rbac-contract job): stop after a given migration to snapshot the state BEFORE a later one.
         until = os.environ.get("EDUSYNC_MIGRATE_UNTIL", "").strip()

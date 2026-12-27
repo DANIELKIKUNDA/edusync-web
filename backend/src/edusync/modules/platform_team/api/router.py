@@ -41,6 +41,7 @@ router = APIRouter(tags=["Plateforme EduSync — équipe"])
 MENU = (
     ("dashboard", "Tableau de bord", "platform.schools.read"),
     ("schools", "Écoles", "platform.schools.read"),
+    ("organisations", "Organisations", "platform.organisations.read"),
     ("billing", "Abonnements", "platform.billing.read"),
     ("access", "Utilisateurs & accès", "platform.schools.read"),
     ("team", "Équipe plateforme", TEAM_CAP),

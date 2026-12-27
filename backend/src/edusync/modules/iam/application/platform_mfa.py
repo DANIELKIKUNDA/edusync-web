@@ -33,12 +33,12 @@ class SecondFactor:
 
     # --- intermediate challenge ------------------------------------------------------------------------------------
     def create_challenge(self, *, user_id: UUID, user_version: int, purpose: str, scope: str = "PLATFORM", school_id: UUID | None = None,
-                         membership_id: UUID | None = None) -> str:
+                         membership_id: UUID | None = None, organisation_id: UUID | None = None) -> str:
         """One live challenge per account: a new password step supersedes the previous one."""
         token, digest = self.device.new_challenge()
         self.book.end_challenges(user_id)
         self.book.open_challenge(user_id=user_id, purpose=purpose, digest=digest, user_version=int(user_version), seconds=self.rules.challenge_seconds, scope=scope,
-                                 school_id=school_id, membership_id=membership_id)
+                                 school_id=school_id, membership_id=membership_id, organisation_id=organisation_id)
         return token
 
     def load_challenge(self, token: str, purpose: str) -> Challenge | None:

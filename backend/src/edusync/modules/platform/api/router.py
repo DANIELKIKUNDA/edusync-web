@@ -69,6 +69,7 @@ class SchoolOpening(SchoolCreate):
     """Modules à la carte (owner, 2026-12-23): what the new school takes — Finance, Pédagogie or both."""
     finance: bool = True
     pedagogy: bool = False
+    organisation_id: UUID | None = None                   # optional (owner, 2026-12-26): a school lives alone, or joins one
 
 
 class SchoolUpdate(SchoolCreate):
@@ -173,6 +174,9 @@ def create_school(
     if body.pedagogy or not body.finance:                # another choice than the usual one: the right and the code of the modules
         actor.require("platform.school_modules.manage")
         require_recent_mfa(services, actor, "platform.school_modules.manage")
+    if body.organisation_id is not None:
+        actor.require("platform.organisations.manage")
+        require_recent_mfa(services, actor, "platform.organisations.manage")
     request_actor = replace(actor, correlation_id=uuid4(), idempotency_key=key)
     try:
         with services.platform_db.platform_transaction() as conn:
@@ -194,6 +198,9 @@ def create_school(
                                          school_id=school.id, source=request_actor.source, reason="Choix à la création de l’école", old_data=None,
                                          new_data={"finance": body.finance, "pedagogy": body.pedagogy},
                                          correlation_id=request_actor.correlation_id, idempotency_key=key))
+                if body.organisation_id is not None:
+                    from edusync.adapters.postgres_organisations import attachment_handler
+                    attachment_handler(conn, request_actor).attach(body.organisation_id, school.id)
                 return 201, _school_json(school)
 
             result = idem.execute(

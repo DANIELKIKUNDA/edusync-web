@@ -63,8 +63,8 @@ export async function fetchCitySuggestions(token: string, province: string): Pro
 
 const blankToNull = (v: SchoolIdentity) => Object.fromEntries(Object.entries(v).map(([k, x]) => [k, (x || '').trim() || null]));
 
-export async function createSchool(token: string, key: string, v: SchoolIdentity, modules?: SchoolModulesChoice): Promise<{id: string; code: string; name: string}> {
-  const r = await fetch(`${API}/platform/schools`, {method: 'POST', headers: {...auth(token), 'Idempotency-Key': key}, body: JSON.stringify({...blankToNull(v), ...modules})});
+export async function createSchool(token: string, key: string, v: SchoolIdentity, modules?: SchoolModulesChoice, organisationId?: string): Promise<{id: string; code: string; name: string}> {
+  const r = await fetch(`${API}/platform/schools`, {method: 'POST', headers: {...auth(token), 'Idempotency-Key': key}, body: JSON.stringify({...blankToNull(v), ...modules, ...(organisationId ? {organisation_id: organisationId} : {})})});
   if (!r.ok) return fail(r, 'Création impossible.');
   return r.json();
 }

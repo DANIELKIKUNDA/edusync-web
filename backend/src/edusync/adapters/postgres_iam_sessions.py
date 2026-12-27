@@ -10,8 +10,8 @@ class PostgresIamSessionDesk:
         self.connection = connection
 
     def create_device_session(self, params):
-        return self.connection.execute(text("""INSERT INTO user_device_sessions(user_id,school_id,membership_id,token_hash,label,user_agent_hash,user_version,membership_version,expires_at,mfa_verified_at,mfa_method,mfa_stepup_at,mfa_required)
-        VALUES(:uid,:sid,:mid,:th,:label,:uah,:uv,:mv,CASE WHEN :days>0 THEN now()+make_interval(days=>:days) END,
+        return self.connection.execute(text("""INSERT INTO user_device_sessions(user_id,school_id,organisation_id,membership_id,token_hash,label,user_agent_hash,user_version,membership_version,expires_at,mfa_verified_at,mfa_method,mfa_stepup_at,mfa_required)
+        VALUES(:uid,:sid,:oid,:mid,:th,:label,:uah,:uv,:mv,CASE WHEN :days>0 THEN now()+make_interval(days=>:days) END,
                coalesce(CAST(:mva AS timestamptz), CASE WHEN CAST(:mfa AS text) IS NOT NULL THEN now() END),:mfa,
                CASE WHEN CAST(:mva AS timestamptz) IS NULL AND CAST(:mfa AS text) IS NOT NULL THEN now() END,:req) RETURNING id,expires_at"""), params).one()
 
@@ -54,7 +54,9 @@ class PostgresIamSessionDesk:
 
     def user_for_reset(self, params):
         return self.connection.execute(text("""SELECT u.id, u.email, u.full_name FROM users u WHERE lower(u.email::text)=:e AND u.active
-            AND EXISTS (SELECT 1 FROM school_memberships m JOIN schools s ON s.id=m.school_id WHERE m.user_id=u.id AND m.active AND s.status='ACTIVE')
+            AND (EXISTS (SELECT 1 FROM school_memberships m JOIN schools s ON s.id=m.school_id WHERE m.user_id=u.id AND m.active AND s.status='ACTIVE')
+              OR EXISTS (SELECT 1 FROM organisation_members m JOIN organisations o ON o.id=m.organisation_id
+                          WHERE m.user_id=u.id AND m.withdrawn_at IS NULL AND o.status='ACTIVE'))
             AND NOT EXISTS (SELECT 1 FROM rbac_assignments a JOIN rbac_roles r ON r.id=a.role_id WHERE a.user_id=u.id AND r.kind LIKE 'PLATFORM%' AND a.active)
             AND NOT u.is_platform_admin"""), params).mappings().first()
 
@@ -135,8 +137,8 @@ class PostgresIamSessionDesk:
 
     def my_devices(self, params):
         return self.connection.execute(text("""SELECT s.id,s.label,s.created_at,s.last_seen_at,s.revoked_at,(s.token_hash=:th OR s.previous_token_hash=:th) AS current,
-              coalesce(sc.name,'Plateforme EduSync') AS context
-            FROM user_device_sessions s LEFT JOIN schools sc ON sc.id=s.school_id
+              coalesce(sc.name,o.name,'Plateforme EduSync') AS context
+            FROM user_device_sessions s LEFT JOIN schools sc ON sc.id=s.school_id LEFT JOIN organisations o ON o.id=s.organisation_id
             WHERE s.user_id=:u AND s.revoked_at IS NULL ORDER BY s.last_seen_at DESC LIMIT 100"""), params).mappings()
 
     def revoke_device(self, params):

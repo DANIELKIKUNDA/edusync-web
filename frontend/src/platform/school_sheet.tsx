@@ -10,6 +10,7 @@ import {bootstrapAdmin, CONFIG_LABEL, createSchool, fetchCitySuggestions, fetchS
   updateSchool, type AdminInfo, type SchoolIdentity, type SchoolSheet} from './schools_api';
 import {ConfigBadge, StatusBadge} from './schools';
 import {MODULE_HINT, SchoolModulesCard} from './school_modules';
+import {OrganisationField} from './organisation_field';
 
 /* School sheet (lot 2026-10): executive summary first (who, status, configuration, administrator, users, last
    activity, incidents, allowed actions), then identity, promoter / main contact (institutional), administrators
@@ -152,6 +153,7 @@ export function SchoolFormDialog({token, has, initial, onClose, onCreated}: {tok
   const [cities, setCities] = useState<string[]>([]);
   const [showSchoolContact, setShowSchoolContact] = useState(Boolean(initial?.school.phone || initial?.school.email));
   const [modules, setModules] = useState({finance: true, pedagogy: false});
+  const [organisation, setOrganisation] = useState('');
   const [created, setCreated] = useState<{id: string; code: string; name: string} | null>(null);
   const [adminFor, setAdminFor] = useState<{id: string; name: string; code: string; status: string} | null>(null);
   useEffect(() => { if (v.province) void fetchCitySuggestions(token, v.province).then(r => setCities(r.cities)); else setCities([]); }, [token, v.province]);
@@ -174,7 +176,7 @@ export function SchoolFormDialog({token, has, initial, onClose, onCreated}: {tok
     setBusy(true); setError('');
     try {
       if (initial) { await updateSchool(token, initial.school.id, initial.school.version, v); toast.success('École mise à jour'); onCreated(initial.school.id); }
-      else { const r = await createSchool(token, key, v, has('platform.school_modules.manage') ? modules : undefined); setCreated(r); }
+      else { const r = await createSchool(token, key, v, has('platform.school_modules.manage') ? modules : undefined, organisation || undefined); setCreated(r); }
     } catch (e) { setError(msg(e)); } finally { setBusy(false); }
   }
   if (adminFor) return <AdminDialog token={token} school={adminFor} onClose={() => onCreated(adminFor.id)} onDone={() => onCreated(adminFor.id)}/>;
@@ -215,6 +217,7 @@ export function SchoolFormDialog({token, has, initial, onClose, onCreated}: {tok
           <label key={k}><input type="checkbox" checked={modules[k]} onChange={e => { setModules({...modules, [k]: e.target.checked}); setError(''); }}/><span><b>{label}</b><small>{hint}</small></span></label>)}</div>
         <small className="sc-hint">L’un, l’autre ou les deux. Vous pourrez changer plus tard dans la fiche de l’école.</small>
       </fieldset>}
+      {!editing && has('platform.organisations.manage') && <OrganisationField token={token} value={organisation} onChange={setOrganisation}/>}
       <fieldset className="sc-optional"><legend><button type="button" className="sc-link" aria-expanded={showSchoolContact} onClick={() => setShowSchoolContact(x => !x)}>
         {showSchoolContact ? '− ' : '+ '}Coordonnées de l’école (facultatif, en-têtes des documents)</button></legend>
         {showSchoolContact && <div className="sc-form-row">
@@ -230,7 +233,7 @@ export function SchoolFormDialog({token, has, initial, onClose, onCreated}: {tok
 }
 
 // ---------------------------------------------------------------- administrator (initial / additional / replacement)
-function OneTimeSecret({value, who}: {value: string; who: string}) {
+export function OneTimeSecret({value, who}: {value: string; who: string}) {
   return <div className="sc-secret"><p>Mot de passe provisoire de <b>{who}</b> — affiché une seule fois :</p>
     <div className="sc-secret-box"><code>{value}</code><button type="button" className="es-btn es-btn-ghost" onClick={() => { void navigator.clipboard?.writeText(value).then(() => toast.success('Copié')); }}><NavGlyph g="doc" size={15}/>Copier</button></div>
     <p className="sc-hint">Transmettez-le à la personne par un canal sûr. À sa première connexion, elle devra choisir son propre mot de passe. Il n’est enregistré nulle part en clair.</p></div>;

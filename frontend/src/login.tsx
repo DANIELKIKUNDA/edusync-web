@@ -3,11 +3,12 @@ import {AccountLinkCard,ForgotPasswordCard,type AccountLink} from './account_lin
 import {useForm} from 'react-hook-form';
 import {z} from 'zod';
 import {zodResolver} from '@hookform/resolvers/zod';
-import {createFirstManager,firstPasswordChange,HttpLoginError,isMfaStep,isPasswordChangeStep,loginAuto,loginPlatform,loginSchool,MfaError,mfaEnrollConfirm,mfaEnrollStart,mfaVerify,setupStatus,type LoginContext,type MfaEnrollment as MfaEnrollmentData,type MfaStep,type SchoolLoginResult,type SetupStatus} from './api';
+import {createFirstManager,firstPasswordChange,HttpLoginError,isMfaStep,isPasswordChangeStep,loginAuto,loginPlatform,loginSchool,loginOrganisation,MfaError,mfaEnrollConfirm,mfaEnrollStart,mfaVerify,setupStatus,type LoginContext,type MfaEnrollment as MfaEnrollmentData,type MfaStep,type SchoolLoginResult,type SetupStatus} from './api';
 import {toast} from 'sonner';
 import {friendlyError,UserFacingError} from './platform/errors';
 import {NavGlyph} from './platform/nav_icons';
-import {lastSpace,spaceKey} from './platform/spaces';
+import {lastSpace,spaceIcon,spaceKey,spaceKind} from './platform/spaces';
+import type {OrganisationSession} from './organisation_space';
 import './login.css';
 
 const schema=z.object({email:z.string().trim().email('Saisissez une adresse e-mail valide.'),password:z.string().min(1,'Le mot de passe est obligatoire.')});
@@ -63,10 +64,10 @@ function ContextChooser({contexts,busy,error,onPick,onBack}:{contexts:LoginConte
  useEffect(()=>{first.current?.focus()},[]);
  return <div className="lg-card" role="group" aria-labelledby="ctx-title">
   <div className="lg-head"><h1 id="ctx-title">Choisissez votre espace de travail</h1><p>Votre compte donne accès à plusieurs espaces. Vous pourrez en changer à tout moment sans vous reconnecter.</p></div>
-  <ul className="lg-ctx">{ordered.map((c,i)=>{const key=c.scope+(c.school_code||'');const recent=spaceKey(c)===last;return <li key={key}>
+  <ul className="lg-ctx">{ordered.map((c,i)=>{const key=spaceKey(c);const recent=spaceKey(c)===last;return <li key={key}>
    <button ref={i===0?first:undefined} type="button" disabled={!!busy} onClick={()=>onPick(c)}>
-    <span className={`lg-ctx-ico ${c.scope==='PLATFORM'?'lg-ctx-pf':''}`}><NavGlyph g={c.scope==='PLATFORM'?'shield':'school'} size={18}/></span>
-    <span className="lg-ctx-txt"><b>{c.scope==='PLATFORM'?'Plateforme EduSync':c.label}</b><small>{c.scope==='PLATFORM'?'Administration de la plateforme':`Établissement · ${c.school_code}`}{recent?' · Dernier espace utilisé':''}</small></span>
+    <span className={`lg-ctx-ico ${c.scope==='PLATFORM'?'lg-ctx-pf':''}`}><NavGlyph g={spaceIcon(c.scope)} size={18}/></span>
+    <span className="lg-ctx-txt"><b>{c.scope==='PLATFORM'?'Plateforme EduSync':c.label}</b><small>{spaceKind(c)}{recent?' · Dernier espace utilisé':''}</small></span>
     {busy===key?<i className="lg-spin lg-spin-dark"/>:<NavGlyph g="chevronRight" size={18}/>}
    </button></li>})}</ul>
   {error&&<div className="lg-error" role="alert"><NavGlyph g="alert" size={16}/>{error}</div>}
@@ -107,8 +108,8 @@ function MfaChallenge({step,onDone,onRestart}:{step:MfaStep;onDone:(r:any)=>void
  // The code is sent as soon as the sixth digit is typed or pasted (once per value).
  const change=(v:string)=>{setCode(v);if(v.length===6&&sent.current!==v&&!dead){sent.current=v;void submit(v)}};
  return <form className="lg-card" onSubmit={e=>{e.preventDefault();void submit()}} noValidate aria-labelledby="mfa-title">
-  <div className="lg-head"><span className="lg-step">{step.scope==='SCHOOL'?'Sécurité du compte':'Plateforme EduSync'} · Validation en deux étapes</span><h1 id="mfa-title">{mode==='totp'?'Code de vérification':'Code de secours'}</h1>
-   <p>{mode==='totp'?`Ouvrez votre application d’authentification et saisissez le code à 6 chiffres affiché pour EduSync.${step.scope==='SCHOOL'?' Votre compte est protégé par un second facteur : il est demandé dans chaque espace.':''}`:'Saisissez l’un des codes de secours que vous avez conservés lors de l’activation. Chaque code ne sert qu’une fois.'}</p></div>
+  <div className="lg-head"><span className="lg-step">{step.scope!=='PLATFORM'?'Sécurité du compte':'Plateforme EduSync'} · Validation en deux étapes</span><h1 id="mfa-title">{mode==='totp'?'Code de vérification':'Code de secours'}</h1>
+   <p>{mode==='totp'?`Ouvrez votre application d’authentification et saisissez le code à 6 chiffres affiché pour EduSync.${step.scope!=='PLATFORM'?' Votre compte est protégé par un second facteur : il est demandé dans chaque espace.':''}`:'Saisissez l’un des codes de secours que vous avez conservés lors de l’activation. Chaque code ne sert qu’une fois.'}</p></div>
   {mode==='totp'
    ?<div className="lg-field"><label htmlFor="mfa-code">Code à 6 chiffres</label><CodeInput id="mfa-code" value={code} onChange={change} disabled={busy||dead} describedBy="mfa-hint"/>
      <small id="mfa-hint" className="lg-hint">Le code change toutes les 30 secondes. Si un code est refusé, vérifiez que l’heure de votre téléphone est réglée automatiquement.</small></div>
@@ -203,7 +204,7 @@ function PasswordChangeScreen({token,email,onChanged,onRestart}:{token:string;em
  </form>
 }
 
-export function SecureLogin({onPlatform,onSchool,initialLink,onLinkHandled,signInRequired=false}:{onPlatform:(token:string,user:PlatformIdentity)=>void;onSchool:(s:Saved)=>void;initialLink?:AccountLink|null;onLinkHandled?:()=>void;signInRequired?:boolean}){
+export function SecureLogin({onPlatform,onSchool,onOrganisation,initialLink,onLinkHandled,signInRequired=false}:{onPlatform:(token:string,user:PlatformIdentity)=>void;onSchool:(s:Saved)=>void;onOrganisation:(s:OrganisationSession)=>void;initialLink?:AccountLink|null;onLinkHandled?:()=>void;signInRequired?:boolean}){
  const [serverError,setServerError]=useState('');
  const [setup,setSetup]=useState<SetupStatus|null>(null);const [created,setCreated]=useState('');
  const [choice,setChoice]=useState<LoginContext[]|null>(null);const [busy,setBusy]=useState('');const [atelier,setAtelier]=useState(false);
@@ -218,11 +219,11 @@ export function SecureLogin({onPlatform,onSchool,initialLink,onLinkHandled,signI
  useEffect(()=>{let alive=true;setupStatus().then(s=>{if(alive)setSetup(s)}).catch(()=>{/* serveur injoignable : la connexion affichera l’erreur */});return()=>{alive=false}},[]);
  useEffect(()=>()=>{pending.current=null},[]);
  // Platform accounts: the password step returns a second-factor step instead of a session (option B).
- const finish=(r:any)=>{pending.current=null;if(isPasswordChangeStep(r)){setChoice(null);setPwdStep({token:r.change_token,email:lastEmail.current});return}setPwdStep(null);if(isMfaStep(r)){setChoice(null);setMfa(r);return}setMfa(null);if(r.scope==='PLATFORM')onPlatform(r.access_token,{full_name:r.user.full_name,email:r.user.email});else onSchool({token:r.access_token,school:r.school,user:r.user,permissions:r.permissions})};
+ const finish=(r:any)=>{pending.current=null;if(isPasswordChangeStep(r)){setChoice(null);setPwdStep({token:r.change_token,email:lastEmail.current});return}setPwdStep(null);if(isMfaStep(r)){setChoice(null);setMfa(r);return}setMfa(null);if(r.scope==='PLATFORM')onPlatform(r.access_token,{full_name:r.user.full_name,email:r.user.email});else if(r.scope==='ORGANISATION')onOrganisation({token:r.access_token,organisation:r.organisation,user:r.user});else onSchool({token:r.access_token,school:r.school,user:r.user,permissions:r.permissions})};
  const submit=handleSubmit(async v=>{setServerError('');try{const email=v.email.trim();lastEmail.current=email;if(atelier){finish(await loginPlatform(email,v.password));return}const r=await loginAuto(email,v.password);
   if('choice_required' in r){pending.current={email,password:v.password};setChoice(r.contexts);return}finish(r)}catch(e){setServerError(loginMessage(e))}});
- const pick=async(c:LoginContext)=>{const cred=pending.current;if(!cred){setChoice(null);return}setServerError('');setBusy(c.scope+(c.school_code||''));
-  try{finish(c.scope==='PLATFORM'?await loginPlatform(cred.email,cred.password):await loginSchool(cred.email,cred.password,c.school_code||''))}
+ const pick=async(c:LoginContext)=>{const cred=pending.current;if(!cred){setChoice(null);return}setServerError('');setBusy(spaceKey(c));
+  try{finish(c.scope==='PLATFORM'?await loginPlatform(cred.email,cred.password):c.scope==='ORGANISATION'?await loginOrganisation(cred.email,cred.password,c.organisation_code||''):await loginSchool(cred.email,cred.password,c.school_code||''))}
   catch(e){setServerError(e instanceof TypeError?loginMessage(e):'Cet espace n’est plus accessible. Choisissez-en un autre ou reconnectez-vous.')}finally{setBusy('')}};
  // After the temporary password is replaced, sign in again with the new one: the normal path follows (space, code).
  const afterPasswordChange=async(newPassword:string)=>{const email=pwdStep?.email||lastEmail.current;const r=await loginAuto(email,newPassword);

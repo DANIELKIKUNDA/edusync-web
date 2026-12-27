@@ -27,7 +27,7 @@ def test_switch_is_server_checked_and_same_origin():
     # the target is checked again like at sign-in: platform role and status, or active school and active membership
     assert "allowed = _platform_access_ok(conn, user.id)" in SWITCH
     assert "school.status == SchoolStatus.ACTIVE and membership and membership.active" in SWITCH
-    assert 'scope: Literal["PLATFORM", "SCHOOL"]' in IAM
+    assert 'scope: Literal["PLATFORM", "SCHOOL", "ORGANISATION"]' in IAM
 
 
 def test_refusal_is_audited_outside_the_rolled_back_transaction():
@@ -41,7 +41,7 @@ def test_session_is_replaced_and_second_factor_carried_never_step_up():
     assert "revoked_reason='CONTEXT_SWITCH'" in (body + _adapters()) and 'action="CONTEXT_SWITCHED"' in body
     assert 'carried = row["mfa_verified_at"] if needs_mfa else None' in body
     assert "CASE WHEN CAST(:mva AS timestamptz) IS NULL AND CAST(:mfa AS text) IS NOT NULL THEN now() END" in (IAM + _adapters())  # step-up not carried
-    assert "def _retire_browser_session(" in IAM and IAM.count("_retire_browser_session(conn, request, services, user.id)") == 2
+    assert "def _retire_browser_session(" in IAM and IAM.count("_retire_browser_session(conn, request, services, user.id)") == 3   # platform, school, organisation
 
 
 def test_withdrawn_space_is_signalled_to_the_client():

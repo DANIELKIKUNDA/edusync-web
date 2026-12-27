@@ -16,6 +16,12 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.36.0] — 2026-12-27
+
+- **Organisations, première partie** : la plateforme peut créer une organisation (promoteur privé, coordination ou écoles publiques) à part, puis lui rattacher des écoles déjà créées. Une école peut rester seule : rien ne change pour elle. Détachée, elle garde toutes ses données et l’organisation ne la voit plus.
+- **Chaque organisation a ses réglages** : ce qu’elle voit et ses seuils d’alerte. Une coordination ou des écoles publiques ne voient jamais l’argent. La direction de l’école est prévenue et lit dans ses paramètres ce que son organisation voit d’elle.
+- **Deux rôles, un seul compte** : responsable et observateur. Une personne qui travaille aussi dans une école passe de l’une à l’autre avec « Changer d’espace ». L’espace de l’organisation montre pour l’instant la liste de ses écoles ; les effectifs et l’argent arrivent avec les parties suivantes.
+
 ## [1.35.2] — 2026-12-26
 
 - **Architecture** : le signal de vie externe et le paiement mobile de l’abonnement ne sortent plus sur Internet depuis la couche application ; ils passent par un port et un adaptateur, et les règles du paiement (facture payable, solde, numéro masqué) sont dans le domaine. Rien ne change à l’écran.

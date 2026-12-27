@@ -30,7 +30,7 @@ def test_every_non_public_api_route_has_server_side_actor_dependency():
     for path in sorted((SRC/'modules').glob('*/api/router.py')):
         for node,text in _routes(path):
             if node.name in PUBLIC_AUTH: continue
-            if 'require_school_actor' not in text and 'require_platform_actor' not in text:
+            if 'require_school_actor' not in text and 'require_platform_actor' not in text and 'require_organisation_actor' not in text:
                 missing.append(f'{path.relative_to(ROOT)}:{node.lineno}:{node.name}')
     assert not missing, 'Routes sans contexte serveur: '+', '.join(missing)
 

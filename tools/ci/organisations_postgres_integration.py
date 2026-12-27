@@ -1,0 +1,248 @@
+"""Organisations, step 1 — real HTTP, real sign-ins, real PostgreSQL with its row-level rules (owner, 2026-12-26).
+
+Two organisations (a private promoter, a coordination), four schools, people who sign in with a password. Checks: the
+platform's rights and recent code, creation and replay, attaching and detaching, what the direction is told, the isolation of
+the spaces (organisation, school, platform), the change of space, a withdrawn member, a suspended organisation, the second
+factor, and what the school's own database role may read.
+
+    python tools/local/isolated_db.py env <db> -- ../.venv/Scripts/python.exe ../tools/ci/organisations_postgres_integration.py
+CI=true, localhost only. Exits 1 on any FAIL.
+"""
+from __future__ import annotations
+
+import sys
+import uuid
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from three_roles_postgres_integration import APP, CLIENT, RESULTS, RUN, actor_for, check, one, school, sql  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
+from sqlalchemy import text  # noqa: E402
+from edusync.bootstrap.dependencies import require_platform_actor, require_school_actor  # noqa: E402
+from edusync.shared.application.context import ActorContext  # noqa: E402
+from edusync.shared.infrastructure.security import hash_password  # noqa: E402
+
+PLATFORM: dict[str, ActorContext] = {}
+APP.dependency_overrides[require_platform_actor] = lambda: PLATFORM["actor"]
+READ, MANAGE = "platform.organisations.read", "platform.organisations.manage"
+SECRET = "Essai-Organisation-2026"
+BASE = "/api/v1/platform/organisations"
+AUTH = "/api/v1/auth"
+
+
+def platform(caps: set[str], *, stepped_up: bool = True) -> ActorContext:
+    uid, sid = uuid.uuid4(), uuid.uuid4()
+    sql("INSERT INTO users(id,email,full_name,password_hash,active,version) VALUES(:i,:e,'Plateforme','x',true,1)", i=uid, e=f"pf-{uid.hex[:8]}@example.test")
+    sql("""INSERT INTO user_device_sessions(id,user_id,token_hash,user_version,mfa_stepup_at)
+           VALUES(:i,:u,:h,1,CASE WHEN :up THEN now() END)""", i=sid, u=uid, h=uuid.uuid4().hex + uuid.uuid4().hex, up=stepped_up)
+    return ActorContext(user_id=uid, school_id=None, membership_id=None, permissions=frozenset(caps), session_id=sid)
+
+
+def call(method: str, path: str = "", body: dict | None = None, *, key: str | None = None):
+    headers = {"Idempotency-Key": key or f"org-{uuid.uuid4().hex}"} if method != "GET" else {}
+    return CLIENT.request(method, BASE + path, json=body, headers=headers)
+
+
+def account(tag: str) -> tuple[uuid.UUID, str]:
+    uid, email = uuid.uuid4(), f"{tag}-{RUN.lower()}@example.test"
+    sql("INSERT INTO users(id,email,full_name,password_hash,active,version) VALUES(:i,:e,:n,:p,true,1)", i=uid, e=email, n=tag.title(), p=hash_password(SECRET))
+    return uid, email
+
+
+def join(uid, school_id, role: str) -> None:
+    mid = uuid.uuid4()
+    sql("INSERT INTO school_memberships(id,school_id,user_id,active,version) VALUES(:i,:s,:u,true,1)", i=mid, s=school_id, u=uid)
+    sql("""INSERT INTO rbac_assignments(user_id,school_id,membership_id,role_id,active) SELECT :u,:s,:m,id,true FROM rbac_roles
+           WHERE code=:r AND school_id IS NULL""", u=uid, s=school_id, m=mid, r=role)
+
+
+class Browser:
+    """A person with their own cookies."""
+    def __init__(self, email: str, password: str = SECRET):
+        self.http, self.email, self.password, self.token = TestClient(APP, raise_server_exceptions=False), email, password, None
+
+    def sign_in(self, **space):
+        r = self.http.post(AUTH + "/login", json={"email": self.email, "password": self.password, **space})
+        self.token = r.json().get("access_token") if r.status_code == 200 else None
+        return r
+
+    def get(self, path: str):
+        return self.http.get("/api/v1" + path, headers={"Authorization": f"Bearer {self.token}"})
+
+    def post(self, path: str, body: dict | None = None):
+        r = self.http.post(AUTH + path, json=body or {})
+        if r.status_code == 200 and r.json().get("access_token"):
+            self.token = r.json()["access_token"]
+        return r
+
+
+def told(user_id) -> list[str]:
+    return [f"{r[0]} | {r[1]}" for r in sql("SELECT title,body FROM notifications WHERE user_id=:u AND category='ORGANISATION' ORDER BY created_at", u=user_id)]
+
+
+def as_school(school_id, query: str):
+    """The same query on the school's own database role."""
+    with APP.state.services.tenant_db.tenant_transaction(school_id=school_id) as conn:
+        return conn.execute(text(query)).fetchall()
+
+
+def refused_in_sql(school_id, query: str) -> bool:
+    try:
+        as_school(school_id, query)
+    except Exception:  # noqa: BLE001 — the refusal of the database is what we want
+        return True
+    return False
+
+
+def main() -> None:
+    a, b, c, alone = school("OA"), school("OB"), school("OC"), school("OD")
+    prefet, _ = account("prefet"); join(prefet, a["id"], "PREFET_ETUDES")
+    teacher, _ = account("prof"); join(teacher, a["id"], "ENSEIGNANT")
+    boss, boss_mail = account("promoteur"); join(boss, a["id"], "PROMOTEUR")
+
+    print("\n== Plateforme : droits, code récent, création")
+    PLATFORM["actor"] = platform(set())
+    check("sans le droit : liste refusée", call("GET").status_code == 403)
+    PLATFORM["actor"] = platform({READ})
+    check("lecture seule : liste ouverte, création refusée", call("GET").status_code == 200 and call("POST", "", {"name": "X Y", "kind": "PRIVATE"}).status_code == 403)
+    PLATFORM["actor"] = platform({READ, MANAGE}, stepped_up=False)
+    sql("INSERT INTO user_mfa_factors(user_id,status,secret_ciphertext,confirmed_at) VALUES(:u,'ACTIVE','x',now())", u=PLATFORM["actor"].user_id)
+    r = call("POST", "", {"name": "Groupe Espoir", "kind": "PRIVATE"})
+    check("sans code récent : le code est demandé", r.status_code == 403 and "MFA_STEP_UP_REQUIRED" in r.text, r.text)
+    PLATFORM["actor"] = platform({READ, MANAGE, "platform.schools.create", "platform.schools.read"})
+    wanted, key = {"name": "Groupe Espoir", "kind": "PRIVATE", "contact_phone": "0812345678"}, uuid.uuid4().hex
+    first, again = call("POST", "", wanted, key=key), call("POST", "", wanted, key=key)
+    check("créée une seule fois malgré deux envois", first.status_code == 201 and first.json() == again.json() and again.headers["Idempotent-Replayed"] == "true", again.text)
+    private = first.json()["id"]
+    check("sans nom ou type inconnu : refusé", call("POST", "", {"name": " ", "kind": "PRIVATE"}).status_code == 422 and call("POST", "", {"name": "Groupe", "kind": "X"}).status_code == 422)
+    coord = call("POST", "", {"name": "Coordination Est", "kind": "COORDINATION"}).json()["id"]
+    sheet = call("GET", f"/{coord}").json()
+    state = {s["code"]: s["state"] for s in sheet["policy"]["subjects"]}
+    check("coordination : effectifs et mouvements ouverts, argent interdit", state["HEADCOUNTS"] == state["MOVEMENTS"] == "OPEN" and state["MONEY"] == "FORBIDDEN" and state["PUPIL_NAMES"] == "CLOSED", state)
+    r = call("PUT", f"/{coord}/policy", {"subjects": ["MONEY"], "dropout_alert": 10, "payment_alert": 60, "version": 1})
+    check("argent demandé pour une coordination : refusé", r.status_code == 422 and "argent" in r.text, r.text)
+
+    print("\n== Écoles : rattacher, prévenir, détacher")
+    for sid, org in ((a["id"], private), (b["id"], private), (c["id"], coord)):
+        check("école rattachée", call("POST", f"/{org}/schools", {"school_id": str(sid)}).status_code == 200)
+    check("déjà dans une autre organisation : refusé", call("POST", f"/{coord}/schools", {"school_id": str(a["id"])}).status_code == 409)
+    check("la direction et le promoteur sont prévenus, pas l'enseignant", len(told(prefet)) == 1 and len(told(boss)) == 1 and told(teacher) == [], told(prefet))
+    free = {s["id"] for s in call("GET", "/free-schools?q=" + RUN).json()["items"]}
+    check("écoles libres : seulement celle qui est seule", str(alone["id"]) in free and not free & {str(a["id"]), str(c["id"])})
+    made = CLIENT.post("/api/v1/platform/schools", json={"name": f"École neuve {RUN}", "province": "Haut-Katanga", "organisation_id": coord}, headers={"Idempotency-Key": uuid.uuid4().hex})
+    check("école créée directement dans son organisation", made.status_code == 201 and made.json()["id"] in {s["id"] for s in call("GET", f"/{coord}").json()["schools"]}, made.text)
+    made = CLIENT.post("/api/v1/platform/schools", json={"name": f"École libre {RUN}", "province": "Haut-Katanga"}, headers={"Idempotency-Key": uuid.uuid4().hex})
+    check("école créée seule : aucune organisation", made.status_code == 201 and one("SELECT count(*) FROM organisation_schools WHERE school_id=:s", s=made.json()["id"])[0] == 0)
+
+    print("\n== Personnes et connexion")
+    r = call("POST", f"/{private}/members", {"email": boss_mail, "full_name": "Le promoteur", "role": "RESPONSIBLE"})
+    check("compte existant : gardé, sans nouveau mot de passe", r.status_code == 201 and r.json()["account"] == "EXISTING" and r.json()["temporary_password"] is None, r.text)
+    new_mail, k = f"inspecteur-{RUN.lower()}@example.test", uuid.uuid4().hex
+    body = {"email": new_mail, "full_name": "Inspecteur", "role": "OBSERVER"}
+    r, replay = call("POST", f"/{coord}/members", body, key=k), call("POST", f"/{coord}/members", body, key=k)
+    temporary = r.json()["temporary_password"]
+    check("nouveau compte : mot de passe provisoire montré une seule fois", bool(temporary) and replay.json()["temporary_password"] is None)
+    check("le mot de passe provisoire n'est gardé nulle part", one("SELECT count(*) FROM idempotency_registry WHERE response_json::text LIKE :p", p=f"%{temporary}%")[0] == 0
+          and one("SELECT count(*) FROM audit_events WHERE new_json::text LIKE :p", p=f"%{temporary}%")[0] == 0)
+    inspector = Browser(new_mail, temporary)
+    r = inspector.sign_in()
+    check("première connexion : il faut choisir son mot de passe", r.json().get("password_change_required") is True, r.text)
+    inspector.http.post(AUTH + "/password/first-change", json={"change_token": r.json()["change_token"], "new_password": SECRET})
+    inspector.password = SECRET
+    r = inspector.sign_in()
+    check("un seul espace : il s'ouvre directement", r.status_code == 200 and r.json()["scope"] == "ORGANISATION" and r.json()["organisation"]["name"] == "Coordination Est", r.text)
+    me = inspector.get("/organisation/me").json()
+    check("l'observateur de la coordination voit effectifs et mouvements seulement", me["sees"] == ["HEADCOUNTS", "MOVEMENTS"], me)
+    seen = {s["id"] for s in inspector.get("/organisation/schools").json()["items"]}
+    check("il voit ses écoles, jamais celles de l'autre organisation", str(c["id"]) in seen and not seen & {str(a["id"]), str(b["id"]), str(alone["id"])})
+    check("identifiant d'une autre école dans l'adresse : 404", inspector.get(f"/organisation/schools/{a['id']}").status_code == 404 and inspector.get(f"/organisation/schools/{c['id']}").status_code == 200)
+    del APP.dependency_overrides[require_school_actor], APP.dependency_overrides[require_platform_actor]
+    check("sa connexion n'ouvre ni une école ni la plateforme", inspector.get("/settings/overview").status_code == 403 and inspector.get("/platform/schools").status_code == 403
+          and inspector.get("/finance/standing/classes").status_code == 403)
+
+    promoter = Browser(boss_mail)
+    r = promoter.sign_in()
+    spaces = {(x["scope"], x.get("organisation_code")) for x in r.json().get("contexts", [])}
+    code = next((x[1] for x in spaces if x[0] == "ORGANISATION"), None)
+    check("promoteur d'une école et responsable : il choisit son espace", r.json().get("choice_required") is True and {x[0] for x in spaces} == {"SCHOOL", "ORGANISATION"}, r.text)
+    r = promoter.sign_in(scope="ORGANISATION", organisation_code=code)
+    check("espace de l'organisation ouvert", r.status_code == 200 and "MONEY" in promoter.get("/organisation/me").json()["sees"], r.text)
+    other = one("SELECT code FROM organisations WHERE id=:i", i=coord)[0]
+    check("le code d'une autre organisation ne s'ouvre pas", Browser(boss_mail).sign_in(scope="ORGANISATION", organisation_code=other).status_code == 403
+          and promoter.post("/switch", {"scope": "ORGANISATION", "organisation_code": other}).status_code == 403)
+    r = promoter.post("/refresh")
+    check("renouvellement : reste dans l'organisation, jamais la plateforme", r.status_code == 200 and r.json()["scope"] == "ORGANISATION" and r.json()["organisation"]["code"] == code, r.text)
+    ctx = promoter.http.get(AUTH + "/contexts").json()
+    check("« Changer d'espace » montre les deux et l'espace actuel", ctx["current"]["organisation_code"] == code and ctx["current_valid"] and [i["roles"] for i in ctx["contexts"] if i["scope"] == "ORGANISATION"] == [["Responsable de l’organisation"]], ctx)
+    old = promoter.token
+    school_code = next(i["school_code"] for i in ctx["contexts"] if i["scope"] == "SCHOOL")
+    r = promoter.post("/switch", {"scope": "SCHOOL", "school_code": school_code})
+    check("il passe dans son école sans mot de passe", r.status_code == 200 and r.json()["scope"] == "SCHOOL" and promoter.get("/settings/overview").status_code == 200, r.text)
+    check("l'ancien accès de l'organisation est fermé", promoter.http.get("/api/v1/organisation/me", headers={"Authorization": f"Bearer {old}"}).status_code == 401)
+    check("dans l'école, l'espace de l'organisation reste fermé", promoter.get("/organisation/me").status_code == 403)
+    own = promoter.get("/settings/organisation").json()
+    check("l'école lit qui la suit et ce qui est vu", own["attached"] and own["name"] == "Groupe Espoir" and len(own["subjects"]) == 8, own)
+    check("et revient à l'organisation", promoter.post("/switch", {"scope": "ORGANISATION", "organisation_code": code}).json().get("scope") == "ORGANISATION")
+    r = promoter.http.post(AUTH + "/organisation/password", headers={"Authorization": f"Bearer {promoter.token}"}, json={"current_password": "faux", "new_password": SECRET + "x"})
+    check("changer son mot de passe demande l'ancien", r.status_code == 400, r.text)
+
+    print("\n== Base de données : ce que l'école peut lire")
+    check("l'école lit son rattachement, pas celui des autres", len(as_school(a["id"], "SELECT school_id FROM organisation_schools")) == 1 and as_school(alone["id"], "SELECT school_id FROM organisation_schools") == []
+          and [r[0] for r in as_school(a["id"], "SELECT name FROM organisations")] == ["Groupe Espoir"] and as_school(alone["id"], "SELECT name FROM organisations") == [])
+    check("l'école ne lit pas les membres ni les contacts", refused_in_sql(a["id"], "SELECT * FROM organisation_members") and refused_in_sql(a["id"], "SELECT contact_phone FROM organisations"))
+    check("l'école ne change rien", all(refused_in_sql(a["id"], q) for q in ("UPDATE organisation_schools SET detached_at=now()", "UPDATE organisation_policies SET subjects='{}'", "DELETE FROM organisations")))
+
+    print("\n== Changements qui comptent tout de suite")
+    APP.dependency_overrides[require_platform_actor] = lambda: PLATFORM["actor"]
+    r = call("PUT", f"/{private}/policy", {"subjects": ["MOVEMENTS"], "dropout_alert": 5, "payment_alert": 70, "version": 1})
+    check("réglage changé : vu à la demande suivante", r.status_code == 200 and promoter.get("/organisation/me").json()["sees"] == ["HEADCOUNTS", "MOVEMENTS"], r.text)
+    check("l'école est prévenue du changement", len(told(prefet)) == 2)
+    check("deux personnes en même temps : la seconde recharge", call("PUT", f"/{private}/policy", {"subjects": [], "dropout_alert": 5, "payment_alert": 70, "version": 1}).status_code == 409)
+    pupils = one("SELECT count(*) FROM students WHERE school_id=:s", s=b["id"])[0]
+    check("détacher demande un motif", call("POST", f"/{private}/schools/{b['id']}/detach", {"reason": ""}).status_code == 422)
+    r = call("POST", f"/{private}/schools/{b['id']}/detach", {"reason": "École vendue"})
+    seen = {s["id"] for s in promoter.get("/organisation/schools").json()["items"]}
+    check("école détachée : plus visible, toutes ses données restent", r.status_code == 200 and seen == {str(a["id"])} and promoter.get(f"/organisation/schools/{b['id']}").status_code == 404
+          and one("SELECT count(*) FROM students WHERE school_id=:s", s=b["id"])[0] == pupils, r.text)
+    check("elle peut rejoindre une autre organisation", call("POST", f"/{coord}/schools", {"school_id": str(b["id"])}).status_code == 200)
+
+    call("POST", f"/{coord}/suspend", {"reason": "Contrat terminé"})
+    r = inspector.get("/organisation/me")
+    check("organisation suspendue : l'espace se ferme aussitôt", r.status_code == 403 and r.headers.get("X-EduSync-Space") == "WITHDRAWN" and inspector.post("/refresh").status_code == 401 and inspector.sign_in().status_code == 403)
+    check("ses écoles continuent de travailler", one("SELECT status FROM schools WHERE id=:s", s=c["id"])[0] == "ACTIVE")
+    call("POST", f"/{coord}/reopen", {"reason": "Contrat repris"})
+    check("remise en service : la connexion revient", inspector.sign_in().status_code == 200)
+    r = call("POST", f"/{private}/members/{boss}/withdraw", {"reason": "Fin de mandat"})
+    check("membre retiré : accès coupé", r.status_code == 200 and promoter.get("/organisation/me").status_code == 403 and promoter.post("/refresh").status_code == 401, r.text)
+    r = promoter.sign_in()
+    check("il garde son école", r.status_code == 200 and r.json()["scope"] == "SCHOOL", r.text)
+
+    print("\n== Second facteur")
+    from edusync.adapters.postgres_platform_mfa import TotpAuthenticator
+    uid = one("SELECT id FROM users WHERE email=:e", e=new_mail)[0]
+    from edusync.shared.infrastructure import mfa
+    sealed, shown = TotpAuthenticator(APP.state.services.settings).new_secret(uid, new_mail)
+    sql("INSERT INTO user_mfa_factors(user_id,status,secret_ciphertext,confirmed_at,last_used_step) VALUES(:u,'ACTIVE',:c,now(),0)", u=uid, c=sealed)
+    r = inspector.sign_in()
+    check("compte avec code de vérification : demandé avant d'entrer", r.json().get("mfa_required") is True and r.json()["scope"] == "ORGANISATION" and inspector.token is None, r.text)
+    r = inspector.post("/mfa/verify", {"mfa_token": r.json()["mfa_token"], "code": code_now(mfa, shown["secret"])})
+    check("avec le bon code : l'organisation s'ouvre", r.status_code == 200 and r.json()["scope"] == "ORGANISATION" and inspector.get("/organisation/me").status_code == 200, r.text)
+
+    actions = {r[0] for r in sql("SELECT DISTINCT action FROM audit_events WHERE entity_type='Organisation'")}
+    check("tout est tracé", {"ORGANISATION_CREATED", "ORGANISATION_POLICY_CHANGED", "ORGANISATION_SCHOOL_ATTACHED", "ORGANISATION_SCHOOL_DETACHED", "ORGANISATION_MEMBER_ADDED",
+                             "ORGANISATION_MEMBER_WITHDRAWN", "ORGANISATION_SUSPENDED", "ORGANISATION_REOPENED"} <= actions, actions)
+
+
+def code_now(mfa, secret: str) -> str:
+    import base64, hashlib, hmac, struct, time  # noqa: E401
+    pad = secret + "=" * (-len(secret) % 8)
+    digest = hmac.new(base64.b32decode(pad), struct.pack(">Q", int(time.time()) // mfa.STEP_SECONDS), hashlib.sha1).digest()
+    at = digest[-1] & 15
+    return str((struct.unpack(">I", digest[at:at + 4])[0] & 0x7FFFFFFF) % 10 ** mfa.DIGITS).zfill(mfa.DIGITS)
+
+
+if __name__ == "__main__":
+    main()
+    failed = [n for s, n in RESULTS if s == "FAIL"]
+    print(f"\nTOTAL {len(RESULTS)} PASS {len(RESULTS) - len(failed)} FAIL {len(failed)}")
+    sys.exit(1 if failed else 0)
