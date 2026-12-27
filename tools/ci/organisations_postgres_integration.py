@@ -124,6 +124,68 @@ def figures(inspector: Browser, mine: dict, other: dict) -> None:
     check("sans connexion : refusé", CLIENT.get("/api/v1/organisation/figures").status_code in (401, 403))
 
 
+def money_and_door(promoter: Browser, inspector: Browser, mine: dict, second: dict, other: dict, cashier_id) -> None:
+    """Part 3: the money is the school's own, to the franc; the door opens by name for the promoter only."""
+    print("\n== Argent et entrée dans une école")
+    pupil, desk = mine["pupils"]["PRIMAIRE"], uuid.uuid4()
+    enrolled = one("SELECT id FROM enrollments WHERE student_id=:p", p=pupil)[0]
+    member = one("SELECT id FROM school_memberships WHERE school_id=:s AND user_id=:u", s=mine["id"], u=cashier_id)[0]
+    sql("INSERT INTO finance_cash_sessions(id,school_id,membership_id,business_date) VALUES(:i,:s,:m,CURRENT_DATE)", i=desk, s=mine["id"], m=member)
+    charges = {}
+    for label, cur, amount, paid, kind, order, due in (("Mois passé", "CDF", 50000, 20000, "MONTHLY", 1, "CURRENT_DATE-45"), ("Mois en cours", "CDF", 50000, 0, "MONTHLY", 2, "CURRENT_DATE"),
+                                                       ("Mois à venir", "CDF", 50000, 0, "MONTHLY", 3, "CURRENT_DATE+45"), ("Frais de l’État", "CDF", 10000, 10000, "ONE_OFF", None, "CURRENT_DATE-3"),
+                                                       ("Assurance", "USD", 5, 0, "ONE_OFF", None, "CURRENT_DATE-3")):
+        charges[label] = uuid.uuid4()
+        sql(f"""INSERT INTO finance_charges(id,school_id,enrollment_id,label,currency,net_amount,paid_amount,periodicity,period_label,period_order,due_date)
+                VALUES(:i,:s,:e,:l,:c,:a,:p,:k,:l,:o,{due})""", i=charges[label], s=mine["id"], e=enrolled, l=label, c=cur, a=amount, p=paid, k=kind, o=order)
+        if paid:
+            pay = uuid.uuid4()
+            sql("""INSERT INTO finance_payments(id,school_id,enrollment_id,cash_session_id,actor_user_id,amount,currency,receipt_number,idempotency_key)
+                   VALUES(:i,:s,:e,:d,:u,:a,:c,:r,:k)""", i=pay, s=mine["id"], e=enrolled, d=desk, u=cashier_id, a=paid, c=cur, r=f"R-{RUN}-{paid}", k=uuid.uuid4().hex)
+            sql("INSERT INTO finance_payment_allocations(school_id,payment_id,charge_id,amount) VALUES(:s,:p,:c,:a)", s=mine["id"], p=pay, c=charges[label], a=paid)
+    r = promoter.get("/organisation/money")
+    d = r.json()
+    check("argent de toute l'organisation", r.status_code == 200 and d["schools"] == 2, r.text[:600])
+    cdf, usd = ({x["currency"]: x for x in d["total"]["fees"]}.get(c, {}) for c in ("CDF", "USD"))
+    check("à payer maintenant : mois passés et frais échus, jamais le mois en cours", [float(cdf[k]) for k in ("due", "due_settled", "late")] == [60000, 30000, 30000] and cdf["rate"] == 50.0, cdf)
+    check("les dollars restent à part", float(usd["due"]) == 5 and usd["rate"] == 0.0, usd)
+    check("sous le seuil de 60 % : l'école est signalée", d["by_school"][0]["code"] == str(mine["id"]) and d["by_school"][0]["alarming"] is True, d["by_school"])
+    check("l'école sans frais est nommée, pas comptée", [(m["id"], m["why"]) for m in d["missing"]] == [(str(second["id"]), "Aucun frais fixé cette année")], d["missing"])
+    APP.dependency_overrides[require_school_actor] = lambda: actor_for("PROMOTEUR", mine["id"])
+    own = CLIENT.get("/api/v1/finance/recovery/pilotage").json()
+    del APP.dependency_overrides[require_school_actor]
+    came = {x["currency"]: x for x in d["total"]["received"]}["CDF"]
+    check("mêmes montants que l'écran « Pilotage » de l'école", all(float(own["recovery"][c][a]) == float(x[b]) for c, x in (("CDF", cdf), ("USD", usd)) for a, b in (("expected", "expected"), ("regularized", "settled"), ("remaining", "left")))
+          and all(float(own["cash"]["CDF"][k]) == float(came[k]) for k in ("today", "week", "month", "year")) and float(came["today"]) == 30000, (own["recovery"], came))
+    late = sum(float(x["overdue"] or 0) for x in own["recovery"]["CDF"]["by_fee"] if x["overdue"] not in (None, "None"))
+    check("même retard que l'école", late == float(cdf["late"]), late)
+    r = promoter.get(f"/organisation/schools/{mine['id']}/money").json()
+    check("une école : par classe", len(r["classes"]) == 1 and r["total"]["fees"] == d["total"]["fees"], r)
+    check("impression", all(promoter.get(p).content[:4] == b"%PDF" for p in ("/organisation/money.pdf", f"/organisation/schools/{mine['id']}/money.pdf")))
+    check("coordination : aucun montant, écran et papier", all(inspector.get("/organisation" + p).status_code == 403 for p in ("/money", "/money.pdf", f"/schools/{other['id']}/money", f"/schools/{other['id']}/money.pdf")))
+    room = mine["classes"]["PRIMAIRE"]
+    r = promoter.get(f"/organisation/schools/{mine['id']}/classes/{room}/pupils")
+    check("une classe par nom", r.status_code == 200 and [x["id"] for x in r.json()["items"]] == [str(pupil)], r.text)
+    r = promoter.get(f"/organisation/schools/{mine['id']}/pupils?q=eleve test")
+    check("chercher un élève", r.status_code == 200 and len(r.json()["items"]) == 2, r.text)
+    guardian = uuid.uuid4()
+    sql("INSERT INTO guardians(id,school_id,full_name,phone) VALUES(:i,:s,'Maman Essai','0990000001')", i=guardian, s=mine["id"])
+    sql("INSERT INTO family_guardians(school_id,family_id,guardian_id,role,is_primary) VALUES(:s,:f,:g,'MERE',true)", s=mine["id"], f=mine["families"]["PRIMAIRE"], g=guardian)
+    r = promoter.get(f"/organisation/schools/{mine['id']}/pupils/{pupil}")
+    d = r.json()
+    check("la fiche : famille, paiements ; pas de pédagogie dans une école qui ne l'a pas", r.status_code == 200 and d["guardians"][0]["phone"] == "0990000001" and len(d["money"]["payments"]) == 2
+          and [x["amount"] for x in d["money"]["late"]] == ["30000.00"] and [x["amount"] for x in d["money"]["now"]] == ["50000.00", "5.00"] and "results" not in d and "presence" not in d, r.text[:900])
+    sql("INSERT INTO saas_entitlements(school_id,module_code,source,status) VALUES(:s,'ACADEMIC','MANUAL','ACTIVE') ON CONFLICT DO NOTHING", s=mine["id"])
+    d = promoter.get(f"/organisation/schools/{mine['id']}/pupils/{pupil}").json()
+    check("avec la pédagogie : résultats et présences s'ajoutent", "results" in d and d["presence"]["days_called"] == 0, list(d))
+    check("l'élève d'une autre école : 404", promoter.get(f"/organisation/schools/{mine['id']}/pupils/{other['pupils']['PRIMAIRE']}").status_code == 404
+          and promoter.get(f"/organisation/schools/{other['id']}/pupils/{other['pupils']['PRIMAIRE']}").status_code == 404
+          and promoter.get(f"/organisation/schools/{mine['id']}/classes/{other['classes']['PRIMAIRE']}/pupils").json()["items"] == [])
+    check("coordination : aucun nom", all(inspector.get(f"/organisation/schools/{other['id']}{p}").status_code == 403 for p in (f"/classes/{other['classes']['PRIMAIRE']}/pupils", "/pupils?q=eleve", f"/pupils/{other['pupils']['PRIMAIRE']}")))
+    check("rien ne s'écrit par cet espace", all(promoter.http.request(m, f"/api/v1/organisation/schools/{mine['id']}{p}", json={}, headers={"Authorization": f"Bearer {promoter.token}"}).status_code in (404, 405)
+                                              for m in ("POST", "PUT", "PATCH", "DELETE") for p in ("/money", "/pupils", f"/pupils/{pupil}")))
+
+
 def main() -> None:
     a, b, c, alone = school("OA"), school("OB"), school("OC"), school("OD")
     prefet, _ = account("prefet"); join(prefet, a["id"], "PREFET_ETUDES")
@@ -198,6 +260,7 @@ def main() -> None:
     check("promoteur d'une école et responsable : il choisit son espace", r.json().get("choice_required") is True and {x[0] for x in spaces} == {"SCHOOL", "ORGANISATION"}, r.text)
     r = promoter.sign_in(scope="ORGANISATION", organisation_code=code)
     check("espace de l'organisation ouvert", r.status_code == 200 and "MONEY" in promoter.get("/organisation/me").json()["sees"], r.text)
+    money_and_door(promoter, inspector, a, b, c, boss)
     other = one("SELECT code FROM organisations WHERE id=:i", i=coord)[0]
     check("le code d'une autre organisation ne s'ouvre pas", Browser(boss_mail).sign_in(scope="ORGANISATION", organisation_code=other).status_code == 403
           and promoter.post("/switch", {"scope": "ORGANISATION", "organisation_code": other}).status_code == 403)

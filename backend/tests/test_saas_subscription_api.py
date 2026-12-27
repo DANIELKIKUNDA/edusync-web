@@ -84,13 +84,13 @@ def test_invoice_issue_is_idempotent_mfa_protected_and_audited():
 
 def test_manual_payment_is_exact_locked_and_reactivates_subscription():
     route = section("def record_manual_payment(")
-    for token in ("platform.billing.payments.reconcile", "require_recent_mfa", "FOR UPDATE", "body.amount > remaining",
-                  "PARTIALLY_PAID", "SAAS_PAYMENT_RECONCILED", "status='ACTIVE'", "Paiement intégral confirmé"):
+    for token in ("platform.billing.payments.reconcile", "require_recent_mfa", "FOR UPDATE", "settle_by_hand(body.amount, body.currency, invoice)",
+                  "SAAS_PAYMENT_RECONCILED", "status='ACTIVE'", "Paiement intégral confirmé"):
         assert token in with_called_methods(route)
 
 
 def test_payment_never_accepts_a_currency_mismatch_or_overpayment():
+    """The refusals themselves are played in test_organisation_money_20261227.py; here, that the route obeys them before writing."""
     route = section("def record_manual_payment(")
-    assert "La devise du paiement doit être celle de la facture" in route
-    assert "Le paiement dépasse le solde restant" in route
+    assert route.index("settle_by_hand(") < route.index("insert_saas_payments(")
 

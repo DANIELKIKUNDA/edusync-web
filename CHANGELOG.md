@@ -16,6 +16,13 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.38.0] — 2026-12-27
+
+- **Le promoteur privé suit l’argent de ses écoles** : reçu aujourd’hui, cette semaine, ce mois et depuis la rentrée ; ce qui est déjà à payer, ce qui est payé et ce qui est en retard ; par école (celle qui encaisse le moins vient en premier), par section et par classe. Francs et dollars ne sont jamais additionnés. Alerte de paiement propre à l’organisation. Impression en PDF.
+- Ce sont les montants de l’écran « Pilotage » de chaque école. Une coordination et les écoles publiques ne voient toujours aucun montant : le serveur refuse.
+- **Entrer dans une école, en lecture seule** : une classe s’ouvre sur ses élèves, on cherche un élève par son nom, et sa fiche montre ses paiements, ses résultats proclamés, ses présences et sa famille, chaque partie seulement si l’organisation et l’école le permettent. Un observateur ne voit jamais un nom.
+- Abonnements : le total d’une facture et le contrôle d’un paiement saisi à la main sont maintenant des règles du domaine (mêmes calculs, mêmes messages).
+
 ## [1.37.0] — 2026-12-27
 
 - **L’accueil de l’organisation parle** : nombre d’écoles, d’élèves (filles et garçons), de classes et d’abandons ; les écoles à regarder (alerte d’abandons atteinte, école sans année ou sans élèves) ; les écoles qui ont le plus d’abandons.

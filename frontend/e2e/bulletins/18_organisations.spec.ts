@@ -6,6 +6,8 @@ import {PlatformPage} from './pages/platform';
 import {mkdirSync} from 'node:fs';
 
 const NAME = 'Coordination Robot'; const FAMILIES = 'ÉCOLE ROBOT DES FAMILLES'; const PARENTS = 'ÉCOLE ROBOT DES PARENTS'; const GROUP = 'ÉCOLE ROBOT DU GROUPE';
+const GROUPE = 'Groupe Privé Robot';
+test.describe.configure({mode: 'serial'});
 const OUT = `${process.env.ROBOT_OUT || 'robot-bulletins'}/organisations`; mkdirSync(OUT, {recursive: true});
 const shot = (p: Page, name: string) => p.screenshot({path: `${OUT}/${name}.png`, fullPage: true});
 const bar = (p: Page) => p.getByRole('navigation', {name: 'Navigation rapide'});
@@ -125,5 +127,56 @@ test('organisations — création, écoles, personnes, espace, école prévenue,
     await admin.reload(); await expect(bar(admin)).toBeVisible({timeout: 60_000}); await open(admin, 'Paramètres');
     await admin.getByText('École & identité').locator('visible=true').first().click();
     await expect(admin.getByLabel(/Nom de l’école/)).toBeVisible(); await expect(admin.getByText(`Votre organisation : ${NAME}`)).toHaveCount(0);
+  });
+  await test.step('créer le groupe, lui rattacher une école et son promoteur', async () => {
+    await console_.reload(); await open(console_, 'Organisations');
+    await console_.getByRole('button', {name: 'Nouvelle organisation'}).click();
+    const box = console_.getByRole('dialog', {name: 'Nouvelle organisation'});
+    await box.getByLabel('Nom *').fill(GROUPE); await box.getByRole('radio', {name: /Promoteur privé/}).check();
+    await platform.confirmed(() => box.getByRole('button', {name: 'Créer l’organisation'}).click(), console_.getByRole('heading', {name: GROUPE}));
+    await console_.getByRole('button', {name: 'Rattacher une école'}).click();
+    await console_.getByRole('searchbox', {name: 'Chercher une école'}).fill(PARENTS);
+    await console_.getByRole('dialog').getByRole('button', {name: new RegExp(PARENTS)}).click();
+    await platform.confirmed(() => console_.getByRole('dialog').getByRole('button', {name: 'Rattacher', exact: true}).click(), console_.locator('.or-item').filter({hasText: PARENTS}));
+    await console_.getByRole('button', {name: 'Ajouter une personne'}).click();
+    const add = console_.getByRole('dialog', {name: 'Ajouter une personne'});
+    await add.getByLabel('Nom complet *').fill('Robot Promoteur'); await add.getByLabel('Adresse e-mail *').fill(school.accounts.ag_promoteur.email);
+    await platform.confirmed(() => add.getByRole('button', {name: 'Ajouter', exact: true}).click(), console_.getByRole('dialog', {name: 'Personne ajoutée'}));
+  });
+});
+
+// Partie 3 (27/12/2026) : le promoteur privé suit l'argent et entre dans son école, en lecture seule.
+// Son groupe a été créé à la fin du parcours précédent : la plateforme ne se connecte qu'une fois (son code de sécurité est à elle).
+test('promoteur privé — argent, classe, élève', async ({browser}, info) => {
+  const use = info.project.use;
+  const boss = await fresh(browser, use);
+  await login(boss, school.accounts.ag_promoteur);
+  await boss.getByRole('button', {name: new RegExp(GROUPE)}).click();
+  await test.step('l’argent dès l’accueil, puis en entier', async () => {
+    await expect(boss.getByText('Reçu aujourd’hui').first()).toBeVisible({timeout: 60_000});
+    await shot(boss, '11-accueil-promoteur'); await phoneQuality(boss, 'Accueil du promoteur');
+    await open(boss, 'Argent');
+    await expect(boss.getByText('À payer jusqu’à aujourd’hui').first()).toBeVisible();
+    await shot(boss, '12-argent'); await phoneQuality(boss, 'Argent de l’organisation');
+    await boss.locator('.of-line button').filter({hasText: PARENTS}).click();
+    await expect(boss.getByRole('button', {name: 'Argent', exact: true}).first()).toBeVisible(); await expect(boss.getByRole('heading', {name: 'Par classe'})).toBeVisible();
+    await shot(boss, '13-argent-ecole'); await phoneQuality(boss, 'Argent d’une école');
+    await boss.getByRole('button', {name: 'Imprimer'}).click();
+    await expect(boss.getByText(/^Argent — /).first()).toBeVisible({timeout: 30_000}); await boss.waitForTimeout(1500); await shot(boss, '14-argent-imprime');
+    await boss.keyboard.press('Escape');
+  });
+  await test.step('une classe, puis un élève', async () => {
+    await boss.reload(); await open(boss, 'Mes écoles');
+    await boss.locator('.or-open-row').filter({hasText: PARENTS}).click();
+    await boss.locator('.of-line button').first().click();
+    const pupils = boss.locator('.of-lines .of-line button'); await expect(pupils.first()).toBeVisible();
+    await shot(boss, '15-classe'); await phoneQuality(boss, 'Élèves d’une classe');
+    const name = (await pupils.first().locator('b').innerText()).trim();
+    await pupils.first().click();
+    for (const title of ['Paiements', 'Résultats', 'Présences', 'Famille']) await expect(boss.getByRole('heading', {name: title, exact: true})).toBeVisible();
+    await shot(boss, '16-eleve'); await phoneQuality(boss, 'Fiche de l’élève');
+    await boss.getByRole('button', {name: 'Retour'}).first().click();
+    await boss.getByRole('searchbox', {name: 'Chercher un élève'}).fill(name.split(' ')[0]);
+    await expect(boss.getByRole('heading', {name: /élèves? trouvés?/})).toBeVisible();
   });
 });

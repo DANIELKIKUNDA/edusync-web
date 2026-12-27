@@ -5,23 +5,31 @@ GET /organisation/schools[?q]    the schools of my organisation (never a figure 
 GET /organisation/schools/{id}   one of them; the identifier of another school answers 404
 GET /organisation/figures[.pdf]               the dashboard: every school added up by section, level, option and school
 GET /organisation/schools/{id}/figures[.pdf]  the same for one school, down to its classes
+GET /organisation/money[.pdf], /organisation/schools/{id}/money[.pdf]   the money, for a private promoter only
+GET /organisation/schools/{id}/pupils?q=, /classes/{class}/pupils, /pupils/{pupil}   inside a school, by name, when the policy opens it
 """
 from __future__ import annotations
 
 from collections.abc import Iterator
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Query, Response
 
 from edusync.adapters.documents.organisation_figures import figures_pdf
+from edusync.adapters.documents.organisation_money import money_pdf
 from edusync.adapters.organisation_figures_read_model import PostgresSchoolCounts
+from edusync.adapters.organisation_money_read_model import PostgresSchoolAccounts
+from edusync.adapters.organisation_pupils_read_model import PostgresSchoolDoors
 from edusync.adapters.organisation_read_model import PostgresPortfolio
 from edusync.bootstrap.dependencies import get_services
 from edusync.bootstrap.services import AppServices
 from edusync.modules.organisations.api.session import require_organisation_actor
 from edusync.modules.organisations.application.figures import FigureQueries
+from edusync.modules.organisations.application.money import MoneyQueries
+from edusync.modules.organisations.application.pupils import PupilQueries
 from edusync.modules.organisations.application.queries import SpaceQueries
 from edusync.modules.organisations.domain.members import OrganisationActor
+from edusync.shared.infrastructure.school_time import school_now
 
 router = APIRouter(tags=["Espace de l’organisation"])
 
@@ -36,8 +44,19 @@ def _figures(actor: OrganisationActor = Depends(require_organisation_actor), ser
         yield FigureQueries(PostgresPortfolio(conn), PostgresSchoolCounts(services.tenant_db), actor)
 
 
-def _paper(content: dict) -> Response:
-    return Response(figures_pdf(content), media_type="application/pdf", headers={"Content-Disposition": 'inline; filename="Effectifs.pdf"', "Cache-Control": "no-store"})
+def _money(actor: OrganisationActor = Depends(require_organisation_actor), services: AppServices = Depends(get_services)) -> Iterator[MoneyQueries]:
+    with services.platform_db.platform_transaction() as conn:
+        yield MoneyQueries(PostgresPortfolio(conn), PostgresSchoolAccounts(services.tenant_db), actor)
+
+
+def _pupils(actor: OrganisationActor = Depends(require_organisation_actor), services: AppServices = Depends(get_services)) -> Iterator[PupilQueries]:
+    today = school_now().date()
+    with services.platform_db.platform_transaction() as conn:
+        yield PupilQueries(PostgresPortfolio(conn), PostgresSchoolDoors(services.tenant_db, today), actor, today)
+
+
+def _paper(pdf: bytes, name: str = "Effectifs") -> Response:
+    return Response(pdf, media_type="application/pdf", headers={"Content-Disposition": f'inline; filename="{name}.pdf"', "Cache-Control": "no-store"})
 
 
 @router.get("/me")
@@ -62,7 +81,7 @@ def figures(read: FigureQueries = Depends(_figures)):
 
 @router.get("/figures.pdf")
 def figures_on_paper(read: FigureQueries = Depends(_figures)):
-    return _paper(read.whole())
+    return _paper(figures_pdf(read.whole()))
 
 
 @router.get("/schools/{school_id}/figures")
@@ -72,4 +91,39 @@ def school_figures(school_id: UUID, read: FigureQueries = Depends(_figures)):
 
 @router.get("/schools/{school_id}/figures.pdf")
 def school_figures_on_paper(school_id: UUID, read: FigureQueries = Depends(_figures)):
-    return _paper(read.school(school_id))
+    return _paper(figures_pdf(read.school(school_id)))
+
+
+@router.get("/money")
+def money(read: MoneyQueries = Depends(_money)):
+    return read.whole()
+
+
+@router.get("/money.pdf")
+def money_on_paper(read: MoneyQueries = Depends(_money)):
+    return _paper(money_pdf(read.whole()), "Argent")
+
+
+@router.get("/schools/{school_id}/money")
+def school_money(school_id: UUID, read: MoneyQueries = Depends(_money)):
+    return read.school(school_id)
+
+
+@router.get("/schools/{school_id}/money.pdf")
+def school_money_on_paper(school_id: UUID, read: MoneyQueries = Depends(_money)):
+    return _paper(money_pdf(read.school(school_id)), "Argent")
+
+
+@router.get("/schools/{school_id}/classes/{class_id}/pupils")
+def pupils_of_a_class(school_id: UUID, class_id: UUID, read: PupilQueries = Depends(_pupils)):
+    return read.of_class(school_id, class_id)
+
+
+@router.get("/schools/{school_id}/pupils")
+def pupils_by_name(school_id: UUID, q: str = Query("", max_length=80), read: PupilQueries = Depends(_pupils)):
+    return read.named(school_id, q)
+
+
+@router.get("/schools/{school_id}/pupils/{student_id}")
+def one_pupil(school_id: UUID, student_id: UUID, read: PupilQueries = Depends(_pupils)):
+    return read.one(school_id, student_id)

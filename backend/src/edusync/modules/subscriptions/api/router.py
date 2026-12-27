@@ -17,6 +17,7 @@ from edusync.adapters.postgres_repositories import PostgresAuditRepository
 from edusync.bootstrap.dependencies import get_services, require_platform_actor, require_recent_mfa
 from edusync.bootstrap.services import AppServices
 from edusync.modules.audit.domain.audit import AuditRecord
+from edusync.modules.subscriptions.domain.billing import invoice_total, settle_by_hand
 from edusync.modules.subscriptions.domain.subscription import BillingCycle, SubscriptionStatus, period_end
 from edusync.shared.application.context import ActorContext
 from edusync.shared.application.idempotency import IdempotentExecutor
@@ -344,9 +345,7 @@ def issue_invoice(subscription_id: UUID, body: InvoiceCreate, response: Response
                     raise HTTPException(404, "Abonnement facturable introuvable")
                 period_finish = period_end(body.period_start, BillingCycle(subscription["billing_cycle"]))
                 subtotal = Decimal(subscription["amount"])
-                total = subtotal - body.discount_total + body.fee_total
-                if total < 0:
-                    raise HTTPException(409, "La remise ne peut pas dépasser le montant facturé augmenté des frais")
+                total = invoice_total(subtotal, discount=body.discount_total, fees=body.fee_total)
                 number = PostgresSubscriptionsAdminDesk(conn).select_action()
                 bill_to = {"school_id": str(subscription["school_id"]), "name": subscription["school_name"],
                            "email": subscription["email"], "phone": subscription["phone"], "address": subscription["address"],
@@ -386,19 +385,12 @@ def record_manual_payment(invoice_id: UUID, body: ManualPaymentCreate, response:
                 invoice = PostgresSubscriptionsAdminDesk(conn).select_saas_invoices_2({"id": invoice_id})
                 if not invoice or invoice["status"] in {"VOID", "REFUNDED"}:
                     raise HTTPException(404, "Facture payable introuvable")
-                if body.currency != invoice["currency"]:
-                    raise HTTPException(409, "La devise du paiement doit être celle de la facture")
-                remaining = Decimal(invoice["total"]) - Decimal(invoice["paid_total"])
-                if remaining <= 0:
-                    raise HTTPException(409, "Cette facture est déjà entièrement payée")
-                if body.amount > remaining:
-                    raise HTTPException(409, f"Le paiement dépasse le solde restant de {remaining} {invoice['currency']}")
+                settled = settle_by_hand(body.amount, body.currency, invoice)
                 reference = f"PAY-{date.today():%Y%m%d}-{str(payment_id)[:8].upper()}"
                 row = PostgresSubscriptionsAdminDesk(conn).insert_saas_payments({"id": payment_id, "reference": reference, "invoice": invoice_id, "school": invoice["school_id"],
                      "provider": body.provider.strip().upper(), "provider_reference": body.provider_reference.strip(),
                      "currency": body.currency, "amount": body.amount})
-                paid = Decimal(invoice["paid_total"]) + body.amount
-                invoice_state = "PAID" if paid == Decimal(invoice["total"]) else "PARTIALLY_PAID"
+                paid, invoice_state = settled.paid_total, settled.invoice_status
                 PostgresSubscriptionsAdminDesk(conn).update_saas_invoices({"paid": paid, "status": invoice_state, "id": invoice_id})
                 subscription_version = None
                 if invoice_state == "PAID" and invoice["subscription_id"]:
