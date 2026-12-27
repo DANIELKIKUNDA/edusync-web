@@ -6,6 +6,7 @@ from contextlib import AbstractContextManager
 from typing import Any, Protocol, TypeVar
 from uuid import UUID
 
+from edusync.modules.organisations.domain.attendance import Month, SchoolCalls
 from edusync.modules.organisations.domain.figures import SchoolFigures
 from edusync.modules.organisations.domain.money import SchoolMoney
 from edusync.modules.organisations.domain.policy import Policy
@@ -65,6 +66,12 @@ class SchoolPalmares(Protocol):
     """What the palmarès of several schools reads, each in its own active year (None when it has none)."""
     def each(self, schools: list[Row], read: Callable[[Row, HonoursReader, Row | None], T], unreadable: Callable[[Row], T]) -> list[T]:
         """One answer per school, in the same order; one that cannot be read answers `unreadable` and never stops the others."""
+
+
+class SchoolRollCalls(Protocol):
+    """The calls of several schools in one month, class by class, each in its own active year."""
+    def of(self, schools: list[Row], month: Month) -> list[SchoolCalls]:
+        """One answer per school, in the same order; one that cannot be read never stops the others."""
 
 
 class SchoolPupils(Protocol):

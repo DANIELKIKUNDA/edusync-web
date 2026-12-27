@@ -21,9 +21,9 @@ def school_days(conn, school_id) -> SchoolDays | None:
     year = conn.execute(text("SELECT id,start_date,end_date FROM academic_years WHERE school_id=:s AND status='ACTIVE'"), {"s": str(school_id)}).first()
     if year is None or year[1] is None or year[2] is None:
         return None
-    saturday = conn.execute(text("SELECT saturday FROM attendance_settings WHERE school_id=:s"), {"s": str(school_id)}).scalar()
+    chosen = conn.execute(text("SELECT saturday,twice_sections FROM attendance_settings WHERE school_id=:s"), {"s": str(school_id)}).first()
     off = conn.execute(text("SELECT label,starts_on,ends_on FROM attendance_closures WHERE school_id=:s AND academic_year_id=:y AND removed_at IS NULL"), {"s": str(school_id), "y": year[0]})
-    return SchoolDays(year[1], year[2], bool(saturday), off=tuple(DayOff(*r) for r in off))
+    return SchoolDays(year[1], year[2], bool(chosen and chosen[0]), frozenset(chosen[1] if chosen else ()), off=tuple(DayOff(*r) for r in off))
 
 
 # One line per charge still owed: the same balance as the cash desk, without what somebody else pays nor what was put off.

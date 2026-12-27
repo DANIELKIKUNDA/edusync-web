@@ -183,6 +183,15 @@ test('promoteur privé — argent, classe, élève', async ({browser}, info) => 
     await expect(boss.getByRole('heading', {name: 'Par classe'})).toBeVisible();
     await shot(boss, '20-resultats-ecole'); await phoneQuality(boss, 'Résultats d’une école');
   });
+  await test.step('les présences, du groupe puis d’une école', async () => {
+    await boss.reload(); await open(boss, 'Présences');
+    await expect(boss.getByText(/^Mois de/)).toBeVisible({timeout: 60_000});
+    await shot(boss, '21-presences'); await phoneQuality(boss, 'Présences de l’organisation');
+    await open(boss, 'Mes écoles'); await boss.locator('.or-open-row').filter({hasText: PARENTS}).click();
+    await boss.getByRole('button', {name: 'Présences', exact: true}).locator('visible=true').first().click();
+    await expect(boss.getByText(/^Mois de/)).toBeVisible();
+    await shot(boss, '22-presences-ecole'); await phoneQuality(boss, 'Présences d’une école');
+  });
   await test.step('la cloche ouvre les alertes ; une alerte ouvre son école', async () => {
     await boss.getByRole('button', {name: /^Alertes/}).first().click();
     await expect(boss.getByText(/EduSync compare vos écoles chaque matin/)).toBeVisible();
