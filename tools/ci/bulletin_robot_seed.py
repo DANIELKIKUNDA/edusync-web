@@ -381,7 +381,31 @@ def school_with_a_palmares(c) -> dict:
             second = [{"student_id": x["student_id"], "decision": "A_REUSSI" if k == 0 else "A_ECHOUE"} for k, x in enumerate(x for x in decided if x["decision"] == "REPECHAGE")]
             for turn, proposals in ((1, decided), (2, second)):
                 sql(c, "INSERT INTO pedagogy_deliberations(school_id,academic_year_id,class_id,round,criteria,proposals) VALUES(:s,:y,:c,:r,'{}',CAST(:p AS jsonb))", s=sid, y=yid, c=cls, r=turn, p=json.dumps(proposals))
+    last_year_of(c, sid, fam, sections["PRIMAIRE"])
     return accounts
+
+
+def last_year_of(c, sid, fam, section) -> None:
+    """The year before, closed: a 4e of 12 (eight are in 5e A today, one left in the first days, one in the last) and a 6e of 5, the
+    last class of that school then. Organisations set it beside this year."""
+    yid = uuid.uuid4()
+    sql(c, "INSERT INTO academic_years(id,school_id,code,label,start_date,end_date,status) VALUES(:i,:s,'2025-2026','2025-2026',CURRENT_DATE-665,CURRENT_DATE-305,'CLOSED')", i=yid, s=sid)
+    back = [r[0] for r in sql(c, "SELECT e.student_id FROM enrollments e JOIN school_classes k ON k.id=e.class_id JOIN students s ON s.id=e.student_id WHERE k.school_id=:s AND k.label='5e A' ORDER BY s.matricule LIMIT 8", s=sid)]
+    for label, reference, ref, pupils, percents in (("4e A", "P4", "4PR", [*back, None, None, None, None], (81, 72, 69, 63, 55, 52, 47, 44, 41, 58)), ("6e A", "P6", "6PR", [None] * 5, (75, 66, 54, 51, 38))):
+        cls, lines = uuid.uuid4(), []
+        sql(c, "INSERT INTO school_classes(id,school_id,academic_year_id,section_id,reference_code,code,label) VALUES(:i,:s,:y,:x,:r,:l,:l)", i=cls, s=sid, y=yid, x=section, r=reference, l=label)
+        sql(c, "INSERT INTO pedagogy_class_links(class_id,school_id,ref_class_code) VALUES(:c,:s,:r)", c=cls, s=sid, r=ref)
+        for n, pid in enumerate(pupils):
+            if pid is None:
+                pid = uuid.uuid4()
+                sql(c, "INSERT INTO students(id,school_id,family_id,matricule,last_name,middle_name,first_name,gender) VALUES(:i,:s,:f,:m,'ANCIEN','ROBOT',:n,:g)", i=pid, s=sid, f=fam, m=f"PLA-{label[0]}{n:02d}", n=f"Élève {n}", g="FM"[n % 2])
+            sql(c, "INSERT INTO enrollments(id,school_id,student_id,academic_year_id,class_id,status) VALUES(gen_random_uuid(),:s,:p,:y,:c,'VALIDATED')", s=sid, p=pid, y=yid, c=cls)
+            if n >= len(percents):
+                sql(c, "INSERT INTO student_status_events(school_id,student_id,event_type,effective_date,reason) VALUES(:s,:p,'ABANDON',CURRENT_DATE-:d,'essai')", s=sid, p=pid, d=600 if n == len(percents) else 310)
+            else:
+                lines.append({"student_id": str(pid), "name": f"ANCIEN ROBOT Élève {n}", "sex": "FM"[n % 2], "status": "CLASSE", "total": percents[n] * 10, "maximum": 1000, "percent": f"{percents[n]}.0", "place": n + 1, "missing": [], "success": percents[n] >= 50})
+        snap = {"version": 1, "title": "", "year": "2025-2026", "date": "2026-06-28", "school": {"name": "", "address": "", "city": ""}, "class": label, "section": "Primaire", "titular": "", "statistics": {}, "results": lines}
+        sql(c, "INSERT INTO pedagogy_proclamations(school_id,academic_year_id,class_id,column_code,snapshot,classified,non_classified) VALUES(:s,:y,:c,'TG',CAST(:j AS jsonb),:n,0)", s=sid, y=yid, c=cls, j=json.dumps(snap), n=len(lines))
 
 
 def main(out_path: Path) -> None:

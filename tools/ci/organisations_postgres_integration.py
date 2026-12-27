@@ -122,6 +122,29 @@ def figures(inspector: Browser, mine: dict, other: dict) -> None:
     check("école d'une autre organisation : 404, écran et papier", all(inspector.get(f"/organisation/schools/{other['id']}/figures{x}").status_code == 404 for x in ("", ".pdf")))
     check("impression", all(inspector.get(p).content[:4] == b"%PDF" for p in ("/organisation/figures.pdf", f"/organisation/schools/{mine['id']}/figures.pdf")))
     check("sans connexion : refusé", CLIENT.get("/api/v1/organisation/figures").status_code in (401, 403))
+    evolution(inspector, mine, other, pupils)
+
+
+def evolution(inspector: Browser, mine: dict, other: dict, pupils: list) -> None:
+    """This year beside last year, through the real space of a coordination."""
+    print("\n== D'une année à l'autre")
+    r = inspector.get("/organisation/evolution")
+    check("sans année précédente : nommée, jamais comparée à zéro", r.status_code == 200 and r.json()["years"] == [] and "Pas d’année précédente dans EduSync" in {m["why"] for m in r.json()["missing"]}, r.text[:500])
+    yid, cls, sec, fam = uuid.uuid4(), uuid.uuid4(), mine["sections"]["PRIMAIRE"], mine["families"]["PRIMAIRE"]
+    sql("INSERT INTO academic_years(id,school_id,code,label,start_date,end_date,status) VALUES(:i,:s,'2025-2026','2025-2026','2025-09-01','2026-07-01','CLOSED')", i=yid, s=mine["id"])
+    sql("INSERT INTO school_classes(id,school_id,academic_year_id,section_id,reference_code,code,label) VALUES(:i,:s,:y,:x,'M3','M3','M3')", i=cls, s=mine["id"], y=yid, x=sec)
+    gone = uuid.uuid4()
+    sql("INSERT INTO students(id,school_id,family_id,matricule,last_name,middle_name,first_name,gender) VALUES(:i,:s,:f,:m,'PARTI','TEST','A','F')", i=gone, s=mine["id"], f=fam, m=f"ORG-{RUN}-P")
+    for pid in (pupils[0], pupils[1], gone):
+        sql("INSERT INTO enrollments(id,school_id,student_id,academic_year_id,class_id) VALUES(:i,:s,:p,:y,:c)", i=uuid.uuid4(), s=mine["id"], p=pid, y=yid, c=cls)
+    d = inspector.get("/organisation/evolution").json(); t = d["total"]
+    check("trois l'an passé, sept cette année ; un attendu n'est pas revenu", (t["pupils_last"], t["pupils"], t["difference"], t["expected"], t["back"], t["not_back"], t["new"]) == (3, 7, 4, 3, 2, 1, 5), t)
+    check("aucun nom d'élève, aucun montant", "PARTI" not in str(d) and "amount" not in str(d))
+    check("l'école seule, son papier et celui de l'organisation", inspector.get(f"/organisation/schools/{mine['id']}/evolution").json()["total"]["pupils"] == 7
+          and all(inspector.get(p).content[:4] == b"%PDF" for p in ("/organisation/evolution.pdf", f"/organisation/schools/{mine['id']}/evolution.pdf")))
+    check("école d'une autre organisation : 404 partout", {inspector.get(f"/organisation/schools/{other['id']}/evolution{x}").status_code for x in ("", ".pdf")} == {404})
+    check("résultats fermés à cette coordination : refusés, écran et école", {inspector.get(p).status_code for p in ("/organisation/evolution/results", f"/organisation/schools/{mine['id']}/evolution/results")} == {403})
+    check("sans connexion : refusé", CLIENT.get("/api/v1/organisation/evolution").status_code in (401, 403))
 
 
 def money_and_door(promoter: Browser, inspector: Browser, mine: dict, second: dict, other: dict, cashier_id) -> None:

@@ -3,10 +3,12 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from contextlib import AbstractContextManager
+from datetime import date
 from typing import Any, Protocol, TypeVar
 from uuid import UUID
 
 from edusync.modules.organisations.domain.attendance import Month, SchoolCalls
+from edusync.modules.organisations.domain.evolution import LevelCount, SchoolYear
 from edusync.modules.organisations.domain.figures import SchoolFigures
 from edusync.modules.organisations.domain.money import SchoolMoney
 from edusync.modules.organisations.domain.policy import Policy
@@ -72,6 +74,23 @@ class SchoolRollCalls(Protocol):
     """The calls of several schools in one month, class by class, each in its own active year."""
     def of(self, schools: list[Row], month: Month) -> list[SchoolCalls]:
         """One answer per school, in the same order; one that cannot be read never stops the others."""
+
+
+class YearBook(Protocol):
+    """The school years of ONE school. Read only."""
+    honours: HonoursReader
+
+    def years(self) -> tuple[SchoolYear | None, list[SchoolYear]]:
+        """The active one (None when there is none), then every year that was opened."""
+
+    def levels(self, year_id: UUID, *, other: UUID, until: date) -> list[LevelCount]:
+        """Level by level; `other` is the year it is compared with, `until` the day the dropouts are counted to."""
+
+
+class SchoolYears(Protocol):
+    """The school years of several schools."""
+    def each(self, schools: list[Row], read: Callable[[Row, YearBook], T], unreadable: Callable[[Row], T]) -> list[T]:
+        """One answer per school, in the same order; one that cannot be read answers `unreadable` and never stops the others."""
 
 
 class SchoolPupils(Protocol):

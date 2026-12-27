@@ -16,6 +16,13 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.44.0] — 2026-12-27
+
+- **Organisation › D’une année à l’autre** : les élèves inscrits de cette année à côté de ceux de l’an passé, par école, par section et par niveau. L’école qui a perdu le plus d’élèves vient en premier ; une baisse de 10 % et d’au moins 10 élèves est signalée.
+- **Élèves pas revenus** : ceux qui étaient là jusqu’à la fin de l’an passé, qui avaient une classe suivante dans l’école et qui n’y sont pas inscrits cette année. Celui qui a fini la dernière classe de l’école n’est pas compté comme perdu. Les nouveaux élèves sont comptés aussi.
+- **Abandons** : ceux de l’an passé s’arrêtent au même jour de l’année scolaire, pour comparer deux choses pareilles. **Réussite** : la même période, proclamée les deux années.
+- Une école qui n’a qu’une année dans EduSync est nommée, jamais comptée à zéro. Une feuille à imprimer reprend tout ; aucun nom d’élève.
+
 ## [1.43.0] — 2026-12-27
 
 - **Un décès n’est plus compté comme un abandon** : sur la fiche de l’élève, le bouton « Noter un décès » demande seulement la date. EduSync ne demande ni ne garde la cause.
