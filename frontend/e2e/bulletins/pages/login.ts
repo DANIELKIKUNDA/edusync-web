@@ -10,6 +10,8 @@ export class LoginPage {
     await p.locator('input[type=password]').fill(account.password);
     await p.getByRole('button', {name: 'Se connecter'}).click();
     await expect(p.getByRole('navigation', {name: 'Navigation rapide'}).or(p.getByRole('complementary', {name: 'Navigation principale'})).first()).toBeVisible({timeout: 60_000});
+    // the bar starts with « Accueil » and « Moi »; the work of this person comes with the rights. A person waits for it too.
+    await expect.poll(() => p.getByRole('navigation', {name: 'Navigation rapide'}).getByRole('button').count(), {timeout: 30_000}).toBeGreaterThan(2);
     // the app prepares its offline copies right after login; the live channel stays open, so « quiet » is bounded
     await p.waitForLoadState('networkidle', {timeout: Number(process.env.ROBOT_PREP_MS || 20_000)}).catch(() => {});
   }
