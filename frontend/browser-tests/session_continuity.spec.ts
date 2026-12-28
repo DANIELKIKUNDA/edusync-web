@@ -45,3 +45,13 @@ test('a legacy stale credential unknown to the server keeps the space open and p
  await page.clock.runFor(120_000);
  expect(state.count()).toBeLessThanOrEqual(5);                        // opening, then two attempts of two calls, then nothing more
 });
+
+test('a hesitating network does not ask the server again once « Se reconnecter » is shown',async({page})=>{
+ const state=await setup(page);state.setMode('stale');
+ await page.evaluate(()=>window.dispatchEvent(new Event('edusync:session-retry')));
+ await expect(page.getByRole('button',{name:'Se reconnecter'}).first()).toBeVisible();
+ const before=state.count();
+ for(let i=0;i<4;i++){await page.evaluate(()=>{for(const state of ['DEGRADED','ONLINE'])window.dispatchEvent(new CustomEvent('edusync:connectivity',{detail:{state}}))});await page.clock.runFor(1_000)}
+ expect(state.count()).toBe(before);
+ await expect(page.getByRole('button',{name:'Se reconnecter'}).first()).toBeVisible();
+});

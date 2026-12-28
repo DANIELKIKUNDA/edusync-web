@@ -16,6 +16,11 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.48.1] — 2026-12-28
+
+- **« Se reconnecter » n'insiste plus** : une fois la pastille affichée, un réseau qui hésite ne relance plus de demandes au serveur.
+  La session se revérifie au réveil de l'appareil, au vrai retour du réseau ou au clic. Défaut trouvé par un test intermittent.
+
 ## [1.48.0] — 2026-12-28
 
 Les formules de vente (demande du propriétaire) : Finance, Pédagogie, les deux, chacune avec le portail parents, ou le système complet.

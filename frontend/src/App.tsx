@@ -423,7 +423,8 @@ export function App({initialLink=null}:{initialLink?:AccountLink|null}={}){
     // meanwhile is obeyed, and a session reopened from the device becomes online again.
     let lastNet='ONLINE';
     const probe=(e:Event)=>{const s=(e as CustomEvent).detail?.state;const back=s==='ONLINE'&&(lastNet!=='ONLINE'||shouldRetryCachedSession());lastNet=s||lastNet;
-      if(back&&(knownContext()||undecided.current))void restore()};
+      // The server has already said « sign in again »: a hesitating network is no reason to ask it again (a wake-up or « Se reconnecter » is).
+      if(back&&getSessionCheckState()!=='reconnect'&&(knownContext()||undecided.current))void restore()};
     window.addEventListener('edusync:connectivity',probe);
     // Owner, 2026-11-15: « En ligne » next to « Hors connexion ». A session reopened from the device because the first check
     // timed out stayed cached for good when the network itself never dropped (no OFFLINE → ONLINE transition to wait for).
