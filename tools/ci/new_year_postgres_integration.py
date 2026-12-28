@@ -29,6 +29,10 @@ def settings(a: dict) -> None:
     sql(price, s=s, y=y, f=a["SCOLN"], c=None, t="SCHOOL", r="*", d="2026-09-01", a=30)
     sql(price, s=s, y=y, f=a["SCOLN"], c=s1, t="CLASS", r=str(s1), d="2026-10-01", a=45)
     sql(price, s=s, y=y, f=a["INSCN"], c=None, t="SCHOOL", r="*", d="2026-09-01", a=10)
+    pol, rule = uuid.uuid4(), uuid.uuid4()
+    sql("INSERT INTO finance_exigibility_policies(id,school_id,academic_year_id,version,status,effective_from,approved_at) VALUES(:i,:s,:y,1,'ACTIVE','2026-09-01',now())", i=pol, s=s, y=y)
+    sql("INSERT INTO finance_exigibility_rules(id,school_id,policy_id,fee_type_id,prior_mode) VALUES(:i,:s,:p,:f,'NOT_APPLICABLE')", i=rule, s=s, p=pol, f=a["SCOLN"])
+    sql("INSERT INTO finance_exigibility_day_bands(school_id,rule_id,first_day,last_day,percent) VALUES(:s,:r,1,15,100),(:s,:r,16,24,50),(:s,:r,25,NULL,0)", s=s, r=rule)
     sql("INSERT INTO school_classes(school_id,academic_year_id,section_id,code,label,enabled,status) SELECT school_id,academic_year_id,section_id,'FERMEE','Fermée',false,'INACTIVE' FROM school_classes WHERE id=:c", c=p1)
     sql("INSERT INTO school_benefit_policies(school_id,academic_year_id,benefit_type,enabled,min_children,discount_percent) VALUES(:s,:y,'LARGE_FAMILY',true,3,20)", s=s, y=y)
     sql("INSERT INTO school_admission_conditions(school_id,academic_year_id,fee_type_id,label,scope_type,scope_ref,scope_refs) VALUES(:s,:y,:f,'Inscription','CLASS',:c,ARRAY[:c]::varchar[])", s=s, y=y, f=a["INSCN"], c=str(s1))
@@ -47,7 +51,7 @@ def main() -> int:
     count = lambda table, y: one(f"SELECT count(*) FROM {table} WHERE school_id=:s AND academic_year_id=:y", s=A["id"], y=y)[0]
 
     r = as_(admin).get(f"{YEARS}/{A['year']}/to-carry-over")
-    check("ce qui sera repris est compté avant d’écrire", r.status_code == 200 and r.json() == {"CLASSES": 2, "PRICES": 3, "DISCOUNTS": 1, "ADMISSION": 1, "PROGRAMMES": 1, "CRITERIA": 1}, r.text)
+    check("ce qui sera repris est compté avant d’écrire", r.status_code == 200 and r.json() == {"CLASSES": 2, "PRICES": 3, "ARRIVALS": 1, "DISCOUNTS": 1, "ADMISSION": 1, "PROGRAMMES": 1, "CRITERIA": 1}, r.text)
     check("une autre école ne voit pas cette année", as_(other).get(f"{YEARS}/{A['year']}/to-carry-over").status_code == 404)
     check("la caisse n’a pas ce droit", as_(actor_for("CAISSIER", A["id"])).get(f"{YEARS}/{A['year']}/to-carry-over").status_code == 403)
 
@@ -56,11 +60,11 @@ def main() -> int:
         y = as_(admin).post(YEARS, headers=key(), json={"code": code, "label": code, "start_date": start, "end_date": end})
         made[prices] = y.json()["id"]
     same, later = made["SAME"], made["TO_CONFIRM"]
-    copy = lambda target, prices, who=admin, k=None: as_(who).post(f"{YEARS}/{target}/copy-configuration", headers=k or key(), json={"source_year_id": str(A["year"]), "prices": prices})
+    copy = lambda target, prices, who=admin, k=None: as_(who).post(f"{YEARS}/{target}/copy-configuration", headers=k or key(), json={"source_year_id": str(A["year"]), "prices": prices, "arrivals": prices if prices != "X" else "SAME"})
     check("une autre école ne peut rien reprendre", copy(same, "SAME", other).status_code == 404 and count("school_classes", same) == 0)
     k = key()
     r = copy(same, "SAME", k=k)
-    check("tout est repris en un geste", r.status_code == 200 and r.json()["carried"] == {"CLASSES": 2, "PRICES": 3, "DISCOUNTS": 1, "ADMISSION": 1, "PROGRAMMES": 1, "CRITERIA": 1}, r.text)
+    check("tout est repris en un geste", r.status_code == 200 and r.json()["carried"] == {"CLASSES": 2, "PRICES": 3, "ARRIVALS": 1, "DISCOUNTS": 1, "ADMISSION": 1, "PROGRAMMES": 1, "CRITERIA": 1}, r.text)
     check("ce qui reste à faire est dit", r.status_code == 200 and r.json()["left"] == ["ACTIVATE", "CALENDAR", "TEACHERS"], r.text)
     check("le même envoi rejoué rend la même réponse", copy(same, "SAME", k=k).json() == r.json())
     twin = one("SELECT id FROM school_classes WHERE school_id=:s AND academic_year_id=:y AND code='SEC-1A'", s=A["id"], y=same)[0]
@@ -69,6 +73,10 @@ def main() -> int:
     check("le prix d’une classe suit sa nouvelle classe et sa date", tuple(p[:4]) == (twin, str(twin), "2027-10-01", "ACTIVE") and p[4] == 45, p)
     due = sql("SELECT period_code,due_date::text,amount FROM fee_schedules WHERE class_id=:c AND fee_type_id=:f ORDER BY due_date", c=twin, f=A["SCOLN"])
     check("mêmes prix : les mois à payer de la nouvelle année sont prêts", [(d[0], d[1], int(d[2])) for d in due] == [("09", "2027-09-01", 30), ("10", "2027-10-01", 45), ("11", "2027-11-01", 45)], due)
+    part = {(m["period_code"], m["status"]): float(m["exigible"]) for m in as_(admin).get("/api/v1/settings/annual-exigibility-preview/class", params={
+        "year_id": same, "class_id": str(twin), "financial_entry_date": "2027-10-20"}).json()}
+    check("la même règle d’arrivée : arrivé le 20 octobre, septembre non dû, la moitié d’octobre, novembre entier",
+          part == {("09", "NOT_APPLICABLE"): 0, ("10", "DUE"): 22.5, ("11", "DUE"): 45}, part)
     a = one("SELECT scope_ref,scope_refs FROM school_admission_conditions WHERE academic_year_id=:y", y=same)
     check("la condition d’admission suit la nouvelle classe", a[0] == str(twin) and a[1] == [str(twin)], a)
     lines = lambda y: one("SELECT count(*) FROM pedagogy_programme_lines l JOIN pedagogy_programmes p ON p.id=l.programme_id WHERE p.academic_year_id=:y", y=y)[0]
@@ -81,6 +89,9 @@ def main() -> int:
     r = copy(later, "TO_CONFIRM")
     check("prix à revoir : repris, en attente, et rien n’est encore dû", r.status_code == 200 and r.json()["left"][0] == "PRICES" and count("fee_schedules", later) == 0
           and {x[0] for x in sql("SELECT status FROM tariffs WHERE academic_year_id=:y", y=later)} == {"PENDING_OFFICIAL"}, r.text)
+    policy = lambda y: [tuple(x) for x in sql("SELECT status,version,effective_from::text FROM finance_exigibility_policies WHERE academic_year_id=:y", y=y)]
+    check("règle d’arrivée à revoir : un brouillon, et l’école est prévenue avant la rentrée", policy(later) == [("DRAFT", 1, "2028-09-04")] and "ARRIVALS" in r.json()["left"], (policy(later), r.text))
+    check("une seule règle d’arrivée par année, celle d’avant intacte", policy(same) == [("ACTIVE", 1, "2027-09-06")] and policy(A["year"]) == [("ACTIVE", 1, "2026-09-01")], policy(same))
     check("l’année en cours ne reçoit rien", copy(A["year"], "SAME").status_code == 409)
     check("un choix inconnu est refusé", copy(later, "X").status_code == 422)
     check("l’année d’avant n’a pas changé", count("school_classes", A["year"]) == 3 and count("tariffs", A["year"]) == 3)

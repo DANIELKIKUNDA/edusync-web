@@ -24,6 +24,7 @@ class PrepareYear:
     target: UUID
     by: UUID
     prices: str = ny.TO_CONFIRM
+    arrivals: str = ny.TO_CONFIRM
 
 
 @dataclass(slots=True)
@@ -36,10 +37,11 @@ class PrepareYearHandler:
         carried = {ny.CLASSES: self.years.copy_classes(c.source, c.target)}          # first: the rest is attached to them
         carried[ny.PRICES] = sum(self.years.copy_price(p.id, c.target, ny.moved(p.effective_from, source, target), ny.price_status(p.status, c.prices))
                                  for p in self.years.prices(c.source))
+        carried[ny.ARRIVALS] = self.years.copy_arrivals(c.source, c.target, c.by, ny.kept_in_force(c.arrivals))
         carried[ny.DISCOUNTS] = self.years.copy_discounts(c.source, c.target)
         carried[ny.ADMISSION] = self.years.copy_admission(c.source, c.target)
         carried[ny.PROGRAMMES] = self.years.copy_programmes(c.source, c.target, c.by)
         carried[ny.CRITERIA] = self.years.copy_criteria(c.source, c.target)
         if c.prices == ny.SAME and carried[ny.PRICES]:
             self.publish(c.target)
-        return {"carried": carried, "left": ny.left_to_do(self.years.counts(c.target), c.prices)}
+        return {"carried": carried, "left": ny.left_to_do(self.years.counts(c.target), c.prices, self.years.arrivals_missing(c.target))}

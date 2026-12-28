@@ -13,5 +13,5 @@ it('the closest year before, never a later one', () => {
 });
 
 it('says only what there is, in the singular and the plural', () => {
-  expect(carriedWords({CLASSES: 12, PRICES: 1, DISCOUNTS: 0, PROGRAMMES: 2})).toEqual(['12 classes', '1 prix', '2 programmes de cours']);
+  expect(carriedWords({CLASSES: 12, PRICES: 1, ARRIVALS: 1, DISCOUNTS: 0, PROGRAMMES: 2})).toEqual(['12 classes', '1 prix', '1 règle d’arrivée en cours d’année', '2 programmes de cours']);
 });

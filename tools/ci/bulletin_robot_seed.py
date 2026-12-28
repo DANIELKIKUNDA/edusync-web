@@ -279,6 +279,10 @@ def school_with_a_portal(c) -> dict:
     sql(c, "INSERT INTO finance_cash_sessions(id,school_id,membership_id,business_date) VALUES(:i,:s,:m,CURRENT_DATE)", i=desk, s=sid, m=member)
     sql(c, "INSERT INTO fee_types(id,school_id,code,label,periodicity,default_currency,regulatory,enabled) VALUES(:i,:s,'SCOLARITE','Minerval','MONTHLY','CDF',false,true)", i=fee, s=sid)
     sql(c, "INSERT INTO tariffs(school_id,academic_year_id,fee_type_id,scope_type,scope_ref,effective_from,status,currency,amount) VALUES(:s,:y,:f,'SCHOOL','*','2026-09-01','ACTIVE','CDF',45000)", s=sid, y=yid, f=fee)
+    policy, rule = uuid.uuid4(), uuid.uuid4()
+    sql(c, "INSERT INTO finance_exigibility_policies(id,school_id,academic_year_id,version,status,effective_from,approved_at) VALUES(:i,:s,:y,1,'ACTIVE','2026-09-01',now())", i=policy, s=sid, y=yid)
+    sql(c, "INSERT INTO finance_exigibility_rules(id,school_id,policy_id,fee_type_id,prior_mode) VALUES(:i,:s,:p,:f,'NOT_APPLICABLE')", i=rule, s=sid, p=policy, f=fee)
+    sql(c, "INSERT INTO finance_exigibility_day_bands(school_id,rule_id,first_day,last_day,percent) VALUES(:s,:r,1,15,100),(:s,:r,16,24,50),(:s,:r,25,NULL,0)", s=sid, r=rule)
     ref = sql(c, "SELECT code FROM ref_classes WHERE code='1CG'").scalar_one()
     sql(c, "INSERT INTO pedagogy_programmes(id,school_id,academic_year_id,ref_class_code,structure,status,validated_at) VALUES(:i,:s,:y,:r,'SEMESTRIEL','VALIDATED',now())", i=prog, s=sid, y=yid, r=ref)
     courses = [r[0] for r in sql(c, "SELECT course_code FROM ref_programme_lines WHERE class_code='1CG' ORDER BY course_code LIMIT 6")]

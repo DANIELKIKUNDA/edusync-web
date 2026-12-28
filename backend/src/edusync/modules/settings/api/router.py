@@ -256,6 +256,7 @@ def update_year(year_id:UUID,body:AcademicYearUpdate,response:Response,if_match:
 class CopyYearConfiguration(BaseModel):
     source_year_id:UUID
     prices:Literal['SAME','TO_CONFIRM']='TO_CONFIRM'
+    arrivals:Literal['SAME','TO_CONFIRM']='TO_CONFIRM'
 
 @router.get('/academic-years/{year_id}/to-carry-over')
 def year_to_carry_over(year_id:UUID,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
@@ -269,15 +270,16 @@ def year_to_carry_over(year_id:UUID,actor:ActorContext=Depends(require_school_ac
 @router.post('/academic-years/{target_year_id}/copy-configuration')
 def copy_year_configuration(target_year_id:UUID,body:CopyYearConfiguration,idempotency_key:str|None=Header(default=None,alias='Idempotency-Key'),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
     _need(actor,'settings.academic_year.copy_previous');key=_key(idempotency_key)
+    if 'SAME' in (body.prices,body.arrivals):_need(actor,'settings.tariffs.apply')          # in force at once: the same right as in « Tarifs »
     try:
         def action(conn,request_actor):
             fees=PostgresFeeScheduleRepository(conn)
             result=PrepareYearHandler(PostgresNewYear(conn,actor.school_id),lambda year_id:fees.apply_tariffs(actor.school_id,year_id)).handle(
-                PrepareYear(body.source_year_id,target_year_id,actor.user_id,body.prices))
+                PrepareYear(body.source_year_id,target_year_id,actor.user_id,body.prices,body.arrivals))
             _audit_and_outbox(conn,request_actor,action='ACADEMIC_YEAR_CONFIGURATION_COPIED',entity_type='AcademicYear',entity_id=target_year_id,old=None,
-                              new={'source_year_id':str(body.source_year_id),'prices':body.prices,**result['carried']});return 200,result
+                              new={'source_year_id':str(body.source_year_id),'prices':body.prices,'arrivals':body.arrivals,**result['carried']});return 200,result
         return _mutate(services=services,actor=actor,key=key,operation='SETTINGS_COPY_ACADEMIC_YEAR_CONFIGURATION',
-                       payload={'source_year_id':str(body.source_year_id),'target_year_id':str(target_year_id),'prices':body.prices},action=action).body
+                       payload={'source_year_id':str(body.source_year_id),'target_year_id':str(target_year_id),'prices':body.prices,'arrivals':body.arrivals},action=action).body
     except Exception as exc:_error(exc)
 
 @router.post('/academic-years/{year_id}/activate')

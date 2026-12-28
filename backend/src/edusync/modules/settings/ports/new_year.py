@@ -29,6 +29,12 @@ class YearCopier(YearReader, Protocol):
     def copy_price(self, price: UUID, target: UUID, effective_from: date, status: str) -> bool:
         """False when the new year already has this price, or no longer has its class."""
 
+    def copy_arrivals(self, source: UUID, target: UUID, by: UUID, in_force: bool) -> int:
+        """The rules in force for the pupils who arrive during the year: in force again, or a draft to look at. Rules taken over."""
+
+    def arrivals_missing(self, year_id: UUID) -> bool:
+        """A monthly price of this year has no rule in force for the arrivals."""
+
     def copy_discounts(self, source: UUID, target: UUID) -> int: ...
     def copy_admission(self, source: UUID, target: UUID) -> int: ...
     def copy_programmes(self, source: UUID, target: UUID, by: UUID) -> int: ...

@@ -25,7 +25,8 @@ Trois demandes du propriétaire : le bulletin et les devoirs sur le téléphone 
 - **Devoirs à la maison** : l'enseignant choisit le cours, écrit le devoir et le jour, même sans internet ; le parent le lit sur son
   accueil, « Pour demain » en premier. L'école peut fermer cette partie. Migration 0160, additive.
 - **Préparer la nouvelle année** : un bouton reprend les classes, prix, réductions, conditions d'inscription, programmes et règles de
-  délibération de l'année d'avant. Une seule question, les prix (les mêmes, ou à revoir) ; puis la liste de ce qui reste à faire.
+  délibération de l'année d'avant, et la règle de l'élève qui arrive en cours d'année. Deux questions, les prix et cette règle (les
+  mêmes, ou à revoir) ; puis la liste de ce qui reste à faire.
 - **Corrigé : le mois de la rentrée**. Quand l'année commence le 7 septembre, « Appliquer les tarifs » oubliait septembre, dû le 1er.
   Une école dans ce cas verra ce mois apparaître la prochaine fois qu'elle applique ses tarifs.
 - **Corrigé : « Pas d'Internet » chez le parent**, affiché à chaque ouverture jusqu'à la réponse du serveur ; il ne se montre plus que

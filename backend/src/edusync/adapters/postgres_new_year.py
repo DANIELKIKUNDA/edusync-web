@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from sqlalchemy import text
 
+from edusync.adapters.postgres_annual_policy_activation import activate_annual_policy
+from edusync.adapters.postgres_annual_policy_admin import PostgresAnnualPolicyAdminRepository
 from edusync.modules.settings.domain import new_year as ny
 from edusync.modules.settings.ports.new_year import Price
 
@@ -12,6 +14,8 @@ TWINS = """school_classes c JOIN school_classes t ON t.school_id=c.school_id AND
 COUNTS = {
     ny.CLASSES: "SELECT count(*) FROM school_classes WHERE school_id=:s AND academic_year_id=:y AND enabled AND status<>'ARCHIVED'",
     ny.PRICES: "SELECT count(*) FROM tariffs WHERE school_id=:s AND academic_year_id=:y AND enabled",
+    ny.ARRIVALS: """SELECT count(*) FROM finance_exigibility_rules r JOIN finance_exigibility_policies p ON p.id=r.policy_id AND p.school_id=r.school_id
+        WHERE p.school_id=:s AND p.academic_year_id=:y AND p.status='ACTIVE'""",
     ny.DISCOUNTS: "SELECT count(*) FROM school_benefit_policies WHERE school_id=:s AND academic_year_id=:y AND enabled",
     ny.ADMISSION: "SELECT count(*) FROM school_admission_conditions WHERE school_id=:s AND academic_year_id=:y AND active",
     ny.PROGRAMMES: "SELECT count(*) FROM pedagogy_programmes WHERE school_id=:s AND academic_year_id=:y AND status='VALIDATED'",
@@ -51,6 +55,23 @@ class PostgresNewYear:
             LEFT JOIN school_classes t ON t.school_id=p.school_id AND t.academic_year_id=CAST(:to AS uuid) AND t.code=c.code
             WHERE p.school_id=:s AND p.id=:p AND (p.class_id IS NULL OR t.id IS NOT NULL)
             ON CONFLICT DO NOTHING""", p=price, to=target, day=effective_from, status=status).rowcount > 0
+
+    def copy_arrivals(self, source, target, by, in_force):
+        """Through the same doors as the screen: a draft, checked again when it comes into force. A year that has its own keeps it."""
+        policies = PostgresAnnualPolicyAdminRepository(self.conn)
+        old = next((p for p in policies.list(self.s, source) if p["status"] == "ACTIVE"), None)
+        if old is None or policies.list(self.s, target):
+            return 0
+        draft = policies.create_draft(self.s, target, self.span(target).start, by, old["id"])
+        if in_force:
+            activate_annual_policy(self.conn, school_id=self.s, academic_year_id=target, policy_id=draft["id"], actor_id=by)
+        return len(draft["rules"])
+
+    def arrivals_missing(self, year_id):
+        return self._run("""SELECT EXISTS(SELECT 1 FROM tariffs t JOIN fee_types f ON f.id=t.fee_type_id AND f.school_id=t.school_id
+            WHERE t.school_id=:s AND t.academic_year_id=:y AND t.enabled AND f.enabled AND f.periodicity='MONTHLY'
+              AND NOT EXISTS(SELECT 1 FROM finance_exigibility_rules r JOIN finance_exigibility_policies p ON p.id=r.policy_id AND p.school_id=r.school_id
+                             WHERE p.school_id=:s AND p.academic_year_id=:y AND p.status='ACTIVE' AND r.fee_type_id=f.id))""", y=year_id).scalar_one()
 
     def copy_discounts(self, source, target):
         return self._run("""INSERT INTO school_benefit_policies(school_id,academic_year_id,benefit_type,enabled,min_children,max_beneficiaries,discount_percent,free_beneficiaries,
