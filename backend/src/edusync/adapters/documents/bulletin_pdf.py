@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import json
 import statistics
-from dataclasses import dataclass
 from functools import lru_cache
 from io import BytesIO
 from pathlib import Path
@@ -27,7 +26,7 @@ from reportlab.pdfgen import canvas
 
 from edusync.modules import pedagogy
 from edusync.adapters.documents.exam_frame import draw_exam_frame, page_without_text
-from edusync.modules.pedagogy.domain.bulletin import (DOMAIN_MAX, PRIMARY_MAX, SEMESTER_COLUMNS, TRIMESTER_COLUMNS, PupilBulletin,
+from edusync.modules.pedagogy.domain.bulletin import (DOMAIN_MAX, PRIMARY_MAX, SEMESTER_COLUMNS, TRIMESTER_COLUMNS, PupilBulletin, SchoolHeader,
                                                       expected_maxima, group_total)
 from edusync.modules.pedagogy.domain import results as rs
 
@@ -70,15 +69,6 @@ def layout_for(ref_class_code: str) -> dict | None:
         if ref_class_code in page["classes"]:
             return {"key": key, **page}
     return None
-
-
-@dataclass
-class SchoolHeader:
-    name: str = ""
-    city: str = ""
-    commune: str = ""
-    educational_province: str = ""
-    code: str = ""
 
 
 def _page_patch(c: canvas.Canvas, H: float, layout: dict) -> None:
@@ -639,8 +629,24 @@ def rebuild_skeleton(layout: dict, ref_class: str, lines: list[rs.Line]) -> tupl
     return buf.getvalue(), derived
 
 
+def ready(ref_class: str, lines: list[rs.Line], official: dict[str, tuple[list[int], bool]]) -> bool:
+    """Can the State's page of this class be printed today?"""
+    layout = layout_for(ref_class) if ref_class else None
+    return bool(layout and layout["family"] in FAMILIES and plan(layout, ref_class, lines, official) != "IMPOSSIBLE")
+
+
+def _note(text: str, width: float, height: float) -> bytes:
+    """One line in the bottom margin, under the State's page: what this copy is."""
+    buf = BytesIO()
+    c = canvas.Canvas(buf, pagesize=(width, height))
+    c.setFillColor(INK); c.setFont("Times-Bold", 8.5)
+    c.drawCentredString(width / 2, 9, text)
+    c.save()
+    return buf.getvalue()
+
+
 def bulletins_pdf(ref_class: str, lines: list[rs.Line], school: SchoolHeader, pupils: list[PupilBulletin], year_label: str = "",
-                  official: dict[str, tuple[list[int], bool]] | None = None) -> bytes:
+                  official: dict[str, tuple[list[int], bool]] | None = None, note: str = "") -> bytes:
     """One official page per pupil, filled; the pages share the official page's images (one copy in the file). When the
     class follows a new model of the State (official = the maxima printed on the page, by course), the table is rebuilt."""
     layout = layout_for(ref_class)
@@ -667,6 +673,8 @@ def bulletins_pdf(ref_class: str, lines: list[rs.Line], school: SchoolHeader, pu
         if table is not None:
             page.merge_page(PdfReader(BytesIO(table)).pages[0])
         page.merge_page(PdfReader(BytesIO(_overlay(layout, ref_class, lines, school, pupil, year_label))).pages[0])
+        if note:
+            page.merge_page(PdfReader(BytesIO(_note(note, *layout["size"]))).pages[0])
     writer.add_metadata({"/Title": f"Bulletins {ref_class} — modèle officiel", "/Producer": "EduSync"})
     writer.compress_identical_objects(remove_duplicates=True, remove_unreferenced=True)
     out = BytesIO(); writer.write(out)

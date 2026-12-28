@@ -3,6 +3,7 @@
 import {join} from 'node:path';
 import type {Page} from '@playwright/test';
 import {test, expect, phoneQuality} from './fixtures';
+import {MyClassesPage} from './pages/my_classes';
 
 const shot = (page: Page, name: string) => page.screenshot({path: join(process.env.ROBOT_OUT || 'robot-bulletins', `parents-${name}.png`), fullPage: true});
 const menu = (page: Page, name: string) => page.getByRole('navigation', {name: 'Menu'}).getByRole('button', {name}).click();
@@ -58,6 +59,39 @@ test('portail parents — codes imprimés, entrée, deux enfants, paiements, ré
     await expect(mum.getByRole('heading', {name: '2 échecs'})).toBeVisible();
     await expect(mum.locator('.pp-advice li')).toHaveCount(3);
     await phoneQuality(mum, 'Résultats du parent'); await shot(mum, '6-resultats');
+  });
+  await test.step('le bulletin s’ouvre dans l’application, et encore sans internet', async () => {
+    const page = mum.locator('.pp-sheet canvas');
+    await mum.getByRole('button', {name: 'Voir le bulletin'}).click();
+    await expect(page).toHaveCount(1, {timeout: 60_000});
+    expect(await mum.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'le bulletin glisse dans son cadre, la page ne s’élargit pas').toBeLessThanOrEqual(0);
+    await phoneQuality(mum, 'Bulletin du parent'); await shot(mum, '18-bulletin');
+    await mum.getByRole('button', {name: 'Fermer le bulletin'}).click();
+    await ctx.setOffline(true);
+    await mum.getByRole('button', {name: 'Voir le bulletin'}).click();
+    await expect(mum.getByText('voici le dernier bulletin ouvert sur ce téléphone')).toBeVisible({timeout: 30_000}); await expect(page).toHaveCount(1, {timeout: 30_000});
+    await ctx.setOffline(false);
+  });
+  await test.step('devoirs : l’enseignant en donne un, puis un autre sans internet ; la mère les lit sur l’accueil', async () => {
+    const prof = await phone('pa_prof', 'parents-enseignant');
+    await new MyClassesPage(prof).open(); await MyClassesPage.card(prof, '1re CG');
+    await prof.getByRole('button', {name: 'Donner un devoir'}).click({timeout: 60_000});
+    const box = prof.getByRole('region', {name: 'Devoirs — 1re CG'});
+    const write = async (text: string) => { await box.getByLabel('Cours').selectOption({index: 1}); await box.getByLabel('Ce qu’il faut faire').fill(text); await box.getByRole('button', {name: 'Donner ce devoir'}).click(); };
+    await write('Exercices 3 et 4, page 12'); await expect(box.locator('.hw-list li')).toHaveCount(1, {timeout: 30_000});
+    await phoneQuality(prof, 'Devoirs de l’enseignant'); await shot(prof, '19-devoirs-enseignant');
+    await prof.context().setOffline(true);
+    await write('Lire la leçon 2 à haute voix'); await expect(box.locator('.hw-list li')).toHaveCount(2, {timeout: 30_000}); await expect(box).toContainText('pas encore envoyé');
+    await prof.context().setOffline(false);
+    await expect(box).not.toContainText('pas encore envoyé', {timeout: 60_000});
+    await mum.route('**/api/v1/parent/home', async r => { await new Promise(ok => setTimeout(ok, 3_000)); await r.continue(); });
+    const answered = mum.waitForResponse('**/api/v1/parent/home', {timeout: 60_000});
+    await mum.reload(); await expect(mum.getByRole('heading', {name: 'Comment va Moïse ?'})).toBeVisible({timeout: 30_000});
+    await expect(mum.getByText('Pas d’Internet'), 'un réseau lent n’est pas une coupure').toHaveCount(0, {timeout: 500});
+    await answered; await mum.unroute('**/api/v1/parent/home');
+    const tasks = mum.locator('.pp-card').filter({hasText: 'Devoirs à la maison'});
+    await expect(tasks).toContainText('page 12', {timeout: 30_000}); await expect(tasks).toContainText('leçon 2');
+    await phoneQuality(mum, 'Devoirs du parent'); await shot(mum, '20-devoirs-parent');
   });
   await test.step('présences et conduite', async () => {
     await menu(mum, 'Présences');

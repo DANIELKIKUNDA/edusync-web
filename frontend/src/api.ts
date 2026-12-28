@@ -94,6 +94,11 @@ export async function updateSchoolIdentity(token:string,input:{name:string;email
 export async function listAcademicYears(token:string):Promise<AcademicYear[]>{const r=await fetch(`${API}/settings/academic-years`,{headers:auth(token)});if(!r.ok)throw new Error(await errorDetail(r,'Années indisponibles'));return r.json();}
 // Shell year selector: every school member may see the years (non-sensitive), unlike year administration.
 export async function listYearSelector(token:string):Promise<AcademicYear[]>{const r=await fetch(`${API}/settings/academic-years/selector`,{headers:auth(token)});if(!r.ok)throw new Error(await errorDetail(r,'Années scolaires indisponibles'));return r.json();}
+export type CarriedKind='CLASSES'|'PRICES'|'DISCOUNTS'|'ADMISSION'|'PROGRAMMES'|'CRITERIA';
+export type CarriedOver={carried:Record<CarriedKind,number>;left:string[]};
+/** What a year would hand over to the next one, counted before anything is written. */
+export async function yearToCarryOver(token:string,yearId:string):Promise<Record<CarriedKind,number>>{const r=await fetch(`${API}/settings/academic-years/${yearId}/to-carry-over`,{headers:auth(token)});if(!r.ok)throw new Error(await errorDetail(r,'Réglages de l’année indisponibles'));return r.json();}
+export async function carryOverYear(token:string,yearId:string,sourceId:string,prices:'SAME'|'TO_CONFIRM'):Promise<CarriedOver>{const r=await fetch(`${API}/settings/academic-years/${yearId}/copy-configuration`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify({source_year_id:sourceId,prices})});if(!r.ok)throw new Error(await errorDetail(r,'Reprise des réglages impossible'));return r.json();}
 export async function createAcademicYear(token:string,input:{code:string;label:string;start_date:string;end_date:string;enrollment_start?:string|null;enrollment_end?:string|null}):Promise<AcademicYear>{const r=await fetch(`${API}/settings/academic-years`,{method:'POST',headers:mutationHeaders(token),body:JSON.stringify(input)});if(!r.ok)throw new Error(await errorDetail(r,'Création année impossible'));return r.json();}
 export async function activateAcademicYear(token:string,year:AcademicYear):Promise<AcademicYear>{const r=await fetch(`${API}/settings/academic-years/${year.id}/activate`,{method:'POST',headers:mutationHeaders(token,{'If-Match':String(year.version)})});if(!r.ok)throw new Error(await errorDetail(r,'Activation impossible'));return r.json();}
 export async function transitionAcademicYear(token:string,year:AcademicYear,action:'close'|'archive'|'reopen'):Promise<AcademicYear>{const r=await fetch(`${API}/settings/academic-years/${year.id}/${action}`,{method:'POST',headers:mutationHeaders(token,{'If-Match':String(year.version)})});if(!r.ok)throw new Error(await errorDetail(r,`Transition ${action} impossible`));return r.json();}
@@ -932,6 +937,13 @@ export async function setTitular(token:string,classId:string,membershipId:string
 export type MyTeaching={year:{id:string;label:string};classes:{class_id:string;label:string;section_label:string;courses:{course_code:string;label:string}[]}[];
   titular_of:{class_id:string;label:string;effective:boolean}[]};
 export async function getMyTeaching(token:string){return json<MyTeaching>(await fetch(`${API}/pedagogy/my-teaching`,{headers:auth(token)}),'Vos classes sont indisponibles')}
+// Devoirs (28/12/2026)
+export const HOMEWORK_PATH='/api/v1/pedagogy/homework';
+export type HomeworkInput={class_id:string;course_code:string;body:string;due_on:string};
+export type MyHomework={today:string;parents:boolean;items:(HomeworkInput&{id:string;course_label:string;given_on:string})[]};
+export async function getMyHomework(token:string){return json<MyHomework>(await fetch(`${API}/pedagogy/homework/mine`,{headers:auth(token)}),'Devoirs indisponibles')}
+export async function giveHomework(token:string,input:HomeworkInput,key:string){return json<{id?:string;offline_queued?:boolean}>(await fetch(`${API}/pedagogy/homework`,{method:'POST',headers:mutationHeaders(token,{'Idempotency-Key':key}),body:JSON.stringify(input)}),'Devoir non enregistré')}
+export async function withdrawHomework(token:string,id:string){return json<{offline_queued?:boolean}>(await fetch(`${API}/pedagogy/homework/${id}/withdraw`,{method:'POST',headers:mutationHeaders(token),body:'{}'}),'Devoir non retiré')}
 export type ConductRule={code:string;label:string;points:number;grave:boolean;active:boolean};
 export type ConductScale={saved:boolean;start:number;rules:ConductRule[];settings:{late_rule_code:string;late_threshold:number;late_penalty:number;alert_below:number};
   mentions:{code:string;from:number;label:string}[];can_configure:boolean};
@@ -1210,7 +1222,7 @@ export async function takeCallsBack(token:string,id:string,class_id:string):Prom
 // Portail parents, the school's side (owner, 2026-12-25): sold apart; codes are shown once, on the papers only.
 export type ParentClass={id:string;label:string;section_code:string;section_label:string;pupils:number;entered:number};
 export type ParentPupil={student_id:string;name:string;guardian_id:string|null;guardian:string|null;phone:string|null;state:'ACTIVE'|'WAITING'|'NONE'|'NO_PHONE'};
-export type ParentOpening={payments:boolean;bulletins:boolean;attendance:boolean;conduct:boolean;bulletin_rule:'FREE'|'PAID_MONTHS'};
+export type ParentOpening={payments:boolean;bulletins:boolean;attendance:boolean;conduct:boolean;homework:boolean;bulletin_rule:'FREE'|'PAID_MONTHS'};
 export type ParentPapers={papers:{guardian:string;children:string[]}[];without_phone:{guardian:string;children:string[]}[];pdf:string};
 export type ParentSending={title:string;id:string;kind:'MESSAGE'|'SUMMONS'|'FEES';body:string;sent_at:string;parents:number;read:number;sender:string|null;classes:string[];pupils:string[]};
 export type ParentWriting={student_ids:string[];text:string;sending:string;meet_on?:string;meet_at?:string};

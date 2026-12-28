@@ -2,6 +2,7 @@
 import ast
 from pathlib import Path
 
+from edusync.modules.settings.domain.new_year import SAME, TO_CONFIRM, price_status
 from edusync.shared.infrastructure.security import new_temporary_password
 
 _ADAPTERS = ('postgres_access_admin', 'postgres_iam_sessions')
@@ -187,7 +188,9 @@ def test_tariff_rules_copy_the_desktop_resolution():
     assert 'TARIFF_PRIORITY = {"CLASS": 600, "ACADEMIC_CLASS": 500, "OPTION_GROUP": 350, "SECTION": 200, "SCHOOL": 100}' in repo
     assert 'TARIFF_GROUPS = {"GENERAL": "Humanités générales", "TECHNICAL": "Humanités techniques", "OTHER": "Autre groupe"}' in repo
     assert "Un tarif actif doit avoir un montant" in repo and "La date d'effet doit appartenir à l'année scolaire" in repo
-    assert "'PENDING_OFFICIAL' if m['status']=='ACTIVE' else m['status']" in repo  # copied year: amounts to confirm
+    # copied year: amounts to confirm, unless the school itself answers « the same prices » (owner, 2026-12-28)
+    assert price_status("ACTIVE", TO_CONFIRM) == "PENDING_OFFICIAL" and price_status("ACTIVE", SAME) == "ACTIVE"
+    assert price_status("PENDING_OFFICIAL", SAME) == "PENDING_OFFICIAL"
     sql = (ROOT / "backend/migrations/0060_tariff_rules_desktop_parity.sql").read_text(encoding="utf-8")
     assert "DROP INDEX IF EXISTS uq_tariffs_active_exact_scope" in sql and "uq_tariffs_rule" in sql
     router = (ROOT / "backend/src/edusync/modules/settings/api/router.py").read_text(encoding="utf-8")

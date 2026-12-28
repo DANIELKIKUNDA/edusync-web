@@ -202,7 +202,7 @@ export function ParallelsGrid({levels,picked,setPicked,counts,setCounts,options}
   </div>;
 }
 
-function Modal({title,subtitle,onClose,children,footer,wide}:{title:string;subtitle?:string;onClose:()=>void;children:React.ReactNode;footer:React.ReactNode;wide?:boolean}){
+export function Modal({title,subtitle,onClose,children,footer,wide}:{title:string;subtitle?:string;onClose:()=>void;children:React.ReactNode;footer:React.ReactNode;wide?:boolean}){
   useEffect(()=>{const k=(e:KeyboardEvent)=>{if(e.key==='Escape')onClose()};window.addEventListener('keydown',k);return()=>window.removeEventListener('keydown',k)},[onClose]);
   return createPortal(<div className="sw-backdrop" onClick={onClose}><div className={`sw-dialog ${wide?'sw-wide':''}`} role="dialog" aria-modal="true" aria-label={title} onClick={e=>e.stopPropagation()}>
     <header className="sw-head"><div><h3>{title}</h3>{subtitle&&<p>{subtitle}</p>}</div><button type="button" className="sw-close" aria-label="Fermer" onClick={onClose}><NavGlyph g="plus" size={18}/></button></header>

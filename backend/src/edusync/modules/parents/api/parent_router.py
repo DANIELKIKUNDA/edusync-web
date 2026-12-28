@@ -7,7 +7,8 @@ POST /parent/password          change his password
 GET  /parent/home              his children, and what each school opened
 GET  /parent/letters, POST /parent/letters/{id}/read           what the school wrote to him; the school knows it was read
 GET  /parent/push, PUT|DELETE /parent/push                     the notifications of this phone
-GET  /parent/children/{id}/news | payments | results | presence | conduct      one child; a child of another family: 404
+GET  /parent/children/{id}/bulletin.pdf                        the official bulletin, with the proclaimed periods only
+GET  /parent/children/{id}/news | payments | results | homework | presence | conduct      one child; a child of another family: 404
 """
 from __future__ import annotations
 
@@ -207,8 +208,20 @@ def silence(parent: Parent = Depends(require_parent), services: AppServices = De
         _devices(conn, services).silence(parent.session_id)
 
 
+@router.get("/children/{student_id}/bulletin.pdf")
+def bulletin(student_id: UUID, family: FamilyQueries = Depends(family_of)):
+    try:
+        with family.child(str(student_id), school_now().date()) as file:
+            pdf = file.bulletin()
+    except PermissionError as e:
+        raise HTTPException(403, str(e)) from e
+    except LookupError as e:
+        raise HTTPException(404, str(e)) from e
+    return Response(pdf, media_type="application/pdf", headers={"Cache-Control": "no-store", "Content-Disposition": 'inline; filename="bulletin.pdf"'})
+
+
 @router.get("/children/{student_id}/{part}")
-def child(student_id: UUID, part: Literal["news", "payments", "results", "presence", "conduct"], response: Response, family: FamilyQueries = Depends(family_of)):
+def child(student_id: UUID, part: Literal["news", "payments", "results", "homework", "presence", "conduct"], response: Response, family: FamilyQueries = Depends(family_of)):
     response.headers["Cache-Control"] = "no-store"
     try:
         with family.child(str(student_id), school_now().date()) as file:

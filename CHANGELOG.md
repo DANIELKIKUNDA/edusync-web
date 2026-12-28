@@ -16,6 +16,22 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.49.0] — 2026-12-28
+
+Trois demandes du propriétaire : le bulletin et les devoirs sur le téléphone du parent, et la nouvelle année préparée en un geste.
+
+- **Le bulletin officiel s'ouvre dans l'application du parent**, avec les seules périodes proclamées et la même règle que les
+  résultats (libre, ou mois passés payés). Il se garde sur le téléphone et se relit sans internet.
+- **Devoirs à la maison** : l'enseignant choisit le cours, écrit le devoir et le jour, même sans internet ; le parent le lit sur son
+  accueil, « Pour demain » en premier. L'école peut fermer cette partie. Migration 0160, additive.
+- **Préparer la nouvelle année** : un bouton reprend les classes, prix, réductions, conditions d'inscription, programmes et règles de
+  délibération de l'année d'avant. Une seule question, les prix (les mêmes, ou à revoir) ; puis la liste de ce qui reste à faire.
+- **Corrigé : le mois de la rentrée**. Quand l'année commence le 7 septembre, « Appliquer les tarifs » oubliait septembre, dû le 1er.
+  Une école dans ce cas verra ce mois apparaître la prochaine fois qu'elle applique ses tarifs.
+- **Corrigé : « Pas d'Internet » chez le parent**, affiché à chaque ouverture jusqu'à la réponse du serveur ; il ne se montre plus que
+  si la connexion manque vraiment.
+- **Corrigé : aperçu des PDF sur téléphone**, qui pouvait rester vide (fichier envoyé avec un mauvais type par le serveur web).
+
 ## [1.48.1] — 2026-12-28
 
 - **« Se reconnecter » n'insiste plus** : une fois la pastille affichée, un réseau qui hésite ne relance plus de demandes au serveur.

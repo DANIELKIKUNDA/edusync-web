@@ -20,6 +20,8 @@ from edusync.adapters.postgres_annual_policy_activation import activate_annual_p
 from edusync.modules.finance_fee_tracking.domain.annual_policy_validation import french_policy_error, validate_policy_rules
 from edusync.adapters.postgres_annual_exigibility_preview import preview_enrollment_monthly_schedules
 from edusync.adapters.postgres_settings import PostgresSettingsRepository
+from edusync.adapters.postgres_new_year import PostgresNewYear
+from edusync.modules.settings.application.new_year import NewYearQueries, PrepareYear, PrepareYearHandler
 from edusync.adapters.postgres_school_profile import BULLETIN_IDENTITY, PostgresSchoolProfile
 from edusync.bootstrap.dependencies import get_services, require_school_actor
 from edusync.bootstrap.services import AppServices
@@ -253,15 +255,29 @@ def update_year(year_id:UUID,body:AcademicYearUpdate,response:Response,if_match:
 
 class CopyYearConfiguration(BaseModel):
     source_year_id:UUID
+    prices:Literal['SAME','TO_CONFIRM']='TO_CONFIRM'
+
+@router.get('/academic-years/{year_id}/to-carry-over')
+def year_to_carry_over(year_id:UUID,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
+    """What this year would hand over to the next one, counted before anything is written."""
+    _need(actor,'settings.academic_year.copy_previous')
+    try:
+        with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
+            return NewYearQueries(PostgresNewYear(conn,actor.school_id)).to_carry_over(year_id)
+    except Exception as exc:_error(exc)
 
 @router.post('/academic-years/{target_year_id}/copy-configuration')
-def copy_year_configuration(target_year_id:UUID,body:CopyYearConfiguration,response:Response,idempotency_key:str|None=Header(default=None,alias='Idempotency-Key'),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
+def copy_year_configuration(target_year_id:UUID,body:CopyYearConfiguration,idempotency_key:str|None=Header(default=None,alias='Idempotency-Key'),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
     _need(actor,'settings.academic_year.copy_previous');key=_key(idempotency_key)
     try:
         def action(conn,request_actor):
-            repo=PostgresSettingsRepository(conn);result=repo.copy_academic_year_configuration(actor.school_id,source_year_id=body.source_year_id,target_year_id=target_year_id)
-            _audit_and_outbox(conn,request_actor,action='ACADEMIC_YEAR_CONFIGURATION_COPIED',entity_type='AcademicYear',entity_id=target_year_id,old=None,new={'source_year_id':str(body.source_year_id),**result});return 200,result
-        result=_mutate(services=services,actor=actor,key=key,operation='SETTINGS_COPY_ACADEMIC_YEAR_CONFIGURATION',payload={'source_year_id':str(body.source_year_id),'target_year_id':str(target_year_id)},action=action);return result.body
+            fees=PostgresFeeScheduleRepository(conn)
+            result=PrepareYearHandler(PostgresNewYear(conn,actor.school_id),lambda year_id:fees.apply_tariffs(actor.school_id,year_id)).handle(
+                PrepareYear(body.source_year_id,target_year_id,actor.user_id,body.prices))
+            _audit_and_outbox(conn,request_actor,action='ACADEMIC_YEAR_CONFIGURATION_COPIED',entity_type='AcademicYear',entity_id=target_year_id,old=None,
+                              new={'source_year_id':str(body.source_year_id),'prices':body.prices,**result['carried']});return 200,result
+        return _mutate(services=services,actor=actor,key=key,operation='SETTINGS_COPY_ACADEMIC_YEAR_CONFIGURATION',
+                       payload={'source_year_id':str(body.source_year_id),'target_year_id':str(target_year_id),'prices':body.prices},action=action).body
     except Exception as exc:_error(exc)
 
 @router.post('/academic-years/{year_id}/activate')

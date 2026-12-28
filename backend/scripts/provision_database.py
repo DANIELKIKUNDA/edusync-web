@@ -299,6 +299,8 @@ def main() -> None:
             ("0158_organisation_signals", "0158_organisation_signals.sql"),
             # 2026-12-27: a death is counted apart from the dropouts.
             ("0159_pupil_deaths", "0159_pupil_deaths.sql"),
+            # 2026-12-28: homework, written by the teacher and read by the parents.
+            ("0160_homework", "0160_homework.sql"),
         ]
         # CI only (rbac-contract job): stop after a given migration to snapshot the state BEFORE a later one.
         until = os.environ.get("EDUSYNC_MIGRATE_UNTIL", "").strip()

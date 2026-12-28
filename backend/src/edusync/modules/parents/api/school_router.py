@@ -68,6 +68,7 @@ class SettingsInput(BaseModel):
     bulletins: bool
     attendance: bool
     conduct: bool
+    homework: bool = True
     bulletin_rule: str = Field(max_length=12)
 
 

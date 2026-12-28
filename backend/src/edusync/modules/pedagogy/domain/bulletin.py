@@ -1,8 +1,10 @@
 """What a bulletin says: everything written for one pupil, the maxima of the programme, the total of a group of courses. Pure."""
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass, field
 
+from edusync.modules.pedagogy.domain import conduct as cd
 from edusync.modules.pedagogy.domain import results as rs
 
 SEMESTER_COLUMNS = ("P1", "P2", "EX1", "TOT_S1", "P3", "P4", "EX2", "TOT_S2", "TG")
@@ -10,6 +12,49 @@ TRIMESTER_COLUMNS = ("P1", "P2", "EX1", "TOT_T1", "P3", "P4", "EX2", "TOT_T2", "
 PRIMARY_MAX = {"MAX_P": "P1", "MAX_EX1": "EX1", "MAX_T1": "TOT_T1", "MAX_EX2": "EX2", "MAX_T2": "TOT_T2", "MAX_EX3": "EX3", "MAX_T3": "TOT_T3",
                "MAX_TG": "TG"}
 DOMAIN_MAX = {"MAX_P1": "P1", "MAX_EX1": "EX1", "MAX_S1": "TOT_S1", "MAX_P3": "P3", "MAX_EX2": "EX2", "MAX_S2": "TOT_S2", "MAX_TG": "TG"}
+
+END_OF_YEAR = "TG"
+
+
+@dataclass
+class SchoolHeader:
+    name: str = ""
+    city: str = ""
+    commune: str = ""
+    educational_province: str = ""
+    code: str = ""
+
+
+def columns_of(structure: str) -> tuple[str, ...]:
+    return TRIMESTER_COLUMNS if structure == "TRIMESTRIEL" else SEMESTER_COLUMNS
+
+
+def reached(structure: str, marks: dict[str, dict[str, dict]]) -> tuple[str, ...]:
+    """A column is printed once every period it adds up has marks in the class."""
+    entered = {period for pupil in marks.values() for course in pupil.values() for period in course}
+    return tuple(c for c in columns_of(structure) if set(rs.sources(structure, c)) <= entered)
+
+
+def told(structure: str, printable: tuple[str, ...], proclaimed: Collection[str]) -> tuple[str, ...]:
+    """What a family may read (owner, 2026-12-25: never the marks being entered): the proclaimed columns, and the periods
+    they add up — a proclaimed semester tells its two periods and its exam."""
+    known = [set(rs.sources(structure, c)) for c in proclaimed if c in columns_of(structure)]
+    return tuple(c for c in printable if any(set(rs.sources(structure, c)) <= k for k in known))
+
+
+def only_sources(structure: str, columns: tuple[str, ...], marks: dict[str, dict]) -> dict[str, dict]:
+    kept = {s for c in columns for s in rs.sources(structure, c)}
+    return {course: {period: v for period, v in cells.items() if period in kept} for course, cells in marks.items()}
+
+
+def column_conduct(structure: str, printable: tuple[str, ...], points: dict[str, int]) -> dict[str, str]:
+    """The conduct written under each printable column; a period without any fact is worth 100 points (E)."""
+    out = {}
+    for col in printable:
+        periods = rs.conduct_periods(structure, col)
+        if periods and all(p in printable for p in periods):
+            out[col] = cd.average([points.get(p, cd.START) for p in periods])
+    return out
 
 
 @dataclass

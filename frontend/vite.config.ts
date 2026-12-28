@@ -44,7 +44,7 @@ export default defineConfig({
     },
     closeBundle() {
       const out = path.resolve('dist'); const sw = path.join(out, 'sw.js'); if (!fs.existsSync(sw)) return;
-      const assets = fs.readdirSync(path.join(out, 'assets')).filter(f => /\.(js|css|woff2|svg|png)$/.test(f)).sort().map(f => `/assets/${f}`);
+      const assets = fs.readdirSync(path.join(out, 'assets')).filter(f => /\.(m?js|css|woff2|svg|png)$/.test(f)).sort().map(f => `/assets/${f}`);
       const src = fs.readFileSync(sw, 'utf8')
         .replace(/const CACHE='[^']*';/, `const CACHE='edusync-shell-${BUILD_ID}';`)
         .replace(/const PRECACHE=\[[^\]]*\];/, `const PRECACHE=${JSON.stringify(assets)};`)

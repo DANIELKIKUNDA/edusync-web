@@ -4,10 +4,13 @@ import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 
 export type PdfPreviewDetail={url:string;blob?:Blob;title?:string;filename?:string;revokeOnClose?:boolean};
 
-function MobilePdf({url,blob}:{url:string;blob?:Blob}){
+/** The browser loads this engine outside the parents' offline copy (/parents only): asked once by the page itself, it is kept. */
+const keepForOffline=()=>{if(navigator.serviceWorker?.controller)void fetch(pdfWorker).catch(()=>undefined)};
+
+export function MobilePdf({url,blob}:{url:string;blob?:Blob}){
   const host=useRef<HTMLDivElement>(null);const [state,setState]=useState('Préparation de l’aperçu…');
   useEffect(()=>{let cancelled=false,task:any;const node=host.current;if(!node)return;
-    (async()=>{try{setState('Préparation de l’aperçu…');const pdfjs=await import('pdfjs-dist');const data=blob?await blob.arrayBuffer():undefined;if(cancelled)return;pdfjs.GlobalWorkerOptions.workerSrc=pdfWorker;task=pdfjs.getDocument(data?{data}:{url});const pdf=await task.promise;if(cancelled)return;node.replaceChildren();
+    (async()=>{try{setState('Préparation de l’aperçu…');const pdfjs=await import('pdfjs-dist');const data=blob?await blob.arrayBuffer():undefined;if(cancelled)return;pdfjs.GlobalWorkerOptions.workerSrc=pdfWorker;keepForOffline();task=pdfjs.getDocument(data?{data}:{url});const pdf=await task.promise;if(cancelled)return;node.replaceChildren();
       for(let number=1;number<=pdf.numPages;number++){if(cancelled)return;const page=await pdf.getPage(number);const base=page.getViewport({scale:1});const cssWidth=Math.max(280,Math.min(node.clientWidth-16,1000));const scale=cssWidth/base.width;const density=Math.min(window.devicePixelRatio||1,2);const viewport=page.getViewport({scale:scale*density});const canvas=document.createElement('canvas');canvas.className='pdfv-page';canvas.width=Math.floor(viewport.width);canvas.height=Math.floor(viewport.height);canvas.style.width=`${Math.floor(viewport.width/density)}px`;canvas.style.height=`${Math.floor(viewport.height/density)}px`;canvas.setAttribute('aria-label',`Page ${number} sur ${pdf.numPages}`);node.appendChild(canvas);await page.render({canvas,canvasContext:canvas.getContext('2d')!,viewport}).promise;}
       if(!cancelled)setState('');}catch{if(!cancelled)setState('Aperçu indisponible sur ce téléphone. Utilisez « Ouvrir séparément » ou « Télécharger ».');}})();
     return()=>{cancelled=true;void task?.destroy().catch(()=>{});node.replaceChildren()};},[url,blob]);

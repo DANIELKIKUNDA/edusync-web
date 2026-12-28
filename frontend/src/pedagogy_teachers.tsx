@@ -1,3 +1,4 @@
+import {ClassHomework, useHomework} from './pedagogy_homework';
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {toast} from 'sonner';
 import {assignAllCourses, assignCourse, getConductScale, getMyGradesTodo, getMyTeaching, getTeaching, saveConductScale, setTitular,
@@ -84,6 +85,7 @@ export function MyClassesTab({token, onOpen}: {token: string; onOpen?: (classId:
   const [ready, setReady] = useState<{done: number; total: number} | null>(null); const [offlineCopy, setOfflineCopy] = useState('');
   const [todo, setTodo] = useState<GradesTodo | null>(null);
   const [opened, setOpened] = useState<Set<string>>(new Set());
+  const tasks = useHomework(token, (classId, course) => data?.classes.find(c => c.class_id === classId)?.courses.find(k => k.course_code === course)?.label ?? 'Devoir');
   useEffect(() => {
     let alive = true;
     // network: show the classes at once, then keep every sheet on the phone; no network: the copy kept last time
@@ -121,6 +123,7 @@ export function MyClassesTab({token, onOpen}: {token: string; onOpen?: (classId:
           <div className="pt-chips pt-courses-go">{c.courses.map(k => { const n = left(k.course_code);
             return <button type="button" key={k.course_code} aria-label={`${k.label}${n === null ? '' : n ? ` · ${n} à donner` : ' · fini'}`} onClick={() => onOpen?.(c.class_id, k.course_code)}>
               {k.label}{n !== null && <em className={n ? 'left' : 'done'}>{n ? n : '✓'}</em>}<NavGlyph g="chevronRight" size={14}/></button>; })}</div>
+          {tasks && c.courses.length > 0 && <ClassHomework token={token} cls={c} items={tasks.items} onChange={tasks.load}/>}
         </>}
       </li>; })}</ul>
   </div>;

@@ -49,6 +49,7 @@ from edusync.modules.school_modules.api.pedagogy_router import router as pedagog
 from edusync.modules.pedagogy.api.router import router as pedagogy_referential_router
 from edusync.modules.pedagogy.api.calendar import router as pedagogy_calendar_router
 from edusync.modules.pedagogy.api.programmes import router as pedagogy_programmes_router
+from edusync.modules.pedagogy.api.homework import router as pedagogy_homework_router
 from edusync.modules.pedagogy.api.teaching import router as pedagogy_teaching_router
 from edusync.modules.pedagogy.api.grades import router as pedagogy_grades_router
 from edusync.modules.pedagogy.api.conduct_facts import router as pedagogy_conduct_router
@@ -267,6 +268,7 @@ def create_app(*, settings: Settings | None = None, services: AppServices | None
     app.include_router(pedagogy_calendar_router, prefix="/api/v1/pedagogy")
     app.include_router(pedagogy_programmes_router, prefix="/api/v1/pedagogy")
     app.include_router(pedagogy_teaching_router, prefix="/api/v1/pedagogy")
+    app.include_router(pedagogy_homework_router, prefix="/api/v1/pedagogy")
     app.include_router(pedagogy_grades_router, prefix="/api/v1/pedagogy")
     app.include_router(pedagogy_results_router, prefix="/api/v1/pedagogy")
     app.include_router(pedagogy_bulletins_router, prefix="/api/v1/pedagogy")

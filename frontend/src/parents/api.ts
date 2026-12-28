@@ -3,7 +3,7 @@
 import {friendlyHttpMessage, isHumanMessage} from '../platform/errors';
 import {quiet} from './bell';
 
-export type Opened = {payments: boolean; bulletins: boolean; attendance: boolean; conduct: boolean; bulletin_rule: 'FREE' | 'PAID_MONTHS'};
+export type Opened = {payments: boolean; bulletins: boolean; attendance: boolean; conduct: boolean; homework?: boolean; bulletin_rule: 'FREE' | 'PAID_MONTHS'};
 export type Child = {id: string; full_name: string; matricule: string; class_label: string; section_label: string; school: {id: string; name: string}; opened: Opened};
 export type Home = {parent: {full_name: string; phone: string}; children: Child[]};
 export type Amount = {currency: string; amount: string};
@@ -13,12 +13,14 @@ export type Payments = {late: Amount[]; late_labels: string[]; now: Amount[]; pa
 export type Letter = {id: string; kind: 'MESSAGE' | 'SUMMONS' | 'FEES'; title: string; body: string; sent_at: string; read: boolean; school: string};
 export type Column = {code: string; label: string; proclaimed_on: string; status: 'CLASSE' | 'NON_CLASSE'; place: number | null; ranked: number; total: number | null; maximum: number; percent: string;
   courses: {label: string; points: number | null; maximum: number; failed: boolean}[]; failures: string[]; advice: string[]};
-export type Results = {kept_back: {labels: string[]; periods: string[]} | null; columns: Column[]};
+export type Results = {kept_back: {labels: string[]; periods: string[]} | null; columns: Column[]; bulletin?: boolean};
 export type Presence = {days_called: number; absent: number; unjustified: number; late: number; days: {day: string; kind: 'ABSENT' | 'LATE'; reason: string | null}[]};
+export type HomeworkDay = {due_on: string; tasks: {course: string; body: string; given_on: string}[]};
+export type Homework = {tomorrow: string; to_do: HomeworkDay[]; over: HomeworkDay[]};
 export type Conduct = {periods: {code: string; label: string; closed: boolean; points: number; mention: string; adjustment: number; facts: {label: string; points: number; day: string}[]}[]};
 export type News = {kind: 'LATE'; amounts: Amount[]; labels: string[]} | {kind: 'PAID'; payment: Payment} | {kind: 'ABSENT' | 'LATE_DAY'; day: string; justified: boolean} | {kind: 'RESULTS'; label: string};
 
-const API = '/api/v1/parent', COPY = 'edusync.parents.';
+const API = '/api/v1/parent', COPY = 'edusync.parents.', FILES = 'parents-files';      // FILES: the name is also in public/sw.js
 let token = '';
 let refreshing: Promise<boolean> | null = null;
 
@@ -75,6 +77,7 @@ export function kept<T>(path: string): Read<T> | null {
 }
 export function forget(): void {
   try { Object.keys(localStorage).filter(k => k.startsWith(COPY)).forEach(k => localStorage.removeItem(k)); } catch { /* private mode */ }
+  if (typeof caches !== 'undefined') void caches.delete(FILES).catch(() => undefined);
 }
 export async function read<T>(path: string): Promise<Read<T>> {
   try {
@@ -88,6 +91,25 @@ export async function read<T>(path: string): Promise<Read<T>> {
     const copy = e instanceof NoNetwork || (e instanceof Refused && e.status >= 500) ? kept<T>(path) : null;
     if (copy) return copy;
     if (e instanceof Refused && [403, 404].includes(e.status)) { try { localStorage.removeItem(COPY + path); } catch { /* private mode */ } }
+    throw e;
+  }
+}
+
+/** The official bulletin of a child: the school's own at each opening, the last one read when there is no Internet. */
+export async function bulletin(childId: string): Promise<{file: Blob; old: boolean}> {
+  const path = `/children/${childId}/bulletin.pdf`, files = typeof caches === 'undefined' ? null : await caches.open(FILES).catch(() => null);
+  try {
+    if (!token && !await reopen()) throw new Refused(401, 'Reconnectez-vous');
+    let r = await send(path);
+    if (r.status === 401) { if (!await reopen()) throw new Refused(401, 'Reconnectez-vous'); r = await send(path); }
+    if (!r.ok) await answer<void>(r);
+    const file = await r.blob();
+    await files?.put(path, new Response(file)).catch(() => undefined);              // full or private: it still opens online
+    return {file, old: false};
+  } catch (e) {
+    const copy = e instanceof NoNetwork || (e instanceof Refused && e.status >= 500) ? await files?.match(path) : undefined;
+    if (copy) return {file: await copy.blob(), old: true};
+    if (e instanceof Refused && [403, 404].includes(e.status)) await files?.delete(path);
     throw e;
   }
 }
@@ -111,4 +133,6 @@ export function takePaper(): {phone: string; code: string} | null {
 export const money = (a: Amount) => `${Number(a.amount).toLocaleString('fr-FR')} ${a.currency === 'CDF' ? 'FC' : a.currency}`;
 export const sums = (list: Amount[]) => list.map(money).join(' + ');
 export const day = (iso: string) => new Date(iso.length === 10 ? `${iso}T12:00:00` : iso).toLocaleDateString('fr-FR', {weekday: 'short', day: 'numeric', month: 'long'});
+/** The date of this phone, « 2026-12-28 ». */
+export const isoToday = () => new Date().toLocaleDateString('sv-SE');
 export const count = (n: number, one: string, many = `${one}s`) => `${n} ${n > 1 ? many : one}`;

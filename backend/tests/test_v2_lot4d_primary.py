@@ -55,18 +55,18 @@ def test_a_trimester_pupil_gets_totals_percentage_place_and_conduct():
 
 def test_application_and_conduct_under_every_column_of_the_primary_page():
     """Owner 2026-11-26: on the primary page application and conduct exist under every column (exam, trimester, year)."""
-    from edusync.modules.pedagogy.api.bulletins import _column_conduct
+    from edusync.modules.pedagogy.domain.bulletin import column_conduct
     from edusync.modules.pedagogy.domain import conduct as cd
     assert rs.conduct_periods("TRIMESTRIEL", "EX2") == ("P3", "P4") and rs.conduct_periods("TRIMESTRIEL", "TOT_T3") == ("P5", "P6")
     assert rs.conduct_periods("TRIMESTRIEL", "TG") == ("P1", "P2", "P3", "P4", "P5", "P6") and rs.conduct_periods("SEMESTRIEL", "EX1") == ("P1", "P2")
     assert cd.average([100, 100]) == cd.mention(100)[0] and cd.average([60, 61]) == cd.mention(61)[0]   # half up
-    got = _column_conduct("TRIMESTRIEL", ("P1", "P2", "EX1", "TOT_T1", "P3"), {"P2": 40})
+    got = column_conduct("TRIMESTRIEL", ("P1", "P2", "EX1", "TOT_T1", "P3"), {"P2": 40})
     assert got["P1"] == cd.mention(100)[0] and got["P2"] == cd.mention(40)[0] and got["EX1"] == got["TOT_T1"] == cd.mention(70)[0]
     assert "TG" not in got and got["P3"] == cd.mention(100)[0]                                # a period without fact: 100 points
     lines = _lines("3PR")
     marks = {l.course_code: {k: v for k, v in l.maxima.items() if v} for l in lines}           # every mark at the maximum
     res = {col: rs.class_results(lines, "TRIMESTRIEL", col, [{"student_id": "x", "name": "X"}], {"x": marks})[0] for col in bp.TRIMESTER_COLUMNS}
-    conduct = _column_conduct("TRIMESTRIEL", bp.TRIMESTER_COLUMNS, {})
+    conduct = column_conduct("TRIMESTRIEL", bp.TRIMESTER_COLUMNS, {})
     page = PdfReader(io.BytesIO(bp._overlay(bp.layout_for("3PR"), "3PR", lines, bp.SchoolHeader(), bp.PupilBulletin(
         name="X", marks=marks, column_results=res, conduct=conduct, printable_columns=bp.TRIMESTER_COLUMNS), "2026-2027"))).pages[0]
     words = page.extract_text().split()

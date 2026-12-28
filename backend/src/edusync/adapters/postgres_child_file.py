@@ -8,21 +8,27 @@ from uuid import UUID
 from sqlalchemy import text
 
 from edusync.adapters.charge_balance import outside_cash
+from edusync.adapters.documents import bulletin_pdf as bp
 from edusync.adapters.postgres_attendance_conduct import PostgresCallsForConduct
+from edusync.adapters.postgres_bulletin_reader import PostgresBulletinReader
 from edusync.adapters.postgres_conduct import PostgresConductDesk
+from edusync.adapters.postgres_homework import homework_of_class
 from edusync.adapters.postgres_pedagogy_results import PostgresClassReader
 from edusync.modules.attendance.application.conduct import ConductFromCalls
 from edusync.modules.attendance.domain.absence import REASONS
+from edusync.modules.parents.domain.homework import Task
 from edusync.modules.parents.domain.money import Charge
 from edusync.modules.parents.domain.school_results import Course
 from edusync.modules.parents.domain.presence import Missed
 from edusync.modules.parents.ports.child_file import Proclaimed
+from edusync.modules.pedagogy.application.bulletins import BulletinQueries
+from edusync.modules.pedagogy.application.class_results import ClassSheetQueries
 from edusync.modules.pedagogy.domain import conduct as cd
 from edusync.modules.pedagogy.domain import results as rs
 from edusync.modules.pedagogy.domain.grades import COLUMN_OF
 from edusync.shared.application.context import ActorContext
 
-PERIODS = ("P1", "P2", "P3", "P4", "P5", "P6")
+PERIODS = rs.PERIODS
 
 
 class PostgresChildFile:
@@ -42,6 +48,9 @@ class PostgresChildFile:
     def _class(self) -> dict:
         row = PostgresClassReader(self.conn, self.ids["s"]).class_(self.ids["c"], self._enrollment["year_id"], None)
         return dict(row) if row else {}
+
+    def homework(self, since):
+        return [Task(**r) for r in homework_of_class(self.conn, self.ids["s"], self.ids["c"], since)]
 
     # --- money ---------------------------------------------------------------------------------------------------------
     def charges(self):
@@ -77,9 +86,7 @@ class PostgresChildFile:
             WHERE p.school_id=:s AND p.class_id=:c AND p.academic_year_id=:y AND p.status='PROCLAIMED' ORDER BY p.proclaimed_at DESC""", y=self._enrollment["year_id"]).mappings().all()
         if not rows or not self._class.get("programme_id"):
             return []
-        structure = self._class["structure"] or "SEMESTRIEL"
-        lines = [rs.Line(r["course_code"], r["label"], {code: int(r[col]) for code, col in COLUMN_OF.items()}, calculable=r["calculable"], has_exam=r["has_exam"])
-                 for r in PostgresClassReader(self.conn, self.ids["s"]).programme(self._class["programme_id"])]
+        structure, lines = self._class["structure"] or "SEMESTRIEL", self._lines
         marks: dict[str, dict[str, int | None]] = {}
         for g in self._run("""SELECT course_code,period_code,value FROM pedagogy_grades WHERE school_id=:s AND student_id=:p AND class_id=:c AND academic_year_id=:y AND status='NOTE'""",
                            y=self._enrollment["year_id"]).mappings():
@@ -91,6 +98,32 @@ class PostgresChildFile:
             out.append(Proclaimed(r["column_code"], rs.LABELS[r["column_code"]], r["on_day"], told["status"], told["place"], r["classified"], told["total"], told["maximum"],
                                   (told["percent"] or "").replace(".", ","), [Course(line.label, points, top, line.calculable) for line, points, top in cells if top > 0]))
         return out
+
+    @cached_property
+    def _lines(self) -> list[rs.Line]:
+        return [rs.Line(r["course_code"], r["label"], {code: int(r[col]) for code, col in COLUMN_OF.items()}, calculable=r["calculable"], has_exam=r["has_exam"])
+                for r in PostgresClassReader(self.conn, self.ids["s"]).programme(self._class["programme_id"])]
+
+    # --- bulletin ------------------------------------------------------------------------------------------------------
+    @cached_property
+    def _reader(self) -> ActorContext:
+        """No member of the staff: the readers of the school only need to know which school."""
+        return ActorContext(user_id=UUID(int=0), school_id=UUID(self.ids["s"]), membership_id=None, permissions=frozenset())
+
+    @cached_property
+    def _bulletins(self) -> PostgresBulletinReader:
+        return PostgresBulletinReader(self.conn, self._reader, self.today)
+
+    def has_bulletin(self):
+        ref = self._class.get("ref_class_code")
+        return bool(ref and self._class.get("programme_id")) and bp.ready(ref, self._lines, self._bulletins.official(ref))
+
+    def bulletin(self, proclaimed):
+        year = dict(self._run("SELECT id,label FROM academic_years WHERE school_id=:s AND id=:y", y=self._enrollment["year_id"]).mappings().one())
+        sheet = ClassSheetQueries(PostgresClassReader(self.conn, self.ids["s"])).sheet(year, UUID(self.ids["c"]))
+        found = BulletinQueries(self._bulletins).file(sheet, student_id=self.ids["p"], proclaimed=[c.code for c in proclaimed])
+        note = f"Copie pour la famille, au {self.today:%d/%m/%Y} : résultats déjà proclamés. L’original est remis par l’école."
+        return bp.bulletins_pdf(found.ref_class, found.lines, found.school, found.pupils, found.year_label, found.official, note)
 
     # --- presence ------------------------------------------------------------------------------------------------------
     def days_called(self):
@@ -118,8 +151,7 @@ class PostgresChildFile:
             WHERE k.school_id=:s AND k.academic_year_id=:y AND k.structure=:t ORDER BY p.sort_order""", y=year, t=structure).mappings()}
         desk = PostgresConductDesk(self.conn)
         settings = desk.settings(self.ids["s"]) or cd.DEFAULT_SETTINGS
-        reader = ActorContext(user_id=UUID(int=0), school_id=UUID(self.ids["s"]), membership_id=None, permissions=frozenset())
-        called = [f for f in ConductFromCalls(PostgresCallsForConduct(self.conn, reader), periods, self.today).open_facts(self.ids["c"])
+        called = [f for f in ConductFromCalls(PostgresCallsForConduct(self.conn, self._reader), periods, self.today).open_facts(self.ids["c"])
                   if f["student_id"] == self.ids["p"]] if periods else []
         out = []
         for code in PERIODS:

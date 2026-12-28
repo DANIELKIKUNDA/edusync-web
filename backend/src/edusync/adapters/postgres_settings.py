@@ -676,59 +676,6 @@ class PostgresSettingsRepository:
                 ON CONFLICT(school_id,product_id) DO UPDATE SET low_threshold=EXCLUDED.low_threshold,updated_at=now()"""),{"sid":school_id,"pid":product_id,"low":low_threshold})
         out=dict(_m(row));out['unit_price']=str(out['unit_price']);return out
 
-    def copy_academic_year_configuration(self, school_id:UUID, *, source_year_id:UUID,target_year_id:UUID) -> dict[str,int]:
-        if source_year_id == target_year_id: raise ValueError("Année source et cible doivent être différentes")
-        rows=self.connection.execute(text("SELECT id,status FROM academic_years WHERE school_id=:sid AND id IN (:source,:target)"),
-                                     {"sid":school_id,"source":source_year_id,"target":target_year_id}).all()
-        found={_m(r)['id']:_m(r)['status'] for r in rows}
-        if source_year_id not in found or target_year_id not in found: raise ValueError("Année source/cible incompatible avec cette école")
-        if found[target_year_id] != 'PREPARED': raise ValueError("La configuration ne peut être copiée que vers une année PREPARED")
-        source_classes=self.connection.execute(text("""SELECT section_id,option_id,reference_code,code,label,enabled
-            FROM school_classes WHERE school_id=:sid AND academic_year_id=:source ORDER BY code"""),{"sid":school_id,"source":source_year_id}).all()
-        class_created=0
-        for row in source_classes:
-            m=_m(row)
-            result=self.connection.execute(text("""INSERT INTO school_classes(id,school_id,academic_year_id,section_id,option_id,reference_code,code,label,enabled,status)
-                VALUES(:id,:sid,:target,:section,:option,:ref,:code,:label,:enabled,CASE WHEN :enabled THEN 'ACTIVE' ELSE 'INACTIVE' END)
-                ON CONFLICT (school_id,academic_year_id,code) DO NOTHING RETURNING id"""),
-                {"id":uuid4(),"sid":school_id,"target":target_year_id,"section":m['section_id'],"option":m['option_id'],"ref":m['reference_code'],"code":m['code'],"label":m['label'],"enabled":m['enabled']}).first()
-            if result is not None: class_created += 1
-        target_by_code={_m(r)['code']:_m(r)['id'] for r in self.connection.execute(text(
-            "SELECT id,code FROM school_classes WHERE school_id=:sid AND academic_year_id=:target"),{"sid":school_id,"target":target_year_id}).all()}
-        source_class_codes={_m(r)['id']:_m(r)['code'] for r in self.connection.execute(text(
-            "SELECT id,code FROM school_classes WHERE school_id=:sid AND academic_year_id=:source"),{"sid":school_id,"source":source_year_id}).all()}
-        # Desktop prepare_year_from_previous: rules are copied with their target and shifted date; an ACTIVE amount becomes
-        # PENDING_OFFICIAL in the new year (the school confirms the new scale), other statuses are kept.
-        years={_m(r)['id']:_m(r) for r in self.connection.execute(text("SELECT id,start_date,end_date FROM academic_years WHERE school_id=:sid AND id IN (:s,:t)"),
-                                                                  {"sid":school_id,"s":source_year_id,"t":target_year_id}).all()}
-        target_year=years[target_year_id]
-        def shift(value):
-            if value is None: return target_year['start_date']
-            start=target_year['start_date']; yr=start.year if value.month>=start.month else start.year+1
-            try: moved=value.replace(year=yr)
-            except ValueError: moved=value.replace(year=yr,day=28)
-            return min(max(moved,target_year['start_date']),target_year['end_date'])
-        tariffs=self.connection.execute(text("""SELECT fee_type_id,class_id,section_id,scope_type,scope_ref,effective_from,status,source_reference,
-                   currency,amount FROM tariffs WHERE school_id=:sid AND academic_year_id=:source AND enabled ORDER BY id"""),
-                   {"sid":school_id,"source":source_year_id}).all()
-        tariff_created=0
-        for row in tariffs:
-            m=_m(row);target_class=None;ref=m['scope_ref']
-            if m['scope_type']=='CLASS':
-                code=source_class_codes.get(m['class_id']);target_class=target_by_code.get(code)
-                if target_class is None: continue
-                ref=str(target_class)
-            result=self.connection.execute(text("""INSERT INTO tariffs(id,school_id,academic_year_id,fee_type_id,class_id,section_id,scope_type,scope_ref,
-                    effective_from,status,source_reference,currency,amount)
-                VALUES(:id,:sid,:target,:fee,:class,:section,:scope,:ref,:eff,:status,:source,:currency,:amount)
-                ON CONFLICT DO NOTHING RETURNING id"""),
-                {"id":uuid4(),"sid":school_id,"target":target_year_id,"fee":m['fee_type_id'],"class":target_class,"section":m['section_id'],
-                 "scope":m['scope_type'],"ref":ref,"eff":shift(m['effective_from']),
-                 "status":'PENDING_OFFICIAL' if m['status']=='ACTIVE' else m['status'],"source":m['source_reference'],
-                 "currency":m['currency'],"amount":m['amount']}).first()
-            if result is not None: tariff_created += 1
-        return {"classes_created":class_created,"tariffs_created":tariff_created}
-
     # ---------- generic versioned policy documents ----------
     def get_policy(self, school_id: UUID, kind:str) -> dict[str,Any]|None:
         row=self.connection.execute(text("""

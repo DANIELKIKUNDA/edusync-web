@@ -12,7 +12,7 @@ import os
 import random
 import sys
 import uuid
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -144,7 +144,7 @@ def run(A: dict, B: dict) -> None:
     check("l’école d’à côté ne peut pas retirer cet accès", as_(boss).post(f"{BASE}/classes/{sec}/guardians/{g2}/withdraw").status_code == 404 and names(p2, his) == ["VOISIN"])
     check("accès retiré par l’école : fermé tout de suite", as_(desk).post(f"{BASE}/classes/{sec}/guardians/{g2}/withdraw").status_code == 204 and names(p2, his) == [])
 
-    choice = {"payments": True, "bulletins": True, "attendance": False, "conduct": True, "bulletin_rule": "PAID_MONTHS"}
+    choice = {"payments": True, "bulletins": True, "attendance": False, "conduct": True, "homework": False, "bulletin_rule": "PAID_MONTHS"}
     check("le secrétariat ne règle pas ce que voient les parents", as_(desk).put(BASE + "/settings", json=choice).status_code == 403)
     check("l’administrateur règle", as_(admin).put(BASE + "/settings", json=choice).status_code == 204
           and {k: v for k, v in as_(admin).get(BASE + "/settings").json().items() if k in choice} == choice)
@@ -170,7 +170,7 @@ def file(A: dict) -> None:
     phone = phone_client()
     head = bearer(enter(phone, tel, code))
     get = lambda part, who=child: phone.get(f"{ME}/children/{who}/{part}", headers=head)
-    choose = lambda **k: as_(admin).put(BASE + "/settings", json={"payments": True, "bulletins": True, "attendance": True, "conduct": True, "bulletin_rule": "FREE", **k})
+    choose = lambda **k: as_(admin).put(BASE + "/settings", json={"payments": True, "bulletins": True, "attendance": True, "conduct": True, "homework": True, "bulletin_rule": "FREE", **k})
 
     fee = uuid.uuid4()
     sql("INSERT INTO fee_types(id,school_id,code,label,periodicity,default_currency,regulatory,enabled) VALUES(:i,:s,'SCOLP','Minerval','MONTHLY','CDF',false,true)", i=fee, s=A["id"])
@@ -185,12 +185,12 @@ def file(A: dict) -> None:
     r = get("payments")
     d = r.json()
     check("paiements : le mois passé est en retard, le mois en cours non", r.status_code == 200 and d["late_labels"] == ["Mois passé"] and d["late"][0]["amount"].startswith("15000"), r.text[:500])
-    check("l’enfant d’une autre famille n’existe pas pour lui", [get(p, other).status_code for p in ("news", "payments", "results", "presence", "conduct")] == [404] * 5)
+    check("l’enfant d’une autre famille n’existe pas pour lui", [get(p, other).status_code for p in ("news", "payments", "results", "homework", "presence", "conduct")] == [404] * 6)
     check("un numéro d’élève inventé non plus", get("payments", uuid.uuid4()).status_code == 404)
 
-    sql("INSERT INTO pedagogy_class_links(class_id,school_id,ref_class_code) SELECT :c,:s,code FROM ref_classes WHERE structure='SEMESTRIEL' ORDER BY code LIMIT 1", c=sec, s=A["id"])
+    sql("INSERT INTO pedagogy_class_links(class_id,school_id,ref_class_code) VALUES(:c,:s,'1CG')", c=sec, s=A["id"])
     ref = one("SELECT ref_class_code FROM pedagogy_class_links WHERE class_id=:c", c=sec)[0]
-    prog, courses = uuid.uuid4(), [x[0] for x in sql("SELECT code FROM ref_courses ORDER BY code LIMIT 2")]
+    prog, courses = uuid.uuid4(), [x[0] for x in sql("SELECT course_code FROM ref_programme_lines WHERE class_code='1CG' ORDER BY course_code LIMIT 2")]
     sql("INSERT INTO pedagogy_programmes(id,school_id,academic_year_id,ref_class_code,structure,status,validated_at) VALUES(:i,:s,:y,:r,'SEMESTRIEL','VALIDATED',now())", i=prog, s=A["id"], y=A["year"], r=ref)
     for n, course in enumerate(courses):
         sql("""INSERT INTO pedagogy_programme_lines(programme_id,school_id,course_code,sort_order,source,mandatory,semester_structure,calculable,has_exam,max_p1,max_p2,max_ex1,max_p3,max_p4,max_ex2,max_p5,max_p6,max_ex3)
@@ -198,7 +198,7 @@ def file(A: dict) -> None:
         for period, value in (("P1", 3 + 5 * n), ("P2", 1)):
             sql("""INSERT INTO pedagogy_grades(school_id,academic_year_id,class_id,student_id,course_code,period_code,status,value,max_value,entered_by)
                    VALUES(:s,:y,:c,:p,:k,:per,'NOTE',:v,10,:m)""", s=A["id"], y=A["year"], c=sec, p=child, k=course, per=period, v=value, m=admin.membership_id)
-    check("des cotes saisies mais pas proclamées : le parent ne voit rien", get("results").json() == {"kept_back": None, "columns": []}, get("results").text[:300])
+    check("des cotes saisies mais pas proclamées : le parent ne voit rien", get("results").json() == {"kept_back": None, "columns": [], "bulletin": False}, get("results").text[:300])
     snap = {"results": [{"student_id": str(child), "status": "CLASSE", "total": 11, "maximum": 20, "percent": "55.0", "place": 2, "missing": [], "success": True},
                         {"student_id": str(other), "status": "CLASSE", "total": 12, "maximum": 20, "percent": "60.0", "place": 1, "missing": [], "success": True, "name": "DISCRET"}]}
     sql("INSERT INTO pedagogy_proclamations(school_id,academic_year_id,class_id,column_code,snapshot,classified,non_classified) VALUES(:s,:y,:c,'P1',CAST(:j AS jsonb),2,0)",
@@ -206,12 +206,21 @@ def file(A: dict) -> None:
     r = get("results")
     c = (r.json().get("columns") or [{}])[0]
     check("proclamé : place, pourcentage, échec et conseils", c.get("place") == 2 and c.get("percent") == "55,0" and len(c.get("failures", [])) == 1 and len(c.get("advice", [])) == 3, r.text[:600])
+    import io as _io
+    from pypdf import PdfReader
+    pdf = get("bulletin.pdf")
+    text = PdfReader(_io.BytesIO(pdf.content)).pages[0].extract_text() if pdf.status_code == 200 else pdf.text
+    check("le bulletin de son enfant : une page, la copie de la famille", r.json()["bulletin"] and pdf.status_code == 200 and pdf.headers["content-type"] == "application/pdf"
+          and len(PdfReader(_io.BytesIO(pdf.content)).pages) == 1 and "Copie pour la famille" in text and "DISCRET" not in text, text[:300])
+    check("le bulletin d’un autre enfant n’existe pas pour lui", get("bulletin.pdf", other).status_code == 404)
     check("la 2e période, pas proclamée, reste cachée ; aucun autre élève", len(r.json()["columns"]) == 1 and "DISCRET" not in r.text and str(other) not in r.text)
     choose(bulletin_rule="PAID_MONTHS")
     r = get("results").json()
     check("école qui l’exige : résultats retenus, le parent sait pourquoi", r["columns"] == [] and r["kept_back"]["labels"] == ["Mois passé"], r)
+    kept = get("bulletin.pdf")
+    check("le bulletin est retenu lui aussi, avec le mois à payer", kept.status_code == 403 and "Mois passé" in kept.text, kept.text[:200])
     sql("UPDATE finance_charges SET paid_amount=20000 WHERE id=:i", i=charges["Mois passé"])
-    check("mois passé payé : les résultats s’ouvrent seuls", len(get("results").json()["columns"]) == 1)
+    check("mois passé payé : les résultats s’ouvrent seuls", len(get("results").json()["columns"]) == 1 and get("bulletin.pdf").status_code == 200)
 
     cal = uuid.uuid4()
     sql("INSERT INTO pedagogy_calendars(id,school_id,academic_year_id,structure,status,validated_at) VALUES(:i,:s,:y,'SEMESTRIEL','VALIDATED',now())", i=cal, s=A["id"], y=A["year"])
@@ -229,6 +238,24 @@ def file(A: dict) -> None:
            VALUES(:s,:y,:c,:p,'P1','TENUE','Tenue non conforme',-2,'note du personnel',:d)""", s=A["id"], y=A["year"], c=sec, p=child, d=today)
     r = get("conduct")
     check("conduite : les points et pourquoi, sans la note du personnel", r.status_code == 200 and r.json()["periods"][0]["points"] in (96, 98) and "note du personnel" not in r.text, r.text[:500])
+    HW = "/api/v1/pedagogy/homework"
+    prof, colleague = actor_for("ENSEIGNANT", A["id"]), actor_for("ENSEIGNANT", A["id"])
+    sql("INSERT INTO pedagogy_teaching_assignments(class_id,course_code,school_id,membership_id) VALUES(:c,:k,:s,:m)", c=sec, k=courses[0], s=A["id"], m=prof.membership_id)
+    def give(who, course=courses[0], due=1, body="Exercices 3 et 4", key=None, **head_):
+        return as_(who).post(HW, headers={"Idempotency-Key": key or uuid.uuid4().hex, **head_}, json={"class_id": str(sec), "course_code": course, "body": body, "due_on": str(today + timedelta(days=due))})
+    k = uuid.uuid4().hex
+    r = give(prof, key=k)
+    check("l’enseignant donne un devoir dans son cours ; le même envoi rejoué n’en crée qu’un", r.status_code == 201 and give(prof, key=k).json() == r.json() and len(as_(prof).get(HW + "/mine").json()["items"]) == 1, r.text)
+    check("pas dans le cours d’un autre, pas pour le jour même, pas sans texte", [give(prof, courses[1]).status_code, give(colleague).status_code, give(prof, due=0).status_code, give(prof, body=" ").status_code] == [403, 403, 422, 422])
+    check("la caisse ne donne pas de devoir", give(actor_for("CAISSIER", A["id"])).status_code == 403)
+    d = get("homework").json()
+    check("le parent lit le devoir de la classe de son enfant", [t["body"] for x in d["to_do"] for t in x["tasks"]] == ["Exercices 3 et 4"] and d["over"] == [], d)
+    before = give(prof, due=0, body="Écrit hier sans réseau", **{"X-EduSync-Replay": "outbox", "X-EduSync-Made-At": (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()})
+    check("écrit hier sans réseau pour aujourd’hui : accepté, et déjà passé pour le parent", before.status_code == 201 and len(get("homework").json()["over"]) == 1, before.text)
+    check("un collègue ne retire pas ce devoir", as_(colleague).post(f"{HW}/{r.json()['id']}/withdraw").status_code == 404)
+    check("retiré : le parent ne le voit plus", as_(prof).post(f"{HW}/{r.json()['id']}/withdraw").status_code == 201 and get("homework").json()["to_do"] == [])
+    choose(homework=False)
+    check("devoirs fermés par l’école : refusés au parent", get("homework").status_code == 403)
     check("accueil : l’essentiel", {"ABSENT", "RESULTS"} <= {n["kind"] for n in get("news").json()["items"]}, get("news").text[:300])
     choose(payments=False, attendance=False)
     check("partie fermée par l’école : refusée par le serveur", [get(p).status_code for p in ("payments", "presence", "results", "conduct")] == [403, 403, 200, 200])

@@ -84,7 +84,7 @@ function ClassParents({token, cls, onBack}: {token: string; cls: ParentClass; on
 }
 
 const PARTS: [keyof Omit<ParentOpening, 'bulletin_rule'>, string, string][] = [['payments', 'Paiements', 'Les reçus de la caisse et les mois qui restent à payer'],
-  ['bulletins', 'Résultats', 'Seulement après la proclamation, avec les échecs et des conseils'], ['attendance', 'Présences', 'Les absences et les retards de l’appel'], ['conduct', 'Conduite', 'Les points et leur raison']];
+  ['bulletins', 'Résultats', 'Seulement après la proclamation, avec les échecs et des conseils'], ['homework', 'Devoirs', 'Ce que les enseignants donnent à faire à la maison'], ['attendance', 'Présences', 'Les absences et les retards de l’appel'], ['conduct', 'Conduite', 'Les points et leur raison']];
 function Opening({token}: {token: string}) {
   const [o, setO] = useState<(ParentOpening & {can_configure: boolean}) | null>(null), [error, setError] = useState(''), [busy, setBusy] = useState(false), [changed, setChanged] = useState(false);
   useEffect(() => { parentOpening(token).then(setO).catch(e => setError(friendlyError(e))); }, [token]);
