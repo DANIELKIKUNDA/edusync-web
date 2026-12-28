@@ -45,7 +45,8 @@ self.addEventListener('install',event=>{
   })());
 });
 // A server that answers a page instead of a module (deployment under way) must not be kept as that module.
-const KIND={js:/javascript/,mjs:/javascript/,css:/css/,woff2:/font|octet-stream/,svg:/svg/,png:/png/};
+// .mjs (the PDF reader): many servers do not know this ending; its type alone must never hold back a whole update.
+const KIND={js:/javascript/,mjs:/javascript|octet-stream/,css:/css/,woff2:/font|octet-stream/,svg:/svg/,png:/png/};
 function sound(url,r){const kind=KIND[url.split('.').pop()];return r.ok&&(!kind||kind.test(r.headers.get('Content-Type')||''));}
 async function keep(cache,url){
   if(await cache.match(url,{ignoreVary:true}))return true;
