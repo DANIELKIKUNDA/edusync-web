@@ -76,7 +76,7 @@ def test_migration_records_v1_modules_for_every_existing_school_and_is_additive(
 
 def test_new_school_gets_v1_modules_and_subscription_keeps_a_module_in_service():
     platform = (SRC / "modules/platform/api/router.py").read_text(encoding="utf-8")
-    assert "GiveModules(PostgresSchoolModules(conn)).at_creation(school.id, finance=body.finance, pedagogy=body.pedagogy)" in platform
+    assert "GiveModules(PostgresSchoolModules(conn)).at_creation(school.id, finance=body.finance, pedagogy=body.pedagogy, parents=body.parents)" in platform
     billing = (SRC / "modules/subscriptions/api/router.py").read_text(encoding="utf-8")
     assert "ON CONFLICT (school_id,module_code) WHERE status='ACTIVE' DO NOTHING" in (billing + _adapters())
 

@@ -152,7 +152,7 @@ export function SchoolFormDialog({token, has, initial, onClose, onCreated}: {tok
   const [key] = useState(() => crypto.randomUUID());
   const [cities, setCities] = useState<string[]>([]);
   const [showSchoolContact, setShowSchoolContact] = useState(Boolean(initial?.school.phone || initial?.school.email));
-  const [modules, setModules] = useState({finance: true, pedagogy: false});
+  const [modules, setModules] = useState({finance: true, pedagogy: false, parents: false});
   const [organisation, setOrganisation] = useState('');
   const [created, setCreated] = useState<{id: string; code: string; name: string} | null>(null);
   const [adminFor, setAdminFor] = useState<{id: string; name: string; code: string; status: string} | null>(null);
@@ -213,9 +213,9 @@ export function SchoolFormDialog({token, has, initial, onClose, onCreated}: {tok
         </div>
       </fieldset>
       {!editing && has('platform.school_modules.manage') && <fieldset><legend>Modules de l’école *</legend>
-        <div className="sm-choice">{([['finance', 'Finance', MODULE_HINT.FINANCE], ['pedagogy', 'Pédagogie', MODULE_HINT.ACADEMIC]] as const).map(([k, label, hint]) =>
+        <div className="sm-choice">{([['finance', 'Finance', MODULE_HINT.FINANCE], ['pedagogy', 'Pédagogie', MODULE_HINT.ACADEMIC], ['parents', 'Portail parents', MODULE_HINT.PARENT_PORTAL]] as const).map(([k, label, hint]) =>
           <label key={k}><input type="checkbox" checked={modules[k]} onChange={e => { setModules({...modules, [k]: e.target.checked}); setError(''); }}/><span><b>{label}</b><small>{hint}</small></span></label>)}</div>
-        <small className="sc-hint">L’un, l’autre ou les deux. Vous pourrez changer plus tard dans la fiche de l’école.</small>
+        <small className="sc-hint">Finance, Pédagogie ou les deux ; le portail parents s’ajoute à l’un ou à l’autre. Vous pourrez changer plus tard dans la fiche de l’école.</small>
       </fieldset>}
       {!editing && has('platform.organisations.manage') && <OrganisationField token={token} value={organisation} onChange={setOrganisation}/>}
       <fieldset className="sc-optional"><legend><button type="button" className="sc-link" aria-expanded={showSchoolContact} onClick={() => setShowSchoolContact(x => !x)}>

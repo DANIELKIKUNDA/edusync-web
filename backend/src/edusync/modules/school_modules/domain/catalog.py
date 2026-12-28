@@ -66,12 +66,19 @@ def bundle(code: str) -> tuple[str, ...]:
     return FINANCE_BUNDLE if code == FINANCE else (code,)
 
 
-def modules_at_creation(*, finance: bool, pedagogy: bool) -> tuple[tuple[str, ...], tuple[str, ...]]:
-    """(given, not taken) for a new school: the socle always, then Finance, Pédagogie or both — never neither."""
+def modules_at_creation(*, finance: bool, pedagogy: bool, parents: bool = False) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """(given, not taken) for a new school: the socle always, then Finance, Pédagogie or both — never neither.
+    The parents' portal comes on top when the school buys it: it lives on what the other two hold."""
     if not finance and not pedagogy:
         raise ModuleRuleError("Choisissez au moins un module : Finance, Pédagogie ou les deux.")
-    given = tuple(m for m in V1_MODULES if finance or m not in FINANCE_BUNDLE) + ((PEDAGOGY,) if pedagogy else ())
+    given = tuple(m for m in V1_MODULES if finance or m not in FINANCE_BUNDLE) + ((PEDAGOGY,) if pedagogy else ()) + ((PARENTS,) if parents else ())
     return given, () if finance else FINANCE_BUNDLE
+
+
+def formula(active) -> str:
+    """The name of what the school bought (owner, 2026-12-28), read from its modules: never stored, so never out of step."""
+    sold = [name for code, name in ((FINANCE, "Finance"), (PEDAGOGY, "Pédagogie"), (PARENTS, "Portail parents")) if code in active]
+    return "Système complet" if len(sold) == 3 else " + ".join(sold) or "Aucune formule"
 
 
 def reason_at_creation(code: str) -> str:

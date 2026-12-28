@@ -56,7 +56,7 @@ def list_school_modules(school_id: UUID, actor: ActorContext = Depends(require_p
         reads = SchoolModulesQueries(PostgresSchoolModules(conn))
         school = _found(lambda: reads.school(school_id))
         return {"school": {"id": str(school["id"]), "code": school["code"], "name": school["name"], "status": school["status"]},
-                "modules": reads.modules(school_id), "can_manage": MANAGE in actor.permissions or actor.is_platform_admin}
+                "formula": reads.formula(school_id), "modules": reads.modules(school_id), "can_manage": MANAGE in actor.permissions or actor.is_platform_admin}
 
 
 def _change(kind: str, school_id: UUID, code: str, body: ModuleChange, response: Response, idempotency_key: str | None,
