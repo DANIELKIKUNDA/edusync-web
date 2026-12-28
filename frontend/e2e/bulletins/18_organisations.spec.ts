@@ -269,8 +269,9 @@ test('organisation — sans internet, chaque onglet jamais ouvert s’ouvre', as
     await test.step(`hors connexion : ${tab}`, async () => { await open(boss, tab); await expect(boss.getByText(seen).locator('visible=true').first()).toBeVisible(); await expect(failed).toHaveCount(0); });
   await test.step('hors connexion : une école, une classe, un élève cherché', async () => {
     await open(boss, 'Mes écoles'); await boss.locator('.or-open-row').filter({hasText: PARENTS}).click();
-    for (const part of ['Argent', 'Présences']) { await boss.getByRole('button', {name: part, exact: true}).locator('visible=true').first().click(); await boss.waitForTimeout(600); await expect(failed).toHaveCount(0); }
-    await boss.getByRole('button', {name: 'Effectifs', exact: true}).locator('visible=true').first().click();
+    const parts = boss.getByRole('group', {name: 'Choisir ce que je regarde'});                    // never the « Argent » of the bar below, there before the school is
+    for (const part of ['Argent', 'Présences']) { await parts.getByRole('button', {name: part, exact: true}).click(); await boss.waitForTimeout(600); await expect(failed).toHaveCount(0); }
+    await parts.getByRole('button', {name: 'Effectifs', exact: true}).click();
     await boss.locator('.of-line button').first().click();
     const pupils = boss.locator('.of-lines .of-line button'); await expect(pupils.first()).toBeVisible();
     await shot(boss, '30-hors-ligne-classe');

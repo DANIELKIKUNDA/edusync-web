@@ -17,7 +17,7 @@ test('portail parents — codes imprimés, entrée, deux enfants, paiements, ré
   let paper: {phone: string; code: string} = {phone: '', code: ''};
   await test.step('l’école ouvre la classe : le parent sans code est déjà choisi, celui sans téléphone est signalé', async () => {
     await openPortal(desk);
-    await expect(desk.getByRole('heading', {name: 'Portail parents'})).toBeVisible({timeout: 60_000});
+    await expect(desk.getByRole('heading', {name: 'Portail parents', level: 2})).toBeVisible({timeout: 60_000});
     await phoneQuality(desk, 'Portail parents'); await shot(desk, '1-classes');
     await desk.getByRole('button', {name: /1re CG/}).click();
     await expect(desk.locator('.ps-pupils > li')).toHaveCount(3);
