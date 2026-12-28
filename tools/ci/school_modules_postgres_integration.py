@@ -247,6 +247,17 @@ def finance_switch() -> None:
     check("modules enregistrés selon le choix", "ACADEMIC" in active(ped) and not active(ped) & {"FINANCE", "RECOVERY", "REPORTS"} and active(fin) == V1
           and active(both) == V1 | {"ACADEMIC"}, (active(ped), active(fin), active(both)))
 
+    # the sales formulas (owner, 2026-12-28): the parents' portal is chosen at the creation, on top of the other two
+    fp, pp, full = create("École Fin Parents", parents=True), create("École Péd Parents", finance=False, pedagogy=True, parents=True), create("École Système", pedagogy=True, parents=True)
+    check("portail parents choisi à la création : trois écoles créées", [x.status_code for x in (fp, pp, full)] == [201] * 3, fp.text[:200])
+    names = [as_platform(manager).get(f"/api/v1/platform/schools/{i}/modules").json().get("formula") for i in
+             (fin, ped, both, *(x.json().get("id") for x in (fp, pp, full)))]
+    check("la fiche dit la formule de chaque école", names == ["Finance", "Pédagogie", "Finance + Pédagogie", "Finance + Portail parents",
+          "Pédagogie + Portail parents", "Système complet"], names)
+    check("portail parents : actif seulement là où il est choisi", "PARENT_PORTAL" in active(uuid.UUID(fp.json()["id"])) and not any("PARENT_PORTAL" in active(i) for i in (fin, ped, both)))
+    check("portail parents seul : refus", create("École Parents", finance=False, parents=True).status_code == 422)
+    check("portail parents sans le droit des modules : refus", create("École Sans Droit P", simple, parents=True).status_code == 403)
+
     check("Pédagogie seule : aucun rôle ne garde un seul droit d'argent", set(money_rights(ped).values()) == {0}, money_rights(ped))
     codes = {(r, u): as_(real(r, ped)).get(u).status_code for r in ("PROMOTEUR", "GESTIONNAIRE", "CAISSIER") for u in MONEY_ROUTES}
     check("Pédagogie seule : le serveur refuse les routes d'argent, même au promoteur et au caissier", set(codes.values()) == {403}, codes)

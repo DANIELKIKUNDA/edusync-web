@@ -106,12 +106,12 @@ export async function setMembershipActive(token: string, membershipId: string, a
 export type SchoolModule = {code: string; label: string; description: string; catalogue_status: 'DRAFT' | 'ACTIVE' | 'RETIRED';
   dependencies: string[]; active: boolean; source: 'PLAN' | 'ADDON' | 'TRIAL' | 'MANUAL' | 'MIGRATION' | null;
   entitlement_status: string | null; since: string | null; until: string | null; reason: string | null; through_subscription: boolean};
-export type SchoolModules = {school: {id: string; code: string; name: string; status: SchoolStatus}; modules: SchoolModule[]; can_manage: boolean};
+export type SchoolModules = {school: {id: string; code: string; name: string; status: SchoolStatus}; formula?: string; modules: SchoolModule[]; can_manage: boolean};
 export const V1_MODULES = ['CORE_SCHOOL', 'ENROLLMENT', 'FINANCE', 'RECOVERY', 'REPORTS', 'PERSONNEL', 'DOCUMENTS', 'COMMUNICATIONS'];
 export const SWITCHABLE_MODULES = ['FINANCE', 'ACADEMIC', 'PARENT_PORTAL'];
 /** One « Finance » switch: these two follow it and are not shown on their own. */
 export const FINANCE_FOLLOWERS = ['RECOVERY', 'REPORTS'];
-export type SchoolModulesChoice = {finance: boolean; pedagogy: boolean};
+export type SchoolModulesChoice = {finance: boolean; pedagogy: boolean; parents: boolean};
 
 export async function fetchSchoolModules(token: string, schoolId: string, signal?: AbortSignal): Promise<SchoolModules> {
   const r = await fetch(`${API}/platform/schools/${schoolId}/modules`, {headers: auth(token), signal});

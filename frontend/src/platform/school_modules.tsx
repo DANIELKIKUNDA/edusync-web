@@ -44,9 +44,8 @@ export function SchoolModulesCard({token, schoolId, schoolActive, onChanged}: {t
   const own = d.modules.filter(m => !FINANCE_FOLLOWERS.includes(m.code)).map(m => m.code === 'FINANCE' ? {...m, label: 'Finance'} : m);
   const sold = own.filter(m => SWITCHABLE_MODULES.includes(m.code)).sort((a, b) => SWITCHABLE_MODULES.indexOf(a.code) - SWITCHABLE_MODULES.indexOf(b.code));
   const included = own.filter(m => !SWITCHABLE_MODULES.includes(m.code) && m.active);
-  const activeCount = own.filter(m => m.active).length;
   return <section className="sc-card sm-card" aria-labelledby="sm-title">
-    <div className="sc-card-head"><h3 id="sm-title">Modules</h3><span className="sc-muted">{activeCount} actif{activeCount > 1 ? 's' : ''}</span></div>
+    <div className="sc-card-head"><h3 id="sm-title">Modules</h3>{d.formula && <span className="sm-state sm-on">Formule : {d.formula}</span>}</div>
 
     <h4 className="sm-group">Au choix pour cette école</h4>
     <ul className="sm-sold">{sold.map(m => {

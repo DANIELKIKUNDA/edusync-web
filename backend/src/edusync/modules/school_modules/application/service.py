@@ -8,7 +8,7 @@ from uuid import UUID
 from edusync.modules.audit.domain.audit import AuditRecord
 from edusync.modules.audit.ports.repositories import AuditRepository
 from edusync.modules.school_modules.domain.catalog import (
-    NOT_TAKEN_REASON, V1_MODULES, V1_REASON_AT_CREATION, ModuleRuleError, bundle, check_activation, check_withdrawal, clean_reason, modules_at_creation, reason_at_creation,
+    NOT_TAKEN_REASON, V1_MODULES, V1_REASON_AT_CREATION, ModuleRuleError, bundle, check_activation, check_withdrawal, clean_reason, formula, modules_at_creation, reason_at_creation,
 )
 from edusync.modules.school_modules.ports.modules import ModuleRegister
 from edusync.shared.application.context import ActorContext
@@ -19,9 +19,9 @@ from edusync.shared.application.errors import NotFound
 class GiveModules:
     register: ModuleRegister
 
-    def at_creation(self, school_id: UUID, *, finance: bool = True, pedagogy: bool = False) -> None:
-        """A new school: the socle, then what it took (Finance, Pédagogie or both). What it did not take is recorded too."""
-        given, not_taken = modules_at_creation(finance=finance, pedagogy=pedagogy)
+    def at_creation(self, school_id: UUID, *, finance: bool = True, pedagogy: bool = False, parents: bool = False) -> None:
+        """A new school: the socle, then what it took (Finance, Pédagogie or both, and the parents' portal). What it did not take is recorded too."""
+        given, not_taken = modules_at_creation(finance=finance, pedagogy=pedagogy, parents=parents)
         for code in given:
             self.register.give(school_id, code, reason_at_creation(code))
         for code in not_taken:
@@ -41,6 +41,9 @@ class SchoolModulesQueries:
         if found is None:
             raise NotFound("École introuvable")
         return dict(found)
+
+    def formula(self, school_id: UUID) -> str:
+        return formula(self.register.active_codes(school_id))
 
     def modules(self, school_id: UUID) -> list[dict[str, Any]]:
         """Every catalogue module with its state for this school."""

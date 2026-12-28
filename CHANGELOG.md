@@ -16,6 +16,14 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.48.0] — 2026-12-28
+
+Les formules de vente (demande du propriétaire) : Finance, Pédagogie, les deux, chacune avec le portail parents, ou le système complet.
+
+- **Le portail parents se choisit dès la création de l'école**, à côté de Finance et Pédagogie ; il ne s'achète jamais seul.
+- **La fiche de l'école montre sa formule** (« Finance + Portail parents », « Système complet »…), lue dans ses modules.
+- Aucun prix, aucun abonnement et aucun blocage ; les écoles en service ne changent pas.
+
 ## [1.47.0] — 2026-12-28
 
 « EduSync doit toujours s'ouvrir » (mission du propriétaire) : avec un réseau faible, coupé ou un serveur muet.

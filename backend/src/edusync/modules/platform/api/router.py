@@ -69,6 +69,7 @@ class SchoolOpening(SchoolCreate):
     """Modules à la carte (owner, 2026-12-23): what the new school takes — Finance, Pédagogie or both."""
     finance: bool = True
     pedagogy: bool = False
+    parents: bool = False
     organisation_id: UUID | None = None                   # optional (owner, 2026-12-26): a school lives alone, or joins one
 
 
@@ -171,7 +172,7 @@ def create_school(
     identity = clean_identity(body.model_dump())
     if not body.finance and not body.pedagogy:
         raise HTTPException(422, "Choisissez au moins un module : Finance, Pédagogie ou les deux.")
-    if body.pedagogy or not body.finance:                # another choice than the usual one: the right and the code of the modules
+    if body.pedagogy or body.parents or not body.finance:                # another choice than the usual one: the right and the code of the modules
         actor.require("platform.school_modules.manage")
         require_recent_mfa(services, actor, "platform.school_modules.manage")
     if body.organisation_id is not None:
@@ -193,10 +194,10 @@ def create_school(
                 # The socle, then what the school takes (owner 2026-12-23: Finance, Pédagogie or both).
                 from edusync.adapters.postgres_school_modules import PostgresSchoolModules
                 from edusync.modules.school_modules.application.service import GiveModules
-                GiveModules(PostgresSchoolModules(conn)).at_creation(school.id, finance=body.finance, pedagogy=body.pedagogy)
+                GiveModules(PostgresSchoolModules(conn)).at_creation(school.id, finance=body.finance, pedagogy=body.pedagogy, parents=body.parents)
                 audit.append(AuditRecord(action="SCHOOL_MODULES_CHOSEN", entity_type="School", entity_id=school.id, actor_user_id=request_actor.user_id,
                                          school_id=school.id, source=request_actor.source, reason="Choix à la création de l’école", old_data=None,
-                                         new_data={"finance": body.finance, "pedagogy": body.pedagogy},
+                                         new_data={"finance": body.finance, "pedagogy": body.pedagogy, "parents": body.parents},
                                          correlation_id=request_actor.correlation_id, idempotency_key=key))
                 if body.organisation_id is not None:
                     from edusync.adapters.postgres_organisations import attachment_handler
