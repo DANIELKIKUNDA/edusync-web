@@ -90,6 +90,7 @@ class Outside:
     def unusable(self): return "Personne-ne-sait"
     def hash(self, password): return "h:" + password
     def send(self, **k): self.team.sent.append(k)
+    def lift(self, email): self.team.lifted = email
     def reset(self, *, user_id, reason): return {"factors_revoked": 1}
     def notify_security(self, **k): self.team.told.append(k)
 
@@ -97,7 +98,7 @@ class Outside:
 def world():
     t = Team(); chief = t.person(MANAGER_ROLE); out = Outside(t)
     actor = ActorContext(user_id=chief, school_id=None, membership_id=None, permissions=t.permissions_of(chief))
-    return t, actor, MemberCommands(t, t, t, out, out, clock=lambda: NOW), RoleCommands(t, t, t), RescueCommands(t, t, out, out, lambda u: "Chef")
+    return t, actor, MemberCommands(t, t, t, out, out, clock=lambda: NOW), RoleCommands(t, t, t), RescueCommands(t, t, out, out, lambda u: "Chef", out, out)
 
 
 R = {"reason": "Motif valable", "key": "k1"}
@@ -226,6 +227,21 @@ def test_a_reset_second_factor_warns_the_account_and_a_new_password_ends_every_s
     assert ("sessions", True) in t.calls and "Chef a réinitialisé votre validation en deux étapes et votre mot de passe" in t.told[0]["body"] and "Motif valable" in t.told[0]["body"]
     assert "Provisoire" not in str(t.lines)
     assert "temporary_password" not in rescue.reset_second_factor(actor, who, new_password=None, reset_password=True, **R)
+
+
+def test_a_member_who_lost_his_password_receives_a_link_and_nothing_changes_before_he_uses_it():
+    t, actor, _, _, rescue = world(); who = t.person("SUPPORT"); t.invitation_state = lambda u: "ACCEPTED"
+    assert rescue.send_password_link(actor, who, **R) == {"user_id": str(who), "sent": True} and t.sent[0]["user_id"] == who
+    assert who not in t.passwords and ("sessions", True) not in t.calls and t.actions() == ["PLATFORM_PASSWORD_LINK_SENT"]
+    rescue.send_password_link(actor, who, **R); assert len(t.sent) == 1                       # a second tap sends nothing more
+    refused(403, lambda: rescue.send_password_link(actor, actor.user_id, reason="Motif valable", key="k2"))
+    t.statuses[who] = "SUSPENDED"; refused(409, lambda: rescue.send_password_link(actor, who, reason="Motif valable", key="k3"), "réactivez")
+
+
+def test_who_never_entered_needs_the_invitation_and_a_new_password_lifts_the_lock():
+    t, actor, _, _, rescue = world(); who = t.person("SUPPORT")
+    refused(409, lambda: rescue.send_password_link(actor, who, **R), "invitation")
+    rescue.reset_password(actor, who, new_password=None, **R); assert t.lifted == t.accounts[who]["email"]
 
 
 # ------------------------------------------------------------------------------------------------ the second factor

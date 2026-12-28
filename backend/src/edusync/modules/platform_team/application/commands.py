@@ -9,7 +9,7 @@ from uuid import UUID
 
 from edusync.modules.platform_team.domain import team as rules
 from edusync.modules.platform_team.domain.team import MANAGER_ROLE, Governor, TeamRole
-from edusync.modules.platform_team.ports.team import Invitations, Journal, MemberBook, Passwords, RoleBook, SecondFactor
+from edusync.modules.platform_team.ports.team import Invitations, Journal, MemberBook, PasswordLinks, Passwords, RoleBook, SecondFactor, SignInLock
 from edusync.shared.application.context import ActorContext
 from edusync.shared.application.errors import NotFound, Refused
 
@@ -328,6 +328,8 @@ class RescueCommands:
     passwords: Passwords
     second_factor: SecondFactor
     name_of: Callable[[UUID], str]
+    links: PasswordLinks
+    lock: SignInLock
 
     def _reached(self, actor: ActorContext, user_id: UUID) -> None:
         self.members.lock_account(user_id)
@@ -338,6 +340,8 @@ class RescueCommands:
     def _replace_password(self, user_id: UUID, password: str) -> int:
         """The account moves on, so every session of every space ends."""
         self.members.set_password(user_id, self.passwords.hash(password))
+        if user := self.members.account(user_id):
+            self.lock.lift(user["email"])
         return self.members.end_sessions(user_id, "PASSWORD_RESET", every_space=True)
 
     def reset_password(self, actor: ActorContext, user_id: UUID, *, new_password: str | None, reason: str, key: str) -> Result:
@@ -348,6 +352,22 @@ class RescueCommands:
         ended = self._replace_password(user_id, password)
         self.journal.record(actor, "PLATFORM_USER_PASSWORD_RESET", "User", user_id, reason=reason, new={"sessions_revoked": ended}, key=key)
         return {"user_id": str(user_id), "sessions_revoked": ended, "temporary_password": None if new_password else password}
+
+    def send_password_link(self, actor: ActorContext, user_id: UUID, *, reason: str, key: str) -> Result:
+        """The person chooses alone: nobody reads a password, and the second factor stays. Nothing changes until the link is used."""
+        if not self.links.available:
+            raise Refused("L’envoi d’e-mails n’est pas configuré : réinitialisez le mot de passe.", 422)
+        if first := self.journal.first_result(actor, key, "PLATFORM_PASSWORD_LINK_SENT"):
+            return first
+        self._reached(actor, user_id)
+        user = self.members.account(user_id)
+        if user is None:
+            raise NotFound(rules.NOT_A_MEMBER)
+        rules.check_password_link(self.members.invitation_state(user_id), active=user["active"], suspended=self.members.status(user_id) == "SUSPENDED")
+        self.links.send(user_id=user_id, email=user["email"], full_name=user["full_name"], created_by=actor.user_id)
+        result = {"user_id": str(user_id), "sent": True}
+        self.journal.record(actor, "PLATFORM_PASSWORD_LINK_SENT", "User", user_id, reason=reason, new=result, key=key)
+        return result
 
     def reset_second_factor(self, actor: ActorContext, user_id: UUID, *, new_password: str | None, reset_password: bool, reason: str, key: str) -> Result:
         """There is no master code and no reset by e-mail: the Manager checks the identity, then this is audited."""

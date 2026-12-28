@@ -60,6 +60,11 @@ class PostgresIamSessionDesk:
             AND NOT EXISTS (SELECT 1 FROM rbac_assignments a JOIN rbac_roles r ON r.id=a.role_id WHERE a.user_id=u.id AND r.kind LIKE 'PLATFORM%' AND a.active)
             AND NOT u.is_platform_admin"""), params).mappings().first()
 
+    def platform_member_for_help(self, params):
+        return self.connection.execute(text("""SELECT u.id FROM users u WHERE lower(u.email::text)=:e AND u.active
+            AND (u.is_platform_admin OR EXISTS (SELECT 1 FROM rbac_assignments a JOIN rbac_roles r ON r.id=a.role_id
+                                                 WHERE a.user_id=u.id AND r.kind LIKE 'PLATFORM%' AND a.active))"""), params).scalar()
+
     def set_password_after_reset(self, params):
         return self.connection.execute(text("""UPDATE users SET password_hash=:p, version=version+1, must_change_password=false, password_set_by='SELF' WHERE id=:u"""), params)
 

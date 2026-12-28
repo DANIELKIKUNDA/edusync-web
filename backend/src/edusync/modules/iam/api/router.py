@@ -31,7 +31,7 @@ from edusync.shared.infrastructure.persistent_sessions import new_session_token,
 from edusync.adapters.postgres_platform_mfa import platform_mfa
 from edusync.modules.iam.domain.second_factor import MfaSecretUnreadable
 from edusync.adapters.postgres_account_links import account_links, email_available
-from edusync.modules.iam.domain.account_links import INVITATION, NEUTRAL_REFUSAL, PASSWORD_RESET
+from edusync.modules.iam.domain.account_links import INVITATION, NEUTRAL_REFUSAL, PASSWORD_RESET, PLATFORM_HELP, PLATFORM_HELP_SUBJECT
 from edusync.shared.infrastructure.mfa import DIGITS as MFA_DIGITS, ISSUER as MFA_ISSUER, STEP_SECONDS as MFA_PERIOD
 
 log = logging.getLogger("edusync.iam")
@@ -613,7 +613,7 @@ class ForgotPasswordInput(BaseModel):
 @router.post("/password/forgot", status_code=202)
 def forgot_password(body: ForgotPasswordInput, request: Request, response: Response, services: AppServices = Depends(get_services)):
     """Always the same answer, whether the address exists or not (no account enumeration). A recovery link is e-mailed
-    only to an active school account; platform accounts (second factor) are reset by a Manager Système. Rate limited."""
+    only to an active school account; a platform account receives a letter: a Manager Système sends the link. Rate limited."""
     _assert_same_origin(request, services)
     response.headers["Cache-Control"] = "no-store"
     neutral = {"status": "accepted", "detail": "Si un compte correspond à cette adresse, un lien de réinitialisation vient d’être envoyé."}
@@ -625,6 +625,9 @@ def forgot_password(body: ForgotPasswordInput, request: Request, response: Respo
         if user:
             account_links(conn, services.settings).send(PASSWORD_RESET, user_id=user["id"], email=user["email"], full_name=user["full_name"])
             _security_audit(conn, user_id=user["id"], action="PASSWORD_RESET_REQUESTED")
+        elif member := PostgresIamSessionDesk(conn).platform_member_for_help({"e": email}):
+            account_links(conn, services.settings).security_alert(member, PLATFORM_HELP, subject=PLATFORM_HELP_SUBJECT)
+            _security_audit(conn, user_id=member, action="PASSWORD_RESET_REQUESTED", detail={"answer": "MANAGER"})
     return neutral
 
 
@@ -649,6 +652,7 @@ def reset_password(body: LinkPasswordInput, request: Request, response: Response
         account_links(conn, services.settings).revoke_open(uid, PASSWORD_RESET, "USED_OTHER_LINK")
         _security_audit(conn, user_id=uid, action="PASSWORD_RESET_BY_EMAIL_LINK", detail={"sessions_revoked": n})
         account_links(conn, services.settings).security_alert(uid, "Le mot de passe de votre compte EduSync a été réinitialisé avec un lien envoyé par e-mail. Toutes vos sessions ont été fermées.")
+        LoginAttemptGuard(services.settings.redis_url).success(PostgresIamSessionDesk(conn).user_email({"u": str(uid)}), "")
     return {"changed": True}
 
 

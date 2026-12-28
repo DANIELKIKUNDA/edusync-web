@@ -87,6 +87,9 @@ export const roleStatus = (token: string, key: string, id: string, action: 'acti
 
 export const resetPassword = (token: string, key: string, id: string, reason: string) =>
   post<{temporary_password: string | null; sessions_revoked: number}>(token, `/users/${id}/password-reset`, key, {reason}, 'Réinitialisation impossible.');
+/** A single-use link by e-mail: the person chooses alone, nobody reads a password. */
+export const sendPasswordLink = (token: string, key: string, id: string, reason: string) =>
+  post<{sent: boolean}>(token, `/users/${id}/password-link`, key, {reason}, 'Envoi impossible.');
 export const resetMfa = (token: string, key: string, id: string, reason: string, resetPasswordToo: boolean) =>
   post<{temporary_password: string | null}>(token, `/users/${id}/mfa-reset`, key, {reason, reset_password: resetPasswordToo}, 'Réinitialisation impossible.');
 export const revokeSessions = (token: string, key: string, id: string, reason: string) =>

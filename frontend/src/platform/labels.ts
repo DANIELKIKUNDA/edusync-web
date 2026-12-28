@@ -75,7 +75,7 @@ const ACTIONS: Record<string, string> = {
   PLATFORM_CAPABILITY_GRANTED: 'Capacité supplémentaire attribuée',
   PLATFORM_CAPABILITY_REVOKED: 'Capacité supplémentaire retirée',
   PLATFORM_CAPABILITY_GRANT_EXPIRED: 'Capacité supplémentaire arrivée à échéance',
-  PLATFORM_INVITATION_RESENT: 'Invitation renvoyée',
+  PLATFORM_INVITATION_RESENT: 'Invitation renvoyée', PLATFORM_PASSWORD_LINK_SENT: 'Lien de mot de passe envoyé',
   PLATFORM_USER_SUSPENDED: 'Compte plateforme suspendu',
   PLATFORM_USER_REACTIVATED: 'Compte plateforme réactivé',
   PLATFORM_USER_PASSWORD_RESET: 'Mot de passe réinitialisé',

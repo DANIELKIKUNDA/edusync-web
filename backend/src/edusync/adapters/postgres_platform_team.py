@@ -11,11 +11,12 @@ from edusync.adapters.postgres_account_links import account_links, email_availab
 from edusync.adapters.postgres_platform_mfa import platform_mfa
 from edusync.adapters.postgres_repositories import PostgresAuditRepository
 from edusync.modules.audit.domain.audit import AuditRecord
-from edusync.modules.iam.domain.account_links import INVITATION
+from edusync.modules.iam.domain.account_links import INVITATION, PASSWORD_RESET
 from edusync.modules.platform_team.application.commands import MemberCommands, RescueCommands, RoleCommands
 from edusync.modules.platform_team.application.queries import TeamQueries
 from edusync.modules.platform_team.domain.team import CODE_TAKEN, EMAIL_TAKEN, MANAGER_ROLE, TeamRole
 from edusync.shared.domain.errors import RuleViolation
+from edusync.shared.infrastructure.login_guard import LoginAttemptGuard
 from edusync.shared.infrastructure.security import hash_password, new_temporary_password
 
 _MEMBER = """EXISTS (SELECT 1 FROM rbac_assignments ma JOIN rbac_roles mr ON mr.id=ma.role_id
@@ -376,6 +377,19 @@ class EmailInvitations:
         account_links(self.connection, self.settings).send(INVITATION, user_id=user_id, email=email, full_name=full_name, created_by=created_by)
 
 
+class EmailPasswordLinks(EmailInvitations):
+    def send(self, *, user_id, email, full_name, created_by):
+        account_links(self.connection, self.settings).send(PASSWORD_RESET, user_id=user_id, email=email, full_name=full_name, created_by=created_by)
+
+
+class PasswordAttempts:
+    def __init__(self, settings):
+        self.settings = settings
+
+    def lift(self, email):
+        LoginAttemptGuard(self.settings.redis_url).success(email, "")
+
+
 def role_commands(connection) -> RoleCommands:
     return RoleCommands(PostgresRoleBook(connection), PostgresMemberBook(connection), PostgresTeamJournal(connection))
 
@@ -387,7 +401,7 @@ def member_commands(connection, settings) -> MemberCommands:
 
 def rescue_commands(connection, settings) -> RescueCommands:
     return RescueCommands(PostgresMemberBook(connection), PostgresTeamJournal(connection), SystemPasswords(), platform_mfa(connection, settings),
-                          lambda user_id: PostgresTeamReader(connection).identity(user_id)["full_name"])
+                          lambda user_id: PostgresTeamReader(connection).identity(user_id)["full_name"], EmailPasswordLinks(connection, settings), PasswordAttempts(settings))
 
 
 def team_queries(connection, settings) -> TeamQueries:

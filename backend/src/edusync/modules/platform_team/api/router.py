@@ -383,6 +383,17 @@ def team_reset_password(user_id: UUID, body: PasswordResetInput, response: Respo
         return rescue_commands(c, services.settings).reset_password(actor, user_id, new_password=body.new_password, reason=body.reason, key=key)
 
 
+@router.post("/users/{user_id}/password-link")
+def team_send_password_link(user_id: UUID, body: ReasonInput, idempotency_key: str | None = Header(default=None),
+                            actor: ActorContext = Depends(require_platform_actor), services: AppServices = Depends(get_services)):
+    """The member receives a single-use link by e-mail and chooses a new password; the second factor is still asked."""
+    actor.require(TEAM_CAP)
+    require_recent_mfa(services, actor)  # step-up: code confirmed in the last minutes
+    key = _key(idempotency_key)
+    with services.platform_db.platform_transaction() as c:
+        return rescue_commands(c, services.settings).send_password_link(actor, user_id, reason=body.reason, key=key)
+
+
 @router.post("/users/{user_id}/mfa-reset")
 def team_reset_mfa(user_id: UUID, body: MfaResetInput, response: Response, idempotency_key: str | None = Header(default=None),
                    actor: ActorContext = Depends(require_platform_actor), services: AppServices = Depends(get_services)):

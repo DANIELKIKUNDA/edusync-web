@@ -143,6 +143,8 @@ def entering() -> Platform:
     check("la connexion rend un nouveau jeton", old != boss.token)
     guest.call("POST", "/auth/password/forgot", {"email": boss.email}, status=202)          # a platform account: a Manager resets it
     check("aucun lien pour un compte de la plateforme", one("SELECT count(*) FROM account_tokens WHERE user_id=:u", u=boss.id)[0] == 0)
+    letters = [r[0] for r in sql("SELECT m.subject FROM communication_messages m JOIN communication_recipients r ON r.message_id=m.id WHERE r.user_id=:u", u=boss.id)]
+    check("mais un mail lui dit qui peut l'aider", letters == ["Mot de passe oublié : votre Manager Système vous aide"], letters)
     clerk = actor_for("CAISSIER", school("L")["id"]).user_id; address = one("SELECT email FROM users WHERE id=:u", u=clerk)[0]
     guest.call("POST", "/auth/password/forgot", {"email": address}, status=202)
     guest.call("POST", "/auth/password/forgot", {"email": "inconnu@example.test"}, status=202)
@@ -243,10 +245,21 @@ def team(boss: Platform) -> None:
     boss.call("POST", f"{T}/users/{u}/reactivate", R, status=200)
     out = boss.call("POST", f"{T}/users/{u}/password-reset", R, status=200)
     check("mot de passe provisoire rendu une fois", bool(out.get("temporary_password")), out)
+    boss.call("POST", f"{T}/users/{v}/password-link", R, status=409)                       # never entered: the invitation, not a password
+    guest = Platform("x", "x")
+    guest.call("POST", "/auth/invitations/accept", {"token": link_for(v, "INVITATION"), "new_password": "Premier-mot-de-passe-1"}, status=200)
+    boss.call("POST", f"{T}/users/{v}/invitation/resend", R, status=409)
+    boss.call("POST", f"{T}/users/{v}/password-link", R, status=200)
+    lost, sign_in = f"lien-{RUN.lower()}@example.test", "Deuxieme-mot-de-passe-2"
+    for _ in range(7):
+        guest.call("POST", "/auth/login", {"email": lost, "password": "faux", "scope": "PLATFORM"}); LINES.pop()
+    guest.call("POST", "/auth/password/reset", {"token": link_for(v, "PASSWORD_RESET"), "new_password": sign_in}, status=200)
+    out = guest.call("POST", "/auth/login", {"email": lost, "password": sign_in, "scope": "PLATFORM"}, status=200)
+    check("le nouveau mot de passe ouvre, et le code à 6 chiffres reste demandé", out.get("mfa_enrollment_required") is True and "access_token" not in out, out)
     boss.call("POST", f"{T}/users/{u}/mfa-reset", {**R, "reset_password": True}, status=200)
     boss.call("POST", f"{T}/users/{u}/sessions/revoke-all", R, status=200)
     boss.call("POST", f"{T}/users/{u}/sessions/{uuid.UUID(int=2)}/revoke", R)
-    for path, more in (("suspend", {}), ("platform-access/revoke", {}), ("mfa-reset", {}), ("password-reset", {}), ("roles/MANAGER_SYSTEME/revoke", {}), ("capabilities", {"capability_code": extra})):
+    for path, more in (("suspend", {}), ("platform-access/revoke", {}), ("mfa-reset", {}), ("password-reset", {}), ("password-link", {}), ("roles/MANAGER_SYSTEME/revoke", {}), ("capabilities", {"capability_code": extra})):
         boss.call("POST", f"{T}/users/{boss.id}/{path}", {**R, **more}, status=403)
     outsider = one("INSERT INTO users(email,full_name,password_hash,active) VALUES(:e,:n,'x',true) RETURNING id", e=f"prof-{RUN.lower()}@example.test", n=f"Prof {RUN}")[0]
     boss.call("GET", f"{T}/candidates?q={RUN}", status=200)

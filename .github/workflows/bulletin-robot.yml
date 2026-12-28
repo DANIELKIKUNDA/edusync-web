@@ -47,6 +47,7 @@ jobs:
       EDUSYNC_PLATFORM_DATABASE_URL: postgresql+psycopg://edusync_platform:ci-platform-only@127.0.0.1:5432/edusync
       EDUSYNC_WORKER_DATABASE_URL: postgresql+psycopg://edusync_worker:ci-worker-only@127.0.0.1:5432/edusync
       EDUSYNC_CORS_ORIGINS: http://127.0.0.1:5380
+      EDUSYNC_EMAIL_PROVIDER: fake      # nothing leaves this machine; refused by the application in staging and production
       ROBOT_APP: http://127.0.0.1:5380/
       ROBOT_APP_PORT: "5380"
       ROBOT_API_PORT: "58300"

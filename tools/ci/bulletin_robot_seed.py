@@ -225,14 +225,20 @@ def school_that_calls_the_roll(c) -> dict:
     return accounts
 
 
-def platform_manager(c) -> dict:
-    """« Organisations » (2026-12-26): the person of the platform who creates one. The second step of the sign-in is set up on the screen."""
-    email, password, uid = "robot-gestion@exemple.test", secrets.token_urlsafe(18) + "#7a", uuid.uuid4()
-    sql(c, "INSERT INTO users(id,email,full_name,password_hash,active,is_platform_admin,version) VALUES(:i,:e,'Robot Gestion',:h,true,true,1)", i=uid, e=email, h=hash_password(password))
+def platform_member(c, email: str, name: str) -> dict:
+    """The second step of the sign-in is set up on the screen: each robot signs in with an account of its own."""
+    password, uid = secrets.token_urlsafe(18) + "#7a", uuid.uuid4()
+    sql(c, "INSERT INTO users(id,email,full_name,password_hash,active,is_platform_admin,version) VALUES(:i,:e,:n,:h,true,true,1)", i=uid, e=email, n=name, h=hash_password(password))
     a = sql(c, """INSERT INTO rbac_assignments(user_id,role_id,active,reason)
                   SELECT :u,id,true,'robot' FROM rbac_roles WHERE code='MANAGER_SYSTEME' AND kind='PLATFORM_STANDARD' AND status='ACTIVE' RETURNING id""", u=uid).scalar_one()
     sql(c, "INSERT INTO rbac_assignment_scopes(assignment_id,scope_type,scope_value) VALUES(:a,'PLATFORM',NULL)", a=a)
-    return {"pf_gestion": {"email": email, "password": password}}
+    return {"email": email, "password": password}
+
+
+def platform_manager(c) -> dict:
+    """« Organisations » (2026-12-26): who creates one. « Mot de passe perdu » (2026-12-27): who helps, and who is helped."""
+    platform_member(c, "robot-oubli@exemple.test", "Robot Oubli")
+    return {"pf_gestion": platform_member(c, "robot-gestion@exemple.test", "Robot Gestion"), "pf_secours": platform_member(c, "robot-secours@exemple.test", "Robot Secours")}
 
 
 def school_of_an_organisation(c) -> None:
