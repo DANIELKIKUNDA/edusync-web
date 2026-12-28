@@ -161,6 +161,14 @@ def check_invitation_can_be_resent(state: str | None, active: bool) -> None:
         raise RuleViolation("Aucune invitation en attente pour ce compte.")
 
 
+def check_password_link(state: str | None, *, active: bool, suspended: bool) -> None:
+    """The link of a member who already entered once. Whoever never did needs his invitation again, not a new password."""
+    if not active or suspended:
+        raise RuleViolation("Compte suspendu ou désactivé : réactivez-le d’abord.")
+    if state in ("PENDING", "EXPIRED"):
+        raise RuleViolation("Cette personne n’a pas encore activé son compte : renvoyez-lui l’invitation.")
+
+
 def rights_summary(catalog: Mapping[str, Mapping[str, Any]], roles: Mapping[str, Mapping[str, Any]], grants: list[dict[str, Any]]) -> dict[str, Any]:
     """Why does this account hold each right? Every origin is listed once per right (role or individual)."""
     origins: dict[str, list[dict[str, Any]]] = {}

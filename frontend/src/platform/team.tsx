@@ -9,7 +9,7 @@ import {auditActionLabel} from './labels';
 import {NavGlyph} from './nav_icons';
 import {
   addExisting, assignRole, cloneRole, createMember, createRole, fetchCandidates, fetchMember, fetchMembers, grantCapability, MEMBER_STATUS_LABEL,
-  removeAccess, resendInvitation, resetMfa, resetPassword, revokeCapability, revokeRole, revokeSessions, RISK_LABEL, roleStatus, setMemberStatus, updateRole,
+  removeAccess, resendInvitation, resetMfa, resetPassword, revokeCapability, revokeRole, revokeSessions, RISK_LABEL, roleStatus, sendPasswordLink, setMemberStatus, updateRole,
   type Candidate, type MemberDetail, type MemberFilters, type MemberRow, type MembersPage, type MemberStatus,
 } from './team_api';
 import './schools.css';
@@ -393,6 +393,10 @@ function MemberSheet({token, id, roles, caps, onBack, onChanged}: {token: string
         {(d.invitation_state === 'PENDING' || d.invitation_state === 'EXPIRED') && <OnlineActionButton type="button" className="sc-btn sc-btn-ghost" onClick={() => setConfirm({title: 'Renvoyer l’invitation',
           body: <p>Un nouveau lien à usage unique est envoyé à {d.email} ; l’ancien cesse de fonctionner.</p>, button: 'Renvoyer', ok: 'Invitation renvoyée',
           run: (r, k) => resendInvitation(token, k, id, r)})}><NavGlyph g="message" size={16}/>Renvoyer l’invitation</OnlineActionButton>}
+        {d.invitation_state !== 'PENDING' && d.invitation_state !== 'EXPIRED' && d.platform_status !== 'SUSPENDED' && <OnlineActionButton type="button" className="sc-btn sc-btn-ghost" onClick={() => setConfirm({title: 'Envoyer un lien de mot de passe',
+          body: <><p>Un lien à usage unique, valable 30 minutes, est envoyé à <b>{d.email}</b>. La personne choisit elle-même son nouveau mot de passe.</p>
+            <p>Son code à 6 chiffres reste demandé. Si elle a aussi perdu son téléphone, réinitialisez la validation en deux étapes.</p></>, button: 'Envoyer le lien', ok: 'Lien envoyé par e-mail',
+          run: (r, k) => sendPasswordLink(token, k, id, r)})}><NavGlyph g="message" size={16}/>Envoyer un lien de mot de passe</OnlineActionButton>}
         {d.platform_status === 'SUSPENDED'
           ? <OnlineActionButton type="button" className="sc-btn sc-btn-ghost" onClick={() => setConfirm({title: 'Réactiver l’accès plateforme', body: <p>Ses rôles et capacités redeviennent effectifs immédiatement.</p>,
               button: 'Réactiver', ok: 'Compte réactivé', run: (r, k) => setMemberStatus(token, k, id, 'reactivate', r)})}>Réactiver</OnlineActionButton>

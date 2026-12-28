@@ -15,6 +15,10 @@ INVITATION = "INVITATION"
 PASSWORD_RESET = "PASSWORD_RESET"
 NEUTRAL_REFUSAL = "Lien invalide ou expiré : demandez-en un nouveau."
 SECURITY_SUBJECT = "Alerte de sécurité EduSync"
+# A platform account opens every school: it is never recovered by e-mail alone. The person is told, not left waiting.
+PLATFORM_HELP_SUBJECT = "Mot de passe oublié : votre Manager Système vous aide"
+PLATFORM_HELP = ("Vous avez demandé un nouveau mot de passe EduSync. Votre compte donne accès à la plateforme : pour le protéger, "
+                 "un Manager Système doit vous envoyer le lien. Contactez-le ; il ouvre votre fiche dans « Équipe » et touche « Envoyer un lien de mot de passe ».")
 _ANCHORS = {INVITATION: "invitation", PASSWORD_RESET: "reset"}
 TEMPLATES = {INVITATION: "ACCOUNT_INVITATION", PASSWORD_RESET: "ACCOUNT_PASSWORD_RESET"}
 

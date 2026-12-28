@@ -16,6 +16,15 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.46.0] — 2026-12-28
+
+### Ajouté
+- Équipe plateforme : « Envoyer un lien de mot de passe » sur la fiche d’un membre qui a déjà activé son compte. Il choisit lui-même son mot de passe ; son code à 6 chiffres reste demandé.
+
+### Corrigé
+- « Mot de passe oublié » avec un compte de la plateforme : EduSync n’envoyait rien et ne le disait pas. La personne reçoit maintenant un mail qui explique qu’un Manager Système doit lui envoyer le lien.
+- Après plusieurs mauvais mots de passe, un nouveau mot de passe débloque tout de suite la connexion, sans attendre 15 minutes.
+
 ## [1.45.0] — 2026-12-27
 
 ### Ajouté

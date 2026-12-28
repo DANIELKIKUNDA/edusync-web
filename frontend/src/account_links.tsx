@@ -74,7 +74,8 @@ export function ForgotPasswordCard({onBack}: {onBack: () => void}) {
   return <div className="lg-card" role="group" aria-labelledby="fp-title">
     <div className="lg-head"><span className="lg-step">Mot de passe oublié</span><h1 id="fp-title">Recevoir un lien</h1>
       <p>Saisissez l’adresse e-mail de votre compte EduSync. Un lien valable 30 minutes vous sera envoyé.</p></div>
-    {done ? <div className="lg-ok" role="status"><NavGlyph g="checkCircle" size={16}/>{done}</div> :
+    {done ? <><div className="lg-ok" role="status"><NavGlyph g="checkCircle" size={16}/>{done}</div>
+      <p>Rien reçu après 5 minutes ? Regardez dans les courriers indésirables, vérifiez l’adresse, puis demandez de l’aide à l’administrateur de votre école.</p></> :
       <form onSubmit={async e => { e.preventDefault(); setErr('');
         if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) { setErr('Saisissez une adresse e-mail valide.'); return; }
         setBusy(true);
@@ -84,7 +85,7 @@ export function ForgotPasswordCard({onBack}: {onBack: () => void}) {
           {err && <small role="alert">{err}</small>}</div>
         <button className="lg-submit" disabled={busy}>{busy ? <><i className="lg-spin"/>Envoi…</> : 'Envoyer le lien'}</button>
       </form>}
-    <p className="lg-note">Comptes de la plateforme EduSync : la réinitialisation passe par un Manager Système.</p>
+    <p className="lg-note">Vous travaillez pour la plateforme EduSync ? Demandez le lien à un Manager Système : il vous l’envoie depuis votre fiche.</p>
     <button type="button" className="lg-quiet" onClick={onBack}>Retour à la connexion</button>
   </div>;
 }

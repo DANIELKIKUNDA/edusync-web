@@ -113,6 +113,18 @@ class Invitations(Protocol):
         """A single-use link by e-mail; the previous one stops working."""
 
 
+class PasswordLinks(Protocol):
+    @property
+    def available(self) -> bool: ...
+    def send(self, *, user_id: UUID, email: str, full_name: str, created_by: UUID) -> None:
+        """A single-use link to choose a new password; the previous one stops working."""
+
+
+class SignInLock(Protocol):
+    def lift(self, email: str) -> None:
+        """Too many wrong passwords close the door for some minutes: a new password opens it again."""
+
+
 class SecondFactor(Protocol):
     def status(self, user_id: UUID) -> dict[str, Any]: ...
     def reset(self, *, user_id: UUID, reason: str) -> dict[str, int]: ...
