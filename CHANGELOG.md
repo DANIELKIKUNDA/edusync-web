@@ -16,6 +16,14 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.50.0] — 2026-12-28
+
+- **Page publique d'EduSync** (dossier `site/`, prévue pour `myeducsync.com`) : présentation, formules, groupes d'écoles et demande
+  de création d'une école. Elle est séparée de l'application et n'est pas encore publiée.
+- **Tous les modules construits sont en vente** (demande du propriétaire) : la console n'écrit plus « pas encore en vente » pour la
+  pédagogie. Aucune école ne gagne ni ne perd un module.
+- Accueil de la caisse : la mention « Solde théorique » sans montant est retirée ; le solde est le grand chiffre de la carte.
+
 ## [1.49.0] — 2026-12-28
 
 Trois demandes du propriétaire : le bulletin et les devoirs sur le téléphone du parent, et la nouvelle année préparée en un geste.

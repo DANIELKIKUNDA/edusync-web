@@ -130,7 +130,7 @@ function FeeSplit({items}:{items:{currency:string;fee:string;amount:string}[]}){
 function CashToday({common,token}:{common:Common;token:string}){const s=useData(async()=>{const c=await cashCurrent(token);const session:any=c.session;
     const split=session?await cashSessionByFee(token,session.id).then(r=>r.items).catch(()=>[]):[];return {session,split}},[token]);
   return <Card level="priority" {...common}><Async s={s}>{d=>{const c:any=d.session;return c?<><p className="ui-card-value">{money(c.cdf?.expected_cash)}<small>FC en caisse</small></p>
-    <p className="ui-card-hint"><StatusBadge tone={c.status==='OPEN'?'ok':'neutral'}>{c.status==='OPEN'?'Ouverte':'Fermée'}</StatusBadge> Entrées {money(c.cdf?.receipts)} FC · Solde théorique FC</p><FeeSplit items={d.split}/></>
+    <p className="ui-card-hint"><StatusBadge tone={c.status==='OPEN'?'ok':'neutral'}>{c.status==='OPEN'?'Ouverte':'Fermée'}</StatusBadge> Entrées {money(c.cdf?.receipts)} FC</p><FeeSplit items={d.split}/></>
     :<p className="ui-card-hint"><b>Ouvrez votre caisse</b> pour commencer à encaisser.</p>}}</Async></Card>}
 // Desk cards (each role its own home, owner 2026-10-24): what the cashier-secretary needs at the counter.
 function CashReceipts({common,token}:{common:Common;token:string}){
