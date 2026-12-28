@@ -53,7 +53,7 @@ it('keeps display-only credentials off the network while the session is restored
     const headers = {Authorization: `Bearer ${OFFLINE_SCHOOL_TOKEN}`};
     const personnel = new URL('/api/v1/staff', window.location.origin);
     await expect(resilientFetch(personnel, {headers})).rejects.toThrow('pas encore copiée sur cet appareil');
-    await expect(resilientFetch(new Request(personnel, {method: 'POST', headers}))).rejects.toThrow('session restaurée');
+    await expect(resilientFetch(new Request(personnel, {method: 'POST', headers}))).rejects.toThrow('demande la connexion au serveur');
     expect(native).not.toHaveBeenCalled();
     expect((await resilientFetch(personnel, {headers: {Authorization: 'Bearer active-token'}})).ok).toBe(true);
     expect(native).toHaveBeenCalledTimes(1);

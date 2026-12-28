@@ -30,6 +30,9 @@ from datetime import datetime, timezone
 from edusync.shared.infrastructure.persistent_sessions import new_session_token, hash_token, hash_user_agent, describe_user_agent
 from edusync.adapters.postgres_platform_mfa import platform_mfa
 from edusync.modules.iam.domain.second_factor import MfaSecretUnreadable
+from edusync.adapters.postgres_session_renewal import session_renewal
+from edusync.adapters.session_refusals import RedisRefusalJournal
+from edusync.modules.iam.domain.session_refusal import Refusal, account_refusal, missing_cookie
 from edusync.adapters.postgres_account_links import account_links, email_available
 from edusync.modules.iam.domain.account_links import INVITATION, NEUTRAL_REFUSAL, PASSWORD_RESET, PLATFORM_HELP, PLATFORM_HELP_SUBJECT
 from edusync.shared.infrastructure.mfa import DIGITS as MFA_DIGITS, ISSUER as MFA_ISSUER, STEP_SECONDS as MFA_PERIOD
@@ -715,56 +718,53 @@ def accept_invitation(body: LinkPasswordInput, request: Request, response: Respo
     return {"activated": True, "email": email, "scope": scope}
 
 
+def _refused(services: AppServices, refusal: Refusal) -> JSONResponse:
+    """The cause goes to the holder of the session, to the log and to the counters; never a name nor a secret."""
+    RedisRefusalJournal(services.settings.redis_url).note(refusal)
+    return JSONResponse(status_code=401, content={"detail": _refusal_detail(refusal)}, headers={"Cache-Control": "no-store"})
+
+
+def _refusal_detail(refusal: Refusal) -> dict:
+    return {"code": refusal.code.value, "confirmed": refusal.confirmed, "message": "Session à renouveler"}
+
+
 @router.post('/refresh')
 def refresh_session(request:Request,response:Response,services:AppServices=Depends(get_services)):
     # Compatibility note: ROTATED_TOKEN_REUSED was the former false-positive revocation reason. It is deliberately no
     # longer emitted: a stale rotated credential is refused without destroying the legitimate Chrome/PWA session.
     _assert_same_origin(request, services)
     raw=request.cookies.get(services.settings.persistent_session_cookie)
-    if not raw: raise HTTPException(401,'Session à renouveler')
+    if not raw: return _refused(services, missing_cookie())
     th=hash_token(raw)
     cfg=services.settings
     # Revocations must be committed before answering 401, so they are decided in their own transaction.
     with services.platform_db.platform_transaction() as conn:
         revoked=PostgresIamSessionDesk(conn).expire_idle_session({'th':th,'idle':cfg.session_idle_days})
-    if revoked:
-        denied=JSONResponse(status_code=401,content={'detail':'Session à renouveler'})
+        too_old=session_renewal(conn,cfg).why_ended(th) if revoked else None
+    if too_old:
+        denied=_refused(services, too_old)
         denied.delete_cookie(cfg.persistent_session_cookie,path='/api/v1/auth')
         return denied
     with services.platform_db.platform_transaction() as conn:
-        row=PostgresIamSessionDesk(conn).live_session({'th':th})
-        if not row:
+        renewal=session_renewal(conn,cfg).examine(th)
+        if renewal.replayed:
             # A concurrent tab/PWA may have rotated the cookie while this frozen Chrome request was suspended. Tell the
             # client to retry with the cookie currently held by the browser; do not revoke the valid device session and
             # do not delete a newer cookie from a response to an older request.
-            stale=PostgresIamSessionDesk(conn).replayed_token({'th':th})
-            if stale:
-                return JSONResponse(status_code=409,content={'detail':{'code':'STALE_REFRESH','message':'Renouvellement repris après la veille'}},
-                                    headers={'X-EduSync-Session':'STALE_REFRESH','Retry-After':'0'})
-            raise HTTPException(401,'Session à renouveler')
-        if not row['active'] or int(row['user_version'])!=int(row['current_user_version']): raise HTTPException(401,'Session à renouveler')
+            return JSONResponse(status_code=409,content={'detail':{'code':'STALE_REFRESH','message':'Renouvellement repris après la veille'}},
+                                headers={'X-EduSync-Session':'STALE_REFRESH','Retry-After':'0'})
+        if renewal.refusal: return _refused(services, renewal.refusal)
+        row=renewal.session
         claims={'scope':'platform','user_version':row['current_user_version'],'sid':str(row['id'])}
-        if row['school_id']:
-            m=PostgresIamSessionDesk(conn).membership_state({'id':row['membership_id'],'uid':row['user_id'],'sid':row['school_id']})
-            if not m or not m['active'] or int(row['membership_version'] or 0)!=int(m['version']): raise HTTPException(401,'Session à renouveler')
-            # A suspended school gets no new token (the API would refuse it anyway): back to the sign-in screen.
-            if PostgresIamSessionDesk(conn).school_status({'sid':row['school_id']})!='ACTIVE': raise HTTPException(401,'Session à renouveler')
-            if row['mfa_required'] and row['mfa_verified_at'] is None: raise HTTPException(401,'Session à renouveler')
-            claims.update({'scope':'school','school_id':str(row['school_id']),'membership_id':str(row['membership_id']),'membership_version':m['version']})
-        elif row['organisation_id']:
-            space=organisation_access(conn).actor(row['organisation_id'],row['user_id'])
-            if space is None or (row['mfa_required'] and row['mfa_verified_at'] is None): raise HTTPException(401,'Session à renouveler')
-            claims.update({'scope':'organisation','organisation_id':str(row['organisation_id'])})
-        elif not PostgresIamSessionDesk(conn).is_platform_admin_role({'uid':row['user_id']}) or platform_account_suspended(conn,row['user_id']): raise HTTPException(401,'Session à renouveler')
-        # Option B: a platform session opened without the second factor (before the policy, or by any bypass) is never renewed.
-        elif row['mfa_verified_at'] is None and platform_mfa(conn, cfg).mfa_needed(row['user_id']): raise HTTPException(401,'Session à renouveler')
+        if row['school_id']: claims.update({'scope':'school','school_id':str(row['school_id']),'membership_id':str(row['membership_id']),'membership_version':row['membership_version']})
+        elif row['organisation_id']: claims.update({'scope':'organisation','organisation_id':str(row['organisation_id'])})
         token=create_access_token(subject=str(row['user_id']),secret=services.settings.jwt_secret,issuer=services.settings.jwt_issuer,audience=services.settings.jwt_audience,minutes=services.settings.access_token_minutes,claims=claims)
         # A refresh can succeed at the database while its response is lost. Keep the credential stable
         # and do not send Set-Cookie: a delayed refresh must not overwrite a later login or space change.
         PostgresIamSessionDesk(conn).touch_session({'id':row['id']})
         user_row=PostgresIamSessionDesk(conn).session_user({'id':row['user_id']})
         result={'access_token':token,'token_type':'bearer','expires_in':services.settings.access_token_minutes*60,'scope':claims['scope'].upper(),'user':dict(user_row)}
-        if row['organisation_id']: result['organisation']=_organisation_json(space)
+        if row['organisation_id']: result['organisation']=_organisation_json(organisation_access(conn).actor(row['organisation_id'],row['user_id']))
         if row['school_id']:
             school_row=PostgresIamSessionDesk(conn).session_school({'id':row['school_id']})
             from edusync.adapters.postgres_visibility import narrow as _visibility_narrow
@@ -934,11 +934,13 @@ class SwitchInput(BaseModel):
 def _live_session(conn, request: Request, services: AppServices, *, lock: bool = False):
     raw = request.cookies.get(services.settings.persistent_session_cookie)
     if not raw:
-        raise HTTPException(401, "Session à renouveler")
+        raise HTTPException(401, _refusal_detail(missing_cookie()))
     th = hash_token(raw)
     row = PostgresIamSessionDesk(conn).platform_session({"th": th}, lock=lock)
-    if not row or not row["active"] or int(row["user_version"]) != int(row["current_user_version"]):
-        raise HTTPException(401, "Session à renouveler")
+    if not row:
+        raise HTTPException(401, _refusal_detail(session_renewal(conn, services.settings).why_ended(th)))
+    if refusal := account_refusal(active=bool(row["active"]), unchanged=int(row["user_version"]) == int(row["current_user_version"])):
+        raise HTTPException(401, _refusal_detail(refusal))
     return row
 
 

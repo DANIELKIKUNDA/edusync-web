@@ -141,7 +141,7 @@ await scenario('G. Programme impossible à charger : jamais d’écran de démar
   const ctx = await browser.newContext({...phone, serviceWorkers: 'block'}); const p = await ctx.newPage();
   await p.route(/\/(assets|src)\/.*\.(js|tsx?)(\?.*)?$/, r => r.abort());
   await p.goto(`${APP}/#invitation=${fx.token}`);
-  await p.getByText('EduSync ne parvient pas à démarrer').waitFor({timeout: 20000});
+  await p.getByText('Encore un instant…').waitFor({timeout: 20000});
   await p.getByRole('button', {name: 'Réessayer'}).waitFor();
   await p.screenshot({path: `${OUT}/G_secours_demarrage.png`});
   await p.unroute(/\/(assets|src)\/.*\.(js|tsx?)(\?.*)?$/);

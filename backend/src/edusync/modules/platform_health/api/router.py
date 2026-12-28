@@ -29,8 +29,10 @@ import uuid
 from pydantic import BaseModel, Field
 
 from edusync.adapters.postgres_platform_health import PostgresPlatformHealthDesk
+from edusync.adapters.session_refusals import RedisRefusalJournal
 from edusync.bootstrap.dependencies import get_services, require_platform_actor, require_recent_mfa
 from edusync.bootstrap.services import AppServices
+from edusync.modules.platform_health.domain.reconnections import reconnections
 from edusync.shared.application.context import ActorContext
 from edusync.shared.infrastructure import signals
 from edusync.shared.infrastructure.heartbeat import HEARTBEAT_PREFIX
@@ -44,7 +46,7 @@ _cache: dict = {"at": 0.0, "body": None}
 _lock = threading.Lock()
 # What each component relies on (known architecture, not a guess about business impact).
 DEPENDS = {"host": [], "api": ["database", "redis"], "worker_outbox": ["database", "redis"], "worker_communications": ["database", "redis"],
-           "storage": [], "errors": ["redis"], "backup": ["database", "storage"], "database": [], "redis": [], "messaging": ["worker_communications"]}
+           "storage": [], "errors": ["redis"], "reconnections": ["redis"], "backup": ["database", "storage"], "database": [], "redis": [], "messaging": ["worker_communications"]}
 P95_SLOW_MS = 2500        # p95 beyond the last latency bucket over 5 minutes: the API is slow (technical threshold, documented)
 CHANNELS = (("SMS", "sms", "SMS"), ("EMAIL", "email", "E-mail"), ("PUSH", "push", "Notifications push"))
 PROVIDER_LABEL = {"CONFIGURED": "Configuré", "SIMULATED": "Simulé (jamais certifié)", "DISABLED": "Désactivé", "INCOMPLETE": "Configuration incomplète",
@@ -245,6 +247,9 @@ def measure(services: AppServices) -> dict:
                                       "active_window_seconds": signals.ACTIVE_WINDOW_S,
                                       "groups": [{k: g[k] for k in ("id", "method", "route", "status", "type", "active", "count_1h", "count_24h", "last_at")}
                                                  for g in groups[:8]]}})
+
+    refusals = RedisRefusalJournal(services.settings.redis_url)
+    components.append(reconnections(refusals.counts(24), refusals.counts(7 * 24)))
 
     components.append(messaging_component(services))
 

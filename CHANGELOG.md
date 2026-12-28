@@ -16,6 +16,30 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.47.0] — 2026-12-28
+
+« EduSync doit toujours s'ouvrir » (mission du propriétaire) : avec un réseau faible, coupé ou un serveur muet.
+
+- **Ouverture immédiate** sur ce que l'appareil connaît ; la vérification se fait derrière, sans aucun message. Les bandeaux
+  « Vérification de votre session… », « Impossible de vérifier votre session » et « Votre session a expiré » disparaissent.
+- **Hors connexion pendant 30 jours** (avant : 24 h pour la plateforme, 7 jours pour une école).
+- **Retour à la connexion seulement si le serveur confirme un retrait** (mot de passe changé, compte désactivé, droits modifiés,
+  école suspendue, déconnexion), avec une phrase claire. Un cookie perdu ne déconnecte plus : une petite pastille
+  « Se reconnecter » apparaît et rien de ce qui attend d'être envoyé n'est effacé.
+- `/auth/refresh` et `/auth/contexts` disent la raison d'un refus ; les raisons sont comptées dans « État du service »
+  (« Reconnexions demandées »), sans nom ni secret. Aucun contrôle d'accès n'est allégé.
+- **Mise à jour complète ou rien** : la nouvelle version ne remplace l'ancienne que lorsque tous ses fichiers sont sur l'appareil ;
+  un téléchargement coupé reprend plus tard. « Nouvelle version disponible » n'est plus annoncé avant.
+- L'écran « EduSync ne parvient pas à démarrer » disparaît. À la toute première ouverture sans réseau : « Encore un instant… »,
+  puis EduSync s'ouvre seul au retour de la connexion.
+- **L'espace organisation s'ouvre aussi sans internet** (il ne s'ouvrait pas du tout). Tableaux, écoles et listes de classe sont
+  préparés en arrière-plan, même les onglets jamais ouverts ; la fiche d'un élève est gardée une fois ouverte. Un sujet fermé par
+  la politique est effacé de l'appareil.
+- **Hors connexion : une seule ligne, adaptée à la personne**, au lieu d'un grand cadre identique pour tous (« Vos cotes et
+  appels sont gardés et partiront seuls. », « Vos paiements et inscriptions… »).
+- Si une autre personne se reconnecte sur le même appareil, elle reçoit des écrans neufs, jamais ceux laissés ouverts.
+- Appareil qui ne connaît personne : l'écran de connexion s'affiche après 4 secondes ; l'espace s'ouvre seul si le serveur confirme.
+
 ## [1.46.0] — 2026-12-28
 
 ### Ajouté

@@ -36,8 +36,10 @@ it('une session encore valide n’est jamais déconnectée pour une ancienne cl�
   const app = readFileSync('src/App.tsx', 'utf8');
   const conn = readFileSync('src/platform/connectivity.ts', 'utf8');
   // à l'ouverture : on demande au serveur, et si la session courante est valide on réessaie une fois avant toute déconnexion
-  expect(app).toMatch(/if\(spacesAfterRefusal\?\.current_valid\)\{\s*r=await refreshAccessSession\(ctl.signal\)/);
-  expect(app.indexOf('if(spacesAfterRefusal?.current_valid)')).toBeLessThan(app.indexOf("clearPlatformContext();setPlatformToken('');setSchoolSession(null);"));
+  // (28/12/2026) un refus non confirmé est redemandé une fois ; seul un retrait confirmé déconnecte (session_refusal.ts)
+  expect(app).toMatch(/if\(!isWithdrawn\(code\)\)\{[\s\S]{0,400}r=await refreshAccessSession\(ctl.signal\)/);
+  expect(app.match(/withdraw\(code\)/g)).toHaveLength(1);
+  expect(app).toMatch(/if\(isWithdrawn\(code\)\)\{[\s\S]{0,400}withdraw\(code\)/);
   // pendant le travail : un 401 est retenté une fois avec la clé actuelle
   expect(conn).toContain('if(r.status===401)r=await refreshAccessSession();');
 });

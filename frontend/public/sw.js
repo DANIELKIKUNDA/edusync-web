@@ -29,28 +29,68 @@ self.addEventListener('message',event=>{
    3. the page shows « Nouvelle version disponible » only once this download is done; « Mettre à jour » sends
       EDUSYNC_SKIP_WAITING, the worker activates and the page reloads from this cache — instant, even on a weak network.
    First install (no previous worker): nothing to replace, it takes control at once as before. */
+/* Complete or nothing (owner, 2026-12-28): a version REPLACES another only when every one of its files is on the device. A file
+   that fails makes this installation fail; the files already received stay, the browser tries again later and only the
+   missing ones are downloaded. Meanwhile the previous version keeps opening. DONE marks a complete copy. */
+const DONE='/__edusync-complete';
 self.addEventListener('install',event=>{
   event.waitUntil((async()=>{
     const cache=await caches.open(COPY);
     await cache.addAll(SHELL);
-    await precacheInto(cache);
-    if(PARENTS||!self.registration.active)await self.skipWaiting();   // parents: one single file, nothing can be half replaced
+    const complete=await precacheInto(cache);
+    const replacing=!PARENTS&&!!self.registration.active;             // parents: one single file, nothing can be half replaced
+    if(!complete&&replacing)throw new Error('incomplete copy');
+    if(!replacing)await self.skipWaiting();
   })());
 });
-// One module failing on a weak network never blocks the others (two tries each); the next online visit completes the copy
-// (PRECACHE_ALL, sent by the page at every start).
-function precacheInto(cache){
-  const one=url=>cache.match(url).then(hit=>hit||fetch(url,{credentials:'omit'}).then(r=>{if(!r.ok)throw new Error(String(r.status));return cache.put(url,r)}));
-  return Promise.all((PARENTS?PRECACHE_PARENTS:PRECACHE).map(url=>one(url).catch(()=>one(url)).catch(()=>undefined)));
+// A server that answers a page instead of a module (deployment under way) must not be kept as that module.
+const KIND={js:/javascript/,css:/css/,woff2:/font|octet-stream/,svg:/svg/,png:/png/};
+function sound(url,r){const kind=KIND[url.split('.').pop()];return r.ok&&(!kind||kind.test(r.headers.get('Content-Type')||''));}
+async function keep(cache,url){
+  if(await cache.match(url,{ignoreVary:true}))return true;
+  for(let i=0;i<2;i++)try{const r=await fetch(url,{credentials:'omit'});if(!sound(url,r))continue;await cache.put(url,r);return true}catch{/* second try, then the next installation */}
+  return false;
 }
-function precacheAll(){return caches.open(COPY).then(precacheInto);}
+/** Few downloads at a time: on a weak network they finish one after the other instead of all timing out together. */
+async function precacheInto(cache){
+  const todo=[...(PARENTS?PRECACHE_PARENTS:PRECACHE)];let complete=true;
+  await Promise.all(Array.from({length:6},async()=>{for(let url=todo.shift();url;url=todo.shift())if(!await keep(cache,url))complete=false}));
+  if(complete)await cache.put(DONE,new Response('1'));
+  return complete;
+}
+async function precacheAll(){return precacheInto(await caches.open(COPY));}
+const isComplete=async name=>!!await (await caches.open(name)).match(DONE);
+/** The copies of this application on the device, this version first. */
+async function copies(){const names=(await caches.keys()).filter(k=>k!==COPY&&/edusync-shell-/.test(k)&&mine(k));return [COPY,...names];}
 
 self.addEventListener('activate',event=>{
   event.waitUntil(Promise.all([
     self.clients.claim(),
-    caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==COPY&&mine(k)).map(k=>caches.delete(k))))
+    // The previous copy goes only once this one can really replace it.
+    isComplete(COPY).then(async ok=>{if(ok)await Promise.all((await caches.keys()).filter(k=>k!==COPY&&mine(k)).map(k=>caches.delete(k)))})
   ]));
 });
+/** The page of this version; the previous complete one if this copy has none. */
+async function shell(request){
+  for(const name of await copies()){
+    if(name!==COPY&&!await isComplete(name))continue;
+    const hit=await (await caches.open(name)).match('/');if(hit)return hit;
+  }
+  return fetch(request);
+}
+async function asset(request,path){
+  const options={ignoreVary:path.startsWith('/assets/')};
+  const own=await caches.open(COPY);const hit=await own.match(request,options);if(hit)return hit;
+  try{
+    const response=await fetch(request);
+    if(response.type==='basic'&&sound(path,response)){void own.put(request,response.clone()).catch(()=>undefined)}
+    if(response.ok)return response;
+    return await fromOthers(request,options)||response;
+  }catch(error){const other=await fromOthers(request,options);if(other)return other;throw error}
+}
+async function fromOthers(request,options){
+  for(const name of (await copies()).slice(1)){const hit=await (await caches.open(name)).match(request,options);if(hit)return hit}
+}
 
 self.addEventListener('fetch',event=>{
   const request=event.request;
@@ -62,25 +102,14 @@ self.addEventListener('fetch',event=>{
   if(url.origin!==self.location.origin || url.pathname.startsWith('/api/') || ['/version.json','/health-api','/health'].includes(url.pathname) || request.cache==='no-store' || request.headers.has('Authorization')) return;
 
   if(request.mode==='navigate'){
-    // App shell (audit 2026-11-01): the page of THIS version opens from the device at once — no wait on a weak network,
-    // at start as after « Mettre à jour ». Freshness comes from the update flow above (sw.js is always revalidated and a
-    // new version announces itself once downloaded). Network only if this copy has no shell yet.
-    event.respondWith(caches.open(COPY).then(cache=>cache.match('/')).then(hit=>hit||fetch(request)).catch(()=>fetch(request)));
+    // App shell (audit 2026-11-01): the page opens from the device at once — no wait on a weak network, at start as after
+    // « Mettre à jour ». Freshness comes from the update flow above. Network only if the device has no page yet.
+    event.respondWith(shell(request).catch(()=>fetch(request)));
     return;
   }
-
-  event.respondWith(
-    // Hashed public assets do not vary by identity or request Origin. Preview
-    // servers can add Vary: Origin; the first-visit cache uses credential-free
-    // requests and must still serve these same immutable bytes offline.
-    caches.open(COPY).then(cache=>cache.match(request,{ignoreVary:url.pathname.startsWith('/assets/')})).then(cached=>cached || fetch(request).then(response=>{
-      if(response.ok && response.type==='basic'){
-        const copy=response.clone();
-        caches.open(COPY).then(cache=>cache.put(request,copy));
-      }
-      return response;
-    }))
-  );
+  // Hashed public assets do not vary by identity or request Origin. Preview servers can add Vary: Origin; the copy uses
+  // credential-free requests and must still serve these same immutable bytes offline.
+  event.respondWith(asset(request,url.pathname));
 });
 
 // ---------------------------------------------------------------- Push (Firebase Cloud Messaging, data-only messages)
@@ -114,4 +143,4 @@ self.addEventListener('notificationclick',event=>{
 });
 
 // Update notice (lot 2026-10): the page asks the waiting worker to take over before it reloads on the new version.
-self.addEventListener('message',event=>{if(event.data&&event.data.type==='EDUSYNC_SKIP_WAITING')self.skipWaiting();});
+self.addEventListener('message',event=>{if(event.data?.type==='EDUSYNC_SKIP_WAITING')event.waitUntil(isComplete(COPY).then(ok=>ok&&self.skipWaiting()));});

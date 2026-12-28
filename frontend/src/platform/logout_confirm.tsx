@@ -30,7 +30,7 @@ export function LogoutConfirm({onConfirm, onCancel}: {onConfirm: () => unknown |
       <div className="es-modal es-logout" role="alertdialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={textId} ref={box} onKeyDown={onKey}>
         <div className="es-logout-ico" aria-hidden="true"><NavGlyph g="logout" size={22}/></div>
         <h2 id={titleId}>Se déconnecter ?</h2>
-        <p id={textId}>Voulez-vous vraiment vous déconnecter de votre session EduSync ?</p>
+        <p id={textId}>Voulez-vous vraiment vous déconnecter d’EduSync ?</p>
         <div className="es-modal-foot">
           <button ref={cancel} type="button" className="es-btn es-btn-ghost" onClick={onCancel} disabled={busy}>Annuler</button>
           <button type="button" className="es-btn es-btn-danger es-logout-go" onClick={() => void confirm()} disabled={busy} aria-busy={busy}>

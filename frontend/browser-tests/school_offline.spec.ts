@@ -14,7 +14,7 @@ test('école : fermée puis rouverte en mode avion, reste connectée (bandeau : 
     if(offline)return route.abort('internetdisconnected');
     const req=route.request();const path=new URL(req.url()).pathname;
     if(path.endsWith('/auth/refresh'))refreshes++;
-    if(revoked&&(path.endsWith('/auth/refresh')||path.endsWith('/auth/contexts')))return route.fulfill({status:401,json:{detail:'Session terminée'}});
+    if(revoked&&(path.endsWith('/auth/refresh')||path.endsWith('/auth/contexts')))return route.fulfill({status:401,json:{detail:{code:'SESSION_REVOKED',confirmed:true,message:'Session à renouveler'}}});
     if(req.method()!=='GET'&&!path.includes('/auth/'))mutations++;
     let body:unknown={items:[],total:0,has_more:false,next_cursor:null,limit:50};
     if(path.endsWith('/auth/refresh'))body={access_token:'online-fixture-token',scope:'SCHOOL',school,user,permissions:['settings.read','personnel.read']};
@@ -49,7 +49,7 @@ test('école : fermée puis rouverte en mode avion, reste connectée (bandeau : 
   // 6-7. still in the school space, read-only banner, no sign-in screen
   await expect(reopened.locator('.es-shell')).toBeVisible();
   await expect(reopened.getByRole('heading',{name:'Connexion'})).toHaveCount(0);
-  await expect(reopened.getByText('Hors connexion — vous pouvez continuer.',{exact:true})).toBeVisible();
+  await expect(reopened.getByText('Hors connexion.',{exact:true})).toBeVisible();
   await expect(reopened.getByText(school.name).first()).toBeVisible();
 
   // 8. menus and pages already consulted come from the cache (with their date)
@@ -68,7 +68,7 @@ test('école : fermée puis rouverte en mode avion, reste connectée (bandeau : 
   const before=refreshes;
   offline=false;await context.setOffline(false);
   await expect.poll(()=>refreshes).toBeGreaterThan(before);
-  await expect(reopened.getByText('Hors connexion — vous pouvez continuer.',{exact:true})).toHaveCount(0);
+  await expect(reopened.getByText('Hors connexion.',{exact:true})).toHaveCount(0);
   await expect(reopened.locator('.es-shell')).toBeVisible();
 
   // 11. session really revoked server-side: cache erased, sign-in screen

@@ -49,7 +49,7 @@ for (const R of ROLES.filter(r => !only || only.includes(r.folder))) {
     await p.getByRole('button', {name: 'Se connecter'}).click(); await p.locator('.es-shell').waitFor({timeout: 40000});
     await p.evaluate(() => navigator.serviceWorker.ready.then(() => true)); await p.waitForTimeout(8000);   // background copy of the app and the role's lists
     await ctx.setOffline(true); await p.reload({waitUntil: 'domcontentloaded'}); await p.locator('.es-shell').waitFor({timeout: 30000});
-    await p.getByText('Hors connexion — vous pouvez continuer.').first().waitFor({timeout: 10000}); });
+    await p.getByText('Hors connexion.').first().waitFor({timeout: 10000}); });
   await step(`02 hors ligne : ${R.menu} s'ouvre et l'opération est gardée sur l'appareil`, async () => {
     await openModule(); await R.act(p);
     await p.getByText(/Hors connexion/).first().waitFor({timeout: 15000});

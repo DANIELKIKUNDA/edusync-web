@@ -158,8 +158,9 @@ def test_platform_actor_requires_a_session_that_passed_the_second_factor():
     deps = _source("bootstrap/dependencies.py")
     assert "require_mfa=platform_mfa(conn, services.settings).mfa_needed(user_id)" in deps
     assert "SELECT mfa_verified_at, mfa_required FROM user_device_sessions" in deps
-    refresh = _source("modules/iam/api/router.py")
-    assert "row['mfa_verified_at'] is None and platform_mfa(conn, cfg).mfa_needed(row['user_id'])" in refresh
+    renewal = _source("adapters/postgres_session_renewal.py")               # the fact is read there; the rule is in iam/domain/session_refusal.py
+    assert 'second_factor = session["mfa_verified_at"] is not None or not platform_mfa(self.connection, self._settings).mfa_needed(session["user_id"])' in renewal
+    assert "session_renewal(conn" in _source("modules/iam/api/router.py")
 
 
 def test_failures_are_committed_before_the_refusal_is_answered():
@@ -252,7 +253,7 @@ def test_decision2_an_equipped_account_gives_its_code_in_school_spaces_too():
     assert school.index("platform_mfa(conn, services.settings).mfa_required_everywhere(") < school.index("_issue_school_session(")
     assert 'scope="SCHOOL", school_id=school.id, membership_id=membership.id' in school
     assert "def _open_space(" in iam and "mfa_required=True" in iam and "_challenge_space_ok(conn, challenge)" in iam
-    assert "if row['mfa_required'] and row['mfa_verified_at'] is None" in iam  # refresh
+    assert 'second_factor = not session["mfa_required"] or session["mfa_verified_at"] is not None' in _source("adapters/postgres_session_renewal.py")  # refresh
     deps = _source("bootstrap/dependencies.py")
     assert "(require_mfa or live[1]) and live[0] is None" in deps  # every school request
     sql = (ROOT / "backend/migrations/0057_mfa_step_up_school_context.sql").read_text(encoding="utf-8")

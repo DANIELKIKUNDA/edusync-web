@@ -69,7 +69,9 @@ it('ScreenBoundary: a crashing screen keeps the navigation around it and can be 
 });
 
 it('classifies network, session, permission, not found, server and offline errors', () => {
-  expect(classifyScreenError(new Error('Votre session a expiré. Reconnectez-vous.')).kind).toBe('session');
+  const refused = classifyScreenError(Object.assign(new Error('x'), {status: 401}));
+  expect(refused.kind).toBe('session'); expect(refused.text).not.toMatch(/session|expir/i); expect(refused.retry).toBe(true);
+  expect(classifyScreenError(new Error('La session de caisse est vide.')).kind).toBe('render');      // a word proves nothing
   expect(classifyScreenError(new Error('Vous n’avez pas l’autorisation d’effectuer cette action.')).kind).toBe('permission');
   expect(classifyScreenError(new Error('La donnée demandée est introuvable.')).kind).toBe('not_found');
   expect(classifyScreenError(new Error('Le service rencontre momentanément une difficulté.')).kind).toBe('server');

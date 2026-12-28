@@ -53,11 +53,11 @@ def test_withdrawn_space_is_signalled_to_the_client():
 
 def test_frontend_switcher_contract():
     for x in ("Changer d’espace", "Rechercher un espace", "Espace actuel", "Modifications non enregistrées", "hasUnsavedForms()",
-              "Hors connexion — lecture seule", "Accès à cet espace retiré", "un rôle plateforme n’ouvre aucune école"):
+              "Hors connexion.", "Accès à cet espace retiré", "un rôle plateforme n’ouvre aucune école"):
         assert x in SPACES, x
     assert "const many=(state?.contexts.length||0)>6;" in SPACES
     # the previous space is unmounted entirely; each space keeps its own page and filters
-    assert "key={`school:${schoolSession.school.id}`}" in APP and "sessionStorage.setItem(`edusync.url.${activeKey}`" in APP
+    assert "key={`school:${schoolSession.school.id}:${schoolSession.user.id}`}" in APP and "sessionStorage.setItem(`edusync.url.${activeKey}`" in APP
     assert "spaces&&spaces.contexts.length>1?()=>setSwitching(true):undefined" in APP
     assert "Choisissez votre espace de travail" in LOGIN and "Dernier espace utilisé" in LOGIN
     assert "Atelier Pro" not in LOGIN

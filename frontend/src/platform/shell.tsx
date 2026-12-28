@@ -1,10 +1,11 @@
 import {subscribeOutbox, type OutboxState} from '../offline/outbox';
-import React, {useCallback, useEffect, useId, useRef, useState, useMemo} from 'react';
+import React, {useCallback, useEffect, useId, useRef, useState, useMemo, useSyncExternalStore} from 'react';
 import {NavGlyph} from './nav_icons';
 import {windowTitle, VerticalNavigation} from './navigation';
 import {appBack} from './mobile_back';
 import {LogoutConfirm, logoutOrigin, restoreFocus} from './logout_confirm';
 import {connectivityLabel, getConnectivity, subscribeActivity, subscribeConnectivity, type ConnectivityState, type WriteActivity} from './connectivity';
+import {getSessionCheckState, subscribeSessionCheck} from './offline_session';
 import './shell.css';
 import './theme.css';
 import {announceIfJustUpdated, applyUpdate, useUpdateNotice, versionLabel} from './updates';
@@ -51,6 +52,7 @@ export function StatusChip({compact = false}: {compact?: boolean}) {
   // School outbox (2026-10-25): operations recorded on this device while offline, sent automatically later.
   const [box, setBox] = useState<OutboxState>({pending: 0, conflicts: 0, syncing: false});
   useEffect(() => subscribeOutbox(setBox), []);
+  const check = useSyncExternalStore(subscribeSessionCheck, getSessionCheckState);
   const recentOk = act.last === 'ok' && Date.now() - act.at < 4000;
   const recentFail = act.last === 'failed' && Date.now() - act.at < 60000;
   let tone = 'ok', icon = 'wifi', label = 'En ligne', detail = 'Connexion au serveur EduSync active.';
@@ -63,6 +65,9 @@ export function StatusChip({compact = false}: {compact?: boolean}) {
   if (box.syncing) { tone = 'busy'; icon = 'sync'; label = `Synchronisation… ${box.pending}`; detail = 'Envoi des opérations gardées sur cet appareil, dans l’ordre, sans doublon.'; }
   else if (box.pending > 0) { tone = 'warn'; icon = 'cloudUp'; label = state === 'OFFLINE' ? `Hors ligne · ${box.pending} en attente` : `${box.pending} à synchroniser`; detail = `${box.pending} opération(s) gardée(s) sur cet appareil, envoyée(s) automatiquement dès que le serveur répond.`; }
   else if (box.conflicts > 0 && state !== 'OFFLINE') { tone = 'bad'; icon = 'alert'; label = `${box.conflicts} à vérifier`; detail = 'Des opérations ont été refusées par le serveur à la synchronisation : voir Synchronisation › À vérifier.'; }
+  // This device lost its sign-in but nobody withdrew the access: a small button, never a banner nor a forced exit.
+  if (check === 'reconnect' && state !== 'OFFLINE') return <button type="button" className="es-status es-warn es-reconnect" onClick={() => window.dispatchEvent(new Event('edusync:reconnect'))}
+    title="Vous continuez sur les données de cet appareil. Reconnectez-vous pour envoyer et recevoir."><NavGlyph g="sync" size={15}/><span>Se reconnecter</span></button>;
   return <span className={`es-status es-${tone} ${compact ? 'es-status-compact' : ''}`} role="status" aria-live="polite" title={detail}>
     <NavGlyph g={icon} size={15}/><span className={compact ? 'es-sr' : ''}>{label}</span>
   </span>;

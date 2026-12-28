@@ -5,7 +5,7 @@ test('platform session survives network loss, then revalidates and obeys revocat
     if(offline)return route.abort('internetdisconnected');
     const path=new URL(route.request().url()).pathname;
     const user={id:'offline-test',full_name:'Compte recette',email:'offline@example.test'};
-    if(revoked&&(path.endsWith('/auth/refresh')||path.endsWith('/auth/contexts')))return route.fulfill({status:401,json:{detail:'Session terminée'}});
+    if(revoked&&(path.endsWith('/auth/refresh')||path.endsWith('/auth/contexts')))return route.fulfill({status:401,json:{detail:{code:'SESSION_REVOKED',confirmed:true,message:'Session à renouveler'}}});
     let body:unknown={items:[],actions:[],total:0,has_more:false,next_cursor:null,limit:50};
     if(path.endsWith('/auth/refresh'))body={access_token:'online-fixture-token',scope:'PLATFORM',user};
     else if(path.endsWith('/auth/contexts'))body={contexts:[],current:{scope:'PLATFORM'},current_valid:true};
@@ -31,22 +31,22 @@ test('platform session survives network loss, then revalidates and obeys revocat
   }
   offline=true;await context.setOffline(true);
   await expect(page.getByText('En ligne',{exact:true})).toHaveCount(0);
-  await expect(page.getByText('Hors connexion — lecture seule.',{exact:true})).toBeVisible({timeout:20_000});
+  await expect(page.getByText('Hors connexion.',{exact:true})).toBeVisible({timeout:20_000});
   const result=await page.evaluate(async()=>{try{await fetch('/api/v1/platform/schools',{method:'POST',body:'{}'});return 'sent';}catch(e){return (e as {code?:string}).code;}});
   expect(result).toBe('OFFLINE_READ_ONLY');expect(mutations).toBe(0);
   if(process.env.EDUSYNC_TEST_BUILD==='1'){
     await page.reload();await expect(page.locator('.es-shell')).toBeVisible();
-    await expect(page.getByText('Hors connexion — lecture seule.',{exact:true})).toBeVisible();
+    await expect(page.getByText('Hors connexion.',{exact:true})).toBeVisible();
     await expect(page.getByRole('heading',{name:'Journal d’audit',level:2})).toBeVisible();
     // the app closed and reopened without network (new tab: empty sessionStorage) stays signed in, read-only
     const reopened=await context.newPage();await reopened.goto('/');
     await expect(reopened.locator('.es-shell')).toBeVisible();
-    await expect(reopened.getByText('Hors connexion — lecture seule.',{exact:true})).toBeVisible();
+    await expect(reopened.getByText('Hors connexion.',{exact:true})).toBeVisible();
     await reopened.close();
   }
   await page.screenshot({path:`${process.env.EDUSYNC_TEST_OUTPUT||'test-results'}/offline-platform.png`});
   offline=false;await context.setOffline(false);
-  await expect(page.getByText('Hors connexion — lecture seule.',{exact:true})).toHaveCount(0);
+  await expect(page.getByText('Hors connexion.',{exact:true})).toHaveCount(0);
   await expect(page.locator('.es-shell')).toBeVisible();
   revoked=true;offline=true;await context.setOffline(true);offline=false;await context.setOffline(false);
   await expect(page.locator('.es-shell')).toHaveCount(0);

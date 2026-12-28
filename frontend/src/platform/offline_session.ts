@@ -2,31 +2,38 @@ import {enrollmentRegisterCopyPath} from '../offline/screen_copies';
 import {receiptQueuePage, RECEIPT_QUEUE_PAGE, registerScreen, studentAccountScopePath} from '../offline/screen_copies';
 import {readClassFollowup, readStudentAccount} from '../offline/class_followup';
 import {DIRECTORY_PAGE, directoryPageUrl, studentDocumentPageUrl, STUDENT_DOCUMENT_PAGE, studentDetailPageUrl, STUDENT_DETAIL_PAGE, familyDetailPageUrl, FAMILY_DETAIL_PAGE, familyPageUrl, FAMILY_PAGE, filterDirectory, filterFamilies, filterReceiptQueue, filterSchoolRegister, filterStaffDirectory, keptDirectory, type DirectoryPage} from '../offline/directory';
+import {searchCopies} from '../offline/organisation_copies';
 import type {PlatformMe, SchoolLoginResult} from '../api';
 import {clearPlatformSnapshots, platformSnapshot} from '../offline/store';
 
 export type PlatformAuthState='ONLINE_AUTHENTICATED'|'OFFLINE_AUTHENTICATED_CACHED'|'AUTH_REQUIRED';
-export type OfflineContextKind='PLATFORM'|'SCHOOL';
+export type OfflineContextKind='PLATFORM'|'SCHOOL'|'ORGANISATION';
 
-/* Offline policy, explicit per context (product rule 2026-10-23) — never one shared TTL:
-   - PLATFORM: authenticated read-only cache valid 24 h after the last online validation;
-   - SCHOOL:   authenticated read-only cache valid 7 days after the last online validation.
+/* Offline policy (owner, 2026-12-28: « EduSync doit toujours s'ouvrir »): a device without network keeps opening on its copy
+   for OFFLINE_DAYS after the last online validation (formerly 24 h for the platform, 7 days for a school). The copy only
+   displays and keeps operations waiting: the server checks everything again at synchronisation.
    The stored context is display-only (identity, school, menu permissions): never a bearer or refresh token. It lives in
    localStorage so an installed app closed and reopened without network finds it again. Sign-out, a server revocation
    or a change of space erases it with every cached read. Offline, every write is refused before the network. */
+export const OFFLINE_DAYS=30;
 export const OFFLINE_POLICY:Record<OfflineContextKind,{ttlMs:number;storageKey:string;maxReads:number}>={
-  PLATFORM:{ttlMs:24*3600_000,storageKey:'edusync.platform.readonly-context',maxReads:40},
+  PLATFORM:{ttlMs:OFFLINE_DAYS*24*3600_000,storageKey:'edusync.platform.readonly-context',maxReads:40},
   // 2026-12-02: 400 screens (was 120) — the daily screens of every role plus « Qui n'a pas payé ? » per month and fee no longer
   // push each other out of the device copy (least recently written first).
-  SCHOOL:{ttlMs:7*24*3600_000,storageKey:'edusync.school.readonly-context',maxReads:1500},
+  SCHOOL:{ttlMs:OFFLINE_DAYS*24*3600_000,storageKey:'edusync.school.readonly-context',maxReads:1500},
+  // 2026-12-28: an organisation only reads; its dashboards, its schools and the class lists its policy opens.
+  ORGANISATION:{ttlMs:OFFLINE_DAYS*24*3600_000,storageKey:'edusync.organisation.readonly-context',maxReads:1200},
 };
 
 type KnownPlatform={kind:'PLATFORM';scope:string;me:PlatformMe;at:number};
 export type SchoolDisplayContext={school:SchoolLoginResult['school'];user:SchoolLoginResult['user'];permissions:string[]};
 type KnownSchool={kind:'SCHOOL';scope:string;session:SchoolDisplayContext;at:number};
-type Known=KnownPlatform|KnownSchool;
+export type OrganisationDisplayContext={organisation:{id:string;code:string;name:string;role_label:string};user:{id:string;email:string;full_name:string}};
+type KnownOrganisation={kind:'ORGANISATION';scope:string;session:OrganisationDisplayContext;sees?:string;at:number};
+type Known=KnownPlatform|KnownSchool|KnownOrganisation;
 export const OFFLINE_PLATFORM_TOKEN='offline-display-only';
 export const OFFLINE_SCHOOL_TOKEN='offline-display-only';
+export const OFFLINE_ORGANISATION_TOKEN='offline-display-only';
 let known:Known|null=null;
 let state:PlatformAuthState='AUTH_REQUIRED';
 let lastRead:number|undefined;
@@ -34,6 +41,7 @@ let lastRead:number|undefined;
 function valid(v:any, kind:OfflineContextKind):boolean{
   if(typeof v?.scope!=='string' || typeof v?.at!=='number' || Date.now()-v.at>=OFFLINE_POLICY[kind].ttlMs)return false;
   if(kind==='PLATFORM')return !!v.me?.user?.id && Array.isArray(v.me.menu) && Array.isArray(v.me.permissions);
+  if(kind==='ORGANISATION')return !!v.session?.user?.id && !!v.session?.organisation?.id;
   return !!v.session?.user?.id && !!v.session?.school?.id && Array.isArray(v.session.permissions);
 }
 function read(kind:OfflineContextKind):Known|null{
@@ -44,8 +52,15 @@ function read(kind:OfflineContextKind):Known|null{
   }catch{/* no usable local context */}
   return null;
 }
+/** Asks the browser never to empty this device's copy by itself when the phone lacks room. Silent in Chrome, Edge and Safari;
+ *  Firefox would open a question, so it is not asked there. */
+let protectedCopy=false;
+function protectCopy(){
+  if(protectedCopy||typeof navigator==='undefined'||/firefox/i.test(navigator.userAgent))return;
+  protectedCopy=true;void navigator.storage?.persist?.().catch(()=>{});
+}
 function store(next:Known){
-  known=next;
+  known=next;protectCopy();
   for(const kind of Object.keys(OFFLINE_POLICY) as OfflineContextKind[]){
     const key=OFFLINE_POLICY[kind].storageKey;
     try{if(kind===next.kind)localStorage.setItem(key,JSON.stringify(next));else localStorage.removeItem(key);sessionStorage.removeItem(key)}catch{/* private mode: memory only */}
@@ -55,7 +70,7 @@ function store(next:Known){
 
 /** Restores the most recently validated context still inside its own policy window. */
 export function restoreOfflineContext():Known|null{
-  const candidates=[read('PLATFORM'),read('SCHOOL')].filter(Boolean) as Known[];
+  const candidates=[read('PLATFORM'),read('SCHOOL'),read('ORGANISATION')].filter(Boolean) as Known[];
   known=candidates.sort((a,b)=>b.at-a.at)[0]||null;
   return known;
 }
@@ -71,14 +86,31 @@ export function rememberSchoolContext(session:SchoolDisplayContext){
   const display={school:session.school,user:{id:session.user.id,email:session.user.email,full_name:session.user.full_name},permissions:[...session.permissions]};
   store({kind:'SCHOOL',scope:same?known!.scope:`school:${crypto.randomUUID()}`,session:display,at:Date.now()});
 }
-/** Forgets every offline context (platform and school) and every cached read. */
+export function rememberOrganisationContext(session:OrganisationDisplayContext){
+  const old=known?.kind==='ORGANISATION' && known.session.user.id===session.user.id && known.session.organisation.id===session.organisation.id && known.session.organisation.role_label===session.organisation.role_label?known:null;
+  if(known && !old) void clearPlatformSnapshots().catch(()=>{});
+  const {organisation:o,user:u}=session;
+  store({kind:'ORGANISATION',scope:old?.scope??`organisation:${crypto.randomUUID()}`,sees:old?.sees,at:Date.now(),
+    session:{organisation:{id:o.id,code:o.code,name:o.name,role_label:o.role_label},user:{id:u.id,email:u.email,full_name:u.full_name}}});
+}
+/** What the policy lets this person see today, read from the server. When it changes, every copy made under the former one is
+ *  erased: a subject that was closed does not stay readable on the device. */
+export function rememberOrganisationSight(subjects:readonly string[]){
+  if(known?.kind!=='ORGANISATION'||state!=='ONLINE_AUTHENTICATED')return;
+  const sees=[...subjects].sort().join(',');if(known.sees===sees)return;
+  const changed=known.sees!==undefined;
+  if(changed)void clearPlatformSnapshots().catch(()=>{});
+  store({...known,sees,scope:changed?`organisation:${crypto.randomUUID()}`:known.scope});
+}
+/** Forgets every offline context (platform, school, organisation) and every cached read. */
 export function clearPlatformContext(){known=null;lastRead=undefined;
   for(const {storageKey} of Object.values(OFFLINE_POLICY)){try{localStorage.removeItem(storageKey);sessionStorage.removeItem(storageKey)}catch{/* facultatif */}}
   void clearPlatformSnapshots().catch(()=>{});setPlatformAuthState('AUTH_REQUIRED');}
 export const clearOfflineContext=clearPlatformContext;
 export function getPlatformAuthState(){return state;}
 export function setPlatformAuthState(next:PlatformAuthState){state=next;window.dispatchEvent(new CustomEvent('edusync:platform-auth',{detail:next}));}
-type SessionCheckState='idle'|'checking'|'interrupted';
+/** `reconnect`: this device holds a copy but no usable sign-in any more; nobody withdrew the access. */
+type SessionCheckState='idle'|'checking'|'interrupted'|'reconnect';
 let sessionCheckState:SessionCheckState='idle';
 const sessionCheckListeners=new Set<()=>void>();
 export function getSessionCheckState(){return sessionCheckState;}
@@ -96,6 +128,8 @@ export function platformLastRead(){return lastRead;}
 export const CACHED_SESSION_RETRY_MS=20_000;
 /** How long the session check waits for the server before using the device (slow networks, 2026-11-15). */
 export const SESSION_CHECK_MS=30_000;
+/** A device that knows nobody shows the sign-in after this delay; the check goes on and opens the space if the server confirms it. */
+export const SIGN_IN_AFTER_MS=4_000;
 export function shouldRetryCachedSession(){return state==='OFFLINE_AUTHENTICATED_CACHED'&&!!known&&(typeof navigator==='undefined'||navigator.onLine!==false);}
 export function knownPlatform(){return known?.kind==='PLATFORM'?known:null;}
 export function knownSchool(){return known?.kind==='SCHOOL'?known:null;}
@@ -135,8 +169,12 @@ export function cacheableSchoolPath(path:string){
 // 11/12/2026 (étape 3, partie 3): the ready copy of a Pédagogie document (the bulletins of a whole class can weigh MB).
 const DOCUMENT_COPIES=/\/pedagogy\/documents\/offline-copy$/;
 const LARGE_READS=/\/(reprise|referential|programmes|preview|class-offline-pack|direction-report|report-preview|journal|offline-copy|offline-details|contribution-register|schooling\/students|offline-export-rows)$/;
+/** Every reading of the space of an organisation; never a PDF, the notifications of the phone, nor the account. */
+export function cacheableOrganisationPath(path:string){
+  return /^\/api\/v1\/organisation\/(me|schools|figures|money|results|attendance|work|evolution|alerts)(?:\/|$)/.test(path) && !/\.pdf$|\/seen$/.test(path);
+}
 export function cacheablePath(path:string, kind:OfflineContextKind|undefined=known?.kind){
-  return kind==='PLATFORM'?cacheablePlatformPath(path):kind==='SCHOOL'?cacheableSchoolPath(path):false;
+  return kind==='PLATFORM'?cacheablePlatformPath(path):kind==='SCHOOL'?cacheableSchoolPath(path):kind==='ORGANISATION'?cacheableOrganisationPath(path):false;
 }
 export async function rememberPlatformRead(url:URL, response:Response, expectedScope:string|null=known?.scope||null){
   const context=known;
@@ -148,6 +186,7 @@ export async function cachedPlatformRead(url:URL, expectedScope:string|null=know
   if(!context || context.scope!==expectedScope || !cacheablePath(url.pathname,context.kind))return null;
   if(context.kind==='PLATFORM' && url.pathname==='/api/v1/platform/team/me')return new Response(JSON.stringify(context.me),{headers:{'Content-Type':'application/json','X-EduSync-Cached-At':String(context.at)}});
   try{let entry=await platformSnapshot(context.scope,url.pathname+url.search);
+    if(!entry && context.kind==='ORGANISATION' && url.searchParams.has('q'))entry=await searchCopies(url.pathname,url.searchParams,path=>platformSnapshot(context.scope,path));
     if (context.kind==='SCHOOL' && url.pathname==='/api/v1/finance/recovery/followup') {
       const q=url.searchParams;
       const packKey=new URLSearchParams({class_id:q.get('class_id') || '',currency:q.get('currency') || 'CDF',year_id:q.get('year_id') || ''});

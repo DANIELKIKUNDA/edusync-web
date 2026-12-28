@@ -58,7 +58,7 @@ for(const viewport of [{name:'bureau',width:1280,height:850},{name:'mobile',widt
     await open();
     const dialog=page.getByRole('alertdialog',{name:'Se déconnecter ?'});
     await expect(dialog).toBeVisible();
-    await expect(dialog).toContainText('Voulez-vous vraiment vous déconnecter de votre session EduSync ?');
+    await expect(dialog).toContainText('Voulez-vous vraiment vous déconnecter d’EduSync ?');
     await expect.poll(()=>dialog.evaluate(e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth;})).toBe(true);
     await dialog.getByRole('button',{name:'Annuler'}).click();
     await expect(dialog).toHaveCount(0);

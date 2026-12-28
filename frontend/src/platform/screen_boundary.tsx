@@ -16,7 +16,8 @@ export function classifyScreenError(error:unknown):{kind:ScreenErrorKind;title:s
     return {kind:'offline',title:'Indisponible hors connexion',text:'Cette page n’a pas encore été consultée sur cet appareil. Elle s’affichera au retour du réseau.',retry:true};
   if(typeof navigator!=='undefined'&&navigator.onLine===false)
     return {kind:'offline',title:'Hors connexion',text:'Seules les pages déjà consultées sont disponibles. Réessayez au retour du réseau.',retry:true};
-  if(status===401||/session/i.test(msg))return {kind:'session',title:'Session à renouveler',text:'Votre session a expiré. Reconnectez-vous pour continuer.',retry:false};
+  // A 401 proves nothing by itself (session_refusal.ts): the screen can be tried again, the app reconnects behind.
+  if(status===401)return {kind:'session',title:'Reconnexion en cours',text:'Le serveur ne vous reconnaît pas encore. Réessayez dans un instant ; si cela continue, reconnectez-vous.',retry:true};
   if(status===403||/permission|autorisation|accès refusé|refusé/i.test(msg))return {kind:'permission',title:'Accès non autorisé',text:'Vos droits actuels ne permettent pas d’afficher cette page. Demandez-les au gestionnaire des accès de votre école.',retry:false};
   if(status===404||/introuvable/i.test(msg))return {kind:'not_found',title:'Élément introuvable',text:'Cet élément n’existe plus ou a été déplacé.',retry:false};
   if(status>=500||/momentanément une difficulté/i.test(msg))return {kind:'server',title:'Service momentanément indisponible',text:'Le serveur n’a pas pu répondre. Vos données ne sont pas perdues : réessayez dans un instant.',retry:true};

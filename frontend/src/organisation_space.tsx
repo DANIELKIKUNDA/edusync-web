@@ -13,13 +13,14 @@ import {EvolutionGlance, OrganisationEvolutionPage} from './organisation_evoluti
 import {OrganisationWorkPage, WorkGlance} from './organisation_work';
 import {OrganisationResultsPage, ResultsGlance} from './organisation_results';
 import {OrganisationSchoolPage, type Part} from './organisation_school';
+import {useOrganisationCopies} from './offline/organisation_sync';
 import {OfflineAdminBanner} from './platform/spaces';
 import {SubjectList} from './platform/subject_list';
 import {useReducedMotion} from './platform/personal_preferences';
 import './platform/schools.css';
 import './platform/organisations.css';
 
-/* The space of an organisation: its dashboards, its schools and what it may see. Read only, online. */
+/* The space of an organisation: its dashboards, its schools and what it may see. Read only; its copy on the device opens it without network. */
 export type OrganisationSession = {token: string; organisation: {id: string; code: string; name: string; role_label: string}; user: {id: string; email: string; full_name: string}};
 
 export default function OrganisationApp({session, onLogout, onSwitchSpace}: {session: OrganisationSession; onLogout: () => void; onSwitchSpace?: () => void}) {
@@ -30,6 +31,7 @@ export default function OrganisationApp({session, onLogout, onSwitchSpace}: {ses
   const [reducedMotion, setReducedMotion] = useReducedMotion(user.email, `organisation:${organisation.id}`);
   const [me, setMe] = useState<SpaceMe | null>(null); const [error, setError] = useState('');
   useEffect(() => { const ctl = new AbortController(); spaceMe(token, ctl.signal).then(m => { setMe(m); setError(''); }).catch(e => { if (!ctl.signal.aborted) setError(friendlyError(e)); }); return () => ctl.abort(); }, [token]);
+  useOrganisationCopies(token, me?.sees);
   const alerts = useAlerts(token);
   const top = () => window.scrollTo(0, 0);
   const go = (to: typeof page) => { setPage(to); setSchool(''); setPupil(''); top(); };
@@ -51,7 +53,7 @@ export default function OrganisationApp({session, onLogout, onSwitchSpace}: {ses
     {key: 'preferences', label: 'Préférences', icon: 'sliders', onSelect: () => setDialog('preferences')}, {key: 'logout', label: 'Se déconnecter', icon: 'logout', onSelect: onLogout, danger: true}]};
   return <AppShell accountDock orgLabel={organisation.name} orgCode={me?.organisation.kind_label ?? organisation.code} nav={nav} title={pupil ? 'Élève' : school ? 'École' : page === 'alerts' ? 'Alertes' : nav.find(x => x.active)!.label} context={organisation.name}
     onBack={back} tools={<><StatusChip compact={false}/><AlertsBell count={alerts.data?.unseen ?? 0} onOpen={() => go('alerts')}/></>} account={account}>
-    <OfflineAdminBanner/>
+    <OfflineAdminBanner space="ORGANISATION"/>
     {error && <div className="es-alert es-alert-bad" role="alert"><NavGlyph g="alert" size={16}/><span>{error}</span></div>}
     {pupil ? <PupilPage token={token} school={school} id={pupil}/> : school ? <OrganisationSchoolPage token={token} id={school} part={part} onPart={setPart} room={room} onRoom={setRoom} onPupil={id => { setPupil(id); top(); }}/>
       : page === 'alerts' ? <AlertsPage token={token} alerts={alerts} onSchool={openSchool}/>

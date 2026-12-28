@@ -13,7 +13,7 @@ async function setup(page:any){
       if(mode==='stale')return route.fulfill({status:409,headers:{'X-EduSync-Session':'STALE_REFRESH'},json:{detail:{code:'STALE_REFRESH'}}});
       return route.fulfill({json:{access_token:token,scope:'SCHOOL',school,user,permissions:['personnel.read']}});
     }
-    if(path.endsWith('/auth/contexts'))return route.fulfill(mode==='stale'?{status:401,json:{detail:'Session à renouveler'}}:{json:{contexts:[],current:{scope:'SCHOOL'},current_valid:true}});
+    if(path.endsWith('/auth/contexts'))return route.fulfill(mode==='stale'?{status:401,json:{detail:{code:'SESSION_NOT_FOUND',confirmed:false,message:'Session à renouveler'}}}:{json:{contexts:[],current:{scope:'SCHOOL'},current_valid:true}});
     let body:any={items:[],total:0,has_more:false};
     if(path.endsWith('/access/me'))body={membership_id:'m',school_id:school.id,role_label:'Secrétariat',permissions:['personnel.read'],scoped:[],roles:[],navigation:[{key:'home',label:'Accueil',icon:'home'},{key:'personnel',label:'Personnel',icon:'users'}],widgets:[],actions:[]};
     if(path.endsWith('/settings/academic-years'))body=[];
@@ -36,10 +36,12 @@ test('a temporary background failure keeps the valid session and its usable modu
  await expect(page.getByRole('heading',{name:'Personnel · Espace de gestion',exact:true})).toBeVisible();
 });
 
-test('a legacy stale credential refused by identity ends at sign-in instead of retrying forever',async({page})=>{
+test('a legacy stale credential unknown to the server keeps the space open and proposes to reconnect, without retrying forever',async({page})=>{
  const state=await setup(page);state.setMode('stale');
  await page.evaluate(()=>window.dispatchEvent(new Event('edusync:session-retry')));
- await expect(page.getByLabel('Adresse e-mail',{exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Se reconnecter'}).first()).toBeVisible();
+ await expect(page.locator('.es-shell')).toBeVisible();
  await expect(page.getByText('Impossible de vérifier votre session pour le moment.',{exact:true})).toHaveCount(0);
- expect(state.count()).toBeLessThanOrEqual(4);
+ await page.clock.runFor(120_000);
+ expect(state.count()).toBeLessThanOrEqual(5);                        // opening, then two attempts of two calls, then nothing more
 });

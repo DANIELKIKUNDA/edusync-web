@@ -79,11 +79,11 @@ async function doRefresh(signal?:AbortSignal){
     if(r.status===409&&r.headers.get('X-EduSync-Session')==='STALE_REFRESH'){
       void r.body?.cancel().catch(()=>{});await sleep(120);r=await request();
       if(r.status===409&&r.headers.get('X-EduSync-Session')==='STALE_REFRESH'){
-        // A cookie left behind by the former rotation may never catch up. Only a
-        // definitive identity refusal ends recovery; network errors remain retryable.
+        // A cookie left behind by the former rotation may never catch up. The identity service then says so, with its cause
+        // (session_refusal.ts decides what it means); network errors remain retryable.
         const identity=await nativeFetch('/api/v1/auth/contexts',{credentials:'include',cache:'no-store',signal:t.signal});
-        const refused=identity.status===401;void identity.body?.cancel().catch(()=>{});
-        if(refused){void r.body?.cancel().catch(()=>{});return new Response(JSON.stringify({detail:{code:'SESSION_REAUTH_REQUIRED'}}),{status:401,headers:{'Content-Type':'application/json'}})}
+        if(identity.status===401){void r.body?.cancel().catch(()=>{});return new Response(await identity.text(),{status:401,headers:{'Content-Type':'application/json'}})}
+        void identity.body?.cancel().catch(()=>{});
       }
 
     }
@@ -159,7 +159,7 @@ export async function resilientFetch(input:RequestInfo|URL,init?:RequestInit):Pr
     if(school&&/^\/api\/v1\/access\/(?!me$|dashboard$)/.test(url.pathname))throw new UserFacingError('Accès & rôles demande la connexion : pour la sécurité, les comptes et les droits ne sont jamais gardés sur l’appareil. Le reste de votre travail continue sans connexion.','OFFLINE_NOT_CACHED');
     throw new UserFacingError('Cette donnée n’est pas disponible hors connexion. Réessayez au retour du réseau.','OFFLINE_NOT_CACHED');
   }
-  if(provisional)throw new UserFacingError('Cette action demande une session restaurée.','SESSION_RESTORING');
+  if(provisional)throw new UserFacingError('Cette action demande la connexion au serveur. Réessayez dans un instant.','SESSION_RESTORING');
   try{const response=await resilientApiFetch(input,init);
     // Session still being taken back (device context, renewal not yet through): a refused read is answered from the device
     // rather than shown as an error; the session check finishes in the background.
@@ -167,7 +167,8 @@ export async function resilientFetch(input:RequestInfo|URL,init?:RequestInit):Pr
       const local=school?await packRead(url):null;if(local)return local;
       const cached=await cachedPlatformRead(url,scope);if(cached)return cached;
     }
-    if([502,503,504].includes(response.status)&&queueable)return queueWrite(url,method,init);
+    // 401 here: the renewal just failed too. The operation is kept with its key and sent after the reconnection.
+    if([401,502,503,504].includes(response.status)&&queueable)return queueWrite(url,method,init);
     if(read&&response.status>=500&&scope&&knownContext()?.scope===scope&&cacheablePath(url.pathname)){
       const local=school?await packRead(url):null;if(local)return local;
       const cached=await cachedPlatformRead(url,scope);if(cached)return cached;
@@ -318,4 +319,4 @@ async function probe(){
   if(probeTimer===undefined)probeSoon(snap.state==='ONLINE'?30_000:snap.state==='OFFLINE'?Math.min(30_000,1_000*2**Math.min(offlineBeats-1,5))+Math.random()*500:2_500)}}
 function probeSoon(ms:number){if(!probeStarted)return;if(probeTimer!==undefined)clearTimeout(probeTimer);probeTimer=setTimeout(()=>{probeTimer=undefined;void probe()},ms)}
 function startHealthProbe(){if(probeStarted)return;probeStarted=true;if(probeTimer===undefined)probeSoon(5_000)}
-export function connectivityLabel(s:ConnectivityState){return s==='ONLINE'?'En ligne':s==='DEGRADED'?'Service EduSync instable':s==='SUSPECTED_OFFLINE'?'Vérification du service EduSync…':s==='RECOVERING'?'Reconnexion…':'Hors ligne'}
+export function connectivityLabel(s:ConnectivityState){return s==='ONLINE'?'En ligne':s==='DEGRADED'||s==='SUSPECTED_OFFLINE'?'Connexion lente':s==='RECOVERING'?'Reconnexion…':'Hors ligne'}
