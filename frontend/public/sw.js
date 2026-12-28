@@ -3,7 +3,8 @@ const CACHE='edusync-shell-2026-10-24-activation';
 // used by a parent never downloads the staff's application, and neither worker erases the copy of the other.
 const PARENTS=new URL(self.location.href).searchParams.has('parents');
 const COPY=PARENTS?`parents-${CACHE}`:CACHE;
-const mine=key=>key.startsWith('parents-')===PARENTS;
+// « parents-files »: the bulletins a parent opened; no update erases them, only « Se déconnecter » (parents/api.ts).
+const mine=key=>key!=='parents-files'&&key.startsWith('parents-')===PARENTS;
 const SHELL=['/','/manifest.webmanifest','/boot-fallback.js','/icons/edusync-mark.svg','/icons/icon-192.png'];
 // Filled at build time (vite.config.ts, edusync-offline-precache): every hashed module of this build, so that the whole
 // school app opens without network after one online visit. Empty in development.
@@ -16,7 +17,7 @@ self.addEventListener('message',event=>{
   if(event.data?.type==='PRECACHE_ALL'){event.waitUntil(precacheAll());return;}
   if(event.data?.type!=='CACHE_SHELL_ASSETS'||!Array.isArray(event.data.urls))return;
   const urls=event.data.urls.slice(0,100).filter(raw=>{
-    try{const u=new URL(raw,self.location.origin);return u.origin===self.location.origin&&/^\/assets\/[^?#]+\.(js|css|woff2|svg|png)$/.test(u.pathname)&&!u.search;}catch{return false;}
+    try{const u=new URL(raw,self.location.origin);return u.origin===self.location.origin&&/^\/assets\/[^?#]+\.(m?js|css|woff2|svg|png)$/.test(u.pathname)&&!u.search;}catch{return false;}
   });
   event.waitUntil(caches.open(COPY).then(cache=>Promise.all(urls.map(async url=>{
     try{if(await cache.match(url))return;const r=await fetch(url,{credentials:'omit'});if(r.ok)await cache.put(url,r);}catch{/* retry on a future online load */}
@@ -44,7 +45,8 @@ self.addEventListener('install',event=>{
   })());
 });
 // A server that answers a page instead of a module (deployment under way) must not be kept as that module.
-const KIND={js:/javascript/,css:/css/,woff2:/font|octet-stream/,svg:/svg/,png:/png/};
+// .mjs (the PDF reader): many servers do not know this ending; its type alone must never hold back a whole update.
+const KIND={js:/javascript/,mjs:/javascript|octet-stream/,css:/css/,woff2:/font|octet-stream/,svg:/svg/,png:/png/};
 function sound(url,r){const kind=KIND[url.split('.').pop()];return r.ok&&(!kind||kind.test(r.headers.get('Content-Type')||''));}
 async function keep(cache,url){
   if(await cache.match(url,{ignoreVary:true}))return true;

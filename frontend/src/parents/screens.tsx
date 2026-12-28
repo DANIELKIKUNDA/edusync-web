@@ -1,6 +1,6 @@
-import React, {useEffect, useState} from 'react';
+import React, {lazy, Suspense, useEffect, useState} from 'react';
 import {installApp, useInstallPrompt} from '../platform/install_prompt';
-import {act, changePassword, type Child, type Column, type Conduct, count, day, type Fee, kept, type Letter, money, type News, type Payment, type Payments, type Presence, read, type Read, Refused, type Results, said, signOut, sums} from './api';
+import {act, bulletin, changePassword, type Child, type Column, type Conduct, count, day, type Fee, type Homework, type HomeworkDay, isoToday, kept, type Letter, money, type News, type Payment, type Payments, type Presence, read, type Read, Refused, type Results, said, signOut, sums} from './api';
 import {firstName, type Tab} from './app';
 import {type BellConfig, canRing, quiet, ring, rings} from './bell';
 
@@ -27,6 +27,7 @@ export function HomeTab({go, ...page}: Page & {go: (t: Tab) => void}) {
   const name = firstName(page.child.full_name);
   return <><h1>Comment va {name} ?</h1>
     <Letters stamp={page.stamp}/>
+    {page.child.opened.homework && <Part<Homework> {...page} part="homework">{d => <Tasks {...d}/>}</Part>}
     <Part<{items: News[]}> {...page} part="news">{({items}) => items.length === 0
       ? <section className="pp-card"><h2>Rien de nouveau</h2><p>Les nouvelles de l’école s’afficheront ici.</p></section>
       : <div className="pp-news">{items.map((n, i) => n.kind === 'LATE' ? <Line key={i} tone="bad" title={`À payer : ${sums(n.amounts)}`} text={n.labels.join(', ')} onOpen={() => go('payments')}/>
@@ -34,6 +35,15 @@ export function HomeTab({go, ...page}: Page & {go: (t: Tab) => void}) {
         : n.kind === 'RESULTS' ? <Line key={i} tone="info" title={`Résultats : ${n.label}`} text="Voir les points et les conseils" onOpen={() => go('results')}/>
         : <Line key={i} tone={n.justified ? 'info' : 'warn'} title={n.kind === 'ABSENT' ? `${name} était absent(e) ${day(n.day)}` : `${name} est arrivé(e) en retard ${day(n.day)}`}
             text={n.justified ? 'Motif connu de l’école' : n.kind === 'ABSENT' ? 'L’école ne connaît pas le motif. Dites-le au secrétariat.' : 'Aidez votre enfant à partir plus tôt.'} onOpen={() => go('presence')}/>)}</div>}</Part><Bell/></>;
+}
+/** What is to be done at home, the nearest day first. Nothing given: nothing shown. */
+function Tasks({tomorrow, to_do, over}: Homework) {
+  const now = isoToday(), next = to_do.filter(d => d.due_on > now), past = [...to_do.filter(d => d.due_on <= now), ...over];     // an old copy, without Internet
+  if (!next.length && !past.length) return null;
+  const list = (days: HomeworkDay[]) => days.map(d => <div key={d.due_on} className="pp-task"><h3>Pour {d.due_on === tomorrow && tomorrow > now ? 'demain' : day(d.due_on)}</h3>
+    <ul className="pp-list">{d.tasks.map((t, i) => <li key={i}><span><b>{t.course}</b><p>{t.body}</p></span></li>)}</ul></div>);
+  return <section className={`pp-card ${next.length ? 'pp-warn' : ''}`}><h2>Devoirs à la maison</h2>{next.length ? list(next) : <p>Aucun devoir à faire pour le moment.</p>}
+    {past.length > 0 && <details><summary>Devoirs passés</summary>{list(past)}</details>}</section>;
 }
 /** What a person of the school wrote: shown whole, whichever child is chosen, until the parent says he read it. */
 function Letters({stamp}: {stamp: number}) {
@@ -92,9 +102,28 @@ export function ResultsTab({onPay, ...page}: Page & {onPay?: () => void}) {
       <p>Il reste à payer : <b>{d.kept_back.labels.join(', ')}</b>.</p><p>Après le paiement, ils s’ouvrent tout seuls.</p>
       {onPay && <button type="button" className="pp-btn" onClick={onPay}>Voir ce qui reste à payer</button>}</section>
     : d.columns.length === 0 ? <section className="pp-card"><h2>Pas encore de résultats</h2><p>Ils s’afficheront ici le jour de la proclamation.</p></section>
-    : <Periods columns={d.columns}/>}</Part></>;
+    : <Periods columns={d.columns}>{d.bulletin && <Bulletin {...page}/>}</Periods>}</Part></>;
 }
-function Periods({columns}: {columns: Column[]}) {
+
+const Sheet = lazy(() => import('../platform/pdf_viewer').then(m => ({default: m.MobilePdf})));
+/** The State's page itself, drawn in the application: nothing to install, and it opens again without Internet. */
+function Bulletin({child, onOut}: Page) {
+  const [got, setGot] = useState<{url: string; file: Blob; old: boolean} | null>(null), [busy, setBusy] = useState(false), [error, setError] = useState('');
+  useEffect(() => () => { if (got) URL.revokeObjectURL(got.url); }, [got]);
+  async function open() {
+    setBusy(true); setError('');
+    try { const {file, old} = await bulletin(child.id); setGot({url: URL.createObjectURL(file), file, old}); }
+    catch (e) { if (e instanceof Refused && e.status === 401) onOut(); else setError(said(e)); } finally { setBusy(false); }
+  }
+  return <section className="pp-card"><h2>Bulletin de {firstName(child.full_name)}</h2>
+    {!got ? <><p>La page officielle, avec les points déjà proclamés.</p><button type="button" className="pp-btn" disabled={busy} onClick={() => void open()}>{busy ? 'Un instant…' : 'Voir le bulletin'}</button></>
+      : <>{got.old && <p className="pp-note" role="status">Pas d’Internet : voici le dernier bulletin ouvert sur ce téléphone.</p>}
+        <div className="pp-sheet"><Suspense fallback={<div className="pp-wait" aria-label="Chargement"><i/><i/><i/></div>}><Sheet url={got.url} blob={got.file}/></Suspense></div>
+        <a className="pp-btn pp-as-link" href={got.url} download={`bulletin-${firstName(child.full_name)}.pdf`}>Enregistrer sur ce téléphone</a>
+        <button type="button" className="pp-btn pp-soft" onClick={() => setGot(null)}>Fermer le bulletin</button></>}
+    {error && <p className="pp-error" role="alert">{error}</p>}</section>;
+}
+function Periods({columns, children}: {columns: Column[]; children?: React.ReactNode}) {
   const [code, setCode] = useState(columns[0].code);
   const c = columns.find(x => x.code === code) ?? columns[0];
   return <>
@@ -103,6 +132,7 @@ function Periods({columns}: {columns: Column[]}) {
       : <><strong>Non classé</strong><p>Il manque des points dans certains cours.</p></>}</section>
     <section className={`pp-card ${c.failures.length ? 'pp-bad' : 'pp-good'}`}><h2>{c.failures.length ? count(c.failures.length, 'échec') : 'Aucun échec'}</h2>
       {c.failures.length > 0 && <p>{c.failures.join(', ')}</p>}<h3>Comment aider</h3><ul className="pp-advice">{c.advice.map((a, i) => <li key={i}>{a}</li>)}</ul></section>
+    {children}
     <section className="pp-card"><h2>Tous les cours</h2><ul className="pp-list">{c.courses.map((x, i) => <li key={i}><span><b>{x.label}</b>{x.failed && <small className="pp-red">Échec</small>}</span>
       <span className="pp-end"><b className={x.failed ? 'pp-red' : ''}>{x.points === null ? 'Pas de points' : `${x.points} / ${x.maximum}`}</b></span></li>)}</ul></section></>;
 }

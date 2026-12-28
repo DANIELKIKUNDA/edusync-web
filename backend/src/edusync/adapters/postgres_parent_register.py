@@ -70,6 +70,6 @@ class PostgresParentRegister:
         return opening_of(self.conn, self.ids["s"])
 
     def save_opening(self, o):
-        self._run("""INSERT INTO parent_portal_settings(school_id,payments,bulletins,attendance,conduct,bulletin_rule,updated_by) VALUES(:s,:p,:b,:a,:c,:r,:u)
-            ON CONFLICT(school_id) DO UPDATE SET payments=:p,bulletins=:b,attendance=:a,conduct=:c,bulletin_rule=:r,updated_by=:u,updated_at=now()""",
-                  p=o.payments, b=o.bulletins, a=o.attendance, c=o.conduct, r=o.bulletin_rule)
+        self._run("""INSERT INTO parent_portal_settings(school_id,payments,bulletins,attendance,conduct,homework,bulletin_rule,updated_by) VALUES(:s,:p,:b,:a,:c,:h,:r,:u)
+            ON CONFLICT(school_id) DO UPDATE SET payments=:p,bulletins=:b,attendance=:a,conduct=:c,homework=:h,bulletin_rule=:r,updated_by=:u,updated_at=now()""",
+                  p=o.payments, b=o.bulletins, a=o.attendance, c=o.conduct, h=o.homework, r=o.bulletin_rule)

@@ -95,7 +95,7 @@ def test_passwords_easy_to_guess(password):
 def test_a_part_the_school_did_not_take_is_closed_and_blocks_nothing():
     o = Opening(bulletin_rule=PAID_MONTHS)
     assert o.with_modules(finance=False, pedagogy=True) == Opening(payments=False)
-    assert o.with_modules(finance=True, pedagogy=False) == Opening(True, False, False, False, PAID_MONTHS)
+    assert o.with_modules(finance=True, pedagogy=False) == Opening(True, False, False, False, False, PAID_MONTHS)
     assert check_rule(FREE) and pytest.raises(ValueError, check_rule, "AUTRE")
 
 
@@ -158,6 +158,8 @@ class File:
     def payments(self): return [{"receipt": "R2", "cancelled": True}, {"receipt": "R1", "cancelled": False}]
     def proclaimed(self): return [Proclaimed("P1", "1re période", date(2026, 11, 10), "CLASSE", 4, 30, 30, 80, "37,5", COURSES)]
     def days_called(self): return 40
+    def has_bulletin(self): return True
+    def bulletin(self, proclaimed): return f"PDF {[c.code for c in proclaimed]}".encode()
     def missed(self): return [Missed(date(2026, 11, 9), "ABSENT", None), Missed(date(2026, 11, 3), "LATE", None), Missed(date(2026, 10, 3), "ABSENT", "Maladie")]
     def conduct(self): return []
 
@@ -172,6 +174,33 @@ def test_the_bulletin_follows_the_choice_of_the_school():
     assert kept["columns"] == [] and kept["kept_back"] == {"labels": ["Octobre"], "periods": ["1re période"]}
     paid = [month("Octobre", date(2026, 10, 31), 50), *YEAR[1:]]
     assert reads(Opening(bulletin_rule=PAID_MONTHS), paid).results()["columns"]
+
+
+def test_the_bulletin_opens_with_the_results_and_never_before():
+    paid = [month("Octobre", date(2026, 10, 31), 50), *YEAR[1:]]
+    assert reads(Opening()).results()["bulletin"] and reads(Opening()).bulletin() == b"PDF ['P1']"
+    late = reads(Opening(bulletin_rule=PAID_MONTHS))
+    assert late.results()["bulletin"] is False
+    with pytest.raises(PermissionError, match="Octobre"):
+        late.bulletin()
+    assert reads(Opening(bulletin_rule=PAID_MONTHS), paid).bulletin()
+    with pytest.raises(Closed):
+        reads(Opening(bulletins=False)).bulletin()
+    nothing = reads(Opening())
+    nothing.file.proclaimed = lambda: []
+    assert nothing.results()["bulletin"] is False
+    with pytest.raises(LookupError):
+        nothing.bulletin()
+
+
+def test_a_family_reads_only_what_was_proclaimed():
+    from edusync.modules.pedagogy.domain.bulletin import SEMESTER_COLUMNS, only_sources, told
+    assert told("SEMESTRIEL", SEMESTER_COLUMNS, ["P1"]) == ("P1",)
+    assert told("SEMESTRIEL", SEMESTER_COLUMNS, ["P1", "P2"]) == ("P1", "P2")                # the semester itself is not told yet
+    assert told("SEMESTRIEL", SEMESTER_COLUMNS, ["TOT_S1"]) == ("P1", "P2", "EX1", "TOT_S1")
+    assert told("SEMESTRIEL", SEMESTER_COLUMNS, ["TG"]) == SEMESTER_COLUMNS and told("SEMESTRIEL", SEMESTER_COLUMNS, []) == ()
+    assert told("SEMESTRIEL", ("P1",), ["TOT_S1"]) == ("P1",)                                  # nothing more than the school can print
+    assert only_sources("SEMESTRIEL", ("P1",), {"MATHS": {"P1": 6, "P2": 9}, "DROIT": {"P2": 3}}) == {"MATHS": {"P1": 6}, "DROIT": {}}
 
 
 def test_a_closed_door_is_closed_on_the_home_page_too():

@@ -273,13 +273,19 @@ def school_with_a_portal(c) -> dict:
     GiveModules(PostgresSchoolModules(c)).at_creation(sid, finance=True, pedagogy=True)
     sql(c, "INSERT INTO saas_entitlements(school_id,module_code,source,status,reason) VALUES(:s,'PARENT_PORTAL','MANUAL','ACTIVE','robot')", s=sid)
     sql(c, "INSERT INTO academic_years(id,school_id,code,label,start_date,end_date,status) VALUES(:i,:s,'2026-2027','2026-2027','2026-09-01','2027-07-01','ACTIVE')", i=yid, s=sid)
-    accounts = accounts_of(c, sid, code, {"pa_admin": "ADMIN_SYSTEME_ECOLE", "pa_discipline": "DIRECTEUR_DISCIPLINE"})
+    accounts = accounts_of(c, sid, code, {"pa_admin": "ADMIN_SYSTEME_ECOLE", "pa_discipline": "DIRECTEUR_DISCIPLINE", "pa_prof": "ENSEIGNANT"})
+    prof = sql(c, "SELECT m.id FROM school_memberships m JOIN users u ON u.id=m.user_id WHERE m.school_id=:s AND u.email='robot-pa-prof@exemple.test'", s=sid).scalar_one()
     member, user = sql(c, "SELECT m.id,u.id FROM school_memberships m JOIN users u ON u.id=m.user_id WHERE m.school_id=:s AND u.email='robot-pa-admin@exemple.test'", s=sid).one()
     sql(c, "INSERT INTO finance_cash_sessions(id,school_id,membership_id,business_date) VALUES(:i,:s,:m,CURRENT_DATE)", i=desk, s=sid, m=member)
     sql(c, "INSERT INTO fee_types(id,school_id,code,label,periodicity,default_currency,regulatory,enabled) VALUES(:i,:s,'SCOLARITE','Minerval','MONTHLY','CDF',false,true)", i=fee, s=sid)
-    ref = sql(c, "SELECT code FROM ref_classes WHERE structure='SEMESTRIEL' AND cycle='HUMANITE' ORDER BY code LIMIT 1").scalar_one()
+    sql(c, "INSERT INTO tariffs(school_id,academic_year_id,fee_type_id,scope_type,scope_ref,effective_from,status,currency,amount) VALUES(:s,:y,:f,'SCHOOL','*','2026-09-01','ACTIVE','CDF',45000)", s=sid, y=yid, f=fee)
+    policy, rule = uuid.uuid4(), uuid.uuid4()
+    sql(c, "INSERT INTO finance_exigibility_policies(id,school_id,academic_year_id,version,status,effective_from,approved_at) VALUES(:i,:s,:y,1,'ACTIVE','2026-09-01',now())", i=policy, s=sid, y=yid)
+    sql(c, "INSERT INTO finance_exigibility_rules(id,school_id,policy_id,fee_type_id,prior_mode) VALUES(:i,:s,:p,:f,'NOT_APPLICABLE')", i=rule, s=sid, p=policy, f=fee)
+    sql(c, "INSERT INTO finance_exigibility_day_bands(school_id,rule_id,first_day,last_day,percent) VALUES(:s,:r,1,15,100),(:s,:r,16,24,50),(:s,:r,25,NULL,0)", s=sid, r=rule)
+    ref = sql(c, "SELECT code FROM ref_classes WHERE code='1CG'").scalar_one()
     sql(c, "INSERT INTO pedagogy_programmes(id,school_id,academic_year_id,ref_class_code,structure,status,validated_at) VALUES(:i,:s,:y,:r,'SEMESTRIEL','VALIDATED',now())", i=prog, s=sid, y=yid, r=ref)
-    courses = [r[0] for r in sql(c, "SELECT code FROM ref_courses ORDER BY code LIMIT 6")]
+    courses = [r[0] for r in sql(c, "SELECT course_code FROM ref_programme_lines WHERE class_code='1CG' ORDER BY course_code LIMIT 6")]
     for n, course in enumerate(courses, 1):
         sql(c, """INSERT INTO pedagogy_programme_lines(programme_id,school_id,course_code,sort_order,source,mandatory,semester_structure,calculable,has_exam,max_p1,max_p2,max_ex1,max_p3,max_p4,max_ex2,max_p5,max_p6,max_ex3)
                   VALUES(:p,:s,:k,:n,'OFFICIEL',true,true,true,true,20,20,40,20,20,40,0,0,0)""", p=prog, s=sid, k=course, n=n)
@@ -299,6 +305,8 @@ def school_with_a_portal(c) -> dict:
         sql(c, "INSERT INTO school_classes(id,school_id,academic_year_id,section_id,reference_code,code,label) VALUES(:i,:s,:y,:x,:r,:l,:l)", i=cls, s=sid, y=yid, x=sec, r=reference, l=label)
         if linked:
             sql(c, "INSERT INTO pedagogy_class_links(class_id,school_id,ref_class_code) VALUES(:c,:s,:r)", c=cls, s=sid, r=ref)
+            for course in courses[:2]:
+                sql(c, "INSERT INTO pedagogy_teaching_assignments(class_id,course_code,school_id,membership_id) VALUES(:c,:k,:s,:m)", c=cls, k=course, s=sid, m=prof)
         rolls = [sql(c, "INSERT INTO attendance_rolls(school_id,academic_year_id,class_id,day,moment,taken_by,taken_at) VALUES(:s,:y,:c,CURRENT_DATE-:n,'ENTRY',:u,now()) RETURNING id",
                      s=sid, y=yid, c=cls, n=n, u=user).scalar_one() for n in (1, 2, 3)]
         schedules = {}

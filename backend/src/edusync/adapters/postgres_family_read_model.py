@@ -10,7 +10,7 @@ from edusync.modules.parents.ports.school import Child
 
 
 def opening_of(conn, school_id) -> Opening:
-    row = conn.execute(text("SELECT payments,bulletins,attendance,conduct,bulletin_rule FROM parent_portal_settings WHERE school_id=:s"),
+    row = conn.execute(text("SELECT payments,bulletins,attendance,conduct,homework,bulletin_rule FROM parent_portal_settings WHERE school_id=:s"),
                        {"s": str(school_id)}).mappings().first()
     return Opening(**row) if row else Opening()
 

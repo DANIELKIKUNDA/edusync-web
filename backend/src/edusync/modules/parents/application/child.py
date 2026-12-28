@@ -1,12 +1,13 @@
-"""The four doors of a child: payments, results, presence, conduct. A door the school closed stays closed here too."""
+"""The five doors of a child: payments, results (with the bulletin), homework, presence, conduct. A door the school closed stays closed here too."""
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
 from datetime import date
 
+from edusync.modules.parents.domain.homework import OVER, by_day
 from edusync.modules.parents.domain.money import late_labels, situation
 from edusync.modules.parents.domain.news import news
-from edusync.modules.parents.domain.opening import Opening, check_open
+from edusync.modules.parents.domain.opening import KeptBack, Opening, check_open
 from edusync.modules.parents.domain.presence import presence
 from edusync.modules.parents.domain.school_results import advice, failures
 from edusync.modules.parents.ports.child_file import ChildFile, Proclaimed
@@ -30,8 +31,23 @@ class ChildQueries:
         late = self.opening.results_kept_for(lambda: late_labels(self.file.charges(), self.today))
         columns = self.file.proclaimed()
         if late and columns:
-            return {"kept_back": {"labels": late, "periods": [c.label for c in columns]}, "columns": []}
-        return {"kept_back": None, "columns": [self._column(c) for c in columns]}
+            return {"kept_back": {"labels": late, "periods": [c.label for c in columns]}, "columns": [], "bulletin": False}
+        return {"kept_back": None, "columns": [self._column(c) for c in columns], "bulletin": bool(columns) and self.file.has_bulletin()}
+
+    def bulletin(self) -> bytes:
+        """The same door and the same rule as the results: only what was read out to the pupils."""
+        check_open(self.opening.bulletins)
+        late = self.opening.results_kept_for(lambda: late_labels(self.file.charges(), self.today))
+        if late:
+            raise KeptBack(late)
+        columns = self.file.proclaimed()
+        if not columns or not self.file.has_bulletin():
+            raise LookupError("Le bulletin n’est pas encore disponible. Il s’ouvrira ici après la proclamation.")
+        return self.file.bulletin(columns)
+
+    def homework(self) -> dict:
+        check_open(self.opening.homework)
+        return by_day(self.file.homework(self.today - OVER), self.today)
 
     def presence(self) -> dict:
         check_open(self.opening.attendance)

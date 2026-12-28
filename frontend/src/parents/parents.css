@@ -16,7 +16,7 @@ h2{font-size:18px;margin:0 0 8px}h3{font-size:16px;margin:14px 0 4px}p{margin:0 
 .pp-children button[aria-pressed=true]{background:#fff;color:var(--ink);border-color:#fff}
 .pp-children button[aria-pressed=true] small{color:var(--soft)}
 .pp-old{margin:0;padding:9px 14px;background:#fff3d6;color:var(--amber);font-size:15px;font-weight:600}
-.pp-main{padding:18px 14px;display:grid;gap:14px;align-content:start}
+.pp-main{padding:18px 14px;display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-content:start}
 .pp-main>h1{margin-bottom:0}
 .pp-card{background:#fff;border:1px solid var(--line);border-radius:18px;padding:16px}
 .pp-card>:last-child{margin-bottom:0}
@@ -33,6 +33,7 @@ h2{font-size:18px;margin:0 0 8px}h3{font-size:16px;margin:14px 0 4px}p{margin:0 
 .pp-list li:first-child{border-top:0}
 .pp-list small,.pp-list b{display:block}.pp-list li>span{min-width:0;overflow-wrap:anywhere}.pp-end{text-align:right;flex:none;max-width:55%}
 .pp-off b{text-decoration:line-through;color:var(--soft)}
+.pp-task h3{margin:12px 0 2px}.pp-task p{margin:2px 0 0;white-space:pre-line}
 .pp-advice{margin:0;padding-left:20px}.pp-advice li{margin:6px 0}
 .pp-chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none}
 .pp-chips button{flex:none;min-height:46px;padding:0 16px;border-radius:999px;border:1px solid #c8d1e0;background:#fff;font-weight:650}
@@ -64,3 +65,7 @@ input{width:100%;min-height:52px;border:1px solid #b9c4d6;border-radius:12px;pad
 .pp-wait{display:grid;gap:12px}.pp-wait i{height:84px;border-radius:16px;background:#e5eaf3}
 @media(prefers-reduced-motion:no-preference){.pp-wait i{animation:pp-wait 1.2s ease-in-out infinite alternate}@keyframes pp-wait{to{opacity:.5}}}
 .pp-letter p{white-space:pre-line;overflow-wrap:anywhere;margin:8px 0 12px}
+/* the bulletin: a page wider than the phone slides under the finger instead of shrinking until nobody can read it */
+.pp-sheet{overflow:auto;max-height:75dvh;border:1px solid var(--line);border-radius:12px;background:#eef1f7;margin-bottom:12px}
+.pp-sheet .pdfv-mobile{min-width:680px;padding:8px}.pp-sheet canvas{background:#fff}
+.pp-as-link{display:grid;place-items:center;text-decoration:none}.pp-as-link+.pp-btn{margin-top:10px}

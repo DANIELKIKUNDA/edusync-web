@@ -8,7 +8,7 @@ import {LoginPage} from './pages/login';
 type Role = 'prefet' | 'titulaire' | 'discipline' | 'admin' | 'sf_promoteur' | 'sf_inscrit' | 'sf_admin'   // sf_: the school without the finance
   | 'pr_titulaire' | 'pr_etudes' | 'pr_admin' | 'pr_remplacant'                                       // pr_: the school that calls the roll
   | 'pf_gestion' | 'pf_secours'                                                                        // pf_: the platform, which creates the organisations
-  | 'pa_admin' | 'pa_discipline'                                                        // pa_: the school whose parents have the portal
+  | 'pa_admin' | 'pa_discipline' | 'pa_prof'                                                        // pa_: the school whose parents have the portal
   | 'pl_admin' | 'pl_prefet'                                                             // pl_: the school at the end of its year, for the palmarès
   | 'ag_caissier' | 'ag_promoteur';                                    // ag_: the school whose families are late
 export type School = {

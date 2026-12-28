@@ -57,6 +57,7 @@ export function usePedagogyCopies(token: string, permissions: string[]) {
         if (teacher) {
           const mine = await json('/api/v1/pedagogy/my-teaching');
           for (const t of mine?.titular_of ?? []) { classes.set(t.class_id, t); titular.add(t.class_id); }
+          void (await get('/api/v1/pedagogy/homework/mine')).body?.cancel().catch(() => undefined);
           void (await get('/api/v1/pedagogy/deliberations/repechage/mine')).body?.cancel().catch(() => undefined);
         }
         if (direction) {

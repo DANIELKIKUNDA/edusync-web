@@ -76,3 +76,14 @@
 .pt-open:focus-visible{outline:2px solid var(--es-brand);outline-offset:4px;border-radius:8px}
 .pt-courses-go button em{font-style:normal;font-size:12px;font-weight:800;min-width:20px;height:20px;padding:0 6px;box-sizing:border-box;border-radius:999px;display:inline-grid;place-items:center}
 .pt-courses-go button em.left{background:#fff4e0;color:#9a5b00}.pt-courses-go button em.done{background:#e6f4ea;color:#1b7a3d}
+
+/* Devoirs */
+.hw{display:grid;gap:14px;padding:14px;border-radius:12px;background:var(--es-bg)}.hw h4{margin:0;font-size:15px;color:var(--es-ink)}
+.hw-write{display:grid;gap:12px}.hw-write label{display:grid;gap:5px;font-size:13.5px;font-weight:700;color:var(--es-ink)}
+.hw-write select,.hw-write textarea,.hw-write input{min-height:46px;width:100%;box-sizing:border-box;padding:10px;border:1px solid var(--es-line);border-radius:10px;background:var(--es-surface);color:var(--es-ink);font:inherit;font-size:16px;font-weight:500}
+.hw-days{display:flex;flex-wrap:wrap;gap:8px;align-items:end}.hw-days>span{flex-basis:100%;font-size:13.5px;font-weight:700;color:var(--es-ink)}.hw-days label{flex:1 1 150px}
+.hw-days button{min-height:46px;padding:0 14px;border:1px solid var(--es-line);border-radius:999px;background:var(--es-surface);color:var(--es-ink);font:inherit;font-size:14px;font-weight:650;cursor:pointer}
+.hw-days button::first-letter{text-transform:uppercase}.hw-days button[aria-pressed=true]{background:var(--es-brand);border-color:var(--es-brand);color:#fff}
+.hw-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}.hw-list li{display:flex;justify-content:space-between;gap:10px;align-items:start;padding:12px;border:1px solid var(--es-line);border-radius:12px;background:var(--es-surface)}
+.hw-list li>div{min-width:0;overflow-wrap:anywhere}.hw-list p{margin:3px 0;white-space:pre-line;color:var(--es-ink)}.hw-list b{color:var(--es-ink)}.hw-list small{color:var(--es-muted);font-size:13px}.hw-list .over p,.hw-list .over b{color:var(--es-muted)}
+.hw-out{flex:none;min-height:44px;padding:0 12px;border:0;border-radius:10px;background:transparent;color:var(--es-bad);font:inherit;font-weight:700;cursor:pointer}

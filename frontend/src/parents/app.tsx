@@ -18,7 +18,8 @@ export function tabsOf(child: Child | undefined): {key: Tab; label: string; icon
 }
 
 export function ParentApp({paper}: {paper: {phone: string; code: string} | null}) {
-  const [home, setHome] = useState<Read<Home> | null>(() => paper ? null : kept<Home>('/home'));       // opens at once, then is refreshed
+  const [home, setHome] = useState<Read<Home> | null>(() => {        // opens at once, then is refreshed: « Pas d’Internet » is said only when that reading failed
+    const copy = paper ? null : kept<Home>('/home'); return copy && {...copy, old: false}; });
   const [out, setOut] = useState(!!paper), [error, setError] = useState('');
   const [childId, setChildId] = useState(() => { try { return localStorage.getItem(CHOSEN) ?? ''; } catch { return ''; } });
   const [tab, setTab] = useState<Tab>('home');

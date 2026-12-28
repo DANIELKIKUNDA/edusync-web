@@ -22,6 +22,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from edusync.modules.pedagogy.domain.conduct import mention
 
 SIMPLE = ("P1", "P2", "EX1", "P3", "P4", "EX2", "P5", "P6", "EX3")
+PERIODS = ("P1", "P2", "P3", "P4", "P5", "P6")
 STRUCTURES: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
     # (column, simple columns it adds up) — a simple column adds up itself
     "SEMESTRIEL": (("P1", ("P1",)), ("P2", ("P2",)), ("EX1", ("EX1",)), ("TOT_S1", ("P1", "P2", "EX1")),

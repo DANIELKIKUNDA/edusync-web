@@ -27,6 +27,7 @@ from edusync.shared.domain.fee_codes import canonical_fee_code, is_tuition_code,
 from edusync.adapters.postgres_annual_exigibility import PostgresAnnualExigibilityRepository
 from edusync.modules.finance_fee_tracking.domain.annual_charge_application import plan_charge_application
 from edusync.modules.finance_fee_tracking.domain.class_change import Moves
+from edusync.modules.finance_fee_tracking.domain.price_day import price_day
 from edusync.modules.finance_fee_tracking.domain.annual_exigibility import Obligation, ObligationStatus
 from edusync.adapters.charge_balance import outside_cash
 
@@ -72,13 +73,13 @@ class PostgresFeeScheduleRepository:
                     lines = []
                     for order, mm in enumerate(months, 1):
                         due = date(start.year if int(mm) >= start.month else start.year + 1, int(mm), 1)
-                        lines.append((mm, MONTH_LABELS[mm], order, due, due))
+                        lines.append((mm, MONTH_LABELS[mm], order, due, price_day(due, start)))
                     kind = "monthly"
                 elif fee["periodicity"] == "PERIODIC":
                     lines = []
                     for order, (code, label, month) in enumerate(TERMS, 1):
                         due = date(start.year if month >= start.month else start.year + 1, month, 1)
-                        lines.append((code, label, order, due, due))
+                        lines.append((code, label, order, due, price_day(due, start)))
                     kind = "tranches"
                 else:
                     lines = [("*", None, None, None, year["end_date"])]

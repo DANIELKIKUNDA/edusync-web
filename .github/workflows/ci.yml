@@ -181,6 +181,11 @@ jobs:
         env:
           CI: "true"
         run: python ../tools/ci/parent_portal_postgres_integration.py
+      - name: Nouvelle année — les réglages repris en un geste (propriétaire, 2026-12-28)
+        working-directory: backend
+        env:
+          CI: "true"
+        run: python ../tools/ci/new_year_postgres_integration.py
       - name: Présences — la conduite suit l'appel (propriétaire, 2026-12-25)
         working-directory: backend
         env:
