@@ -17,9 +17,12 @@ from pypdf import PdfReader  # noqa: E402
 
 from edusync.adapters.organisation_evolution_read_model import PostgresSchoolYears  # noqa: E402
 from edusync.adapters.organisation_palmares_read_model import PostgresSchoolPalmares  # noqa: E402
+from edusync.adapters.organisation_work_read_model import PostgresSchoolWorks  # noqa: E402
+from edusync.adapters.postgres_parent_reminders import school_days  # noqa: E402
 from edusync.bootstrap.app import create_app  # noqa: E402
 from edusync.modules.organisations.application.evolution import EvolutionQueries  # noqa: E402
 from edusync.modules.organisations.application.schooling import ResultQueries  # noqa: E402
+from edusync.modules.organisations.application.work import WorkQueries  # noqa: E402
 from edusync.modules.organisations.domain.members import RESPONSIBLE, OrganisationActor  # noqa: E402
 from edusync.modules.organisations.domain.organisation import PRIVATE  # noqa: E402
 from edusync.modules.organisations.domain.policy import Policy  # noqa: E402
@@ -73,6 +76,43 @@ def organisation(services, own: dict) -> None:
     check("la réussite sur la même période, proclamée les deux années", [(s["code"], [c["code"] for c in s["columns"]]) for s in r["sections"]] == [("PRIMAIRE", ["TG"])] and (r["total"]["rate"], r["total"]["rate_last"]) == (83.3, 73.3), r)
 
 
+def work(services) -> None:
+    """The follow-up of the schools on real lists and real calls: a pupil is in danger with both signs, never for a day sent home for fees."""
+    school = one_school()
+
+    class Portfolio:
+        def schools(self, _organisation, q=None): return [school]
+    actor = OrganisationActor(user_id=uuid4(), organisation_id=uuid4(), organisation_code="G", organisation_name="Groupe", role=RESPONSIBLE, policy=Policy.model(PRIVATE))
+    read = WorkQueries(Portfolio(), PostgresSchoolWorks(services.tenant_db), actor, date.today())
+    before = read.whole()["by_school"][0]
+    tasks = {t["code"]: t for t in before["tasks"]}
+    check("suivi : dossiers, niveaux et titulaires comptés", {"PHONES", "BIRTHS", "LEVELS", "TITULARS"} <= set(tasks) and all(t["done"] <= t["total"] for t in tasks.values()) and tasks["PHONES"]["total"] == before["danger"]["pupils"], tasks)
+    check("sans appel : personne en danger, les échecs restent comptés", (before["danger"]["both"], before["danger"]["absent"]) == (0, 0) and before["danger"]["failing"] >= 5, before["danger"])
+    with ENGINE.begin() as c:
+        days = school_days(c, school["id"], calls=True)
+        missed = days.open_days(days.year_start, date.today())[-3:]
+        year = sql(c, "SELECT id FROM academic_years WHERE school_id=:s AND status='ACTIVE'", s=school["id"]).scalar_one()
+        room = sql(c, """SELECT p.class_id,p.snapshot->'results' FROM pedagogy_proclamations p JOIN school_classes k ON k.id=p.class_id JOIN school_sections x ON x.id=k.section_id
+                         WHERE p.school_id=:s AND p.academic_year_id=:y AND p.status='PROCLAIMED' AND p.column_code='TG' AND x.code='PRIMAIRE' AND jsonb_path_exists(p.snapshot,'$.results[*] ? (@.success == false)')
+                         ORDER BY k.label LIMIT 1""", s=school["id"], y=year).one()
+        who = sql(c, "SELECT user_id FROM school_memberships WHERE school_id=:s LIMIT 1", s=school["id"]).scalar_one()
+        here = {str(r[0]) for r in sql(c, "SELECT e.student_id FROM enrollments e JOIN students st ON st.id=e.student_id WHERE e.class_id=:c AND e.status='VALIDATED' AND st.status='ACTIVE'", c=room[0])}
+        failed = [r["student_id"] for r in room[1] if r["success"] is False and r["student_id"] in here]
+        passed = [r["student_id"] for r in room[1] if r["success"] is True and r["student_id"] in here]
+        for day in missed:
+            roll = uuid4()
+            sql(c, "INSERT INTO attendance_rolls(id,school_id,academic_year_id,class_id,day,moment,taken_by,taken_at) VALUES(:i,:s,:y,:c,:d,'ENTRY',:u,now())", u=who, i=roll, s=school["id"], y=year, c=room[0], d=day)
+            for pupil in (failed[0], passed[0]):
+                sql(c, "INSERT INTO attendance_marks(roll_id,school_id,student_id,status) VALUES(:r,:s,:p,'ABSENT')", r=roll, s=school["id"], p=pupil)
+    d = read.whole()["by_school"][0]["danger"]
+    check("absent et en échec : en danger ; absent seulement : à part", (d["both"], d["absent"], d["failing"]) == (1, 1, before["danger"]["failing"] - 1), d)
+    with ENGINE.begin() as c:
+        sql(c, "INSERT INTO attendance_excuses(school_id,student_id,starts_on,ends_on,reason,created_by) VALUES(:s,:p,:a,:b,'FEES',:u)", s=school["id"], u=who, p=failed[0], a=missed[0], b=missed[-1])
+    d = read.whole()["by_school"][0]["danger"]
+    check("renvoyé pour les frais : plus en danger", (d["both"], d["absent"], d["failing"]) == (0, 1, before["danger"]["failing"]), d)
+    check("aucun nom ni identifiant d'élève", failed[0] not in str(read.whole()))
+
+
 def own_enrolled(school_id) -> int:
     with ENGINE.begin() as c:
         return sql(c, "SELECT count(*) FROM enrollments e JOIN academic_years y ON y.id=e.academic_year_id WHERE e.school_id=:s AND y.status='ACTIVE' AND e.status<>'CANCELLED'", s=school_id).scalar_one()
@@ -111,6 +151,7 @@ def main() -> int:
         check("une période du primaire est refusée au secondaire", prefet.get("/section", section_code="SECONDAIRE", column="TOT_T1").status_code == 422)
 
         organisation(started.app.state.services, s)
+        work(started.app.state.services)
 
         m = admin.get("/section", section_code="MATERNELLE").json()
         check("maternelle : 12 ont terminé, 1 abandon, aucune place", [m["counts"][k]["total"] for k in ("taking_part", "left")] == [12, 1] and m["best"] == [], m["counts"])

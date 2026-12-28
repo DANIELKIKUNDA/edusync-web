@@ -127,6 +127,15 @@ export const schoolEvolution = (token: string, school: string, signal?: AbortSig
 export const evolutionResults = (token: string, c: ResultsChoice, school?: string, signal?: AbortSignal) => read<EvolutionResults>(token, `${evolutionPath(school)}/results${chosen(c)}`, signal);
 export const evolutionPaper = (token: string, school?: string) => paper(token, evolutionPath(school));
 
+// what each school still has to finish, its pupils in danger (counted), and the month on one page
+export type WorkTask = {code: string; label: string; done: number; total: number; left: number; share: number};
+export type Danger = {pupils: number; both: number; absent: number; failing: number; share: number};
+export type WorkLine = {id: string; name: string; last_use: string | null; to_finish: number; tasks: WorkTask[]; danger: Danger | null};
+export type OrganisationWork = {organisation: string; on: string; schools: number; up_to_date: number; danger: Danger | null; by_school: WorkLine[]; missing: {id: string; name: string; why: string}[]};
+export const organisationWork = (token: string, signal?: AbortSignal) => read<OrganisationWork>(token, '/organisation/work', signal);
+export const workPaper = (token: string) => paper(token, '/organisation/work');
+export const reportPaper = (token: string) => paper(token, '/organisation/report');
+
 // inside a school, by name, when the policy opens it
 export type PupilRow = {id: string; name: string; matricule: string | null; gender: string | null; class_id: string; class_label: string; state?: 'PRESENT' | 'LEFT' | 'MOVED'; state_label?: string};
 export type PupilList = {items: PupilRow[]; movements: boolean; limit: number};

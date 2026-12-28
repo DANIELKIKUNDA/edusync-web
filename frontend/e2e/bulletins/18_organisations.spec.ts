@@ -198,6 +198,20 @@ test('promoteur privé — argent, classe, élève', async ({browser}, info) => 
     await expect(boss.getByRole('heading', {name: 'Par niveau'})).toBeVisible();
     await shot(boss, '25-evolution-ecole'); await phoneQuality(boss, 'Une école, d’une année à l’autre');
   });
+  await test.step('le suivi des écoles, une école dépliée, le rapport du mois', async () => {
+    await boss.reload(); await expect(boss.getByRole('heading', {name: 'Suivi des écoles'})).toBeVisible({timeout: 60_000});
+    await open(boss, 'Suivi des écoles');
+    await expect(boss.getByRole('heading', {name: 'Travail des écoles'})).toBeVisible();
+    await boss.locator('.of-line button').filter({hasText: PALMARES}).first().click();
+    await expect(boss.getByText('Élèves avec un numéro de la famille').locator('visible=true').first()).toBeVisible();
+    await shot(boss, '26-suivi'); await phoneQuality(boss, 'Suivi des écoles');
+    await boss.getByRole('button', {name: 'Imprimer'}).click();
+    await expect(boss.getByText(/^Suivi des écoles/).last()).toBeVisible({timeout: 30_000}); await boss.waitForTimeout(1500); await shot(boss, '27-suivi-imprime');
+    await boss.keyboard.press('Escape');
+    await boss.getByRole('button', {name: 'Préparer le rapport'}).click();
+    await expect(boss.getByText(/^Rapport du mois/).last()).toBeVisible({timeout: 60_000}); await boss.waitForTimeout(1500); await shot(boss, '28-rapport-du-mois');
+    await boss.keyboard.press('Escape');
+  });
   await test.step('les présences, du groupe puis d’une école', async () => {
     await boss.reload(); await open(boss, 'Présences');
     await expect(boss.getByText(/^Mois de/)).toBeVisible({timeout: 60_000});

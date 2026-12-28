@@ -10,6 +10,7 @@ import {MoneyGlance, OrganisationMoneyPage} from './organisation_money';
 import {PupilPage} from './organisation_pupils';
 import {AttendanceGlance, OrganisationAttendancePage} from './organisation_attendance';
 import {EvolutionGlance, OrganisationEvolutionPage} from './organisation_evolution';
+import {OrganisationWorkPage, WorkGlance} from './organisation_work';
 import {OrganisationResultsPage, ResultsGlance} from './organisation_results';
 import {OrganisationSchoolPage, type Part} from './organisation_school';
 import {OfflineAdminBanner} from './platform/spaces';
@@ -23,7 +24,7 @@ export type OrganisationSession = {token: string; organisation: {id: string; cod
 
 export default function OrganisationApp({session, onLogout, onSwitchSpace}: {session: OrganisationSession; onLogout: () => void; onSwitchSpace?: () => void}) {
   const {token, organisation, user} = session;
-  const [page, setPage] = useState<'home' | 'money' | 'results' | 'calls' | 'evolution' | 'figures' | 'schools' | 'policy' | 'alerts'>(() => wantsAlerts() ? 'alerts' : 'home'); const [school, setSchool] = useState(''); const [view, setView] = useState<View>('section');
+  const [page, setPage] = useState<'home' | 'money' | 'results' | 'calls' | 'evolution' | 'work' | 'figures' | 'schools' | 'policy' | 'alerts'>(() => wantsAlerts() ? 'alerts' : 'home'); const [school, setSchool] = useState(''); const [view, setView] = useState<View>('section');
   const [part, setPart] = useState<Part>('counts'); const [room, setRoom] = useState(''); const [pupil, setPupil] = useState('');
   const [dialog, setDialog] = useState<'' | 'profile' | 'security' | 'preferences'>('');
   const [reducedMotion, setReducedMotion] = useReducedMotion(user.email, `organisation:${organisation.id}`);
@@ -43,7 +44,7 @@ export default function OrganisationApp({session, onLogout, onSwitchSpace}: {ses
   const money = !!me?.sees.includes('MONEY'); const results = !!me?.sees.includes('RESULTS'); const calls = !!me?.sees.includes('ATTENDANCE');
   const openView = (v: View) => { setView(v); go('figures'); };
   const entry = (key: typeof page, label: string, icon: string, shortLabel = label): ShellNavItem => ({key, label, icon, active: page === key, onSelect: () => go(key), primary: true, shortLabel});
-  const nav = [entry('home', 'Accueil', 'home'), ...(money ? [entry('money', 'Argent', 'finance')] : []), entry('figures', 'Synthèses', 'chart'), entry('schools', 'Mes écoles', 'school'), {...entry('evolution', 'D’une année à l’autre', 'trend'), primary: false}, ...(results ? [{...entry('results', 'Résultats', 'star'), primary: false}] : []), ...(calls ? [{...entry('calls', 'Présences', 'calendar'), primary: false}] : []), entry('policy', 'Ce que je vois', 'eye', 'Mon accès')];
+  const nav = [entry('home', 'Accueil', 'home'), ...(money ? [entry('money', 'Argent', 'finance')] : []), entry('figures', 'Synthèses', 'chart'), entry('schools', 'Mes écoles', 'school'), {...entry('work', 'Suivi des écoles', 'checkCircle'), primary: false}, {...entry('evolution', 'D’une année à l’autre', 'trend'), primary: false}, ...(results ? [{...entry('results', 'Résultats', 'star'), primary: false}] : []), ...(calls ? [{...entry('calls', 'Présences', 'calendar'), primary: false}] : []), entry('policy', 'Ce que je vois', 'eye', 'Mon accès')];
   const account: ShellAccount = {name: user.full_name, email: user.email, context: organisation.name, role: organisation.role_label, items: [
     ...(onSwitchSpace ? [{key: 'space', label: 'Changer d’espace', icon: 'layers', onSelect: onSwitchSpace}] : []),
     {key: 'profile', label: 'Mon profil', icon: 'user', onSelect: () => setDialog('profile')}, {key: 'security', label: 'Sécurité et appareils', icon: 'shield', onSelect: () => setDialog('security')},
@@ -54,8 +55,9 @@ export default function OrganisationApp({session, onLogout, onSwitchSpace}: {ses
     {error && <div className="es-alert es-alert-bad" role="alert"><NavGlyph g="alert" size={16}/><span>{error}</span></div>}
     {pupil ? <PupilPage token={token} school={school} id={pupil}/> : school ? <OrganisationSchoolPage token={token} id={school} part={part} onPart={setPart} room={room} onRoom={setRoom} onPupil={id => { setPupil(id); top(); }}/>
       : page === 'alerts' ? <AlertsPage token={token} alerts={alerts} onSchool={openSchool}/>
-      : page === 'home' ? <OrganisationHome token={token} onSchool={openSchool} onView={openView} onSchools={() => go('schools')} alerts={<AlertsGlance alerts={alerts.data} onOpen={() => go('alerts')}/>} money={<>{money && <MoneyGlance token={token} onMoney={() => go('money')} onSchool={openMoney}/>}<EvolutionGlance token={token} onOpen={() => go('evolution')}/>{results && <ResultsGlance token={token} onOpen={() => go('results')}/>}{calls && <AttendanceGlance token={token} onOpen={() => go('calls')}/>}</>}/>
+      : page === 'home' ? <OrganisationHome token={token} onSchool={openSchool} onView={openView} onSchools={() => go('schools')} alerts={<AlertsGlance alerts={alerts.data} onOpen={() => go('alerts')}/>} money={<>{money && <MoneyGlance token={token} onMoney={() => go('money')} onSchool={openMoney}/>}<WorkGlance token={token} onOpen={() => go('work')}/><EvolutionGlance token={token} onOpen={() => go('evolution')}/>{results && <ResultsGlance token={token} onOpen={() => go('results')}/>}{calls && <AttendanceGlance token={token} onOpen={() => go('calls')}/>}</>}/>
       : page === 'calls' ? <OrganisationAttendancePage token={token} onSchool={id => openSchool(id, 'calls')}/>
+      : page === 'work' ? <OrganisationWorkPage token={token} onSchool={id => openSchool(id)}/>
       : page === 'evolution' ? <OrganisationEvolutionPage token={token} results={results} onSchool={id => openSchool(id, 'evolution')}/>
       : page === 'results' ? <OrganisationResultsPage token={token} onSchool={id => openSchool(id, 'results')}/>
       : page === 'money' ? <OrganisationMoneyPage token={token} onSchool={openMoney}/>

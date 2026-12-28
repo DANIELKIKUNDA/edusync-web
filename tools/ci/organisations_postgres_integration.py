@@ -10,6 +10,7 @@ CI=true, localhost only. Exits 1 on any FAIL.
 """
 from __future__ import annotations
 
+import io
 import sys
 import uuid
 from pathlib import Path
@@ -145,6 +146,25 @@ def evolution(inspector: Browser, mine: dict, other: dict, pupils: list) -> None
     check("école d'une autre organisation : 404 partout", {inspector.get(f"/organisation/schools/{other['id']}/evolution{x}").status_code for x in ("", ".pdf")} == {404})
     check("résultats fermés à cette coordination : refusés, écran et école", {inspector.get(p).status_code for p in ("/organisation/evolution/results", f"/organisation/schools/{mine['id']}/evolution/results")} == {403})
     check("sans connexion : refusé", CLIENT.get("/api/v1/organisation/evolution").status_code in (401, 403))
+
+
+def follow_up(promoter: Browser, inspector: Browser, mine: dict) -> None:
+    """What the schools still have to finish, and the month on one page: each eye sees its own subjects."""
+    print("\n== Suivi des écoles et rapport du mois")
+    from pypdf import PdfReader
+    r = inspector.get("/organisation/work"); d = r.json()
+    check("suivi d'une coordination : les dossiers seulement, personne en danger d'affiché", r.status_code == 200 and d["danger"] is None and {t["code"] for x in d["by_school"] for t in x["tasks"]} <= {"PHONES", "BIRTHS", "LEVELS"} and d["by_school"], d)
+    seen = next((x for x in promoter.get("/organisation/work").json()["by_school"] if x["id"] == str(mine["id"])), {"tasks": []})
+    home = {x["code"]: x["pupils"]["total"] for x in promoter.get("/organisation/figures").json()["by_school"]}[str(mine["id"])]
+    counted = [t["total"] for t in seen["tasks"] if t["code"] == "PHONES"]
+    check("les mêmes élèves que sur l'accueil", counted == [home], (counted, home))
+    r = promoter.get("/organisation/work")
+    check("suivi du promoteur : titulaires et appels en plus, aucun nom d'élève", r.status_code == 200 and "TITULARS" in r.text and "PARTI" not in r.text, r.text[:400])
+    pages = {who: PdfReader(io.BytesIO(b.get("/organisation/report.pdf").content)).pages for who, b in (("promoteur", promoter), ("coordination", inspector))}
+    check("rapport du mois : une page ; l'argent pour le promoteur, jamais pour la coordination", [len(p) for p in pages.values()] == [1, 1] and "Reçu ce mois" in pages["promoteur"][0].extract_text()
+          and "Reçu ce mois" not in pages["coordination"][0].extract_text())
+    check("le suivi sur papier", promoter.get("/organisation/work.pdf").content[:4] == b"%PDF")
+    check("sans connexion : refusé", {CLIENT.get(f"/api/v1/organisation/{p}").status_code for p in ("work", "work.pdf", "report.pdf")} <= {401, 403})
 
 
 def money_and_door(promoter: Browser, inspector: Browser, mine: dict, second: dict, other: dict, cashier_id) -> None:
@@ -351,6 +371,7 @@ def main() -> None:
     check("espace de l'organisation ouvert", r.status_code == 200 and "MONEY" in promoter.get("/organisation/me").json()["sees"], r.text)
     money_and_door(promoter, inspector, a, b, c, boss)
     alerts(promoter, inspector, private, coord, a)
+    follow_up(promoter, inspector, a)
     other = one("SELECT code FROM organisations WHERE id=:i", i=coord)[0]
     check("le code d'une autre organisation ne s'ouvre pas", Browser(boss_mail).sign_in(scope="ORGANISATION", organisation_code=other).status_code == 403
           and promoter.post("/switch", {"scope": "ORGANISATION", "organisation_code": other}).status_code == 403)
