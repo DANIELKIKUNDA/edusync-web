@@ -12,21 +12,22 @@ UP = (F / "src/platform/updates.ts").read_text(encoding="utf-8")
 def test_new_version_waits_and_downloads_before_it_is_offered():
     install = SW.split("self.addEventListener('install'", 1)[1].split("});\n", 1)[0]
     assert "precacheInto(cache)" in install                                  # the whole new app is downloaded first
-    assert "if(PARENTS||!self.registration.active)await self.skipWaiting()" in install  # staff: only the very first install takes over (parents: one single file)
+    assert "const replacing=!PARENTS&&!!self.registration.active;" in install and "if(!replacing)await self.skipWaiting()" in install  # staff: only the very first install takes over
+    assert "if(!complete&&replacing)throw" in install                          # never replaced by an incomplete version (28/12/2026)
     assert "self.skipWaiting();" not in install.replace("await self.skipWaiting()", "")
     assert "EDUSYNC_SKIP_WAITING" in SW                                      # the user decides the moment
 
 
 def test_the_app_opens_from_the_device_and_old_copies_go_only_on_activation():
     nav = SW.split("request.mode==='navigate'", 1)[1].split("return;", 1)[0]
-    assert "COPY=PARENTS?`parents-${CACHE}`:CACHE" in SW and "caches.open(COPY).then(cache=>cache.match('/'))" in nav and "fetch(request)" in nav
+    assert "COPY=PARENTS?`parents-${CACHE}`:CACHE" in SW and "shell(request)" in nav and "fetch(request)" in nav
     assert "'/icons/edusync-mark.svg'" in SW.split("const SHELL=", 1)[1].split(";", 1)[0]
     activate = SW.split("self.addEventListener('activate'", 1)[1].split("});", 1)[0]
-    assert "caches.delete" in activate
+    assert "caches.delete" in activate and "isComplete(COPY)" in activate
 
 
 def test_notice_appears_when_downloaded_and_click_reloads_once_without_network():
-    assert "reg.waiting" in UP and "w.state === 'installed'" in UP and "READY_FALLBACK_MS" in UP
+    assert "reg.waiting" in UP and "w.state === 'installed'" in UP and "READY_FALLBACK_MS" not in UP
     apply = UP.split("export async function applyUpdate", 1)[1].split("\n}\n", 1)[0]
     assert "reg.update()" not in apply and "EDUSYNC_SKIP_WAITING" in apply and "window.location.reload()" in apply
     assert "Installation de la mise à jour" in (F / "public/boot-fallback.js").read_text(encoding="utf-8")

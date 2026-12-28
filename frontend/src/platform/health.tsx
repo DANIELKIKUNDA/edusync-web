@@ -29,7 +29,7 @@ type Provider = {channel: string; label: string; config_state: string; config_la
 type Alert = {key: string; severity: 'critical' | 'warning'; title: string; explain: string; since: string | null};
 type Component = {key: string; label: string; state: State; detail: string; measured_ms: number | null; measured_at: string; age_seconds?: number | null;
   signals?: {last_5m: Signals; last_1h: Signals; last_24h: Signals; saturation: {db_pool_in_use: number; db_pool_capacity: number; db_pool_ratio: number | null} | null};
-  errors?: ErrorsInfo; providers?: Provider[];
+  errors?: ErrorsInfo; providers?: Provider[]; causes?: {code: string; label: string; count_24h: number; count_7d: number}[];
   queue?: {pending: number; failed: number; oldest_seconds: number | null}; provider?: {state: string}; value?: number | null; started_at?: string;
   backup?: {finished_at: string | null; ok: boolean; late: boolean; restore_verified: boolean; offsite: boolean; message: string; duration_seconds?: number | null; restore_seconds?: number | null}; depends_on: string[]};
 type Health = {checked_at: string; overall: State; components: Component[]; refresh_seconds: number; shared: boolean; alerts?: Alert[];
@@ -42,9 +42,9 @@ const STATE: Record<State, {label: string; cls: string; icon: string}> = {
 };
 const OVERALL: Record<State, string> = {OK: 'Tous les services fonctionnent normalement', DEGRADED: 'Certains services sont dégradés',
   DOWN: 'Incident en cours : au moins un service est hors service', NOT_CONFIGURED: 'Aucun service mesurable'};
-const ICON: Record<string, string> = {host: 'pulse', api: 'cockpit', database: 'database', redis: 'layers', worker_outbox: 'sync', worker_communications: 'message', storage: 'folder', errors: 'alert', backup: 'cloudUp', messaging: 'bell'};
+const ICON: Record<string, string> = {host: 'pulse', api: 'cockpit', database: 'database', redis: 'layers', worker_outbox: 'sync', worker_communications: 'message', storage: 'folder', errors: 'alert', backup: 'cloudUp', reconnections: 'lock', messaging: 'bell'};
 /** Priority order (also the phone order, after the incident): server, its resources (memory, disk, CPU), database, workers, backup, storage, messaging, errors, cache. */
-const ORDER = ['api', 'host', 'database', 'worker_outbox', 'worker_communications', 'backup', 'storage', 'messaging', 'errors', 'redis'];
+const ORDER = ['api', 'host', 'database', 'worker_outbox', 'worker_communications', 'backup', 'storage', 'messaging', 'errors', 'reconnections', 'redis'];
 const LABEL: Record<string, string> = {api: 'Serveur d’application', database: 'Base de données', redis: 'Cache et files rapides', storage: 'Stockage des documents'};
 const PROVIDER: Record<string, string> = {CONFIGURED: 'Configuré', SIMULATED: 'Simulation (hors production)', INCOMPLETE: 'Configuration incomplète', DISABLED: 'Désactivé', REFUSED: 'Refusé (simulation interdite en production)'};
 const COOLDOWN_MS = 10_000;
@@ -140,6 +140,7 @@ function keyFigure(c: Component, now: number): string {
   if (c.key === 'messaging' && c.providers) { const short = (p: Provider) => p.config_state === 'CONFIGURED' ? STATE[p.state].label.toLowerCase() : SHORT_CFG[p.config_state] || p.config_state;
     const all = new Set(c.providers.map(short)); return all.size === 1 ? `SMS, e-mail, push : ${short(c.providers[0])}` : c.providers.map(p => `${p.channel} ${short(p)}`).join(' · '); }
   if (c.queue && (c.queue.pending || c.queue.failed)) return `${c.queue.pending} en attente${c.queue.oldest_seconds ? ` · plus ancien ${ago(c.queue.oldest_seconds).replace('il y a ', '')}` : ''}${c.queue.failed ? ` · ${c.queue.failed} en échec` : ''}`;
+  if (c.causes) return c.detail;
   if (c.measured_ms != null && c.key !== 'api') return `${c.measured_ms} ms`;
   if (c.age_seconds !== undefined) return `Dernier signal ${ago(c.age_seconds)}`;
   if (c.key === 'errors' && c.value != null) return `${c.value} erreur(s) / 24 h`;
@@ -188,6 +189,7 @@ function ServiceDetail({token, c, all, now, stale, onBack, canMessaging, onOpenM
         {c.started_at && <><dt>Démarré</dt><dd>{new Date(c.started_at).toLocaleString('fr-FR', {dateStyle: 'medium', timeStyle: 'short'})}</dd></>}
         {c.key === 'errors' && !c.errors && <><dt>Erreurs inattendues</dt><dd>Compteur indisponible</dd></>}
         {c.provider && <><dt>Fournisseur SMS</dt><dd>{PROVIDER[c.provider.state] || c.provider.state}</dd></>}</dl></section>}
+      {c.causes && <section className="sc-card"><h3>Pourquoi une reconnexion a été demandée</h3>{c.causes.length ? <dl className="sc-dl">{c.causes.map(x => <React.Fragment key={x.code}><dt>{x.label}</dt><dd>{x.count_24h} sur 24 h · {x.count_7d} sur 7 jours</dd></React.Fragment>)}</dl> : <p>Aucune reconnexion demandée sur 7 jours.</p>}</section>}
       {c.queue && <section className="sc-card"><h3>File d’attente</h3><dl className="sc-dl">
         <dt>En attente</dt><dd>{c.queue.pending}</dd><dt>En échec</dt><dd>{c.queue.failed}{c.queue.failed ? ' (intervention requise)' : ''}</dd>
         {c.queue.oldest_seconds != null && <><dt>Plus ancien élément</dt><dd>{ago(c.queue.oldest_seconds).replace('il y a ', '')}</dd></>}</dl>

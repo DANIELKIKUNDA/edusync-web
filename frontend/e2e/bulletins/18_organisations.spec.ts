@@ -243,3 +243,41 @@ test('promoteur privé — argent, classe, élève', async ({browser}, info) => 
     await expect(boss.getByRole('heading', {name: /élèves? trouvés?/})).toBeVisible();
   });
 });
+
+// 28/12/2026 (« est-ce que le niveau organisation fonctionne aussi à 100 % offline first ? ») : seul l'accueil a été ouvert. Réseau
+// coupé, application fermée puis rouverte : tous les onglets s'ouvrent quand même.
+test('organisation — sans internet, chaque onglet jamais ouvert s’ouvre', async ({browser}, info) => {
+  const context = await browser.newContext({...info.project.use}); const first = await context.newPage();
+  await login(first, school.accounts.ag_promoteur);
+  await first.getByRole('button', {name: new RegExp(GROUPE)}).click();
+  await expect(first.getByText('Reçu aujourd’hui').first()).toBeVisible({timeout: 60_000});
+  await test.step('le téléphone prépare l’espace tout seul', async () => {
+    await expect.poll(() => first.evaluate(async () => {
+      const db = await new Promise<IDBDatabase>((ok, no) => { const o = indexedDB.open('edusync-local-web0c'); o.onsuccess = () => ok(o.result); o.onerror = () => no(o.error); });
+      const keys = await new Promise<string[]>(ok => { const k = db.transaction('platform_reads').objectStore('platform_reads').getAllKeys(); k.onsuccess = () => ok(k.result.map(String)); }); db.close();
+      const shell = (await caches.keys()).some(c => c.startsWith('edusync-shell')) && !!navigator.serviceWorker.controller;
+      return shell && keys.some(k => /\/classes\/.*\/pupils$/.test(k)) && keys.some(k => k.endsWith('/organisation/evolution')) ? 'prêt' : keys.length;
+    }), {timeout: 120_000, intervals: [2000]}).toBe('prêt');
+    await first.waitForTimeout(8000); await first.close();
+  });
+  await context.setOffline(true); const boss = await context.newPage(); await boss.goto('/');
+  await expect(boss.getByText('Reçu aujourd’hui').first()).toBeVisible();
+  await expect(boss.getByText('Vos tableaux restent ouverts.')).toBeVisible({timeout: 60_000});
+  await shot(boss, '29-hors-ligne-accueil'); await phoneQuality(boss, 'Accueil de l’organisation, hors connexion');
+  const failed = boss.locator('.es-alert-bad, .screenError');
+  for (const [tab, seen] of [['Argent', /À payer jusqu’à aujourd’hui/], ['Résultats', /Les meilleurs élèves/], ['Présences', /^Mois de/], ['D’une année à l’autre', /2025-2026 et 2026-2027/], ['Suivi des écoles', /Travail des écoles/], ['Synthèses', /primaire/i]] as const)
+    await test.step(`hors connexion : ${tab}`, async () => { await open(boss, tab); await expect(boss.getByText(seen).locator('visible=true').first()).toBeVisible(); await expect(failed).toHaveCount(0); });
+  await test.step('hors connexion : une école, une classe, un élève cherché', async () => {
+    await open(boss, 'Mes écoles'); await boss.locator('.or-open-row').filter({hasText: PARENTS}).click();
+    const parts = boss.getByRole('group', {name: 'Choisir ce que je regarde'});                    // never the « Argent » of the bar below, there before the school is
+    for (const part of ['Argent', 'Présences']) { await parts.getByRole('button', {name: part, exact: true}).click(); await boss.waitForTimeout(600); await expect(failed).toHaveCount(0); }
+    await parts.getByRole('button', {name: 'Effectifs', exact: true}).click();
+    await boss.locator('.of-line button').first().click();
+    const pupils = boss.locator('.of-lines .of-line button'); await expect(pupils.first()).toBeVisible();
+    await shot(boss, '30-hors-ligne-classe');
+    await boss.getByRole('searchbox', {name: 'Chercher un élève'}).fill((await pupils.first().locator('b').innerText()).trim().split(' ')[0]);
+    await expect(boss.getByRole('heading', {name: /élèves? trouvés?/})).toBeVisible();
+  });
+  await context.setOffline(false);
+  await expect(boss.getByText('Vos tableaux restent ouverts.')).toHaveCount(0, {timeout: 60_000});
+});

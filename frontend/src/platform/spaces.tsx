@@ -1,3 +1,4 @@
+import {dataAge,offlineWords,type Space as OfflineSpace} from './offline_words';
 import {OnlineActionButton} from './online_action';
 /* Change of space without signing out (lot 2026-10).
 
@@ -6,7 +7,7 @@ import {OnlineActionButton} from './online_action';
    recomputes the permissions and replaces the device session (the previous access token dies at once). The client
    only forgets the previous space and mounts the new one from the server's answer: nothing of the previous space
    (data, permissions, menu) survives the switch. */
-import React,{useEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react';
+import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {Modal} from './account';
 import {NavGlyph} from './nav_icons';
 import {getConnectivity,nativeFetch,subscribeConnectivity,type ConnectivityState} from './connectivity';
@@ -14,7 +15,7 @@ import {hasUnsavedForms} from './mobile_back';
 import {confirmAction} from './dialogs';
 import {mfaVerify,MfaError,isMfaStep,type MfaStep} from '../api';
 import './spaces.css';
-import {getPlatformAuthState, getSessionCheckState, platformLastRead, subscribeSessionCheck} from './offline_session';
+import {getPlatformAuthState, platformLastRead} from './offline_session';
 import {shownMessage} from './errors';
 
 export type SpaceScope='PLATFORM'|'SCHOOL'|'ORGANISATION';
@@ -50,7 +51,7 @@ export async function switchSpace(target:SpaceTarget):Promise<any>{
   let r:Response;
   try{r=await nativeFetch('/api/v1/auth/switch',{method:'POST',credentials:'include',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({scope:target.scope,school_code:target.school_code||null,organisation_code:target.organisation_code||null})})}
   catch{throw new SwitchError(0,'Le serveur ne répond pas. Vérifiez votre connexion puis réessayez.')}
-  if(r.status===401)throw new SwitchError(401,'Votre session a expiré. Reconnectez-vous.');
+  if(r.status===401)throw new SwitchError(401,'Le serveur ne vous reconnaît pas encore. Réessayez dans un instant.');
   if(r.status===403)throw new SwitchError(403,'Cet espace ne vous est plus ouvert. Choisissez-en un autre.');
   if(!r.ok)throw new SwitchError(r.status,'Changement d’espace impossible pour le moment. Réessayez dans un instant.');
   return r.json();
@@ -149,31 +150,17 @@ export function SpaceRecovery({spaces,onSwitched,onLogout}:{spaces:SpacesState;o
   </div></div>;
 }
 
-/** Platform administration is online-only: an explicit banner instead of buttons that fail one by one. The school space
- *  keeps working offline (owner decision 2026-10-25): its banner says what continues and what waits for the network. */
-export function OfflineAdminBanner({school=false}:{school?:boolean}){
+/** Without network: one short line that speaks to the person in front of the screen (offline_words.ts), never a block. */
+export function OfflineAdminBanner({space='PLATFORM',permissions}:{space?:OfflineSpace;permissions?:readonly string[]}){
   const [net,setNet]=useState(getConnectivity().state);useEffect(()=>subscribeConnectivity(x=>setNet(x.state)),[]);
   const reachable=net!=='OFFLINE';
   const [auth,setAuth]=useState(getPlatformAuthState);
   const [readAt,setReadAt]=useState(platformLastRead);
   useEffect(()=>{const authChange=()=>setAuth(getPlatformAuthState());const cache=()=>setReadAt(platformLastRead());window.addEventListener('edusync:platform-auth',authChange);window.addEventListener('edusync:platform-cache',cache);return()=>{window.removeEventListener('edusync:platform-auth',authChange);window.removeEventListener('edusync:platform-cache',cache)}},[]);
-  const check=useSyncExternalStore(subscribeSessionCheck,getSessionCheckState);
-  const [showChecking,setShowChecking]=useState(false);
-  useEffect(()=>{
-    if(check!=='checking')return;
-    const timer=window.setTimeout(()=>setShowChecking(true),3_000);
-    return()=>{window.clearTimeout(timer);setShowChecking(false)};
-  },[check]);
   if(reachable){
-    if(auth!=='OFFLINE_AUTHENTICATED_CACHED')return null;
-    // 2026-12-02 (phone shows mobile data but the server is silent): the date of the copy is shown here too, not only once
-    // the loss is confirmed (≈ 45 s later) — the agent always knows how fresh what he reads is.
-    const copy=readAt?<small>Données de cet appareil, mises à jour le {new Date(readAt).toLocaleString('fr-FR')}.</small>:null;
-    if(check==='interrupted')return <div className="es-alert sp-offline" role="status"><NavGlyph g="sync" size={16}/><span><b>Impossible de vérifier votre session pour le moment.</b> Les données disponibles sur cet appareil restent accessibles.{copy}</span><button type="button" className="es-btn es-btn-ghost" onClick={()=>window.dispatchEvent(new CustomEvent('edusync:session-retry'))}>Réessayer</button></div>;
-    if(check==='checking'&&(showChecking||readAt))return <div className="es-alert sp-offline" role="status"><NavGlyph g="sync" size={16}/><span><b>Vérification de votre session…</b> Les données disponibles sur cet appareil restent accessibles.{copy}</span></div>;
-    if(readAt)return <div className="es-alert sp-offline" role="status"><NavGlyph g="sync" size={16}/><span><b>Le serveur ne répond pas encore.</b> Vous travaillez sur les données de cet appareil.{copy}</span></div>;
-    return null;
+    // Owner, 2026-12-28: checking the sign-in is EduSync's business, never a message. Only how fresh the data is.
+    if(auth!=='OFFLINE_AUTHENTICATED_CACHED'||!readAt)return null;
+    return <p className="sp-copy" role="status">{dataAge(readAt)}.</p>;
   }
-  if(school)return <div className="es-alert es-alert-warn sp-offline" role="status"><NavGlyph g="wifiOff" size={16}/><span><b>Hors connexion — vous pouvez continuer.</b> Ce que vous enregistrez est gardé sur cet appareil et envoyé automatiquement au retour du réseau. Les annulations et la clôture de la journée sont préparées ici et exécutées au retour du réseau. Seuls les comptes et accès et les imports demandent le réseau. Les informations affichées peuvent dater de la dernière connexion. {readAt&&<small>Dernière mise à jour : {new Date(readAt).toLocaleString('fr-FR')}.</small>}</span></div>;
-  return <div className="es-alert es-alert-warn sp-offline" role="status"><NavGlyph g="wifiOff" size={16}/><span><b>Hors connexion — lecture seule.</b> Seules les données déjà consultées sont disponibles ; elles peuvent être anciennes. Aucune modification n’est mise en attente.{readAt&&<small>Dernière synchronisation de la donnée consultée : {new Date(readAt).toLocaleString('fr-FR')}.</small>}</span></div>;
+  return <p className="sp-copy sp-offline" role="status"><NavGlyph g="wifiOff" size={14}/><span><b>Hors connexion.</b> {offlineWords(space,permissions)}{readAt?` ${dataAge(readAt)}.`:''}</span></p>;
 }

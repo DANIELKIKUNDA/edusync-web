@@ -25,7 +25,10 @@
 .sp-foot svg,.sp-note svg{flex:none;margin-top:2px}
 .sp-code{display:grid;gap:6px;font-size:13.5px;font-weight:650}
 .sp-code input{min-height:48px;font-size:22px;letter-spacing:.3em;text-align:center;border:1px solid var(--es-line,#d5dbe6);border-radius:11px;background:var(--es-surface,#fff);color:var(--es-ink,#14213d)}
-.sp-offline{margin:0 0 12px}
+.sp-offline{display:flex;gap:7px;align-items:flex-start}
+.sp-offline svg{flex:none;margin-top:2px;color:#9a5b00}
+.sp-offline b{color:#7a4a00}
+.sp-copy{margin:0 0 10px;font-size:13px;color:#5b6b84}
 /* Withdrawn space: full page, the identity stays signed in */
 .sp-recovery{min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:24px 16px;background:var(--es-bg,#f3f5f9)}
 .sp-card{width:min(520px,100%);display:grid;gap:12px;padding:24px 20px;border:1px solid var(--es-line,#d5dbe6);border-radius:18px;background:var(--es-surface,#fff);color:var(--es-ink,#14213d)}

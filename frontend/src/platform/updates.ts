@@ -24,9 +24,6 @@ const MIN_GAP_MS = 45 * 1000;
 const JUST_UPDATED = 'edusync.just-updated';
 
 type UpdateState = {available: boolean; build?: string; version?: string; updating: boolean};
-/** Without a ready service worker after this delay, the notice is shown anyway (plain reload). */
-const READY_FALLBACK_MS = 2 * 60 * 1000;
-let pendingSince = 0;
 let reloading = false;
 let state: UpdateState = {available: false, updating: false};
 const listeners = new Set<(s: UpdateState) => void>();
@@ -49,10 +46,9 @@ export async function checkForUpdate(force = false): Promise<boolean> {
       if (!reg) { set({available: true, build: v.build, version}); return true; }        // no worker: plain reload later
       set({build: v.build, version});
       if (reg.waiting) { set({available: true}); return true; }                          // already downloaded
-      pendingSince ||= Date.now();
       await reg.update().catch(() => undefined);                                         // download in the background
+      // Never announced before its last file is on the device (owner, 2026-12-28): an unfinished download continues at the next check.
       if (reg.waiting) set({available: true});
-      else if (Date.now() - pendingSince > READY_FALLBACK_MS) set({available: true});    // never stay silent
     }
   } catch { /* offline or server restarting: try again later, never an error for the user */ }
   return state.available;

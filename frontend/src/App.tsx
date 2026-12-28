@@ -1,4 +1,5 @@
 import {hasUsableAccessToken} from './platform/access_token';
+import {isWithdrawn,readRefusal,refusalSentence,type RefusalCode} from './platform/session_refusal';
 import {clearAllCashierBaskets} from './platform/cashier_basket';
 import {lazyPage} from './platform/lazy_page';
 import {OutboxCenter,useEnrollmentReference,useSchoolOffline,useClassFinancePack,useScreenCopies} from './offline/school_sync';
@@ -11,7 +12,7 @@ import {StandingPage} from './class_standing';
 import {activeRoleId,rememberActiveRole,setActiveMembership} from './platform/active_role';
 import {installApp,useInstallPrompt} from './platform/install_prompt';
 import {setSchoolCurrency} from './school_currency';
-import {clearPlatformContext, getPlatformAuthState, getSessionCheckState, knownContext, knownPlatform, OFFLINE_PLATFORM_TOKEN, OFFLINE_SCHOOL_TOKEN, rememberPlatformContext, rememberSchoolContext, restoreOfflineContext, setPlatformAuthState, setSessionCheckState, shouldRetryCachedSession, CACHED_SESSION_RETRY_MS, SESSION_CHECK_MS} from './platform/offline_session';
+import {clearPlatformContext, getPlatformAuthState, getSessionCheckState, knownContext, knownPlatform, OFFLINE_PLATFORM_TOKEN, OFFLINE_ORGANISATION_TOKEN, OFFLINE_SCHOOL_TOKEN, rememberOrganisationContext, rememberPlatformContext, rememberSchoolContext, restoreOfflineContext, setPlatformAuthState, setSessionCheckState, shouldRetryCachedSession, SIGN_IN_AFTER_MS, CACHED_SESSION_RETRY_MS, SESSION_CHECK_MS} from './platform/offline_session';
 import React,{Suspense,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {SecureLogin} from './login';
 import type {OrganisationSession} from './organisation_space';
@@ -249,7 +250,7 @@ function SchoolApp({session,onLogout,onSwitchSpace}:{session:SavedSchoolSession;
   // Same shell conventions as the platform (owner decision 10): account docked in the sidebar, space switch in the
   // account menu, breadcrumb back to the home, one local boundary per screen (decision 11).
   return <AppShell accountDock onBack={module!=='home'?()=>{replaceMobileRoot('school','home');setModule('home');window.scrollTo(0,0)}:undefined} orgLabel={session.school.name} orgCode={session.school.code} drawerTools={yearSelect('drawer')} nav={shellNav} title={currentLabel} context={`${session.school.name}${yearLabel?` · ${yearLabel}`:''}`} tools={tools} account={account}>
-    <OfflineAdminBanner school/>
+    <OfflineAdminBanner space="SCHOOL" permissions={me?.permissions??session.permissions}/>
     {module!=='home'&&module!=='settings'&&<PageTrail parents={[{label:'Accueil',onSelect:()=>goModule('home')}]} current={taskShown??currentLabel}/>}
     <ScreenBoundary resetKey={module} label={module}><Suspense fallback={<ModuleLoader/>}>{module==='settings'?<SettingsPage session={session} onHome={()=>goModule('home')} links={nav.filter(x=>['access','sync','documents'].includes(x.key))} onNavigate={goModule}/>:module==='subscription'?<SchoolSubscriptionPage token={session.token}/>:module==='standing'?<StandingPage token={session.token}/>:module==='pedagogy'?<PedagogyPage token={session.token} permissions={session.permissions}/>:module==='parents'?<ParentsPage token={session.token}/>:module==='personnel'?<PersonnelPage token={session.token} permissions={session.permissions} schoolName={session.school.name}/>:module==='students'?<SchoolingPage token={session.token} permissions={session.permissions} schoolName={session.school.name} onNavigate={goModule}/>:module==='headcounts'?<EffectifsPage token={session.token} permissions={session.permissions} schoolName={session.school.name} yearId={selectedYearId||undefined}/>:module==='finance'?<FinancePage yearId={selectedYearId || undefined} token={session.token} permissions={session.permissions} schoolName={session.school.name}/>:module==='documents'?<DocumentsPage token={session.token} permissions={session.permissions} schoolName={session.school.name}/>:module==='stewardship'?<StewardshipPage token={session.token} permissions={session.permissions}/>:module==='sync'?<SyncAdminPage token={session.token} permissions={session.permissions}/>:module==='access'?<AccessPage token={session.token} permissions={session.permissions} userName={session.user.full_name}/>:module==='supervision'?<SupervisionCenter token={session.token} canEvaluate={session.permissions.includes('notifications.internal.configure')}/>:module==='communications'?<CommunicationsPage token={session.token} permissions={session.permissions} schoolId={session.school.id} schoolName={session.school.name} onNavigate={goModule}/>:module==='home'?(me?<HomePage token={session.token} me={me} schoolName={session.school.name} userName={session.user.full_name} onNavigate={goModule} yearId={selectedYearId||undefined} yearLabel={selectedYear?.label}/>:meError?<ScreenError error={meError} onRetry={()=>setMeAttempt(a=>a+1)}/>:<ModuleLoader/>):<Panel title="Module" subtitle="Ce module sera activé lorsqu’il disposera de ses contrats métier certifiés."><div/></Panel>}</Suspense></ScreenBoundary>
     {dialog==='profile'&&<ProfileDialog name={session.user.full_name} email={session.user.email} context={`${session.school.name} · ${session.school.code}`} detail={yearLabel} onClose={()=>setDialog('')} avatarUrl={schoolAvatar} onPhotoUpload={async f=>{await uploadSchoolAvatar(session.token,f);await loadSchoolAvatar()}} onPhotoRemove={async()=>{await deleteSchoolAvatar(session.token);setSchoolAvatar(undefined)}}/>}
@@ -270,12 +271,16 @@ export function App({initialLink=null}:{initialLink?:AccountLink|null}={}){
   const [schoolSession,setSchoolSession]=useState<SavedSchoolSession|null>(null);
   const [organisationSession,setOrganisationSession]=useState<OrganisationSession|null>(null);
   const [restoring,setRestoring]=useState(true);
-  const [signInRequired,setSignInRequired]=useState(false);
+  const [signInMessage,setSignInMessage]=useState('');
+  const [reconnecting,setReconnecting]=useState(false);       // sign-in asked by the person, the copy stays behind it
+  const undecided=useRef(true);                                // the server has not said yet whether this browser is signed in
+  const checkSession=useRef<()=>void>(()=>undefined);
   const currentAccessToken=useRef('');
   currentAccessToken.current=schoolSession?.token||organisationSession?.token||platformToken;
   const sessionRevision=useRef(0);
   const sessionCheck=useRef<AbortController|null>(null);
   function invalidateSessionCheck(){
+    undecided.current=false;setReconnecting(false);
     sessionRevision.current++;
     sessionCheck.current?.abort();
     setSessionCheckState('idle');
@@ -299,8 +304,14 @@ export function App({initialLink=null}:{initialLink?:AccountLink|null}={}){
     else{setSchoolSession(null);setOrganisationSession(null);setPlatformUser({full_name:r.user?.full_name||'',email:r.user?.email||''});setPlatformToken(r.access_token)}
     toast.success(r.scope==='SCHOOL'?`Espace ouvert : ${r.school?.name}`:r.scope==='ORGANISATION'?`Espace ouvert : ${r.organisation?.name}`:'Espace ouvert : Plateforme EduSync');
   }
-  // The token of the current space can no longer be renewed: either the session is over (sign-in screen) or only
-  // this space was withdrawn (the identity picks another one without signing in again).
+  // The access was withdrawn, confirmed by the server: the copy of this device is forgotten, the operations waiting to be sent
+  // are kept for the next sign-in of the same person. Nothing else than a confirmed refusal or « Se déconnecter » comes here.
+  function withdraw(code:RefusalCode){
+    invalidateSessionCheck();clearPlatformContext();setPlatformToken('');setSchoolSession(null);setOrganisationSession(null);
+    setSignInMessage(refusalSentence(code));
+  }
+  // The token of the current space can no longer be renewed: only this space was withdrawn (the identity picks another one
+  // without signing in again), or the renewal is asked again and its cause decides (session_refusal.ts).
   const checking=useRef(false);
   async function onRefused(){
     if(checking.current)return;
@@ -309,8 +320,8 @@ export function App({initialLink=null}:{initialLink?:AccountLink|null}={}){
     try{
       const st=await fetchSpaces();
       if(revision!==sessionRevision.current)return;
-      if(!st){clear();setSignInRequired(true);return}
-      if(!st.current_valid)setRecovery(st);
+      if(st&&!st.current_valid&&st.contexts.length)setRecovery(st);
+      else if(!st)checkSession.current();
     }catch{/* réseau : l’écran courant signale l’erreur */}
     finally{checking.current=false}
   }
@@ -327,8 +338,8 @@ export function App({initialLink=null}:{initialLink?:AccountLink|null}={}){
       running=true;
       const revision=sessionRevision.current;
       const isCurrent=()=>alive&&revision===sessionRevision.current;
-      setSessionCheckState('checking');
-      let interrupted=false;
+      const lost=getSessionCheckState()==='reconnect';if(!lost)setSessionCheckState('checking');     // « Se reconnecter » stays until it is solved
+      let interrupted=false,reconnect=false;
       let refreshStatus:number|undefined;
       // Offline first (owner, 2026-11-15, slow network: Google itself took 5 s): when this device already knows the session,
       // the app opens AT ONCE on it and checks with the server in the background — never a boot screen waiting for the network.
@@ -337,40 +348,40 @@ export function App({initialLink=null}:{initialLink?:AccountLink|null}={}){
       const ctl=new AbortController();
       sessionCheck.current=ctl;
       const timer=window.setTimeout(()=>ctl.abort(),SESSION_CHECK_MS);
+      // Nobody known here: the sign-in shows without waiting for a slow server; if it confirms, the space opens by itself.
+      const signIn=window.setTimeout(()=>{if(isCurrent())setRestoring(false)},SIGN_IN_AFTER_MS);
       try{
         let r=await refreshAccessSession(ctl.signal);
         refreshStatus=r.status;
         if(!isCurrent())return;
-        let spacesAfterRefusal:SpacesState|null=null;
-        if(r.status===401 || r.status===403){
-          // Owner, 2026-11-15 (« obligé de se reconnecter ») : a renewal sent just before the phone slept can reach the server
-          // with an OLD session key and be refused although the device session is alive. The server is asked; when it says the
-          // current session is valid, the renewal is tried ONCE more with the current key. A real end of session (password,
-          // roles or access changed) fails again and signs out as before.
-          spacesAfterRefusal=await fetchSpaces(ctl.signal);
-          if(!isCurrent())return;
-          if(spacesAfterRefusal?.current_valid){
-            r=await refreshAccessSession(ctl.signal);
+        if(r.status===401||r.status===403){
+          let code=await readRefusal(r);
+          if(!isWithdrawn(code)){
+            // Owner, 2026-11-15 (« obligé de se reconnecter »): a renewal sent just before the phone slept can carry an OLD key
+            // although the sign-in is alive. Asked once more with the current key before concluding anything.
+            r=await refreshAccessSession(ctl.signal);refreshStatus=r.status;
             if(!isCurrent())return;
-            if(r.status===401||r.status===403)spacesAfterRefusal=await fetchSpaces(ctl.signal);
+            if(r.status===401||r.status===403)code=await readRefusal(r);
           }
-        }
-        refreshStatus=r.status;
-        if(!r.ok){
-          if(r.status===401 || r.status===403){
-            const st=spacesAfterRefusal;
-            if(!isCurrent())return;
-            if(st?.current_valid)throw new Error('SESSION_SERVICE_UNAVAILABLE');
-            if(knownContext())setSignInRequired(true);
-            clearPlatformContext();setPlatformToken('');setSchoolSession(null);setOrganisationSession(null);
-            if(st&&!st.current_valid&&st.contexts.length)setRecovery(st);
+          if(r.status===401||r.status===403){
+            if(isWithdrawn(code)){
+              // Perhaps only this space was withdrawn: the identity then picks another one. No answer never means « signed out ».
+              const st=await fetchSpaces(ctl.signal).catch(()=>null);
+              if(!isCurrent())return;
+              withdraw(code);if(st&&!st.current_valid&&st.contexts.length)setRecovery(st);
+              if(alive)setRestoring(false);
+              return;
+            }
+            undecided.current=false;
+            if(knownContext()){reconnect=true;if(!hasUsableAccessToken(currentAccessToken.current))applyCachedContext()}
+            else{setPlatformToken('');setSchoolSession(null);setOrganisationSession(null)}
             return;
           }
-          throw new Error('SESSION_SERVICE_UNAVAILABLE');
         }
+        if(!r.ok)throw new Error('SESSION_SERVICE_UNAVAILABLE');
         const d=await r.json();if(!isCurrent())return;
         if(!d.access_token)throw new Error('SESSION_SERVICE_UNAVAILABLE');
-        lastSuccessfulCheck=Date.now();
+        lastSuccessfulCheck=Date.now();undecided.current=false;setSignInMessage('');setReconnecting(false);
         if(d.scope==='SCHOOL'&&d.school&&d.user){setPlatformAuthState('ONLINE_AUTHENTICATED');setPlatformToken('');openSchool({token:d.access_token,school:d.school,user:d.user,permissions:d.permissions||[]});}
         else if(d.scope==='ORGANISATION'&&d.organisation&&d.user)openOrganisation({token:d.access_token,organisation:d.organisation,user:d.user});
         else if(d.scope==='PLATFORM'){
@@ -383,18 +394,18 @@ export function App({initialLink=null}:{initialLink?:AccountLink|null}={}){
         console.warn('EduSync session verification interrupted',{kind:error instanceof Error?error.name:'unknown',status:refreshStatus});
         // A timeout is not proof of revocation. Restore display-only context,
         // never a cached bearer token or authority to perform a mutation.
-        // Each context keeps its own offline policy (24 h platform, 7 days school: offline_session.ts).
+        // How long it stays usable: OFFLINE_DAYS (offline_session.ts).
         if(!isCurrent())return;
         interrupted=true;
         // A background timeout must not downgrade an access token that is still usable.
         // A truly refused session is handled above, before this transient-error path.
         if(!hasUsableAccessToken(currentAccessToken.current))applyCachedContext();
       }finally{
-        clearTimeout(timer);
+        clearTimeout(timer);clearTimeout(signIn);
         running=false;
         if(sessionCheck.current===ctl)sessionCheck.current=null;
         if(isCurrent()){
-          setSessionCheckState(interrupted?'interrupted':'idle');
+          setSessionCheckState(reconnect||(interrupted&&lost)?'reconnect':interrupted?'interrupted':'idle');
           setRestoring(false);
         }
       }
@@ -402,8 +413,9 @@ export function App({initialLink=null}:{initialLink?:AccountLink|null}={}){
     function applyCachedContext(){
       if(!alive)return;
       const cached=knownContext();
-      if(cached?.kind==='PLATFORM'){setPlatformAuthState('OFFLINE_AUTHENTICATED_CACHED');setPlatformUser(cached.me.user);setPlatformToken(t=>t||OFFLINE_PLATFORM_TOKEN);}
-      else if(cached?.kind==='SCHOOL'){setPlatformAuthState('OFFLINE_AUTHENTICATED_CACHED');setSchoolSession(s=>s||{token:OFFLINE_SCHOOL_TOKEN,...cached.session});}
+      if(cached?.kind==='PLATFORM'){setPlatformAuthState('OFFLINE_AUTHENTICATED_CACHED');setPlatformUser(cached.me.user);setPlatformToken(OFFLINE_PLATFORM_TOKEN);}
+      else if(cached?.kind==='ORGANISATION'){setPlatformAuthState('OFFLINE_AUTHENTICATED_CACHED');setOrganisationSession(s=>s?.token===OFFLINE_ORGANISATION_TOKEN?s:{...(s||cached.session),token:OFFLINE_ORGANISATION_TOKEN});}
+      else if(cached?.kind==='SCHOOL'){setPlatformAuthState('OFFLINE_AUTHENTICATED_CACHED');setSchoolSession(s=>s?.token===OFFLINE_SCHOOL_TOKEN?s:{...(s||cached.session),token:OFFLINE_SCHOOL_TOKEN});}
     }
     // The browser's online/offline events are only hints (networks drop for a second or two): connectivity.ts verifies with
     // the server and publishes OFFLINE (→ offline mode) or ONLINE (→ the session is restored here) once confirmed.
@@ -411,21 +423,25 @@ export function App({initialLink=null}:{initialLink?:AccountLink|null}={}){
     // meanwhile is obeyed, and a session reopened from the device becomes online again.
     let lastNet='ONLINE';
     const probe=(e:Event)=>{const s=(e as CustomEvent).detail?.state;const back=s==='ONLINE'&&(lastNet!=='ONLINE'||shouldRetryCachedSession());lastNet=s||lastNet;
-      if(back&&knownContext())void restore()};
+      if(back&&(knownContext()||undecided.current))void restore()};
     window.addEventListener('edusync:connectivity',probe);
     // Owner, 2026-11-15: « En ligne » next to « Hors connexion ». A session reopened from the device because the first check
     // timed out stayed cached for good when the network itself never dropped (no OFFLINE → ONLINE transition to wait for).
     // While the session is cached and the browser is online, it is revalidated every CACHED_SESSION_RETRY_MS.
-    const retry=window.setInterval(()=>{if(shouldRetryCachedSession()||(knownContext()&&navigator.onLine!==false&&getSessionCheckState()==='interrupted'))void restore()},CACHED_SESSION_RETRY_MS);
+    const retry=window.setInterval(()=>{if(getSessionCheckState()==='reconnect')return;if(shouldRetryCachedSession()||((knownContext()||undecided.current)&&navigator.onLine!==false&&getSessionCheckState()==='interrupted'))void restore()},CACHED_SESSION_RETRY_MS);
     const retryNow=()=>{if(knownContext()&&navigator.onLine!==false&&(shouldRetryCachedSession()||Date.now()-lastSuccessfulCheck>=60_000))void restore()};   // « Réessayer maintenant » of the reconnection banner
     window.addEventListener('edusync:session-retry',retryNow);
+    const back=()=>{if(undecided.current&&!knownContext())void restore()};window.addEventListener('online',back);
+    checkSession.current=()=>void restore();
     void restore();
-    return()=>{alive=false;sessionCheck.current?.abort();window.clearInterval(retry);window.removeEventListener('edusync:session-retry',retryNow);window.removeEventListener('edusync:connectivity',probe)};
+    return()=>{alive=false;window.removeEventListener('online',back);sessionCheck.current?.abort();window.clearInterval(retry);window.removeEventListener('edusync:session-retry',retryNow);window.removeEventListener('edusync:connectivity',probe)};
   },[]);
   useEffect(()=>{const h=(e:Event)=>{const d=(e as CustomEvent).detail||{};if(!d.token)return;if(d.scope==='SCHOOL')setSchoolSession(prev=>prev?{...prev,token:d.token}:prev);else if(d.scope==='ORGANISATION')setOrganisationSession(prev=>prev?{...prev,token:d.token}:prev);else setPlatformToken(prev=>prev?d.token:prev)};window.addEventListener('edusync:token-refreshed',h);return()=>window.removeEventListener('edusync:token-refreshed',h)},[]);
-  function clear(){invalidateSessionCheck();setSignInRequired(false);clearAllCashierBaskets();clearPlatformContext();setRecovery(null);setSwitching(false);void fetch('/api/v1/auth/logout',{method:'POST',credentials:'include'}).catch(()=>{});localStorage.removeItem(PLATFORM_TOKEN);localStorage.removeItem(SCHOOL_SESSION);setPlatformToken('');setSchoolSession(null);setOrganisationSession(null)}
-  // The space of an organisation is online only: nothing of it is kept on the device, and no other space stays open behind it.
-  function openOrganisation(next:OrganisationSession){clearPlatformContext();setPlatformAuthState('ONLINE_AUTHENTICATED');setPlatformToken('');setSchoolSession(null);setOrganisationSession(next)}
+  useEffect(()=>{const h=()=>setReconnecting(true);window.addEventListener('edusync:reconnect',h);return()=>window.removeEventListener('edusync:reconnect',h)},[]);
+  /** « Se déconnecter », asked by the person: the only place that ends the sign-in on the server. */
+  function clear(){invalidateSessionCheck();setSignInMessage('');clearAllCashierBaskets();clearPlatformContext();setRecovery(null);setSwitching(false);void fetch('/api/v1/auth/logout',{method:'POST',credentials:'include'}).catch(()=>{});localStorage.removeItem(PLATFORM_TOKEN);localStorage.removeItem(SCHOOL_SESSION);setPlatformToken('');setSchoolSession(null);setOrganisationSession(null)}
+  // No other space stays open behind it; its copy makes it open without network (offline/organisation_copies.ts).
+  function openOrganisation(next:OrganisationSession){rememberOrganisationContext(next);setPlatformAuthState('ONLINE_AUTHENTICATED');setPlatformToken('');setSchoolSession(null);setOrganisationSession(next)}
   // A school session validated online becomes the school's offline context BEFORE its screens mount, so their first
   // reads (/access/me, settings…) are already kept for an offline reopening.
   function openSchool(next:SavedSchoolSession){if(next.token!==OFFLINE_SCHOOL_TOKEN)rememberSchoolContext(next);setOrganisationSession(null);setSchoolSession(next)}
@@ -438,11 +454,15 @@ export function App({initialLink=null}:{initialLink?:AccountLink|null}={}){
   if(pendingLink&&(schoolSession||organisationSession||platformToken))return <SecureLogin key={`link:${pendingLink.token.slice(0,8)}`} initialLink={pendingLink} onLinkHandled={()=>setPendingLink(null)}
     onPlatform={(token,user)=>{invalidateSessionCheck();setPendingLink(null);setSchoolSession(null);setOrganisationSession(null);setPlatformUser(user);setPlatformToken(token)}} onOrganisation={s=>{invalidateSessionCheck();setPendingLink(null);openOrganisation(s)}} onSchool={s=>{invalidateSessionCheck();setPendingLink(null);setPlatformToken('');openSchool(s)}}/>;
   if(recovery)return <SpaceRecovery spaces={recovery} onSwitched={applySpace} onLogout={()=>{setRecovery(null);clear()}}/>;
+  // The space stays mounted under the sign-in, so that nothing being typed is lost if the person comes back to it. The keys
+  // below carry the person: somebody else signing in here gets fresh screens, never those left open by the previous one.
+  const reconnect=reconnecting&&<div className="es-reconnect-layer"><SecureLogin key="reconnect" onContinue={()=>setReconnecting(false)}
+    onPlatform={(token,user)=>{invalidateSessionCheck();setSchoolSession(null);setPlatformAuthState('ONLINE_AUTHENTICATED');setPlatformUser(user);setPlatformToken(token)}} onOrganisation={s=>{invalidateSessionCheck();openOrganisation(s)}} onSchool={s=>{invalidateSessionCheck();setPlatformToken('');openSchool(s)}}/></div>;
   const switcher=switching&&<div className="es-stepup-layer es-space-layer"><SpaceSwitcher onClose={()=>setSwitching(false)} onSwitched={applySpace}/></div>;
   const openSwitcher=spaces&&spaces.contexts.length>1?()=>setSwitching(true):undefined;
-  if(schoolSession)return <><SchoolApp key={`school:${schoolSession.school.id}`} session={schoolSession} onLogout={clear} onSwitchSpace={openSwitcher}/>{switcher}<PdfPreviewHost/></>;
-  if(organisationSession)return <><ScreenBoundary label="organisation"><Suspense fallback={<div className="es-skeleton" aria-busy="true"><i/><i/><i/></div>}><OrganisationApp key={`organisation:${organisationSession.organisation.id}`} session={organisationSession} onLogout={clear} onSwitchSpace={openSwitcher}/></Suspense></ScreenBoundary>{switcher}<PdfPreviewHost/></>;
-  if(platformToken)return <><AtelierPro key="platform" token={platformToken} user={platformUser} onLogout={clear} onSwitchSpace={openSwitcher}/>{switcher}<PdfPreviewHost/></>;
-  return <SecureLogin key='login' signInRequired={signInRequired} initialLink={pendingLink} onLinkHandled={()=>setPendingLink(null)}
-    onPlatform={(token,user)=>{invalidateSessionCheck();setSignInRequired(false);setPendingLink(null);setPlatformUser(user);setPlatformToken(token)}} onOrganisation={s=>{invalidateSessionCheck();setSignInRequired(false);setPendingLink(null);openOrganisation(s)}} onSchool={s=>{invalidateSessionCheck();setSignInRequired(false);setPendingLink(null);openSchool(s)}}/>;
+  if(schoolSession)return <><SchoolApp key={`school:${schoolSession.school.id}:${schoolSession.user.id}`} session={schoolSession} onLogout={clear} onSwitchSpace={openSwitcher}/>{switcher}{reconnect}<PdfPreviewHost/></>;
+  if(organisationSession)return <><ScreenBoundary label="organisation"><Suspense fallback={<div className="es-skeleton" aria-busy="true"><i/><i/><i/></div>}><OrganisationApp key={`organisation:${organisationSession.organisation.id}:${organisationSession.user.id}`} session={organisationSession} onLogout={clear} onSwitchSpace={openSwitcher}/></Suspense></ScreenBoundary>{switcher}{reconnect}{reconnect}<PdfPreviewHost/></>;
+  if(platformToken)return <><AtelierPro key={`platform:${platformUser.email}`} token={platformToken} user={platformUser} onLogout={clear} onSwitchSpace={openSwitcher}/>{switcher}{reconnect}<PdfPreviewHost/></>;
+  return <SecureLogin key='login' signInMessage={signInMessage} initialLink={pendingLink} onLinkHandled={()=>setPendingLink(null)}
+    onPlatform={(token,user)=>{invalidateSessionCheck();setSignInMessage('');setPendingLink(null);setPlatformUser(user);setPlatformToken(token)}} onOrganisation={s=>{invalidateSessionCheck();setSignInMessage('');setPendingLink(null);openOrganisation(s)}} onSchool={s=>{invalidateSessionCheck();setSignInMessage('');setPendingLink(null);openSchool(s)}}/>;
 }

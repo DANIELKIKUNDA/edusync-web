@@ -39,7 +39,8 @@ html,body{margin:0;background:#071a35}
   <div class="staticBootSign">from VolcanoTech</div>
 </div>
 <div id="root"></div>
-<script src="/boot-fallback.js" defer></script>
+<!-- not deferred: it must listen before the application module (moved to <head> by the build) can fail -->
+<script src="/boot-fallback.js"></script>
 <script type="module" src="/src/entry.ts"></script>
 </body>
 </html>

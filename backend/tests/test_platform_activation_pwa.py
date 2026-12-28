@@ -49,8 +49,8 @@ def test_already_open_pwa_receives_links():
 
 
 def test_boot_screen_safety_net_is_served_and_cached():
-    assert '<script src="/boot-fallback.js" defer></script>' in INDEX
-    assert "BOOT_LIMIT_MS = 15000" in FALLBACK and "Réessayer" in FALLBACK and "location.reload()" in FALLBACK
+    assert '<script src="/boot-fallback.js"></script>' in INDEX
+    assert "ne parvient pas" not in FALLBACK and "Encore un instant" in FALLBACK and "Réessayer" in FALLBACK and "location.reload()" in FALLBACK
     assert "'/boot-fallback.js'" in SW.split("const SHELL=", 1)[1].split(";", 1)[0]
     assert "token" not in FALLBACK.split("console.info", 1)[1].split(";", 1)[0]
 

@@ -35,12 +35,12 @@ try {
   // no school record is created or changed, and no manual recovery button is used.
   for(let cycle=0;cycle<3;cycle++){
     await context.setOffline(true);
-    await page.getByText('Hors connexion — vous pouvez continuer.',{exact:true}).waitFor();
+    await page.getByText('Hors connexion.',{exact:true}).waitFor();
     await context.setOffline(false);
     await page.getByRole('button',{name:'Accueil',exact:true}).first().click();
     await personnel(page);
     await expect(page.getByText('Impossible de vérifier votre session pour le moment.',{exact:true})).toHaveCount(0);
-    await expect(page.getByText('Hors connexion — vous pouvez continuer.',{exact:true})).toHaveCount(0);
+    await expect(page.getByText('Hors connexion.',{exact:true})).toHaveCount(0);
   }
   await page.reload();
   await personnel(page);

@@ -396,6 +396,11 @@ jobs:
         env:
           CI: "true"
         run: python ../tools/ci/platform_console_imports_postgres_integration.py
+      - name: Intégration — chaque refus de renouvellement dit sa raison, sans rien fermer (PostgreSQL réel)
+        working-directory: backend
+        env:
+          CI: "true"
+        run: python ../tools/ci/session_refusals_postgres_integration.py
       - name: Arrêt PostgreSQL isolé
         if: always()
         run: docker rm -f "$PG_CONTAINER" 2>/dev/null || true
@@ -447,7 +452,7 @@ jobs:
         working-directory: frontend
         env:
           EDUSYNC_TEST_BUILD: "1"
-        run: npm run test:browser -- platform.spec.ts offline.spec.ts school_offline.spec.ts
+        run: npm run test:browser -- platform.spec.ts offline.spec.ts school_offline.spec.ts always_opens.spec.ts
       - uses: actions/upload-artifact@v4
         if: always()
         with:

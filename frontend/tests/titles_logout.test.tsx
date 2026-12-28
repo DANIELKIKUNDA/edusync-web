@@ -78,7 +78,7 @@ for (const [role, dock] of [['Manager Système', true], ['Collaborateur platefor
     await userEvent.click(trigger);
     await userEvent.click(screen.getByRole('menuitem', {name: 'Se déconnecter'}));
     const dialog = screen.getByRole('alertdialog', {name: 'Se déconnecter ?'});
-    expect(dialog.textContent).toContain('Voulez-vous vraiment vous déconnecter de votre session EduSync ?');
+    expect(dialog.textContent).toContain('Voulez-vous vraiment vous déconnecter d’EduSync ?');
     expect(logout).not.toHaveBeenCalled();
     expect(document.activeElement?.textContent).toBe('Annuler');                       // safe default focus
     await userEvent.click(screen.getByRole('button', {name: 'Annuler'}));

@@ -10,7 +10,8 @@ async function noMoney(page: Page, where: string) {
 }
 async function openModule(page: Page, name: string) {
   const quick = page.getByRole('navigation', {name: 'Navigation rapide'}).getByRole('button', {name, exact: true});
-  if (await quick.isVisible().catch(() => false)) { await quick.click(); return; }
+  // the bar says « Élèves », the menu « Élèves & inscriptions »: wait for the bar before looking elsewhere
+  if (await quick.waitFor({timeout: 10_000}).then(() => true, () => false)) { await quick.click(); return; }
   await page.getByRole('button', {name: 'Tous les modules'}).click();
   await page.getByRole('dialog', {name: 'Menu EduSync'}).getByRole('button', {name, exact: true}).click();
 }

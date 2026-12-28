@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-// School offline policy (product rule 2026-10-23): authenticated read-only cache valid 7 days for a school, 24 h for the
-// platform — an explicit policy per context, never one shared TTL. Display context only (no token), survives a closed
+// Offline policy (owner, 2026-12-28): the copy of this device stays usable OFFLINE_DAYS (30) after the last online validation,
+// for a school and for the platform. Display context only (no token), survives a closed
 // app, read-only offline, erased on sign-out / revocation.
 import 'fake-indexeddb/auto';
 import {afterEach, beforeEach, expect, it, vi} from 'vitest';
@@ -14,10 +14,10 @@ beforeEach(()=>{localStorage.clear();sessionStorage.clear();network.mockReset().
 afterEach(()=>{Object.defineProperty(navigator,'onLine',{configurable:true,get:()=>true})});
 afterEach(async()=>{(await import('../src/platform/offline_session')).clearPlatformContext();vi.useRealTimers();vi.unstubAllGlobals();localStorage.clear();});
 
-it('explicit policy per context: platform 24 h, school 7 days', async()=>{
+it('explicit policy per context: 30 days for the platform and for a school', async()=>{
   const {OFFLINE_POLICY}=await fresh();
-  expect(OFFLINE_POLICY.PLATFORM.ttlMs).toBe(DAY);
-  expect(OFFLINE_POLICY.SCHOOL.ttlMs).toBe(7*DAY);
+  expect(OFFLINE_POLICY.PLATFORM.ttlMs).toBe(30*DAY);
+  expect(OFFLINE_POLICY.SCHOOL.ttlMs).toBe(30*DAY);
   expect(OFFLINE_POLICY.SCHOOL.storageKey).not.toBe(OFFLINE_POLICY.PLATFORM.storageKey);
 });
 
@@ -33,20 +33,19 @@ it('a school session validated online is found again after the app is closed, wi
   expect(reopened.knownPlatform()).toBeNull();
 });
 
-it('school context still valid after 6 days, expired after 7; a platform context expires after 24 h', async()=>{
+it('a context still opens after 3, 8 and 29 days without network, and ends after 30', async()=>{
   vi.useFakeTimers({toFake:['Date']});
   const start=Date.now();
   (await fresh()).rememberSchoolContext(school);
-  vi.setSystemTime(start+25*3600_000);
-  expect((await fresh()).restoreOfflineContext()?.kind).toBe('SCHOOL');          // > 24 h: the school keeps its own policy
-  vi.setSystemTime(start+6*DAY);
-  expect((await fresh()).restoreOfflineContext()?.kind).toBe('SCHOOL');
-  vi.setSystemTime(start+7*DAY+1);
+  for(const days of [3,8,29]){vi.setSystemTime(start+days*DAY);expect((await fresh()).restoreOfflineContext()?.kind).toBe('SCHOOL');}
+  vi.setSystemTime(start+30*DAY+1);
   expect((await fresh()).restoreOfflineContext()).toBeNull();
   expect(localStorage.getItem('edusync.school.readonly-context')).toBeNull();    // expired context removed
   vi.setSystemTime(start);
   (await fresh()).rememberPlatformContext(platformMe as any);
-  vi.setSystemTime(start+25*3600_000);
+  vi.setSystemTime(start+29*DAY);
+  expect((await fresh()).restoreOfflineContext()?.kind).toBe('PLATFORM');
+  vi.setSystemTime(start+30*DAY+1);
   expect((await fresh()).restoreOfflineContext()).toBeNull();
 });
 

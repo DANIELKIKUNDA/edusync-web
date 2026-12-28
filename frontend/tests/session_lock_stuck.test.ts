@@ -49,14 +49,6 @@ it('une vérification qui abandonne ne reste jamais en file derrière un verrou 
   expect(await check).toBe('AbortError');                                 // rendue tout de suite, pas d'attente infinie
 });
 
-it('réseau présent : le bandeau dit « Vérification de votre session… » après un délai', () => {
-  const spaces = readFileSync('src/platform/spaces.tsx', 'utf8');
-  const app = readFileSync('src/App.tsx', 'utf8');
-  expect(spaces).toContain('Vérification de votre session…');
-  expect(spaces.indexOf('if(reachable){')).toBeLessThan(spaces.indexOf('Hors connexion — vous pouvez continuer'));
-  expect(app).toContain("window.addEventListener('edusync:session-retry',retryNow)");
-});
-
 it('le renouvellement de fond abandonne aussi l’attente du verrou', async () => {
   vi.useFakeTimers(); vi.resetModules();
   vi.stubGlobal('fetch', vi.fn());
@@ -71,33 +63,35 @@ it('le renouvellement de fond abandonne aussi l’attente du verrou', async () =
   expect(fetch).not.toHaveBeenCalled();
 });
 
-it('attend avant le bandeau et propose de réessayer seulement après une interruption', async () => {
+it('la vérification de fond ne montre jamais aucun message (propriétaire, 28/12/2026)', async () => {
   const {createElement} = await import('react');
-  const {act, cleanup, fireEvent, render, screen} = await import('@testing-library/react/pure');
+  const {act, cleanup, render, screen} = await import('@testing-library/react/pure');
   const session = await import('../src/platform/offline_session');
   const {OfflineAdminBanner} = await import('../src/platform/spaces');
   vi.useFakeTimers();
-  const retry = vi.fn();
-  window.addEventListener('edusync:session-retry', retry);
   try {
     session.setPlatformAuthState('OFFLINE_AUTHENTICATED_CACHED');
-    session.setSessionCheckState('checking');
     render(createElement(OfflineAdminBanner, {school: true}));
-    expect(screen.queryByRole('status')).toBeNull();
-    act(() => session.setSessionCheckState('idle'));
-    act(() => vi.advanceTimersByTime(3_000));
-    expect(screen.queryByRole('status')).toBeNull();
-    act(() => session.setSessionCheckState('checking'));
-    act(() => vi.advanceTimersByTime(3_000));
-    expect(screen.getByRole('status').textContent).toContain('Vérification de votre session…');
-    expect(screen.queryByRole('button', {name: 'Réessayer'})).toBeNull();
-    act(() => session.setSessionCheckState('interrupted'));
-    fireEvent.click(screen.getByRole('button', {name: 'Réessayer'}));
-    expect(retry).toHaveBeenCalledTimes(1);
+    for (const state of ['checking', 'interrupted', 'reconnect', 'idle'] as const) {
+      act(() => session.setSessionCheckState(state)); act(() => vi.advanceTimersByTime(60_000));
+      expect(screen.queryByRole('status')).toBeNull();
+    }
   } finally {
-    cleanup();
-    window.removeEventListener('edusync:session-retry', retry);
-    session.setSessionCheckState('idle');
-    session.setPlatformAuthState('AUTH_REQUIRED');
+    cleanup(); session.setSessionCheckState('idle'); session.setPlatformAuthState('AUTH_REQUIRED');
   }
+});
+
+it('la pastille propose de se reconnecter quand l’appareil a perdu sa connexion, et seulement alors', async () => {
+  const {createElement} = await import('react');
+  const {act, cleanup, fireEvent, render, screen} = await import('@testing-library/react/pure');
+  const session = await import('../src/platform/offline_session');
+  const {StatusChip} = await import('../src/platform/shell');
+  const asked = vi.fn(); window.addEventListener('edusync:reconnect', asked);
+  try {
+    render(createElement(StatusChip, {}));
+    expect(screen.queryByRole('button', {name: 'Se reconnecter'})).toBeNull();
+    act(() => session.setSessionCheckState('reconnect'));
+    fireEvent.click(screen.getByRole('button', {name: 'Se reconnecter'}));
+    expect(asked).toHaveBeenCalledTimes(1);
+  } finally { cleanup(); window.removeEventListener('edusync:reconnect', asked); session.setSessionCheckState('idle'); }
 });
