@@ -37,3 +37,4 @@ html,body{margin:0;background:#0a2350}
 .op-tick{display:grid;place-items:center;width:72px;height:72px;border-radius:50%;background:var(--green);color:#fff;margin-top:6px}
 .op-ref{font-size:28px;font-weight:800;letter-spacing:1px;background:#eef4ff;border-radius:14px;padding:8px 20px}
 .op-after{text-align:left;margin:6px 0;padding-left:24px;display:grid;gap:8px;overflow-wrap:anywhere}
+.op-end{width:100%}.op-end .op-btn{display:grid;place-items:center;text-decoration:none}.op-again{border:0;background:none;cursor:pointer;width:100%}

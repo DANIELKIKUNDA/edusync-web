@@ -18,4 +18,4 @@ async function ask<T>(token: string, path: string, init: RequestInit = {}): Prom
 export const fetchOpenings = (token: string, status: OpeningStatus = 'WAITING') => ask<OpeningsPage>(token, `?status=${status}`);
 export const acceptOpening = (token: string, id: string, key: string) => ask<OpenedSchool>(token, `/${id}/accept`, {method: 'POST', headers: {'Idempotency-Key': key}});
 export const refuseOpening = (token: string, id: string, key: string, reason: string) =>
-  ask<{done: true}>(token, `/${id}/refuse`, {method: 'POST', headers: {'Idempotency-Key': key}, body: JSON.stringify({reason})});
+  ask<{done: true; told: boolean}>(token, `/${id}/refuse`, {method: 'POST', headers: {'Idempotency-Key': key}, body: JSON.stringify({reason})}).then(r => r.told);

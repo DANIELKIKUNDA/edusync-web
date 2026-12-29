@@ -225,6 +225,18 @@ def test_notification_policy_decides_channels():
     assert [(x.channel, x.send) for x in acc] == [("SMS", False), ("EMAIL", True)]   # account e-mails do not depend on school switches
 
 
+def test_the_staff_is_rung_even_when_the_school_does_not_write_to_the_families():
+    from edusync.modules.communications.domain.policy import channel_open
+    never_set = {"enabled": None, "sms_enabled": None, "email_enabled": None, "push_enabled": None}
+    assert channel_open("ALERT", "PUSH", never_set) and channel_open("REPORT", "PUSH", {**never_set, "enabled": False})
+    assert not channel_open("ALERT", "PUSH", {"enabled": True, "push_enabled": False})           # the school's own switch
+    for kind, channel in (("COMMUNIQUE", "PUSH"), ("COMMUNIQUE", "SMS"), ("ALERT", "EMAIL"), ("ALERT", "SMS")):
+        assert not channel_open(kind, channel, never_set)
+    on = {"enabled": True, "sms_enabled": True, "email_enabled": False, "push_enabled": True}
+    assert channel_open("COMMUNIQUE", "SMS", on) and channel_open("COMMUNIQUE", "PUSH", on) and not channel_open("COMMUNIQUE", "EMAIL", on)
+    assert channel_open("ACCOUNT", "EMAIL", never_set) and not channel_open("PLATFORM", "SMS", on)
+
+
 def test_sms_units_e164_and_bounded_backoff():
     from edusync.modules.communications.domain.outbound import e164, sms_units
     from edusync.modules.communications.worker import MAX_ATTEMPTS, backoff_seconds

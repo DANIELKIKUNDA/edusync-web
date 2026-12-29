@@ -112,3 +112,23 @@ def letter(opening: Opening) -> tuple[str, str]:
     return (f"Nouvelle école : {w.school_name}"[:180],
             f"{w.person_name} demande l’ouverture de « {w.school_name} » à {w.city} ({w.province}). Téléphone : {w.phone}. "
             f"Demande {opening.reference}. Ouvrez EduSync, puis Écoles, pour accepter ou refuser.")
+
+
+WRITE_TO_US = "Pour toute question, écrivez-nous sur WhatsApp : +243 977 712 959."
+
+
+def refusal(opening: Opening) -> tuple[str, str]:
+    """What the person receives when the request is refused: (title, text)."""
+    w = opening.wish
+    return ("Votre demande sur EduSync",
+            f"Nous avons étudié votre demande {opening.reference} pour ouvrir l’espace EduSync de « {w.school_name} », à {w.city}. "
+            f"Nous ne pouvons pas l’accepter pour le moment.\nMotif : {opening.refused_reason}\n"
+            f"Si la situation change, vous pouvez faire une nouvelle demande. {WRITE_TO_US}")
+
+
+def welcome(opening: Opening) -> tuple[str, str]:
+    """For a person who already has an account, so receives no invitation: (title, text)."""
+    w = opening.wish
+    return (f"Votre école est ouverte : {w.school_name}"[:180],
+            f"Votre demande {opening.reference} est acceptée : l’espace EduSync de « {w.school_name} » est ouvert.\n"
+            f"Connectez-vous avec votre adresse e-mail et votre mot de passe habituel, puis choisissez cette école. {WRITE_TO_US}")

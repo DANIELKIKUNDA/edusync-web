@@ -165,6 +165,11 @@ def main() -> None:
     check("the link is waiting for the person", one("""SELECT count(*) FROM communication_messages m JOIN communication_recipients d ON d.message_id=m.id
         WHERE m.template_code='ACCOUNT_INVITATION' AND d.email=:e AND d.secret_ciphertext IS NOT NULL""", e=f"aline-courriel-{TAG}@example.test") == 1)
 
+    no = decide(id_of(ask("Refus").json()["reference"]), "refuse", {"reason": "Numéro injoignable"})
+    check("refused: the person is told by e-mail, with the reason", no.json().get("told") is True and one("""SELECT count(*) FROM communication_messages m
+        JOIN communication_recipients d ON d.message_id=m.id WHERE m.template_code='SCHOOL_OPENING_ANSWER' AND d.email=:e AND m.body LIKE '%Motif : Numéro injoignable%'""",
+        e=f"aline-refus-{TAG}@example.test") == 1, no.text)
+
     ACTOR["now"] = person({"platform.billing.read"})
     trials = CLIENT.get("/api/v1/platform/billing/trials").json()
     check("the platform sees the trials", any(t["school_id"] == sid and t["days_left"] == 30 and t["phone"] == "+243812345678" for t in trials), str(trials)[:300])

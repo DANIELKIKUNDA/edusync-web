@@ -10,11 +10,28 @@ A skipped channel is never an error of the business operation that requested it.
 """
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
+from typing import Any
 
 
 # Someone waits for a person: the phone rings at once, even asleep, and the alert stays until it is read (owner, 2026-12-29).
 RING_NOW: frozenset[str] = frozenset({"SCHOOL_OPENING"})
+
+# What EduSync tells the school's own staff: free, and never a message to the families.
+_STAFF: frozenset[str] = frozenset({"ALERT", "REPORT", "PUSH_TEST"})
+
+
+def channel_open(kind: str, channel: str, settings: Mapping[str, Any]) -> bool:
+    """May this message leave now? The switch « Communication externe » closes what goes to the families; the phones of the staff
+    ring all the same, unless the school switched the notifications off (owner, 2026-12-29)."""
+    if kind in ("ACCOUNT", "PLATFORM"):
+        return channel in ("EMAIL", "PUSH")
+    if channel == "PUSH" and settings.get("push_enabled") is False:
+        return False
+    if channel == "PUSH" and kind in _STAFF:
+        return True
+    return bool(settings.get("enabled")) and {"SMS": bool(settings.get("sms_enabled")), "EMAIL": bool(settings.get("email_enabled")), "PUSH": True}.get(channel, False)
 
 
 @dataclass(frozen=True)

@@ -12,13 +12,41 @@ Proven end to end, with real role assignments (rbac_assignments):
 """
 from __future__ import annotations
 
+import os
 import sys
+import uuid
 from pathlib import Path
+
+os.environ["EDUSYNC_PUSH_PROVIDER"] = "fake"
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import three_roles_postgres_integration as H  # noqa: E402
 from three_roles_postgres_integration import actor_for, as_, check, key, one, school, sql  # noqa: E402
 from benefits_postgres_integration import child, fees  # noqa: E402
+
+
+def rings() -> list[str]:
+    """The titles that the communications worker, under its own database role, makes the phones show."""
+    from sqlalchemy import create_engine
+    from edusync.bootstrap.settings import Settings
+    from edusync.modules.communications import worker
+    from edusync.shared.messaging.ports import SENT, SendResult
+    heard: list[str] = []
+
+    class Phone:
+        code = "fake"
+
+        async def send_push(self, *, token, title, body, link, data):
+            heard.append(title)
+            return SendResult(SENT, provider_message_id=uuid.uuid4().hex)
+    worker.build_push_provider = lambda cfg: Phone()
+    cfg, engine = Settings(), create_engine(os.environ["EDUSYNC_WORKER_DATABASE_URL"], future=True)
+    while worker.dispatch_pending(cfg, engine):
+        pass
+    for _ in range(300):
+        if not worker.run_once(cfg, None, engine):
+            break
+    return heard
 
 
 def assign(actor, role: str, school_id, section: str | None = None):
@@ -43,6 +71,8 @@ def run(A: dict) -> None:
     prefet = assign(actor_for("PREFET_ETUDES", A["id"]), "PREFET_ETUDES", A["id"], section="SECONDAIRE")   # always the secondary
     dir_sec = assign(actor_for("DIRECTION_SECTION", A["id"]), "DIRECTION_SECTION", A["id"], section="PRIMAIRE")
     cashier_actor = assign(actor_for("CAISSIER", A["id"]), "CAISSIER", A["id"])
+    phone = as_(gest).post("/api/v1/notifications/push-subscriptions", json={"provider": "FCM", "endpoint": f"phone-{uuid.uuid4().hex}{uuid.uuid4().hex}"})
+    check("le gestionnaire active l'alerte sur son téléphone", phone.status_code == 201, phone.text[:200])
     clerk = assign(actor_for("CAISSIER", A["id"], drop={"finance.checkout.collect", "finance.checkout.family.collect"}), "CAISSIER", A["id"])
 
     cashier = as_(cashier_actor)
@@ -98,6 +128,12 @@ def run(A: dict) -> None:
     check("→ le message est en français et chiffré (montant, reçus, écart)", "a clôturé sa caisse" in body and "reçu" in body, body)
     queued = one("SELECT count(*) FROM communication_messages WHERE school_id=:s AND kind='ALERT'", s=A["id"])[0]
     check("→ notifications push / e-mail mises en file (outbox des communications)", int(queued) >= 2, queued)
+    told = as_(actor_for("ADMIN_SYSTEME_ECOLE", A["id"])).post("/api/v1/notifications", json={"user_id": str(gest.user_id), "title": "Réunion à 15 h", "body": "Dans la salle des professeurs."})
+    heard = rings()
+    check("→ son téléphone sonne vraiment, sans que l'école ait rien réglé", one("SELECT count(*) FROM communication_settings WHERE school_id=:s", s=A["id"])[0] == 0
+          and "Reçu annulé" in heard and heard.count("Reçu annulé") == 1, heard)
+    check("→ un message interne aussi", told.status_code == 201 and "Réunion à 15 h" in heard, (told.status_code, told.text[:200], heard))
+    as_(clerk)
 
     student = one("SELECT s.id,s.version FROM students s WHERE s.id=:i", i=A["pupils"]["SECONDAIRE"])
     a = cashier.post(f"/api/v1/schooling/students/{student[0]}/abandon", headers={**key(), "If-Match": str(student[1])}, json={"reason": "Déménagement à Kolwezi"})

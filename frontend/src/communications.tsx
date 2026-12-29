@@ -224,7 +224,7 @@ function Settings({token, can, ready, schoolId, onChange, onNavigate}: {token: s
   const senders = (roles ?? []).filter(r => r.status === 'ACTIVE' && r.capabilities.some(c => c === 'communications.compose' || c.startsWith('communications.send.')));
   const support = pushSupport(); const pushHere = Boolean(rememberedSubscription(schoolId)) && support.permission === 'granted';
   const sw = (key: 'sms_enabled' | 'email_enabled' | 'push_enabled', label: string, hint: string, platformKey: 'sms' | 'email' | 'push') => {
-    const state = ready.platform[platformKey].state; const off = !form.enabled;
+    const state = ready.platform[platformKey].state; const off = !form.enabled && key !== 'push_enabled';
     return <label className={`commToggle ${off ? 'muted' : ''}`}>
       <span className="commToggleIcon" aria-hidden="true"><NavGlyph g={CH_ICON[platformKey]} size={18}/></span>
       <span className="commToggleText"><b>{label}</b><small>{hint}</small><em className={`pill state-${String(state).toLowerCase()}`}>Plateforme : {STATE_LABEL[state]}</em></span>
@@ -241,11 +241,11 @@ function Settings({token, can, ready, schoolId, onChange, onNavigate}: {token: s
     <div className="commGrid">
       <div className="commCard" id="comm-channels"><div className="commCardHead"><span className="commCardIcon"><NavGlyph g="sliders" size={18}/></span><div><h3>Canaux de l’école</h3><p>Ce que l’école autorise. Sans canal, EduSync fonctionne normalement : seuls les envois externes sont arrêtés.</p></div></div>
         <label className="commToggle master"><span className="commToggleIcon" aria-hidden="true"><NavGlyph g="message" size={18}/></span>
-          <span className="commToggleText"><b>Communication externe</b><small>{form.enabled ? 'Activée : les rôles autorisés peuvent écrire aux familles.' : 'Désactivée : aucun SMS, e-mail ni notification ne part de l’école.'}</small></span>
+          <span className="commToggleText"><b>Communication externe</b><small>{form.enabled ? 'Activée : les rôles autorisés peuvent écrire aux familles.' : 'Désactivée : aucun message ne part vers les familles. Le personnel reste prévenu sur ses téléphones.'}</small></span>
           <input type="checkbox" role="switch" checked={form.enabled} disabled={!configure} onChange={e => setForm(f => ({...f, enabled: e.target.checked}))}/></label>
         {sw('sms_enabled', 'SMS', 'Facturé en unités sur le solde SMS de l’école.', 'sms')}
         {sw('email_enabled', 'E-mail', 'Gratuit pour l’école.', 'email')}
-        {sw('push_enabled', 'Notifications', 'Sur les téléphones et ordinateurs qui les ont activées. Gratuit.', 'push')}
+        {sw('push_enabled', 'Notifications', 'Les alertes du personnel, sur les téléphones et ordinateurs qui les ont activées. Gratuit.', 'push')}
         <label className="commField"><span>Alerte quand le solde SMS descend sous</span>
           <input type="number" min={0} value={form.sms_low_balance_threshold} disabled={!configure} aria-label="Seuil d’alerte SMS"
             onChange={e => setForm(f => ({...f, sms_low_balance_threshold: Math.max(0, Number(e.target.value) || 0)}))}/></label>

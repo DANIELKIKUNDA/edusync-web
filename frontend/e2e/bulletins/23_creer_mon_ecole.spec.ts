@@ -34,6 +34,9 @@ async function ask(p: Page, name: string, email: string, look = false) {
   await expect(p.getByRole('heading', {name: 'Demande envoyée'})).toBeVisible();
   await expect(p.getByText(/^DEM-\d{6}$/)).toBeVisible();
   if (look) { await shot(p, '04-envoyee'); await phoneQuality(p, 'Demande envoyée'); }
+  await expect(p.getByRole('link', {name: 'Terminer'})).toBeVisible();
+  await p.getByRole('button', {name: 'Demander une autre école'}).click();
+  await expect(p.getByLabel('Nom de l’école')).toHaveValue('');
 }
 
 test('créer mon école — demander, accepter, refuser', async ({browser}, info) => {
@@ -83,7 +86,7 @@ test('créer mon école — demander, accepter, refuser', async ({browser}, info
     const box = desk.getByRole('dialog', {name: 'Refuser cette demande'});
     await box.getByRole('button', {name: 'Refuser la demande'}).click();
     await expect(box.getByText('Écrivez le motif (5 caractères au moins).')).toBeVisible();
-    await box.getByLabel('Motif *').fill('Numéro injoignable');
+    await box.getByLabel('Motif *').fill('Numéro injoignable'); await shot(desk, '08c-refuser');
     await platform.confirmed(() => box.getByRole('button', {name: 'Refuser la demande'}).click(), desk.getByText('Aucune demande à traiter.'));
     await desk.getByRole('button', {name: 'Refusées'}).click();
     await expect(card(BAD).getByText(/Numéro injoignable/)).toBeVisible();

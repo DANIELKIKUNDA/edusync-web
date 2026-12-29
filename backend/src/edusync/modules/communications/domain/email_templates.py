@@ -64,6 +64,10 @@ def _render(template_code: str | None, *, recipient_name: str | None, school_nam
         paragraphs = "".join(f"<p>{escape(p)}</p>" for p in body.split("\n") if p.strip())
         html = _WRAP.format(body=f"<p>{escape(hello)}</p>{paragraphs}<p>— Plateforme EduSync (alerte automatique)</p>")
         return EmailContent((subject or "[EduSync] Alerte plateforme")[:180], text, html)
+    if template_code in ("SCHOOL_OPENING", "SCHOOL_OPENING_ANSWER"):          # EduSync itself speaks, not a school
+        text = f"{hello}\n\n{body}\n\nL’équipe EduSync"
+        paragraphs = "".join(f"<p>{escape(p)}</p>" for p in body.split("\n") if p.strip())
+        return EmailContent((subject or "EduSync")[:180], text, _WRAP.format(body=f"<p>{escape(hello)}</p>{paragraphs}<p>L’équipe EduSync</p>"))
     # School communication (communiqué): the text written by the school, escaped.
     title = subject or (f"Message de {school_name}" if school_name else "Message de votre école")
     text = f"{hello}\n\n{body}\n\n— {school_name or 'Votre école'} (via EduSync)"
