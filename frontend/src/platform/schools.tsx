@@ -5,6 +5,8 @@ import {NavGlyph} from './nav_icons';
 import {friendlyError, UserFacingError} from './errors';
 import {CONFIG_LABEL, downloadSchoolsCsv, fetchSchools, STATUS_LABEL, type ConfigState, type SchoolFilters, type SchoolRow, type SchoolsPage, type SchoolStatus} from './schools_api';
 import {SchoolSheetView, SchoolFormDialog, AdminDialog, StatusDialog, type SchoolAction} from './school_sheet';
+import {fetchOpenings} from './school_openings_api';
+import {OpeningsNotice, SchoolOpenings} from './school_openings';
 import './schools.css';
 
 /* Module Écoles (plateforme), lot 2026-10. Server-side instant search (debounced, previous request cancelled), status
@@ -65,6 +67,7 @@ export function SchoolsModule({token, has, preset, active, onChanged}: Props) {
   const [searchOpen, setSearchOpen] = useState(Boolean(initial.current.f.q));
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [openings, setOpenings] = useState(false), [waiting, setWaiting] = useState(0);
   const [action, setAction] = useState<SchoolAction | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const listTop = useRef<HTMLDivElement>(null);
@@ -104,6 +107,9 @@ export function SchoolsModule({token, has, preset, active, onChanged}: Props) {
     window.addEventListener('popstate', h); return () => window.removeEventListener('popstate', h);
   }, []);
 
+  // The schools that ask to open: a failure here never hides the list of schools.
+  useEffect(() => { if (active && !openings) fetchOpenings(token).then(p => setWaiting(p.waiting)).catch(() => undefined); }, [token, active, openings, reloadKey]);
+
   const set = (patch: Partial<SchoolFilters>) => { setF(x => ({...x, ...patch, needsAdmin: false})); setCursors([null]); setPage(1); setExtra([]); };
   const open = (id: string) => { setOpenSchool(id); writeUrl(f, page, id, true); window.scrollTo(0, 0); };
   const back = () => { if (history.state?.school) history.back(); else { setOpenSchool(null); writeUrl(f, page, null); } };
@@ -124,6 +130,8 @@ export function SchoolsModule({token, has, preset, active, onChanged}: Props) {
     <SchoolSheetView token={token} id={openSchool} has={has} onBack={back} onChanged={changed}/>
   </>;
 
+  if (openings) return <SchoolOpenings token={token} onBack={() => { setOpenings(false); changed(); }} onOpened={id => { setOpenings(false); changed(); open(id); }}/>;
+
   const rows = [...(data?.items || []), ...extra];
   const totalPages = data ? Math.max(1, Math.ceil(data.total / LIMIT)) : 1;
   const filtered = Boolean(f.q.trim() || f.status || f.config || f.needsAdmin);
@@ -134,10 +142,12 @@ export function SchoolsModule({token, has, preset, active, onChanged}: Props) {
       <div className="sc-head-actions">
         <button type="button" className="sc-icon-btn sc-only-phone" aria-label="Rechercher une école" aria-expanded={searchOpen} onClick={() => { const open = !searchOpen; setSearchOpen(open); if (open) window.setTimeout(() => searchInput.current?.focus(), 0); }}><NavGlyph g="search" size={18}/></button>
         <button type="button" className="sc-btn sc-btn-ghost sc-hide-phone" onClick={() => void exportCsv()} disabled={!data || data.total === 0}><NavGlyph g="download" size={16}/>Exporter</button>
+        <button type="button" className="sc-btn sc-btn-ghost" onClick={() => setOpenings(true)}>Demandes</button>
         {has('platform.schools.create') && <OnlineActionButton type="button" className="sc-btn sc-btn-primary" onClick={() => setCreating(true)}><NavGlyph g="plus" size={16}/><span>Nouvelle école</span></OnlineActionButton>}
       </div>
     </header>
 
+    <OpeningsNotice waiting={waiting} onOpen={() => setOpenings(true)}/>
     <div className={`sc-toolbar ${searchOpen ? 'sc-search-open' : ''}`}>
       <label className="sc-search">
         <NavGlyph g="search" size={17}/>

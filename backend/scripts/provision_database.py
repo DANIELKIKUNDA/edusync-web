@@ -303,6 +303,8 @@ def main() -> None:
             ("0160_homework", "0160_homework.sql"),
             # 2026-12-28: every module that exists is on sale.
             ("0161_modules_on_sale", "0161_modules_on_sale.sql"),
+            # Owner, 2026-12-28: a school asks to open its space; the platform accepts or refuses
+            ("0162_school_openings", "0162_school_openings.sql"),
         ]
         # CI only (rbac-contract job): stop after a given migration to snapshot the state BEFORE a later one.
         until = os.environ.get("EDUSYNC_MIGRATE_UNTIL", "").strip()

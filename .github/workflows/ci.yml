@@ -341,6 +341,11 @@ jobs:
         env:
           CI: "true"
         run: python ../tools/ci/organisations_postgres_integration.py
+      - name: Intégration — Créer mon école, demande publique et décision de la plateforme (PostgreSQL réel)
+        working-directory: backend
+        env:
+          CI: "true"
+        run: python ../tools/ci/school_openings_postgres_integration.py
       - name: Intégration — Palmarès et meilleurs élèves, section par section (PostgreSQL réel)
         working-directory: backend
         env:
