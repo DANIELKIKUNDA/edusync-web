@@ -31,7 +31,7 @@ test('portail parents — codes imprimés, entrée, deux enfants, paiements, ré
     expect(paper.phone).toBe('+243990000201');
   });
 
-  const ctx = await browser.newContext({...info.project.use});
+  const ctx = await browser.newContext({...info.project.use, permissions: ['notifications']});
   const mum = await ctx.newPage();
   const broken: string[] = []; mum.on('pageerror', e => broken.push(String(e)));
   await test.step('la mère scanne le papier : téléphone et code remplis, il reste le mot de passe', async () => {
