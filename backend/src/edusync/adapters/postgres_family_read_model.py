@@ -16,8 +16,8 @@ def opening_of(conn, school_id) -> Opening:
 
 
 class PostgresFamilyReadModel:
-    def __init__(self, conn, school_id):
-        self.conn, self.school_id = conn, str(school_id)
+    def __init__(self, conn, school_id, cashiers=None):
+        self.conn, self.school_id, self.cashiers = conn, str(school_id), cashiers
         self.box = PostgresLetterBox(conn, school_id)
 
     def opening(self):
@@ -34,4 +34,4 @@ class PostgresFamilyReadModel:
             WHERE f.school_id=:s AND f.guardian_id=:g AND f.active ORDER BY 2"""), {"s": self.school_id, "g": str(guardian_id)}).mappings()]
 
     def file(self, child, today):
-        return PostgresChildFile(self.conn, self.school_id, child.id, child.class_id, today)
+        return PostgresChildFile(self.conn, self.school_id, child.id, child.class_id, today, self.cashiers)

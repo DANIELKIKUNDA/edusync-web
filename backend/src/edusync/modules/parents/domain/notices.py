@@ -6,6 +6,7 @@ from datetime import date, time
 from decimal import Decimal
 
 PAYMENT, CANCELLED, ABSENCE, LATE, RESULTS, MESSAGE, SUMMONS, FEES = "PAYMENT", "PAYMENT_CANCELLED", "ABSENCE", "LATE", "RESULTS", "MESSAGE", "SUMMONS", "FEES"
+ANNOUNCEMENT = "Communiqué de l’école"
 REPEATED = 3                    # in 30 days: the notice then asks the parent to act
 LONGEST = 600
 DAYS = ("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
@@ -60,7 +61,7 @@ def message(text: str) -> Words:
 
 
 def announcement(text: str) -> Words:
-    return Words("Communiqué de l’école", _clean(text, "Écrivez le communiqué."))
+    return Words(ANNOUNCEMENT, _clean(text, "Écrivez le communiqué."))
 
 
 def summons(child: str, day: date, at: time, about: str, today: date) -> Words:

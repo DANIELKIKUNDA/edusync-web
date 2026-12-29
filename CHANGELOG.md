@@ -16,6 +16,19 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.54.0] — 2026-12-29
+
+Le téléphone du parent sonne, et le reçu s'ouvre d'un seul toucher.
+
+### Ajouté
+- **Parent** : toucher « Paiement reçu par l'école » ouvre le reçu. Chaque paiement de la liste a aussi son bouton « Voir le reçu » ; le reçu déjà ouvert se relit sans Internet. Il porte « COPIE DU PARENT ». Un reçu annulé ne s'ouvre plus.
+- **Parent** : toucher une absence ouvre les présences, toucher des résultats ouvre les résultats du bon enfant.
+- **Parent** : « M'avertir sur ce téléphone » est proposé en haut de l'accueil, avec « Plus tard » (une semaine). Sur iPhone, ou si le téléphone bloque les notifications, « Moi » explique quoi faire.
+
+### Corrigé
+- Les alertes des parents (paiement, communiqué, invitation, absence, résultats) partent en priorité haute, avec vibration, même téléphone en veille. Un communiqué est annoncé « Communiqué de l'école ».
+- **Communication** : « Notification push » vers les familles n'arrivait à personne. Le message arrive maintenant dans EduSync Parents et le téléphone sonne. Avant l'envoi, l'école voit combien de parents seront atteints.
+
 ## [1.53.0] — 2026-12-29
 
 - **Une demande d'école refusée est annoncée à la personne** : elle reçoit un e-mail poli, avec le motif et le moyen de nous joindre. Si

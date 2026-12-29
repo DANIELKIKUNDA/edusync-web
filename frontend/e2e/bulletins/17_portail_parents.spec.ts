@@ -31,7 +31,11 @@ test('portail parents — codes imprimés, entrée, deux enfants, paiements, ré
     expect(paper.phone).toBe('+243990000201');
   });
 
-  const ctx = await browser.newContext({...info.project.use});
+  const ctx = await browser.newContext({...info.project.use, permissions: ['notifications']});
+  await ctx.addInitScript(() => {                                                       // the parent says yes; the windowless Chromium of the CI says no by itself
+    Object.defineProperty(Notification, 'permission', {configurable: true, get: () => 'granted'});
+    Notification.requestPermission = async () => 'granted';
+  });
   const mum = await ctx.newPage();
   const broken: string[] = []; mum.on('pageerror', e => broken.push(String(e)));
   await test.step('la mère scanne le papier : téléphone et code remplis, il reste le mot de passe', async () => {
@@ -46,13 +50,30 @@ test('portail parents — codes imprimés, entrée, deux enfants, paiements, ré
     await expect(mum.locator('body')).not.toContainText('MUKENDI');
     await expect(mum.locator('.pp-news')).toContainText(/À payer : 45\s000 FC/);
     await expect(mum.locator('.pp-news')).toContainText('absent(e)');
+    await expect(mum.locator('main > *').nth(1), 'l’alerte est proposée en premier').toContainText('Soyez averti tout de suite', {timeout: 30_000});
     await phoneQuality(mum, 'Accueil du parent'); await shot(mum, '4-accueil');
+    await mum.getByRole('button', {name: 'Plus tard'}).click(); await expect(mum.getByText('Soyez averti tout de suite')).toHaveCount(0);
   });
   await test.step('paiements : novembre en retard, les reçus de la caisse', async () => {
     await menu(mum, 'Paiements');
     await expect(mum.locator('.pp-sum')).toContainText('En retard'); await expect(mum.locator('.pp-sum')).toContainText('Novembre');
     await expect(mum.locator('main')).toContainText('Reçu PA-');
     await phoneQuality(mum, 'Paiements du parent'); await shot(mum, '5-paiements');
+  });
+  await test.step('le reçu s’ouvre dans l’application ; un toucher sur la notification y mène tout droit, même sans internet', async () => {
+    const asked = mum.waitForResponse(r => /\/receipts\/.+\.pdf$/.test(r.url()));
+    await mum.getByRole('button', {name: 'Voir le reçu'}).first().click();
+    const [, child, receipt] = /children\/([^/]+)\/receipts\/(.+)\.pdf/.exec((await asked).url())!;
+    const slip = mum.locator('.pp-slip canvas');
+    await expect(slip).toHaveCount(1, {timeout: 60_000});
+    await phoneQuality(mum, 'Reçu du parent'); await shot(mum, '21-recu');
+    await mum.goto(`/parents?enfant=${child}&voir=payments&recu=${receipt}`);
+    await expect(slip).toHaveCount(1, {timeout: 60_000});
+    expect(mum.url(), 'l’adresse redevient simple').not.toContain('recu');
+    await mum.waitForFunction(async () => (await navigator.serviceWorker.getRegistration('/parents'))?.active?.state === 'activated');
+    await ctx.setOffline(true); await mum.goto(`/parents?enfant=${child}&voir=payments&recu=${receipt}`);
+    await expect(mum.getByText('voici le reçu gardé sur ce téléphone')).toBeVisible({timeout: 60_000}); await expect(slip).toHaveCount(1, {timeout: 30_000});
+    await ctx.setOffline(false);
   });
   await test.step('résultats proclamés : deux échecs, lesquels, et comment aider', async () => {
     await menu(mum, 'Résultats');

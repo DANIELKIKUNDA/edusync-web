@@ -272,12 +272,12 @@ def notices(A: dict, B: dict) -> None:
     from sqlalchemy import text as sqltext
     cfg, sec = Settings(), A["classes"]["SECONDAIRE"]
     engine = create_engine(worker_url(cfg))
-    rung = []
+    rung, urgent = [], []
 
     class Phones:
         async def send_push(self, *, token, title, body, link, data):
             from edusync.shared.messaging.ports import INVALID_TOKEN, SENT, SendResult
-            rung.append((token, title, body, link))
+            rung.append((token, title, body, link)); urgent.append(data.get("urgent"))
             return SendResult(INVALID_TOKEN if token.startswith("dead-") else SENT, provider_message_id="x")
     W.build_push_provider = lambda _: Phones()
     sql("UPDATE academic_years SET status='ACTIVE',start_date=current_date-100,end_date=current_date+100 WHERE id IN (:a,:b)", a=A["year"], b=B["year"])
@@ -316,7 +316,13 @@ def notices(A: dict, B: dict) -> None:
     W.tell_parents(cfg, engine)
     check("paiement validé : le parent est averti tout de suite", any("45 000 FC" in b and "R-0001" in b for b in told("PAYMENT")), told())
     check("seulement son enfant", "R-0002" not in str(told()) and one("SELECT count(*) FROM parent_notices WHERE student_id=:p", p=stranger)[0] == 0)
-    check("le téléphone sonne, sans nom ni montant sur l’écran verrouillé", rung and rung[-1][0] == token and rung[-1][3] == "/parents" and not any("45" in t + b or "PAYEUR" in t + b for _, t, b, _ in rung), rung)
+    check("le téléphone sonne, sans nom ni montant sur l’écran verrouillé", rung and rung[-1][0] == token and rung[-1][3] == f"/parents?enfant={child}&voir=payments&recu={first}" and urgent[-1] == "1" and not any("45" in t + b or "PAYEUR" in t + b for _, t, b, _ in rung), [(first, urgent), [(x[3][-36:], x[1]) for x in rung]])
+    slip = lambda p, who=child: phone.get(f"{ME}/children/{who}/receipts/{p}.pdf", headers=head)
+    r = slip(first)
+    check("un toucher : le reçu de ce paiement s’ouvre", r.status_code == 200 and r.content[:4] == b"%PDF" and "no-store" in r.headers["cache-control"], (r.status_code, r.headers.get("cache-control"), r.content[:4]))
+    other_receipt = one("SELECT id FROM finance_payments WHERE receipt_number='R-0002' AND school_id=:s", s=A["id"])[0]
+    check("jamais le reçu d’une autre famille, ni sous le nom de son enfant, ni inventé", [slip(other_receipt).status_code, slip(other_receipt, stranger).status_code, slip(uuid.uuid4()).status_code, slip(first, brother).status_code] == [404] * 4)
+    check("sans se connecter : refusé", phone_client().get(f"{ME}/children/{child}/receipts/{first}.pdf").status_code == 401)
     n, rings = len(told()), len(rung)
     W.tell_parents(cfg, engine); W.tell_parents(cfg, engine)
     check("jamais deux fois le même avis", (len(told()), len(rung)) == (n, rings), (told(), rung))
@@ -324,6 +330,7 @@ def notices(A: dict, B: dict) -> None:
            VALUES(:s,:p,'ANNULATION',45000,'CDF','mauvais élève','SUPERVISOR',current_date,:u)""", s=A["id"], p=first, u=admin.user_id)
     W.tell_parents(cfg, engine)
     check("reçu annulé : le parent le sait", len(told("PAYMENT_CANCELLED")) == 1, told())
+    check("un reçu annulé ne s’ouvre plus", slip(first).status_code == 404 and "annulé" in slip(first).text)
     wrong = pay(stranger_enrollment, "R-0003")
     pay(enrollment, "R-0004", key=f"reassign:{wrong}", at="now()-interval '3 days'")
     sql("""INSERT INTO finance_payment_reversals(school_id,payment_id,reversal_type,amount,currency,reason,authority,business_date,performed_by)
@@ -389,6 +396,18 @@ def notices(A: dict, B: dict) -> None:
     check("communiqué : une fois par parent, même avec deux enfants et un double envoi", r1.status_code == r2.status_code == 200 and len(told("MESSAGE")) == before + 1, (r1.text, r2.text))
     check("le parent lit « Communiqué de l’école »", phone.get(ME + "/letters", headers=head).json()["items"][0]["title"] == "Communiqué de l’école")
     check("ni un enseignant, ni une autre section, ni une classe d’une autre école", [whole(teacher).status_code, count(teacher).status_code, whole(lead).status_code, count(lead).status_code, whole(class_ids=[str(B["classes"]["SECONDAIRE"])]).status_code] == [403] * 5)
+
+    from edusync.modules.communications.worker import dispatch_pending
+    sql("INSERT INTO communication_settings(school_id,enabled,sms_enabled,email_enabled) VALUES(:s,true,false,false) ON CONFLICT(school_id) DO UPDATE SET enabled=true,push_enabled=true", s=A["id"])
+    head_ = actor_for("PREFET_ETUDES", A["id"])
+    note = lambda path, **k: as_(head_).post("/api/v1/communications/" + path, json={"audience_type": "CLASS", "audience_ref": str(sec), "channels": ["PUSH"], "body": "Remise des bulletins vendredi à 10 h.", "idempotency_key": "essai-communique-1", **k})
+    r, before, rings = note("preview"), len(told("MESSAGE")), len(rung)
+    check("écran Communication : on voit combien de parents ont l’application", r.status_code == 200 and r.json()["push_parents"] == 1 and r.json()["recipients"] >= 1, r.text)
+    r1, r2 = note("send"), note("send")
+    dispatch_pending(cfg, engine); W.tell_parents(cfg, engine)
+    check("écran Communication : le téléphone du parent sonne, une seule fois", r1.status_code == r2.status_code == 200 and len(told("MESSAGE")) == before + 1 and any(t.startswith("Communiqué de l’école") for _, t, _, _ in rung[rings:]), (r1.text, r2.text, rung[rings:]))
+    r = note("send", audience_type="INDIVIDUAL", audience_ref=str(stranger), idempotency_key="essai-communique-2")
+    check("aucun parent dans l’application : on le dit, rien ne part", r.status_code in (409, 422), r.text)
 
     module(B["id"])
     other = D.pupil(B, "SECONDAIRE", "AUTRE")[0]

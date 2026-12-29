@@ -99,6 +99,21 @@ class SenderReach:
             raise PermissionError("Destinataires hors de votre périmètre de section")
 
 
+def families(recipients: Iterable[Recipient]) -> list[UUID]:
+    """A parent has no account of the staff: his phone rings through EduSync Parents."""
+    return [r.ref for r in recipients if r.kind == "GUARDIAN"]
+
+
+def device_channels(channels: Sequence[str], recipient_kind: str) -> list[str]:
+    """The channels sent one by one from the message itself."""
+    return [c for c in channels if c != "PUSH" or recipient_kind != "GUARDIAN"]
+
+
+def check_reached(channels: Sequence[str], parents: int) -> None:
+    if list(channels) == ["PUSH"] and parents == 0:
+        raise ValueError("Aucun de ces parents n’est encore entré dans EduSync Parents. Donnez-leur d’abord un code, ou choisissez un autre canal.")
+
+
 # --- message -------------------------------------------------------------------------------------------------------
 @dataclass(frozen=True, slots=True)
 class Attachment:

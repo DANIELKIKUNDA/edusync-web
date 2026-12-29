@@ -9,13 +9,16 @@ from sqlalchemy import text
 
 from edusync.adapters.charge_balance import outside_cash
 from edusync.adapters.documents import bulletin_pdf as bp
+from edusync.adapters.documents.receipts import receipt_pdf
 from edusync.adapters.postgres_attendance_conduct import PostgresCallsForConduct
 from edusync.adapters.postgres_bulletin_reader import PostgresBulletinReader
 from edusync.adapters.postgres_conduct import PostgresConductDesk
 from edusync.adapters.postgres_homework import homework_of_class
 from edusync.adapters.postgres_pedagogy_results import PostgresClassReader
+from edusync.adapters.postgres_receipts import PostgresReceiptReader
 from edusync.modules.attendance.application.conduct import ConductFromCalls
 from edusync.modules.attendance.domain.absence import REASONS
+from edusync.modules.finance_checkout.application.receipt_queries import signed
 from edusync.modules.parents.domain.homework import Task
 from edusync.modules.parents.domain.money import Charge
 from edusync.modules.parents.domain.school_results import Course
@@ -32,8 +35,8 @@ PERIODS = rs.PERIODS
 
 
 class PostgresChildFile:
-    def __init__(self, conn, school_id, student_id, class_id, today: date):
-        self.conn, self.today = conn, today
+    def __init__(self, conn, school_id, student_id, class_id, today: date, cashiers=None):
+        self.conn, self.today, self.cashiers = conn, today, cashiers
         self.ids = {"s": str(school_id), "p": str(student_id), "c": str(class_id)}
 
     def _run(self, sql: str, **params):
@@ -70,10 +73,14 @@ class PostgresChildFile:
     @cached_property
     def _payments(self) -> list[dict]:
         return [{**r, "amount": str(r["amount"]), "for": list(r["for"] or [])} for r in self._run("""
-            SELECT p.receipt_number AS receipt,p.created_at AS paid_at,p.amount,p.currency,EXISTS(SELECT 1 FROM finance_payment_reversals r WHERE r.payment_id=p.id) AS cancelled,
+            SELECT p.id::text AS id,p.receipt_number AS receipt,p.created_at AS paid_at,p.amount,p.currency,EXISTS(SELECT 1 FROM finance_payment_reversals r WHERE r.payment_id=p.id) AS cancelled,
                    (SELECT array_agg(coalesce(fc.period_label,fc.label) ORDER BY fc.due_date NULLS FIRST) FROM finance_payment_allocations a JOIN finance_charges fc ON fc.id=a.charge_id
                     WHERE a.payment_id=p.id) AS "for"
             FROM finance_payments p WHERE p.school_id=:s AND p.enrollment_id=:e ORDER BY p.created_at DESC""", e=self._enrollment["id"]).mappings()]
+
+    def receipt(self, payment_id):
+        reader = PostgresReceiptReader(self.conn, UUID(self.ids["s"]))
+        return receipt_pdf(school=reader.letterhead(), receipts=[{**signed(reader.facts(payment_id), self.cashiers), "parent_copy": True}], fmt="80MM")
 
     # --- results -------------------------------------------------------------------------------------------------------
     def proclaimed(self):

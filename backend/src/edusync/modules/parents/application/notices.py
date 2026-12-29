@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from edusync.modules.parents.domain import notices as say
+from edusync.modules.parents.domain.alert import Alert
 from edusync.modules.parents.domain.delivery import OVERLAP, WAITING
 from edusync.modules.parents.domain.notices import Words
 from edusync.modules.parents.ports.notices import Fact, NoticeSource, PushQueue
@@ -31,11 +32,10 @@ def collect(source: NoticeSource) -> int:
     return told
 
 
-def deliver_one(queue: PushQueue, send: Callable[[str, str, str, str], str]) -> bool:
-    """send(device, its sealed token, notice, title) → SENT, INVALID_TOKEN, RETRYABLE or PERMANENT."""
+def deliver_one(queue: PushQueue, send: Callable[[str, str, str, Alert], str]) -> bool:
+    """send(device, its sealed token, notice, what the phone shows) → SENT, INVALID_TOKEN, RETRYABLE or PERMANENT."""
     push = queue.take()
     if push is None:
         return False
-    title = f"{say.ON_LOCK_SCREEN[push.kind]} — {push.school}"
-    ring_phones(queue, Call(push.notice_id, title, push.attempts, push.devices), send)
+    ring_phones(queue, Call(push.notice_id, push.alert.title, push.attempts, push.devices), lambda device, sealed, notice, _: send(device, sealed, notice, push.alert))
     return True

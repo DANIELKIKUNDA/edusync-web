@@ -68,4 +68,8 @@ input{width:100%;min-height:52px;border:1px solid #b9c4d6;border-radius:12px;pad
 /* the bulletin: a page wider than the phone slides under the finger instead of shrinking until nobody can read it */
 .pp-sheet{overflow:auto;max-height:75dvh;border:1px solid var(--line);border-radius:12px;background:#eef1f7;margin-bottom:12px}
 .pp-sheet .pdfv-mobile{min-width:680px;padding:8px}.pp-sheet canvas{background:#fff}
+.pp-sheet.pp-slip .pdfv-mobile{min-width:0}
+.pp-list li.pp-receipt{display:block}.pp-receipt>div:first-child{display:flex;justify-content:space-between;gap:12px}.pp-receipt>div>span{min-width:0;overflow-wrap:anywhere}
+.pp-receipt .pp-paper{margin-top:10px;scroll-margin-top:90px}.pp-receipt .pp-paper>.pp-btn.pp-soft{min-height:46px}
+.pp-ring{border:2px solid var(--blue)}.pp-ring .pp-btn+.pp-btn{margin-top:10px}
 .pp-as-link{display:grid;place-items:center;text-decoration:none}.pp-as-link+.pp-btn{margin-top:10px}

@@ -29,7 +29,7 @@ from edusync.adapters.postgres_delivery_queue import PostgresDeliveryQueue
 from edusync.adapters.postgres_messaging import PostgresSmsWallet
 from edusync.bootstrap.settings import Settings, worker_url
 from edusync.modules.communications.domain.email_templates import render as render_email
-from edusync.modules.communications.domain.outbound import sms_units
+from edusync.modules.communications.domain.outbound import device_channels, sms_units
 from edusync.modules.communications.domain.policy import RING_NOW, channel_open, decide
 from edusync.modules.communications.parents import tell_parents
 from edusync.shared.infrastructure.heartbeat import beat
@@ -73,7 +73,7 @@ def dispatch_pending(cfg, engine, limit: int = DISPATCH_BATCH) -> int:
                 devices = []
                 if 'PUSH' in ev['channels'] and r['user_id']:
                     devices = [str(x[0]) for x in PostgresDeliveryQueue(c).push_devices({'u': str(r['user_id']), 's': str(ev['school_id'] or r['target_school_id']) if (ev['school_id'] or r['target_school_id']) else None})]
-                decisions = decide(channels=list(ev['channels']), kind=ev['kind'], settings=settings, phone=r['phone_e164'],
+                decisions = decide(channels=device_channels(ev['channels'], r['recipient_kind']), kind=ev['kind'], settings=settings, phone=r['phone_e164'],
                                    email=r['email'], sms_reserved=ev['sms_segments_reserved'] > 0, push_devices=devices, seen_phones=seen)
                 for d in decisions:
                     if d.channel == 'SMS' and d.send:

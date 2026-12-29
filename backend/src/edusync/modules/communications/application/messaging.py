@@ -9,7 +9,7 @@ from uuid import UUID
 
 from edusync.modules.communications.domain import outbound as rules
 from edusync.modules.communications.domain.outbound import Message, Recipient, SenderReach
-from edusync.modules.communications.ports.messaging import AudienceReader, MessageBox, SmsWallet
+from edusync.modules.communications.ports.messaging import AudienceReader, MessageBox, ParentLine, SmsWallet
 
 
 @dataclass(slots=True)
@@ -32,6 +32,26 @@ class PreviewQueries:
 
     def preview(self, school_id: UUID, recipients: Sequence[Recipient], channels: Sequence[str], body: str) -> dict[str, Any]:
         return rules.preview(recipients, channels, body, self.wallet.credit(school_id))
+
+
+@dataclass(slots=True)
+class ParentReachQueries:
+    line: ParentLine
+
+    def count(self, recipients: Sequence[Recipient], channels: Sequence[str]) -> int:
+        return self.line.reached(rules.families(recipients)) if "PUSH" in channels else 0
+
+
+@dataclass(slots=True)
+class ParentLetterHandler:
+    line: ParentLine
+
+    def write(self, recipients: Sequence[Recipient], channels: Sequence[str], body: str, message_id: str) -> int:
+        if "PUSH" not in channels:
+            return 0
+        told = self.line.write(rules.families(recipients), body, message_id)
+        rules.check_reached(channels, told)
+        return told
 
 
 @dataclass(slots=True)
