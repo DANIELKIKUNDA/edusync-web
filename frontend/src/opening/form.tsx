@@ -37,7 +37,9 @@ export function OpeningForm({onReady}: {onReady?: () => void}) {
     <ol className="op-after"><li>Nous lisons votre demande et nous pouvons vous appeler au <b>{w.phone}</b>.</li>
       <li>Quand elle est acceptée, un e‑mail arrive à <b>{w.email.trim()}</b> avec le lien pour entrer.</li>
       <li>Vous choisissez votre mot de passe, et votre école est ouverte.</li></ol>
-    <p className="op-soft">Regardez aussi dans les courriers indésirables.</p></div></Frame>;
+    <p className="op-soft">Regardez aussi dans les courriers indésirables. Vous pouvez fermer cette page.</p>
+    <div className="op-foot op-end"><a className="op-btn" href="/">Terminer</a></div>
+    <button type="button" className="op-link op-again" onClick={() => { setW(EMPTY); setReference(''); go(0); }}>Demander une autre école</button></div></Frame>;
 
   return <Frame>
     <ol className="op-steps" aria-label="Étapes">{STEPS.map((s, i) => <li key={s} className={i < step ? 'op-past' : ''} aria-current={i === step ? 'step' : undefined}><i>{i + 1}</i><span>{s}</span></li>)}</ol>

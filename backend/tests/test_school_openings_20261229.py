@@ -1,10 +1,12 @@
 """« Créer mon école » (owner, 2026-12-28): the rules, played with fakes in memory."""
 from __future__ import annotations
 
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
 
+from edusync.modules.communications.domain.email_templates import render
 from edusync.modules.school_openings.application.commands import AskHandler, DecisionHandler
 from edusync.modules.school_openings.application.queries import OpeningQueries
 from edusync.modules.school_openings.domain.opening import ACCEPTED, MAX_WAITING, REFUSED, WAITING, Wish
@@ -20,7 +22,7 @@ MODULES = "platform.school_modules.manage"
 
 class World:
     """Every port at once, in memory."""
-    def __init__(self, crowd=0): self.openings, self.told, self.founded, self.trail, self.number, self.crowd = {}, [], [], [], 0, crowd
+    def __init__(self, crowd=0): self.openings, self.told, self.founded, self.trail, self.number, self.crowd, self.answers = {}, [], [], [], 0, crowd, []
     def next_number(self): self.number += 1; return self.number
     def waiting_count(self): return self.crowd + sum(o.status == WAITING for o in self.openings.values())
     def same_waiting(self, w): return next((o for o in self.openings.values() if o.status == WAITING and (o.wish.email, o.wish.school_name.lower()) == (w.email, w.school_name.lower())), None)
@@ -28,11 +30,13 @@ class World:
     def load(self, i): return self.openings.get(i)
     def decide(self, o, by): self.by = by
     def tell(self, title, body, key): self.told.append((title, body, key))
-    def found(self, wish): self.founded.append(wish); return Founded(uuid4(), "ES-1", wish.school_name, "CREATED", True)
+    account, mailbox = "CREATED", True
+    def answer(self, opening, title, body): self.answers.append((opening.wish.email, title, body)); return self.mailbox
+    def found(self, wish): self.founded.append(wish); return Founded(uuid4(), "ES-1", wish.school_name, self.account, True)
     def append(self, record): self.trail.append(record)
 
     def ask(self, **other): return AskHandler(self, self).ask({**TYPED, **other})
-    def decision(self, *caps): return DecisionHandler(self, self, self, ActorContext(user_id=uuid4(), school_id=None, membership_id=None, permissions=frozenset(caps)))
+    def decision(self, *caps): return DecisionHandler(self, self, SimpleNamespace(tell=self.answer), self, ActorContext(user_id=uuid4(), school_id=None, membership_id=None, permissions=frozenset(caps)))
     @property
     def only(self): return next(iter(self.openings.values()))
 
@@ -99,11 +103,31 @@ def test_refusing_needs_a_reason_and_creates_nothing():
     with pytest.raises(RuleViolation):
         world.decision().refuse(world.only.id, " non ")
     assert world.only.status == WAITING
-    world.decision().refuse(world.only.id, "Ce n’est pas une école")
+    assert not world.answers
+    assert world.decision().refuse(world.only.id, "Ce n’est pas une école") is True
+    [(email, title, body)] = world.answers         # the person is told, politely and with the reason
+    assert email == "aline@exemple.cd" and "refus" not in title.lower() and "Motif : Ce n’est pas une école" in body and "DEM-000001" in body
     assert (world.only.status, world.trail[0].reason, world.founded) == (REFUSED, "Ce n’est pas une école", [])
     assert world.ask() == "DEM-000002"             # a refused school may ask again
     with pytest.raises(NotFound):
         world.decision().accept(uuid4())
+
+
+def test_without_e_mail_the_manager_knows_that_nobody_was_told():
+    world = World(); world.ask(); world.mailbox = False
+    assert world.decision().refuse(world.only.id, "Numéro injoignable") is False
+
+
+def test_a_known_account_is_told_that_its_new_school_is_open():
+    world = World(); world.ask(); world.decision().accept(world.only.id)
+    assert not world.answers                       # a new account receives its invitation, not two e-mails
+    world = World(); world.ask(); world.account = "EXISTING"; world.decision().accept(world.only.id)
+    assert "mot de passe habituel" in world.answers[0][2]
+
+
+def test_edusync_signs_its_own_e_mails():
+    mail = render("SCHOOL_OPENING_ANSWER", recipient_name="Aline", school_name=None, subject="Votre demande sur EduSync", body="Motif : <b>\nMerci.", link=None)
+    assert "L’équipe EduSync" in mail.text and "Votre école (via" not in mail.text and "&lt;b&gt;" in mail.html
 
 
 def test_the_list_knows_only_three_filters():

@@ -79,6 +79,19 @@ class PostgresManagers:
                                                             key, subject=title, template_code="SCHOOL_OPENING", link_path=DESK))
 
 
+class PostgresApplicant:
+    def __init__(self, connection, settings):
+        self.connection, self.settings = connection, settings
+
+    def tell(self, opening, title, body):
+        if not email_available(self.settings):
+            return False
+        w = opening.wish
+        messages(self.connection).request(None, Message("PLATFORM", ["EMAIL"], body, [Recipient("USER", opening.id, w.person_name, email=w.email)],
+                                                        f"school-opening-answer:{opening.id}", subject=title, template_code="SCHOOL_OPENING_ANSWER"))
+        return True
+
+
 class PostgresSchoolFounder:
     """The same steps, the same rules and the same traces as a school created by hand on the platform."""
     def __init__(self, connection, settings, actor):
@@ -108,4 +121,4 @@ def ask_handler(connection) -> AskHandler:
 
 
 def decision_handler(connection, settings, actor) -> DecisionHandler:
-    return DecisionHandler(PostgresOpeningBook(connection), PostgresSchoolFounder(connection, settings, actor), PostgresAuditRepository(connection), actor)
+    return DecisionHandler(PostgresOpeningBook(connection), PostgresSchoolFounder(connection, settings, actor), PostgresApplicant(connection, settings), PostgresAuditRepository(connection), actor)

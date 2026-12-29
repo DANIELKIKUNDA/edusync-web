@@ -84,6 +84,5 @@ def accept(opening_id: UUID, decision: Decision = Depends()):
 @router.post("/school-openings/{opening_id}/refuse")
 def refuse(opening_id: UUID, body: ReasonIn, decision: Decision = Depends()):
     def act(handler):
-        handler.refuse(opening_id, body.reason)
-        return {"done": True}
+        return {"done": True, "told": handler.refuse(opening_id, body.reason)}
     return decision.run("REFUSE", {"id": str(opening_id), "reason": body.reason}, act)

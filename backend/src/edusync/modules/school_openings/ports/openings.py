@@ -33,6 +33,15 @@ class Managers(Protocol):
     def tell(self, title: str, body: str, key: str) -> None: ...
 
 
+class Applicant(Protocol):
+    """The person who asked, reached by e-mail."""
+    def tell(self, opening: Opening, title: str, body: str) -> bool:
+        """False when no e-mail can leave: the person must be called."""
+
+
+EXISTING = "EXISTING"
+
+
 @dataclass(frozen=True, slots=True)
 class Founded:
     school_id: UUID

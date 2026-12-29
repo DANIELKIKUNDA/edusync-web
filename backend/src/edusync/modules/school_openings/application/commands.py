@@ -8,8 +8,8 @@ from uuid import UUID
 
 from edusync.modules.audit.domain.audit import AuditRecord
 from edusync.modules.audit.ports.repositories import AuditRepository
-from edusync.modules.school_openings.domain.opening import Opening, Wish, check_room, letter
-from edusync.modules.school_openings.ports.openings import Founded, Managers, OpeningBook, SchoolFounder
+from edusync.modules.school_openings.domain.opening import Opening, Wish, check_room, letter, refusal, welcome
+from edusync.modules.school_openings.ports.openings import EXISTING, Applicant, Founded, Managers, OpeningBook, SchoolFounder
 from edusync.shared.application.context import ActorContext
 from edusync.shared.application.errors import NotFound
 
@@ -36,6 +36,7 @@ class AskHandler:
 class DecisionHandler:
     book: OpeningBook
     founder: SchoolFounder
+    applicant: Applicant
     audit: AuditRepository
     actor: ActorContext
 
@@ -46,12 +47,16 @@ class DecisionHandler:
         founded = self.founder.found(opening.wish)
         opening.accept(founded.school_id)
         self._keep(opening, "SCHOOL_OPENING_ACCEPTED")
+        if founded.account == EXISTING:
+            self.applicant.tell(opening, *welcome(opening))
         return founded
 
-    def refuse(self, opening_id: UUID, reason: str) -> None:
+    def refuse(self, opening_id: UUID, reason: str) -> bool:
+        """True when the person is told by e-mail."""
         opening = self._waiting(opening_id)
         opening.refuse(reason)
         self._keep(opening, "SCHOOL_OPENING_REFUSED")
+        return self.applicant.tell(opening, *refusal(opening))
 
     def _waiting(self, opening_id: UUID) -> Opening:
         opening = self.book.load(opening_id)

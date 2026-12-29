@@ -16,6 +16,14 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.53.0] — 2026-12-29
+
+- **Une demande d'école refusée est annoncée à la personne** : elle reçoit un e-mail poli, avec le motif et le moyen de nous joindre. Si
+  l'e-mail n'est pas disponible, EduSync le dit au manager, qui appelle.
+- **Une personne qui a déjà un compte** reçoit aussi un e-mail quand sa nouvelle école est ouverte.
+- « Demande envoyée » se termine par un bouton « Terminer », et permet de demander une autre école.
+- Les e-mails des demandes d'école sont signés « L'équipe EduSync » et non plus « Votre école ».
+
 ## [1.52.0] — 2026-12-29
 
 - **30 jours d'essai gratuit** : une école acceptée depuis « Créer mon école » reçoit ses 30 jours. Elle voit à l'accueil et dans

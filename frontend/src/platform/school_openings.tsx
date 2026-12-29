@@ -79,11 +79,11 @@ function RefuseDialog({token, opening, onClose, onDone}: {token: string; opening
   async function go(e: React.FormEvent) {
     e.preventDefault(); if (reason.trim().length < 5) { setError('Écrivez le motif (5 caractères au moins).'); return; }
     setBusy(true); setError('');
-    try { await refuseOpening(token, opening.id, key, reason.trim()); toast.success('Demande refusée'); onDone(); } catch (x) { setError(shownMessage(x)); setKey(crypto.randomUUID()); } finally { setBusy(false); }
+    try { const told = await refuseOpening(token, opening.id, key, reason.trim()); if (told) toast.success(`Demande refusée. Un e-mail part vers ${opening.email}.`); else toast.warning(`Demande refusée. L’e-mail n’est pas disponible : appelez ${opening.person_name}.`); onDone(); } catch (x) { setError(shownMessage(x)); setKey(crypto.randomUUID()); } finally { setBusy(false); }
   }
   return <Modal title="Refuser cette demande" subtitle={opening.school_name} onClose={onClose}><form className="sc-form" onSubmit={e => void go(e)} noValidate>
     <div className="sc-field"><label htmlFor="so-reason">Motif *</label><textarea id="so-reason" rows={3} maxLength={500} value={reason} onChange={e => setReason(e.target.value)}/>
-      <small className="sc-hint">Le motif reste dans EduSync. La personne n’est pas prévenue : appelez-la.</small></div>
+      <small className="sc-hint">{opening.person_name} recevra ce motif par e-mail. Écrivez-le avec des mots simples et polis.</small></div>
     {error && <div className="es-alert es-alert-bad" role="alert">{error}</div>}
     <div className="es-modal-foot"><button type="button" className="es-btn es-btn-ghost" onClick={onClose}>Annuler</button>
       <OnlineActionButton className="es-btn es-btn-primary" disabled={busy}>{busy ? 'Un instant…' : 'Refuser la demande'}</OnlineActionButton></div></form></Modal>;
