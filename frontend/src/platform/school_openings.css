@@ -9,4 +9,3 @@
 .so-acts{display:flex;gap:10px;margin-top:4px}.so-acts .sc-btn{flex:1;min-height:48px}
 .so-empty{padding:28px 0;text-align:center;color:var(--es-muted)}
 .so-head h2{margin:0;font-size:22px}.so-head p{margin:4px 0 0;color:var(--es-muted)}
-.so-ring{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;padding:14px 16px;border:1px solid var(--es-brand-line);border-radius:14px;background:var(--es-surface)}.so-ring p{margin:0;flex:1 1 240px}.so-ring .sc-btn{min-height:48px;flex:1 1 160px;max-width:320px}

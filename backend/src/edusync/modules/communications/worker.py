@@ -30,7 +30,7 @@ from edusync.adapters.postgres_messaging import PostgresSmsWallet
 from edusync.bootstrap.settings import Settings, worker_url
 from edusync.modules.communications.domain.email_templates import render as render_email
 from edusync.modules.communications.domain.outbound import sms_units
-from edusync.modules.communications.domain.policy import RING_NOW, decide
+from edusync.modules.communications.domain.policy import RING_NOW, channel_open, decide
 from edusync.modules.communications.parents import tell_parents
 from edusync.shared.infrastructure.heartbeat import beat
 from edusync.shared.messaging import health as provider_health
@@ -114,14 +114,6 @@ def _claim(engine, delivery_id=None):
         out = dict(row)
         out['school_name'] = school
         return out, token
-
-
-def _channel_enabled(row) -> bool:
-    if row['kind'] in ('ACCOUNT', 'PLATFORM'):
-        return row['channel'] in ('EMAIL', 'PUSH')
-    if not row.get('enabled'):
-        return False
-    return {'SMS': bool(row.get('sms_enabled')), 'EMAIL': bool(row.get('email_enabled')), 'PUSH': row.get('push_enabled') is not False}.get(row['channel'], False)
 
 
 async def _send(cfg, engine, row) -> ports.SendResult | None:
@@ -246,7 +238,7 @@ def run_once(cfg, r, engine, throttle: SmsThrottle | None = None) -> bool:
     if not claimed:
         return False
     row, token = claimed
-    if not _channel_enabled(row):
+    if not channel_open(row['kind'], row['channel'], row):
         _cancel(engine, row, token, 'CHANNEL_DISABLED')
         return True
     if row['channel'] == 'SMS' and throttle is not None:

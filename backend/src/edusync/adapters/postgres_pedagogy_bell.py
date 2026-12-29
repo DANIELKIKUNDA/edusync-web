@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from sqlalchemy import text
 
+from edusync.adapters.postgres_phone_ring import ring
 from edusync.adapters.postgres_school_alerts import school_alerts
 from edusync.modules.alerts.domain.alerts import Alert, holders_of
 from edusync.shared.infrastructure.realtime import note_inbox_changed
@@ -19,6 +20,7 @@ class PostgresPedagogyBell:
             return False
         self.connection.execute(text("""INSERT INTO notifications(school_id,user_id,category,severity,title,body,link_path)
             VALUES(:s,:u,'PEDAGOGIE','INFO',:t,:b,'/pedagogie')"""), params)
+        ring(self.connection, self.school_id, user_id, title, "/pedagogie")
         note_inbox_changed(str(user_id), self.school_id)
         return True
 

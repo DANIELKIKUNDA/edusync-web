@@ -7,6 +7,8 @@ from __future__ import annotations
 
 from sqlalchemy import text
 
+from edusync.adapters.postgres_phone_ring import ring
+
 
 class PostgresConductDesk:
     def __init__(self, connection):
@@ -99,3 +101,4 @@ class PostgresConductDesk:
     def notify(self, school_id, user_id, *, title: str, body: str) -> None:
         self._run("""INSERT INTO notifications(school_id,user_id,category,severity,title,body,link_path)
             VALUES(:s,:u,'CONDUITE','WARNING',:t,:b,'/pedagogie')""", s=str(school_id), u=str(user_id), t=title, b=body)
+        ring(self.connection, school_id, user_id, title, "/pedagogie")

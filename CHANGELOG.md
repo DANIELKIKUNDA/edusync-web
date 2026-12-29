@@ -21,6 +21,11 @@ seulement comme « compilation » pour le support.
 - **Une demande d'école refusée est annoncée à la personne** : elle reçoit un e-mail poli, avec le motif et le moyen de nous joindre. Si
   l'e-mail n'est pas disponible, EduSync le dit au manager, qui appelle.
 - **Une personne qui a déjà un compte** reçoit aussi un e-mail quand sa nouvelle école est ouverte.
+- **Les téléphones du personnel sonnent vraiment.** EduSync annulait toutes les alertes de téléphone d'une école tant que son interrupteur
+  « Communication externe » était éteint, son état de départ. Cet interrupteur ne ferme plus que les messages aux familles ; l'école garde
+  un interrupteur « Notifications » pour les alertes du personnel.
+- **EduSync propose l'alerte à l'accueil**, une touche suffit ; « Plus tard » la repousse d'une semaine.
+- Un fait grave de conduite, un rappel de cotes et un message interne font maintenant sonner le téléphone, en plus de la cloche.
 - « Demande envoyée » se termine par un bouton « Terminer », et permet de demander une autre école.
 - Les e-mails des demandes d'école sont signés « L'équipe EduSync » et non plus « Votre école ».
 
