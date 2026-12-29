@@ -6,6 +6,7 @@ import {shownMessage} from './errors';
 import {NavGlyph} from './nav_icons';
 import {OnlineActionButton} from './online_action';
 import {acceptOpening, fetchOpenings, refuseOpening, type OpenedSchool, type OpeningsPage, type OpeningStatus, type SchoolOpening} from './school_openings_api';
+import {RingMe} from './ring_me';
 import {OneTimeSecret} from './school_sheet';
 import './school_openings.css';
 
@@ -32,6 +33,7 @@ export function SchoolOpenings({token, onBack, onOpened}: {token: string; onBack
   return <div className="sc so">
     <button type="button" className="sc-btn sc-btn-ghost so-back" onClick={onBack}><NavGlyph g="chevronLeft" size={16}/>Écoles</button>
     <header className="so-head"><h2>Demandes d’écoles</h2><p>Ces écoles veulent ouvrir leur espace. Appelez la personne, puis acceptez ou refusez.</p></header>
+    {page?.told && <RingMe token={token}/>}
     <div className="sc-chips" role="group" aria-label="État des demandes">{TABS.map(([k, l]) => <button key={k} type="button" className="sc-chip so-chip" aria-pressed={status === k}
       onClick={() => { if (k !== status) { setPage(null); setStatus(k); } }}>{l}{k === 'WAITING' && page?.waiting ? ` (${page.waiting})` : ''}</button>)}</div>
     {error ? <div className="sc-error" role="alert"><NavGlyph g="alert" size={18}/><div><b>{error}</b></div><button type="button" className="sc-btn sc-btn-ghost" onClick={load}>Réessayer</button></div>

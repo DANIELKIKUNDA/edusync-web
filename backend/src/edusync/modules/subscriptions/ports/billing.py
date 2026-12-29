@@ -21,8 +21,8 @@ class DeadlineBook(Protocol):
     def running_subscriptions(self) -> Sequence[Row]:
         """Locked for the pass."""
 
-    def move(self, subscription: Row, status: str, *, modules_status: str, reason: str) -> None:
-        """The subscription, its modules and its history, together."""
+    def move(self, subscription: Row, status: str, *, modules_status: str, keep_open: bool, reason: str) -> None:
+        """The subscription, its modules and its history, together. `keep_open`: the modules lose their closing date."""
 
 
 class SettlementBook(Protocol):
@@ -39,6 +39,6 @@ class SettlementBook(Protocol):
     def subscription(self, subscription_id: UUID) -> Row | None:
         """Locked."""
 
-    def extend(self, subscription: Row, *, start: date, end: date, modules_until: date, reason: str) -> None: ...
+    def extend(self, subscription: Row, *, start: date, end: date, modules_until: date | None, reason: str) -> None: ...
 
     def record_activation(self, subscription: Row, *, actor_user_id: UUID | None, reason: str) -> None: ...

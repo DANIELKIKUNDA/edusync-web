@@ -16,10 +16,14 @@ import uuid
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+os.environ["EDUSYNC_PUSH_PROVIDER"] = "fake"
 os.environ["EDUSYNC_EMAIL_PROVIDER"] = "disabled"        # first without e-mail, then with it (below)
-from three_roles_postgres_integration import APP, CLIENT, ENGINE, RESULTS, RUN, check, one as line, sql  # noqa: E402
-from sqlalchemy import text  # noqa: E402
+from three_roles_postgres_integration import APP, CLIENT, ENGINE, RESULTS, RUN, actor_for, as_, check, one as line, sql  # noqa: E402
+from sqlalchemy import create_engine, text  # noqa: E402
 from edusync.adapters import postgres_school_openings as adapter  # noqa: E402
+from edusync.bootstrap.settings import Settings  # noqa: E402
+from edusync.modules.communications import worker  # noqa: E402
+from edusync.shared.messaging.ports import SENT, SendResult  # noqa: E402
 from edusync.bootstrap.dependencies import require_platform_actor  # noqa: E402
 from edusync.shared.application.context import ActorContext  # noqa: E402
 
@@ -56,11 +60,34 @@ def id_of(reference: str):
     return one("SELECT id FROM school_opening_requests WHERE reference=:r", r=reference)
 
 
+def rings() -> list[tuple[str, str, bool]]:
+    """What the communications worker, under its own database role, makes the phones ring."""
+    heard: list[tuple[str, str, bool]] = []
+
+    class Phone:
+        code = "fake"
+
+        async def send_push(self, *, token, title, body, link, data):
+            heard.append((title, link, data.get("urgent") == "1"))
+            return SendResult(SENT, provider_message_id=uuid.uuid4().hex)
+    worker.build_push_provider = lambda cfg: Phone()
+    cfg, engine = Settings(), create_engine(os.environ["EDUSYNC_WORKER_DATABASE_URL"], future=True)
+    while worker.dispatch_pending(cfg, engine):
+        pass
+    for _ in range(300):
+        if not worker.run_once(cfg, None, engine):
+            break
+    return heard
+
+
 def main() -> None:
     manager = person({READ, CREATE, BOOT, MODULES})
     sql("""INSERT INTO rbac_assignments(user_id,role_id,active) SELECT :u,id,true FROM rbac_roles WHERE code='MANAGER_SYSTEME' AND school_id IS NULL""", u=manager.user_id)
     schools = one("SELECT count(*) FROM schools")
 
+    ACTOR["now"] = manager
+    phone = CLIENT.post("/api/v1/platform/inbox/push-subscriptions", json={"provider": "FCM", "endpoint": f"phone-{uuid.uuid4().hex}{uuid.uuid4().hex}", "device_label": "android"})
+    check("the manager asks to be rung on this phone", phone.status_code in (200, 201), phone.text[:200])
     first = ask("Espoir")
     check("anybody asks, without an account", first.status_code == 201 and first.json()["reference"].startswith("DEM-"), first.text)
     ref = first.json()["reference"]
@@ -69,6 +96,8 @@ def main() -> None:
     check("nothing is created before the decision", one("SELECT count(*) FROM schools") == schools)
     check("the manager is told once in EduSync", one("SELECT count(*) FROM notifications WHERE user_id=:u AND title LIKE :t", u=manager.user_id, t=f"%Espoir {RUN}%") == 1)
     check("and by e-mail", one("SELECT count(*) FROM communication_messages WHERE template_code='SCHOOL_OPENING' AND subject LIKE :t", t=f"%Espoir {RUN}%") == 1)
+    heard = [h for h in rings() if h[0] == f"Nouvelle école : Espoir {RUN}"]
+    check("the phone of the manager rings once, at once, and leads to the requests", heard == [(f"Nouvelle école : Espoir {RUN}", "/?demandes=1", True)], str(heard))
     robot = ask("Robot", website="http://spam")
     check("a robot is thanked and forgotten", robot.status_code == 201 and one("SELECT count(*) FROM school_opening_requests WHERE school_name LIKE 'Robot %'") == 0, robot.text)
     wrong = ask("Vide", province="")
@@ -79,6 +108,10 @@ def main() -> None:
     ACTOR["now"] = person({READ})
     seen = CLIENT.get(DESK).json()
     check("reading only: the request, not the decision", any(i["reference"] == ref for i in seen["items"]) and not seen["can_decide"], str(seen)[:300])
+    check("only a manager is offered the alert", seen["told"] is False)
+    ACTOR["now"] = manager
+    check("the manager is", CLIENT.get(DESK).json()["told"] is True)
+    ACTOR["now"] = person({READ})
     check("reading does not accept", decide(id_of(ref), "accept").status_code == 403)
     ACTOR["now"] = person({READ, CREATE})
     check("creating without giving the administrator is refused", decide(id_of(ref), "accept").status_code == 403)
@@ -99,6 +132,10 @@ def main() -> None:
     secret = body["temporary_password"]
     entered = CLIENT.post("/api/v1/auth/login", json={"email": f"aline-espoir-{TAG}@example.test", "password": secret}) if secret else None
     check("who signs in with the password shown once", entered is not None and entered.status_code == 200, entered.text[:200] if entered is not None else "aucun")
+    head = lambda: as_(actor_for("ADMIN_SYSTEME_ECOLE", sid))  # noqa: E731
+    trial = head().get("/api/v1/subscription/account").json().get("trial") or {}
+    check("the school reads its 30 free days, its formula and its price", (trial.get("days_left"), trial.get("formula"), trial.get("monthly_price")) == (30, "Finance", "30"), str(trial))
+    check("and finds them in its menu", "subscription" in [n["key"] for n in head().get("/api/v1/access/me").json().get("navigation", [])])
     again = decide(id_of(ref), "accept", key=key)
     check("replayed: the same school, the password is gone", again.status_code == 200 and again.json()["school_id"] == sid and again.json()["temporary_password"] is None, again.text)
     check("the password is kept nowhere", bool(secret) and one("SELECT count(*) FROM idempotency_registry WHERE CAST(response_json AS text) LIKE :p", p=f"%{secret}%") == 0)
@@ -128,6 +165,15 @@ def main() -> None:
     check("the link is waiting for the person", one("""SELECT count(*) FROM communication_messages m JOIN communication_recipients d ON d.message_id=m.id
         WHERE m.template_code='ACCOUNT_INVITATION' AND d.email=:e AND d.secret_ciphertext IS NOT NULL""", e=f"aline-courriel-{TAG}@example.test") == 1)
 
+    ACTOR["now"] = person({"platform.billing.read"})
+    trials = CLIENT.get("/api/v1/platform/billing/trials").json()
+    check("the platform sees the trials", any(t["school_id"] == sid and t["days_left"] == 30 and t["phone"] == "+243812345678" for t in trials), str(trials)[:300])
+    check("the schools opened before have none", one("SELECT count(*) FROM saas_trials t WHERE NOT EXISTS (SELECT 1 FROM school_opening_requests r WHERE r.school_id=t.school_id)") == 0)
+    sql("UPDATE saas_trials SET starts_on=starts_on-60,ends_on=ends_on-60 WHERE school_id=:s", s=sid)
+    over = head().get("/api/v1/subscription/account").json()["trial"]
+    check("once over, it says 0 day and closes nothing", over["days_left"] == 0 and has(sid, "FINANCE") and one("SELECT status FROM schools WHERE id=:s", s=sid) == "ACTIVE", str(over))
+    ACTOR["now"] = manager
+
     no = ask("Refus").json()["reference"]
     check("a refusal without a reason is refused", decide(id_of(no), "refuse", {"reason": "non"}).status_code == 422)
     check("refused with a reason", decide(id_of(no), "refuse", {"reason": "Ce n’est pas une école"}).status_code == 200)
@@ -143,6 +189,12 @@ def main() -> None:
             blind = False
         except Exception as exc:  # noqa: BLE001
             blind = "permission denied" in str(exc).lower() or "droit refus" in str(exc).lower()
+        try:
+            with c.begin_nested():
+                c.execute(text("SELECT 1 FROM saas_trials LIMIT 1")).all()
+            blind = False
+        except Exception as exc:  # noqa: BLE001
+            blind = blind and ("permission denied" in str(exc).lower() or "droit refus" in str(exc).lower())
     check("a school's own database role sees nothing", blind)
     bad = [name for result, name in RESULTS if result == "FAIL"]
     print(f"SCHOOL-OPENINGS: {len(RESULTS) - len(bad)}/{len(RESULTS)} PASS")

@@ -26,7 +26,7 @@ class Deadlines:
     def mark_overdue(self, today): return 2
     def expire_payments(self): return 1
     def running_subscriptions(self): return self.running
-    def move(self, s, status, *, modules_status, reason): self.moves.append((s["id"], status, modules_status))
+    def move(self, s, status, *, modules_status, keep_open, reason): self.moves.append((s["id"], status, modules_status))
 
 
 def sub(status, end, grace=10): return {"id": uuid4(), "status": status, "current_period_end": end, "grace_days": grace}
@@ -35,14 +35,14 @@ def sub(status, end, grace=10): return {"id": uuid4(), "status": status, "curren
 def test_deadlines_open_the_grace_then_limit_and_leave_the_others():
     late, over, fine = sub("ACTIVE", date(2026, 12, 20)), sub("GRACE", date(2026, 12, 1)), sub("ACTIVE", date(2027, 1, 1))
     book = Deadlines(late, over, fine)
-    out = DeadlinesHandler(book).run(date(2026, 12, 26))
+    out = DeadlinesHandler(book, blocking=True).run(date(2026, 12, 26))
     assert book.moves == [(late["id"], "GRACE", "ACTIVE"), (over["id"], "LIMITED", "SUSPENDED")]
     assert (out["subscriptions"], out["invoices"], out["payments_expired"], len(out["transitions"])) == (3, 2, 1, 2)
 
 
 def test_only_one_process_does_the_pass():
     book = Deadlines(sub("ACTIVE", date(2020, 1, 1)), turn=False)
-    assert DeadlinesHandler(book).run(date(2026, 12, 26))["skipped"] is True and book.moves == []
+    assert DeadlinesHandler(book, True).run(date(2026, 12, 26))["skipped"] is True and book.moves == []
 
 
 class Settlements:
@@ -62,18 +62,18 @@ class Settlements:
 
 
 def test_a_full_payment_reopens_the_subscription_and_a_partial_one_does_not():
-    book = Settlements(); out = SettlePaymentHandler(book).settle(book.p["id"])
+    book = Settlements(); out = SettlePaymentHandler(book, True).settle(book.p["id"])
     assert out == {"replayed": False, "invoice_status": "PAID", "paid_total": D(10)}
     assert book.did == ["confirm", (D(10), "PAID"), (date(2026, 12, 1), date(2026, 12, 31), date(2027, 1, 5)), "activated"]
-    book = Settlements(amount="4"); SettlePaymentHandler(book).settle(book.p["id"]); assert book.did == ["confirm", (D(4), "PARTIALLY_PAID")]
-    book = Settlements(subscription="CANCELLED"); SettlePaymentHandler(book).settle(book.p["id"]); assert len(book.did) == 2
+    book = Settlements(amount="4"); SettlePaymentHandler(book, True).settle(book.p["id"]); assert book.did == ["confirm", (D(4), "PARTIALLY_PAID")]
+    book = Settlements(subscription="CANCELLED"); SettlePaymentHandler(book, True).settle(book.p["id"]); assert len(book.did) == 2
 
 
 def test_a_payment_is_settled_once_and_never_beyond_the_invoice():
-    book = Settlements(status="SUCCEEDED"); assert SettlePaymentHandler(book).settle(book.p["id"])["replayed"] and book.did == []
+    book = Settlements(status="SUCCEEDED"); assert SettlePaymentHandler(book, True).settle(book.p["id"])["replayed"] and book.did == []
     for wrong in (Settlements(amount="11"), Settlements(amount="0"), Settlements(currency="CDF")):
         with pytest.raises(ValueError, match="incompatible"):
-            SettlePaymentHandler(wrong).settle(wrong.p["id"])
+            SettlePaymentHandler(wrong, True).settle(wrong.p["id"])
         assert wrong.did == []
 
 

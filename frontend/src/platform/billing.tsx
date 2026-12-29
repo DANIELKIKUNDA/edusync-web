@@ -11,12 +11,14 @@ import {NavGlyph} from './nav_icons';
 import {fetchSchools, type SchoolRow} from './schools_api';
 import {
   createPlan, createPlanVersion, createSubscription, exportBillingCsv, getCatalog, getInvoices, getPayments, getPlanVersions,
-  getSubscriptions, issueInvoice, publishPlanVersion, recordPayment, transitionSubscription,
+  getSubscriptions, getTrials, issueInvoice, publishPlanVersion, recordPayment, transitionSubscription,
   type Invoice, type Module, type Payment, type Plan, type PlanVersion, type Subscription,
 } from './billing_api';
+import {Trials} from './billing_trials';
+import {toCall, type SchoolTrial} from './trial';
 import './billing.css';
 
-type Tab = 'subscriptions' | 'invoices' | 'payments' | 'offers';
+type Tab = 'trials' | 'subscriptions' | 'invoices' | 'payments' | 'offers';
 const STATUS: Record<string, string> = {
   TRIAL: 'Essai', PENDING_PAYMENT: 'Paiement attendu', ACTIVE: 'Actif', PAST_DUE: 'Échu', GRACE: 'Délai de grâce',
   LIMITED: 'Accès limité', SUSPENDED: 'Suspendu', CANCELLED: 'Résilié', EXPIRED: 'Expiré', ISSUED: 'Émise',
@@ -54,6 +56,7 @@ const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCa
 export default function BillingPage({token, has}: {token: string; has: (cap: string) => boolean}) {
   const [tab, setTab] = useState<Tab>('subscriptions');
   const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
+  const [trials, setTrials] = useState<SchoolTrial[]>([]);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [payments, setPayments] = useState<Payment[]>([]);
   const [plans, setPlans] = useState<Plan[]>([]);
@@ -64,8 +67,8 @@ export default function BillingPage({token, has}: {token: string; has: (cap: str
   const load = useCallback(async () => {
     try {
       setLoading(true); setError('');
-      const [s, i, p, c] = await Promise.all([getSubscriptions(token), getInvoices(token), getPayments(token), getCatalog(token)]);
-      setSubscriptions(s); setInvoices(i); setPayments(p); setPlans(c.plans); setModules(c.modules);
+      const [s, i, p, c, t] = await Promise.all([getSubscriptions(token), getInvoices(token), getPayments(token), getCatalog(token), getTrials(token)]);
+      setSubscriptions(s); setInvoices(i); setPayments(p); setPlans(c.plans); setModules(c.modules); setTrials(t);
     } catch (e) { setError(friendlyError(e)); } finally { setLoading(false); }
   }, [token]);
   useEffect(() => { void load(); }, [load]);
@@ -84,7 +87,7 @@ export default function BillingPage({token, has}: {token: string; has: (cap: str
       window.setTimeout(() => URL.revokeObjectURL(url), 1500);
     } catch (e) { toast.error(friendlyError(e)); }
   }
-  const tabs: [Tab, string, number][] = [['subscriptions', 'Abonnements', subscriptions.length], ['invoices', 'Factures', invoices.filter(i => OPEN_INVOICE.has(i.status)).length],
+  const tabs: [Tab, string, number][] = [['subscriptions', 'Abonnements', subscriptions.length], ['trials', 'Essais', trials.length], ['invoices', 'Factures', invoices.filter(i => OPEN_INVOICE.has(i.status)).length],
     ['payments', 'Paiements', payments.length], ['offers', 'Offres', plans.length]];
   return (
     <div className="ui-page bl">
@@ -104,11 +107,14 @@ export default function BillingPage({token, has}: {token: string; has: (cap: str
           onClick={() => setTab('invoices')} />
         <Kpi label="À encaisser (FC)" value={money(totals.cdf, 'CDF')} hint="Factures émises en francs congolais" onClick={() => setTab('invoices')} />
       </div>
+      {trials.some(toCall) && tab !== 'trials' && <button type="button" className="bl-kpi warn" onClick={() => setTab('trials')}><span>Essais qui finissent</span>
+        <b>{trials.filter(toCall).length}</b><small>Écoles à appeler : 7 jours ou moins</small></button>}
       <div className="bl-tabs" role="tablist" aria-label="Sections des abonnements">
         {tabs.map(([k, l, n]) => <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>
           {l}<em>{n}</em></button>)}
       </div>
       {loading ? <div className="bl-panel"><Skeleton lines={6} /></div> : <>
+        {tab === 'trials' && <Trials items={trials} />}
         {tab === 'subscriptions' && <Subscriptions items={subscriptions} has={has}
           onAssign={() => setDialog(<AssignDialog token={token} plans={plans} onClose={close} onDone={done} />)}
           onInvoice={x => setDialog(<InvoiceDialog token={token} item={x} onClose={close} onDone={done} />)}

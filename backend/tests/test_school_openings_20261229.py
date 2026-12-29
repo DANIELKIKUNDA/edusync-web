@@ -110,9 +110,12 @@ def test_the_list_knows_only_three_filters():
     class Directory:
         def page(self, status, limit): return [{"status": status}]
         def waiting(self): return 4
-    assert OpeningQueries(Directory()).list() == {"items": [{"status": WAITING}], "waiting": 4}
+        def told(self, person): return person == manager
+    manager = uuid4()
+    assert OpeningQueries(Directory()).list(manager) == {"items": [{"status": WAITING}], "waiting": 4, "told": True}
+    assert not OpeningQueries(Directory()).list(uuid4())["told"]
     with pytest.raises(RuleViolation):
-        OpeningQueries(Directory()).list("TOUT")
+        OpeningQueries(Directory()).list(manager, "TOUT")
 
 
 def test_the_usual_formula_is_finance_alone():

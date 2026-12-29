@@ -12,13 +12,14 @@ from edusync.adapters.postgres_repositories import (
 )
 from edusync.adapters.postgres_school_modules import PostgresSchoolModules
 from edusync.adapters.postgres_schools_directory import PostgresSchoolCodes
+from edusync.adapters.postgres_trials import begin_trial
 from edusync.modules.communications.domain.outbound import Message, Recipient
 from edusync.modules.iam.domain.account_links import INVITATION
 from edusync.modules.platform.application.queries import next_school_code
 from edusync.modules.platform.application.use_cases import BootstrapSchoolAdmin, BootstrapSchoolAdminCommand, CreateSchool, CreateSchoolCommand
 from edusync.modules.school_modules.application.service import GiveModules
 from edusync.modules.school_openings.application.commands import AskHandler, DecisionHandler
-from edusync.modules.school_openings.domain.opening import Opening, Wish
+from edusync.modules.school_openings.domain.opening import DESK, Opening, Wish
 from edusync.modules.school_openings.ports.openings import Founded
 from edusync.shared.infrastructure.realtime import note_inbox_changed
 from edusync.shared.infrastructure.security import hash_password, new_temporary_password
@@ -63,19 +64,19 @@ class PostgresOpeningBook:
 
 
 class PostgresManagers:
-    """The managers of the platform: their EduSync inbox, and their e-mail."""
+    """The managers of the platform: their EduSync inbox, their phone, and their e-mail."""
     def __init__(self, connection):
         self.connection = connection
 
     def tell(self, title, body, key):
         people = PostgresOnCallDirectory(self.connection).managers()
         for p in people:
-            self.connection.execute(text("INSERT INTO notifications(school_id,user_id,category,severity,title,body) VALUES(NULL,:u,'SYSTEM_INFO','INFO',:t,:b)"),
-                                    {"u": p.user_id, "t": title, "b": body})
+            self.connection.execute(text("INSERT INTO notifications(school_id,user_id,category,severity,title,body,link_path) VALUES(NULL,:u,'SYSTEM_INFO','INFO',:t,:b,:l)"),
+                                    {"u": p.user_id, "t": title, "b": body, "l": DESK})
             note_inbox_changed(p.user_id, None)
         if people:
-            messages(self.connection).request(None, Message("PLATFORM", ["EMAIL"], body, [Recipient("USER", p.ref, p.name, email=p.email, user_id=p.user_id) for p in people],
-                                                            key, subject=title, template_code="SCHOOL_OPENING"))
+            messages(self.connection).request(None, Message("PLATFORM", ["PUSH", "EMAIL"], body, [Recipient("USER", p.ref, p.name, email=p.email, user_id=p.user_id) for p in people],
+                                                            key, subject=title, template_code="SCHOOL_OPENING", link_path=DESK))
 
 
 class PostgresSchoolFounder:
@@ -90,6 +91,7 @@ class PostgresSchoolFounder:
             name=wish.school_name, code=next_school_code(PostgresSchoolCodes(c)), province=wish.province, city=wish.city, contact_name=wish.person_name,
             contact_function=wish.person_function, contact_phone=wish.phone, contact_email=wish.email))
         GiveModules(PostgresSchoolModules(c)).at_creation(school.id, finance=wish.finance, pedagogy=wish.pedagogy, parents=wish.parents)
+        begin_trial(c, school.id)
         existed, temporary = users.get_by_email(wish.email) is not None, new_temporary_password()
         user, membership = BootstrapSchoolAdmin(schools, users, PostgresMembershipRepository(c), audit, outbox, hash_password).execute(
             self.actor, BootstrapSchoolAdminCommand(school_id=school.id, email=wish.email, full_name=wish.person_name, password=temporary))

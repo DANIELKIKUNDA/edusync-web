@@ -65,7 +65,7 @@ class Decision:
 def list_openings(status: str = "WAITING", actor: ActorContext = Depends(require_platform_actor), services: AppServices = Depends(get_services)):
     actor.require(READ)
     with services.platform_db.platform_transaction() as conn:
-        return {**OpeningQueries(PostgresOpeningDirectory(conn)).list(status), "can_decide": {CREATE, BOOTSTRAP} <= actor.permissions}
+        return {**OpeningQueries(PostgresOpeningDirectory(conn)).list(actor.user_id, status), "can_decide": {CREATE, BOOTSTRAP} <= actor.permissions}
 
 
 @router.post("/school-openings/{opening_id}/accept")

@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from sqlalchemy import text
 
+from edusync.adapters.postgres_platform_health_alerts import PostgresOnCallDirectory
+
 
 class PostgresOpeningDirectory:
     def __init__(self, connection):
@@ -21,3 +23,6 @@ class PostgresOpeningDirectory:
 
     def waiting(self):
         return int(self.connection.execute(text("SELECT count(*) FROM school_opening_requests WHERE status='WAITING'")).scalar_one())
+
+    def told(self, person):
+        return any(str(m.user_id) == str(person) for m in PostgresOnCallDirectory(self.connection).managers())

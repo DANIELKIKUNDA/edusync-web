@@ -12,6 +12,8 @@
 """
 from __future__ import annotations
 
+from decimal import Decimal
+
 V1_MODULES: tuple[str, ...] = ("CORE_SCHOOL", "ENROLLMENT", "FINANCE", "RECOVERY", "REPORTS", "PERSONNEL", "DOCUMENTS", "COMMUNICATIONS")
 PEDAGOGY = "ACADEMIC"
 FINANCE = "FINANCE"
@@ -79,6 +81,17 @@ def formula(active) -> str:
     """The name of what the school bought (owner, 2026-12-28), read from its modules: never stored, so never out of step."""
     sold = [name for code, name in ((FINANCE, "Finance"), (PEDAGOGY, "Pédagogie"), (PARENTS, "Portail parents")) if code in active]
     return "Système complet" if len(sold) == 3 else " + ".join(sold) or "Aucune formule"
+
+
+# One month, in dollars (owner, 2026-12-28): the same prices as the public page and « Créer mon école ».
+_MONTHLY: dict[frozenset[str], Decimal] = {
+    frozenset({FINANCE}): Decimal(30), frozenset({PEDAGOGY}): Decimal(30), frozenset({FINANCE, PEDAGOGY}): Decimal(50),
+    frozenset({FINANCE, PARENTS}): Decimal(45), frozenset({PEDAGOGY, PARENTS}): Decimal(45), frozenset({FINANCE, PEDAGOGY, PARENTS}): Decimal(75)}
+
+
+def monthly_price(active) -> Decimal | None:
+    """None when the school has no formula that is sold."""
+    return _MONTHLY.get(SWITCHABLE & frozenset(active))
 
 
 def reason_at_creation(code: str) -> str:

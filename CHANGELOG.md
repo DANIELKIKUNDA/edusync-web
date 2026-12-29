@@ -16,6 +16,17 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.52.0] — 2026-12-29
+
+- **30 jours d'essai gratuit** : une école acceptée depuis « Créer mon école » reçoit ses 30 jours. Elle voit à l'accueil et dans
+  « Mon abonnement » les jours qui restent, sa formule et le prix d'après. Les écoles ouvertes avant n'ont pas d'essai : rien ne change.
+- Plateforme, Abonnements, onglet « Essais » : quelles écoles sont en essai, jusqu'à quand, et un bouton pour les appeler. Un avis
+  signale celles à qui il reste 7 jours ou moins.
+- **Un abonnement en retard ne ferme plus aucun module** : la fermeture automatique est éteinte (`EDUSYNC_SUBSCRIPTION_BLOCKING`) tant que le
+  propriétaire ne la décide pas. Migration 0163.
+- **Alerte sur le téléphone du manager système à chaque demande d'école** : il sonne tout de suite, même EduSync fermé, et l'alerte ouvre
+  les demandes. À activer une fois par appareil, dans Écoles, « Demandes ».
+
 ## [1.51.0] — 2026-12-29
 
 - **Créer mon école** (demande du propriétaire) : à l'adresse `/creer-mon-ecole`, une école demande elle-même son espace, en trois

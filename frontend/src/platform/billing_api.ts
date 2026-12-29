@@ -1,5 +1,7 @@
 import {UserFacingError, friendlyHttpMessage} from './errors';
 
+import type {SchoolTrial} from './trial';
+
 const API=import.meta.env.VITE_API_BASE_URL??'/api/v1';
 const B=`${API}/platform/billing`;
 export type Module={code:string;label:string;description:string;status:'ACTIVE'|'DRAFT'|'RETIRED';dependencies:string[];version:number};
@@ -18,6 +20,7 @@ const key=()=>crypto.randomUUID();
 export const getCatalog=(t:string)=>req<{modules:Module[];plans:Plan[]}>(t,'/catalog');
 export const getPlanVersions=(t:string,id:string)=>req<PlanVersion[]>(t,`/plans/${id}/versions`);
 export const getSubscriptions=(t:string)=>req<Subscription[]>(t,'/subscriptions?limit=200');
+export const getTrials=(t:string)=>req<SchoolTrial[]>(t,'/trials');
 export const getInvoices=(t:string)=>req<Invoice[]>(t,'/invoices?limit=200');
 export const getPayments=(t:string)=>req<Payment[]>(t,'/payments?limit=100');
 export const createPlan=(t:string,b:{code:string;name:string;description:string;public_offer:boolean})=>req<Plan>(t,'/plans',{method:'POST',body:JSON.stringify(b),headers:{'Idempotency-Key':key()}});

@@ -11,6 +11,7 @@ from sqlalchemy.exc import IntegrityError
 from edusync.adapters.mobile_money import mobile_money
 from edusync.adapters.postgres_school_subscription import PostgresMobilePaymentBook, PostgresSchoolSubscriptionDesk
 from edusync.adapters.postgres_idempotency import PostgresIdempotencyRepository
+from edusync.adapters.postgres_trials import today_in_congo, trial_queries
 from edusync.bootstrap.dependencies import get_services, require_school_actor
 from edusync.bootstrap.services import AppServices
 from edusync.modules.subscriptions.application.mobile_money import StartMobilePayment, StartMobilePaymentHandler
@@ -59,13 +60,14 @@ def school_subscription_account(actor: ActorContext = Depends(require_school_act
     school_id = actor.school_id
     with services.platform_db.platform_transaction() as conn:
         subscription = PostgresSchoolSubscriptionDesk(conn).select_saas_subscriptions({"school": school_id})
+        trial = trial_queries(conn).of(school_id, today_in_congo())
         if subscription is None:
-            return {"subscription": None, "modules": [], "invoices": [], "payments": []}
+            return {"subscription": None, "trial": trial, "modules": [], "invoices": [], "payments": []}
         subscription_id = subscription["id"]
         modules = PostgresSchoolSubscriptionDesk(conn).select_saas_entitlements({"school": school_id, "subscription": subscription_id})
         invoices = PostgresSchoolSubscriptionDesk(conn).select_saas_invoices({"school": school_id, "subscription": subscription_id})
         payments = PostgresSchoolSubscriptionDesk(conn).select_saas_payments({"school": school_id, "subscription": subscription_id})
-    return {"subscription": _json(subscription), "modules": [_json(row) for row in modules],
+    return {"subscription": _json(subscription), "trial": None, "modules": [_json(row) for row in modules],
             "invoices": [_json(row) for row in invoices], "payments": [_json(row) for row in payments]}
 
 

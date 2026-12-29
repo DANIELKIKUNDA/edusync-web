@@ -54,7 +54,7 @@ class FcmPushProvider:
         with warnings.catch_warnings():
             warnings.simplefilter('ignore', DeprecationWarning)
             message = messaging.Message(token=token, data=payload,
-                                        webpush=messaging.WebpushConfig(headers={"Urgency": "normal", "TTL": "86400"},
+                                        webpush=messaging.WebpushConfig(headers={"Urgency": "high" if data.get("urgent") else "normal", "TTL": "86400"},
                                                                         fcm_options=messaging.WebpushFCMOptions(link=link) if link and link.startswith("https://") else None))
         try:
             message_id = messaging.send(message, app=self._app)

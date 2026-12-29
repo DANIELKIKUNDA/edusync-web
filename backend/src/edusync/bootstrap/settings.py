@@ -52,6 +52,8 @@ class Settings(BaseSettings):
     rate_limit_multiplier: float = 1.0
     redis_url: str = "redis://localhost:6379/0"
 
+    # A late subscription closes modules only when the owner turns this on (2026-12-29: never without his explicit decision).
+    subscription_blocking: bool = False
     # Abonnements EduSync — adaptateur Mobile Money neutre. Aucun faux paiement n'est autorisé en staging/production.
     # Les noms et secrets définitifs seront injectés après contractualisation avec l'agrégateur/opérateur choisi.
     mobile_money_mode: str = "disabled"                    # disabled | sandbox | live

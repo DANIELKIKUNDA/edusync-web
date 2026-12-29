@@ -102,6 +102,10 @@ def check_room(waiting: int) -> None:
         raise RuleViolation("Nous recevons beaucoup de demandes en ce moment. Écrivez-nous sur WhatsApp.", 429)
 
 
+# Where the alert on the phone leads.
+DESK = "/?demandes=1"
+
+
 def letter(opening: Opening) -> tuple[str, str]:
     """What the platform's managers receive: (title, text)."""
     w = opening.wish

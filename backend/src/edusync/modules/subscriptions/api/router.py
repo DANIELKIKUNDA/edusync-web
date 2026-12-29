@@ -12,12 +12,13 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.exc import IntegrityError
 
 from edusync.adapters.postgres_subscriptions_admin import PostgresSubscriptionsAdminDesk
+from edusync.adapters.postgres_trials import today_in_congo, trial_queries
 from edusync.adapters.postgres_idempotency import PostgresIdempotencyRepository
 from edusync.adapters.postgres_repositories import PostgresAuditRepository
 from edusync.bootstrap.dependencies import get_services, require_platform_actor, require_recent_mfa
 from edusync.bootstrap.services import AppServices
 from edusync.modules.audit.domain.audit import AuditRecord
-from edusync.modules.subscriptions.domain.billing import invoice_total, settle_by_hand
+from edusync.modules.subscriptions.domain.billing import invoice_total, modules_end, settle_by_hand
 from edusync.modules.subscriptions.domain.subscription import BillingCycle, SubscriptionStatus, period_end
 from edusync.shared.application.context import ActorContext
 from edusync.shared.application.idempotency import IdempotentExecutor
@@ -234,7 +235,7 @@ def create_subscription(body: SubscriptionCreate, idempotency_key: str | None = 
            "status": body.initial_status.value, "start": body.starts_on, "end": end, "next": end, "grace": version["grace_days"], "renew": body.auto_renew})
         PostgresSubscriptionsAdminDesk(conn).insert_saas_subscription_events({"id": subscription_id, "school": body.school_id,
           "actor": actor.user_id, "status": body.initial_status.value, "reason": body.reason.strip(), "correlation": actor.correlation_id, "key": key})
-        PostgresSubscriptionsAdminDesk(conn).insert_saas_entitlements({"school": body.school_id, "subscription": subscription_id, "ends": end + timedelta(days=int(version["grace_days"])),
+        PostgresSubscriptionsAdminDesk(conn).insert_saas_entitlements({"school": body.school_id, "subscription": subscription_id, "ends": modules_end(end, version["grace_days"], blocking=services.settings.subscription_blocking),
            "reason": body.reason.strip(), "plan": body.plan_version_id})
         result = _json(row)
         _audit(conn, actor, action="SAAS_SUBSCRIPTION_CREATED", entity_type="SaaSSubscription", entity_id=subscription_id,
@@ -278,6 +279,14 @@ def transition_subscription(subscription_id: UUID, target: SubscriptionStatus, b
                school_id=current["school_id"], reason=body.reason, old={"status": current["status"], "version": body.version},
                new={"status": target.value, "version": changed.version}, key=key)
         return {"id": str(subscription_id), "status": target.value, "version": changed.version}
+
+
+@router.get("/trials")
+def list_trials(actor: ActorContext = Depends(require_platform_actor), services: AppServices = Depends(get_services)):
+    """The schools in their free days, and those whose free days are over without a subscription."""
+    _need(actor, "platform.billing.read")
+    with services.platform_db.platform_transaction() as conn:
+        return trial_queries(conn).all(today_in_congo())
 
 
 @router.get("/invoices")
@@ -400,7 +409,7 @@ def record_manual_payment(invoice_id: UUID, body: ManualPaymentCreate, response:
                         new_end = max(subscription["current_period_end"], invoice["period_end"])
                         updated = PostgresSubscriptionsAdminDesk(conn).update_saas_subscriptions_2({"start": new_start, "end": new_end, "id": subscription["id"]})
                         subscription_version = int(updated)
-                        entitlement_end = new_end + timedelta(days=int(subscription["grace_days"]))
+                        entitlement_end = modules_end(new_end, subscription["grace_days"], blocking=services.settings.subscription_blocking)
                         PostgresSubscriptionsAdminDesk(conn).update_saas_entitlements_2({"ends": entitlement_end, "id": subscription["id"]})
                         if subscription["status"] != "ACTIVE":
                             PostgresSubscriptionsAdminDesk(conn).insert_saas_subscription_events_3({"id": subscription["id"], "school": subscription["school_id"],

@@ -42,7 +42,14 @@ test('créer mon école — demander, accepter, refuser', async ({browser}, info
   await test.step('une personne sans compte demande son école', () => ask(visitor, GOOD, EMAIL, true));
   await test.step('une autre demande', () => ask(visitor, BAD, `inconnu-${RUN}@exemple.test`));
 
-  const desk = await fresh(browser, use); const platform = new PlatformPage(desk);
+  const desk = await fresh(browser, {...use, permissions: ['notifications']});
+  // The person says yes to the phone's question. The windowless Chromium of the CI may answer « denied » by itself, whatever is granted: its own answer goes to the journal.
+  await desk.addInitScript(() => {
+    (window as any).phoneSaid = `${Notification.permission}, PushManager ${'PushManager' in window}`;
+    Object.defineProperty(Notification, 'permission', {configurable: true, get: () => 'granted'});
+    Notification.requestPermission = async () => 'granted';
+  });
+  const platform = new PlatformPage(desk);
   await platform.signIn(school.accounts.pf_ecoles);
   await desk.getByRole('navigation', {name: 'Navigation rapide'}).getByRole('button', {name: 'Écoles', exact: true}).click();
   await expect(desk.getByRole('button', {name: /écoles demandent à ouvrir/})).toBeVisible();
@@ -50,6 +57,12 @@ test('créer mon école — demander, accepter, refuser', async ({browser}, info
   const card = (name: string) => desk.getByRole('listitem', {name});
   await expect(card(GOOD).getByText('Finance + Pédagogie')).toBeVisible();
   await shot(desk, '06-demandes'); await phoneQuality(desk, 'Demandes d’écoles');
+  await test.step('le manager active l’alerte sur son téléphone', async () => {
+    console.log(`notifications, answer of this browser: ${await desk.evaluate(() => (window as any).phoneSaid)}`);
+    await desk.getByRole('button', {name: 'Activer l’alerte'}).click();
+    await expect(desk.getByText('Ce téléphone sonnera à chaque nouvelle demande.')).toBeVisible();
+    await expect(desk.getByRole('button', {name: 'Activer l’alerte'})).toHaveCount(0);
+  });
   await test.step('accepter', async () => {
     await card(GOOD).getByRole('button', {name: 'Accepter'}).click();
     await shot(desk, '07-accepter');
@@ -58,6 +71,12 @@ test('créer mon école — demander, accepter, refuser', async ({browser}, info
     await shot(desk, '08-ouverte');
     await desk.getByRole('button', {name: 'Terminé'}).click();
     await expect(card(GOOD)).toHaveCount(0);
+  });
+  await test.step('l’alerte du téléphone mène aux demandes', async () => {
+    await desk.goto('/?demandes=1');
+    await expect(desk.getByRole('heading', {name: 'Demandes d’écoles'})).toBeVisible({timeout: 30_000});
+    await expect(card(BAD)).toBeVisible();
+    await shot(desk, '08b-depuis-l-alerte');
   });
   await test.step('refuser, avec un motif', async () => {
     await card(BAD).getByRole('button', {name: 'Refuser'}).click();
@@ -75,5 +94,13 @@ test('créer mon école — demander, accepter, refuser', async ({browser}, info
     await expect(desk.getByRole('heading', {name: GOOD, exact: true, level: 2})).toBeVisible();
     await expect(desk.getByText(EMAIL).first()).toBeVisible();
     await shot(desk, '09-fiche');
+  });
+  await test.step('ses 30 jours gratuits sont comptés', async () => {
+    await desk.getByRole('button', {name: 'Tous les modules'}).click();
+    await desk.getByRole('dialog', {name: /Menu/}).getByRole('button', {name: 'Abonnements', exact: true}).click();
+    await desk.getByRole('tab', {name: /^Essais/}).click();
+    await expect(card(GOOD).getByText('Encore 30 jours gratuits')).toBeVisible();
+    await expect(card(GOOD).getByText('50 $ par mois')).toBeVisible();
+    await shot(desk, '10-essais'); await phoneQuality(desk, 'Essais gratuits');
   });
 });

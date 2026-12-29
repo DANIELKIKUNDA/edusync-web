@@ -8,6 +8,7 @@ import {
   type SchoolSubscriptionAccount,
   type SchoolInvoice,
 } from "./school_subscription_api";
+import { TrialCard } from './trial_card';
 import './school_subscription.css';
 import './school_subscription_payment.css';
 
@@ -95,7 +96,9 @@ export default function SchoolSubscriptionPage({ token }: { token: string }) {
           </div>
         </div>
       )}
-      {data && !data.subscription ? (
+      {data && !data.subscription && data.trial ? (
+        <TrialCard trial={data.trial} />
+      ) : data && !data.subscription ? (
         <EmptyState
           icon="receipt"
           title="Aucun abonnement actif"
@@ -142,7 +145,7 @@ export default function SchoolSubscriptionPage({ token }: { token: string }) {
                 <NavGlyph g="alert" size={18} />
                 <span>
                   {data.subscription.status === "LIMITED"
-                    ? "L’accès est limité après expiration du délai de grâce. Vos données sont conservées et seront accessibles après régularisation."
+                    ? "Votre abonnement est en retard de paiement. Vos données sont conservées. Payez la facture ou appelez l’équipe EduSync."
                     : "Une échéance demande votre attention. Contactez le gestionnaire EduSync avec votre référence de paiement."}
                 </span>
               </div>

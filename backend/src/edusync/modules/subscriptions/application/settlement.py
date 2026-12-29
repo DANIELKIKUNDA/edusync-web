@@ -12,6 +12,7 @@ from edusync.modules.subscriptions.ports.billing import SettlementBook
 class SettlePaymentHandler:
     """Exactly-once settlement. The payment and invoice are locked before any balance changes."""
     book: SettlementBook
+    blocking: bool
 
     def settle(self, payment_id: UUID, *, actor_user_id: UUID | None = None, reason: str = "Paiement Mobile Money confirmé") -> dict[str, Any]:
         payment = self.book.payment(payment_id)
@@ -31,7 +32,7 @@ class SettlePaymentHandler:
         subscription = self.book.subscription(invoice["subscription_id"])
         if not subscription or subscription["status"] == "CANCELLED":
             return
-        period = billing.paid_period(subscription, invoice)
+        period = billing.paid_period(subscription, invoice, blocking=self.blocking)
         self.book.extend(subscription, start=period.start, end=period.end, modules_until=period.modules_until, reason=reason)
         if subscription["status"] != "ACTIVE":
             self.book.record_activation(subscription, actor_user_id=actor_user_id, reason=reason)

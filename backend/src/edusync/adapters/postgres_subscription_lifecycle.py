@@ -38,18 +38,18 @@ class PostgresDeadlineBook:
         return self._run("""SELECT id,school_id,status,current_period_end,grace_days,version
             FROM saas_subscriptions WHERE status NOT IN ('CANCELLED','EXPIRED','SUSPENDED') FOR UPDATE""").mappings().all()
 
-    def move(self, subscription, status, *, modules_status, reason):
+    def move(self, subscription, status, *, modules_status, keep_open, reason):
         self._run("""UPDATE saas_subscriptions SET status=:status,version=version+1,updated_at=now()
                 WHERE id=:id AND version=:version""", status=status, id=subscription["id"], version=subscription["version"])
-        self._run("""UPDATE saas_entitlements SET status=:status,version=version+1,updated_at=now(),
-                reason=:reason WHERE subscription_id=:id AND status IN ('ACTIVE','SUSPENDED')""", status=modules_status, reason=reason, id=subscription["id"])
+        self._run("""UPDATE saas_entitlements SET status=:status,ends_at=CASE WHEN :keep THEN NULL ELSE ends_at END,version=version+1,updated_at=now(),
+                reason=:reason WHERE subscription_id=:id AND status IN ('ACTIVE','SUSPENDED')""", status=modules_status, keep=keep_open, reason=reason, id=subscription["id"])
         self._run("""INSERT INTO saas_subscription_events(subscription_id,school_id,from_status,to_status,reason)
                 VALUES(:id,:school,:old,:new,:reason)""", id=subscription["id"], school=subscription["school_id"], old=subscription["status"], new=status, reason=reason)
 
 
 def run_once(services, *, today: date | None = None) -> dict:
     with services.platform_db.platform_transaction() as conn:
-        return DeadlinesHandler(PostgresDeadlineBook(conn)).run(today or date.today())
+        return DeadlinesHandler(PostgresDeadlineBook(conn), services.settings.subscription_blocking).run(today or date.today())
 
 
 def start_billing_loop(services) -> None:

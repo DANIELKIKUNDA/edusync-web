@@ -22,8 +22,10 @@ def expected_status(*, current: SubscriptionStatus, period_end: date, grace_days
     return SubscriptionStatus.LIMITED
 
 
-def modules_status(status: SubscriptionStatus) -> str:
-    """The state of the modules that come with the subscription."""
+def modules_status(status: SubscriptionStatus, *, blocking: bool) -> str:
+    """The state of the modules that come with the subscription. Without `blocking` (owner's decision), a late payment closes nothing."""
+    if not blocking:
+        return "ACTIVE"
     return "ACTIVE" if status in {SubscriptionStatus.ACTIVE, SubscriptionStatus.GRACE} else "SUSPENDED"
 
 
@@ -80,10 +82,16 @@ def settle_by_hand(amount: Decimal, currency: str, invoice: Mapping[str, Any]) -
 class PaidPeriod:
     start: date
     end: date
-    modules_until: date
+    modules_until: date | None
 
 
-def paid_period(subscription: Mapping[str, Any], invoice: Mapping[str, Any]) -> PaidPeriod:
+def modules_end(period_end: date, grace_days: int, *, blocking: bool) -> date | None:
+    """The day the modules close by themselves; None = never."""
+    return period_end + timedelta(days=int(grace_days)) if blocking else None
+
+
+def paid_period(subscription: Mapping[str, Any], invoice: Mapping[str, Any], *, blocking: bool) -> PaidPeriod:
     """A paid invoice never shortens the period already paid; the modules stay open during the grace days."""
     end = max(subscription["current_period_end"], invoice["period_end"])
-    return PaidPeriod(max(subscription["current_period_start"], invoice["period_start"]), end, end + timedelta(days=int(subscription["grace_days"])))
+    return PaidPeriod(max(subscription["current_period_start"], invoice["period_start"]), end,
+                      modules_end(end, subscription["grace_days"], blocking=blocking))
