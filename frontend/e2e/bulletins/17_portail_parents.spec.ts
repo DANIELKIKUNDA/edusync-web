@@ -32,6 +32,10 @@ test('portail parents — codes imprimés, entrée, deux enfants, paiements, ré
   });
 
   const ctx = await browser.newContext({...info.project.use, permissions: ['notifications']});
+  await ctx.addInitScript(() => {                                                       // the parent says yes; the windowless Chromium of the CI says no by itself
+    Object.defineProperty(Notification, 'permission', {configurable: true, get: () => 'granted'});
+    Notification.requestPermission = async () => 'granted';
+  });
   const mum = await ctx.newPage();
   const broken: string[] = []; mum.on('pageerror', e => broken.push(String(e)));
   await test.step('la mère scanne le papier : téléphone et code remplis, il reste le mot de passe', async () => {
