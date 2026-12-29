@@ -238,7 +238,8 @@ def platform_member(c, email: str, name: str) -> dict:
 def platform_manager(c) -> dict:
     """« Organisations » (2026-12-26): who creates one. « Mot de passe perdu » (2026-12-27): who helps, and who is helped."""
     platform_member(c, "robot-oubli@exemple.test", "Robot Oubli")
-    return {"pf_gestion": platform_member(c, "robot-gestion@exemple.test", "Robot Gestion"), "pf_secours": platform_member(c, "robot-secours@exemple.test", "Robot Secours")}
+    return {"pf_gestion": platform_member(c, "robot-gestion@exemple.test", "Robot Gestion"), "pf_secours": platform_member(c, "robot-secours@exemple.test", "Robot Secours"),
+            "pf_ecoles": platform_member(c, "robot-ecoles@exemple.test", "Robot Écoles")}
 
 
 def school_of_an_organisation(c) -> None:

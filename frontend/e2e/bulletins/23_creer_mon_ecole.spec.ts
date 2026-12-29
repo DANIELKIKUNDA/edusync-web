@@ -43,7 +43,7 @@ test('créer mon école — demander, accepter, refuser', async ({browser}, info
   await test.step('une autre demande', () => ask(visitor, BAD, `inconnu-${RUN}@exemple.test`));
 
   const desk = await fresh(browser, use); const platform = new PlatformPage(desk);
-  await platform.signIn(school.accounts.pf_gestion);
+  await platform.signIn(school.accounts.pf_ecoles);
   await desk.getByRole('navigation', {name: 'Navigation rapide'}).getByRole('button', {name: 'Écoles', exact: true}).click();
   await expect(desk.getByRole('button', {name: /écoles demandent à ouvrir/})).toBeVisible();
   await shot(desk, '05-avis'); await desk.getByRole('button', {name: /écoles demandent à ouvrir/}).click();
