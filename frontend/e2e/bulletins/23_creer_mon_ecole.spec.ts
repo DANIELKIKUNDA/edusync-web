@@ -42,7 +42,14 @@ test('créer mon école — demander, accepter, refuser', async ({browser}, info
   await test.step('une personne sans compte demande son école', () => ask(visitor, GOOD, EMAIL, true));
   await test.step('une autre demande', () => ask(visitor, BAD, `inconnu-${RUN}@exemple.test`));
 
-  const desk = await fresh(browser, {...use, permissions: ['notifications']}); const platform = new PlatformPage(desk);
+  const desk = await fresh(browser, {...use, permissions: ['notifications']});
+  // The person says yes to the phone's question. The windowless Chromium of the CI may answer « denied » by itself, whatever is granted: its own answer goes to the journal.
+  await desk.addInitScript(() => {
+    (window as any).phoneSaid = `${Notification.permission}, PushManager ${'PushManager' in window}`;
+    Object.defineProperty(Notification, 'permission', {configurable: true, get: () => 'granted'});
+    Notification.requestPermission = async () => 'granted';
+  });
+  const platform = new PlatformPage(desk);
   await platform.signIn(school.accounts.pf_ecoles);
   await desk.getByRole('navigation', {name: 'Navigation rapide'}).getByRole('button', {name: 'Écoles', exact: true}).click();
   await expect(desk.getByRole('button', {name: /écoles demandent à ouvrir/})).toBeVisible();
@@ -51,6 +58,7 @@ test('créer mon école — demander, accepter, refuser', async ({browser}, info
   await expect(card(GOOD).getByText('Finance + Pédagogie')).toBeVisible();
   await shot(desk, '06-demandes'); await phoneQuality(desk, 'Demandes d’écoles');
   await test.step('le manager active l’alerte sur son téléphone', async () => {
+    console.log(`notifications, answer of this browser: ${await desk.evaluate(() => (window as any).phoneSaid)}`);
     await desk.getByRole('button', {name: 'Activer l’alerte'}).click();
     await expect(desk.getByText('Ce téléphone sonnera à chaque nouvelle demande.')).toBeVisible();
     await expect(desk.getByRole('button', {name: 'Activer l’alerte'})).toHaveCount(0);
