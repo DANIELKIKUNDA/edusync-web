@@ -337,7 +337,9 @@ def _draw_thermal_80(pdf: canvas.Canvas, school: dict[str, Any], row: dict[str, 
     write(f"REÇU N° {row.get('receipt_number') or '—'}", 9.5, bold, "center")
     if copies > 1:
         write(f"Copie {copy_index}/{copies}", align="center")
-    if row.get("offline_copy"):
+    if row.get("parent_copy"):
+        write("COPIE DU PARENT", body, bold, "center")
+    elif row.get("offline_copy"):
         write("COPIE HORS CONNEXION", body, bold, "center")
     elif row.get("copy_no", 1) > 1:
         write(f"DUPLICATA n° {row['copy_no'] - 1}", body, bold, "center")
@@ -392,7 +394,8 @@ def _draw_thermal_80(pdf: canvas.Canvas, school: dict[str, Any], row: dict[str, 
             field(label, row[key])
     field(collector_title(row.get("cashier_civility")), row.get("cashier"))
     separate()
-    write("Signature et CACHET DE L’ÉCOLE : __________", 8)
+    write("Copie lue dans EduSync Parents. L’original est le reçu remis par la caisse." if row.get("parent_copy")
+          else "Signature et CACHET DE L’ÉCOLE : __________", 8)
     write("Merci pour votre confiance.", 8, align="center")
 
     height = cursor + 3 * mm

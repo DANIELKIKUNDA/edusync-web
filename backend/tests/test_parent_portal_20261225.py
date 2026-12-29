@@ -155,7 +155,8 @@ def test_advice_without_failure_or_with_a_missing_mark():
 class File:
     def __init__(self, charges=YEAR): self._c = charges
     def charges(self): return self._c
-    def payments(self): return [{"receipt": "R2", "cancelled": True}, {"receipt": "R1", "cancelled": False}]
+    def payments(self): return [{"id": "b", "receipt": "R2", "cancelled": True}, {"id": "a", "receipt": "R1", "cancelled": False}]
+    def receipt(self, payment_id): return f"PDF {payment_id}".encode()
     def proclaimed(self): return [Proclaimed("P1", "1re période", date(2026, 11, 10), "CLASSE", 4, 30, 30, 80, "37,5", COURSES)]
     def days_called(self): return 40
     def has_bulletin(self): return True
@@ -174,6 +175,15 @@ def test_the_bulletin_follows_the_choice_of_the_school():
     assert kept["columns"] == [] and kept["kept_back"] == {"labels": ["Octobre"], "periods": ["1re période"]}
     paid = [month("Octobre", date(2026, 10, 31), 50), *YEAR[1:]]
     assert reads(Opening(bulletin_rule=PAID_MONTHS), paid).results()["columns"]
+
+
+def test_a_receipt_opens_for_a_payment_of_this_child_only():
+    assert reads(Opening()).receipt("a") == b"PDF a"
+    for wrong, why in (("b", "annulé"), ("of-another-child", "introuvable")):
+        with pytest.raises(LookupError, match=why):
+            reads(Opening()).receipt(wrong)
+    with pytest.raises(Closed):
+        reads(Opening(payments=False)).receipt("a")
 
 
 def test_the_bulletin_opens_with_the_results_and_never_before():

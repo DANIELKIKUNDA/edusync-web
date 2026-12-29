@@ -1,6 +1,6 @@
-import React, {lazy, Suspense, useEffect, useState} from 'react';
+import React, {lazy, Suspense, useEffect, useRef, useState} from 'react';
 import {installApp, useInstallPrompt} from '../platform/install_prompt';
-import {act, bulletin, changePassword, type Child, type Column, type Conduct, count, day, type Fee, type Homework, type HomeworkDay, isoToday, kept, type Letter, money, type News, type Payment, type Payments, type Presence, read, type Read, Refused, type Results, said, signOut, sums} from './api';
+import {act, changePassword, type Child, type Column, type Conduct, count, day, type Fee, type Homework, type HomeworkDay, isoToday, kept, type Letter, money, type News, paper, type Payment, type Payments, type Presence, read, type Read, Refused, type Results, said, signOut, sums} from './api';
 import {firstName, type Tab} from './app';
 import {type BellConfig, canRing, quiet, ring, rings} from './bell';
 
@@ -26,6 +26,7 @@ function Part<T>({child, part, stamp, onOut, children}: Page & {part: string; ch
 export function HomeTab({go, ...page}: Page & {go: (t: Tab) => void}) {
   const name = firstName(page.child.full_name);
   return <><h1>Comment va {name} ?</h1>
+    <Bell/>
     <Letters stamp={page.stamp}/>
     {page.child.opened.homework && <Part<Homework> {...page} part="homework">{d => <Tasks {...d}/>}</Part>}
     <Part<{items: News[]}> {...page} part="news">{({items}) => items.length === 0
@@ -34,7 +35,7 @@ export function HomeTab({go, ...page}: Page & {go: (t: Tab) => void}) {
         : n.kind === 'PAID' ? <Line key={i} tone="good" title={`Reçu par l’école : ${money(n.payment)}`} text={`${day(n.payment.paid_at)} · ${n.payment.for.join(', ')}`} onOpen={() => go('payments')}/>
         : n.kind === 'RESULTS' ? <Line key={i} tone="info" title={`Résultats : ${n.label}`} text="Voir les points et les conseils" onOpen={() => go('results')}/>
         : <Line key={i} tone={n.justified ? 'info' : 'warn'} title={n.kind === 'ABSENT' ? `${name} était absent(e) ${day(n.day)}` : `${name} est arrivé(e) en retard ${day(n.day)}`}
-            text={n.justified ? 'Motif connu de l’école' : n.kind === 'ABSENT' ? 'L’école ne connaît pas le motif. Dites-le au secrétariat.' : 'Aidez votre enfant à partir plus tôt.'} onOpen={() => go('presence')}/>)}</div>}</Part><Bell/></>;
+            text={n.justified ? 'Motif connu de l’école' : n.kind === 'ABSENT' ? 'L’école ne connaît pas le motif. Dites-le au secrétariat.' : 'Aidez votre enfant à partir plus tôt.'} onOpen={() => go('presence')}/>)}</div>}</Part></>;
 }
 /** What is to be done at home, the nearest day first. Nothing given: nothing shown. */
 function Tasks({tomorrow, to_do, over}: Homework) {
@@ -59,21 +60,31 @@ function Letters({stamp}: {stamp: number}) {
       <small>{l.school} · {day(l.sent_at)}</small><p>{l.body}</p></span></li>)}</ul></details></section>}</>;
 }
 
+const LATER = 'edusync.parents.bell.later', WEEK = 7 * 86_400_000;
+const postponed = () => { try { return Date.now() - Number(localStorage.getItem(LATER) || 0) < WEEK; } catch { return false; } };
+const isApple = () => /iPhone|iPad/.test(navigator.userAgent);
+/** The first thing on the home page until this phone rings: a parent does not open the application every day (owner, 2026-12-29). */
 function Bell({always}: {always?: boolean}) {
-  const [cfg, setCfg] = useState<BellConfig | null>(null), [on, setOn] = useState(rings), [busy, setBusy] = useState(false), [error, setError] = useState('');
+  const [cfg, setCfg] = useState<BellConfig | null>(null), [on, setOn] = useState(rings), [busy, setBusy] = useState(false), [error, setError] = useState(''), [later, setLater] = useState(() => !always && postponed());
   useEffect(() => { if (canRing()) read<BellConfig>('/push').then(r => setCfg(r.data)).catch(() => undefined); }, []);
+  if (later) return null;
+  if (!canRing()) return !always ? null : 'Notification' in window && Notification.permission === 'denied'
+    ? <section className="pp-card pp-warn"><h2>Ce téléphone ne vous avertit pas</h2><p>Les notifications d’EduSync Parents sont bloquées. Ouvrez les réglages du téléphone, puis autorisez-les.</p></section>
+    : isApple() ? <section className="pp-card pp-warn"><h2>Être averti sur iPhone</h2><p>Dans Safari, touchez « Partager », puis « Sur l’écran d’accueil ». Ouvrez ensuite EduSync Parents depuis cet écran et revenez ici.</p></section> : null;
   if (!cfg || cfg.provider === 'disabled' || (on && !always)) return null;
+  const putOff = () => { try { localStorage.setItem(LATER, String(Date.now())); } catch { /* private mode */ } setLater(true); };
   const run = async (work: () => Promise<void>, next: boolean) => { setBusy(true); setError(''); try { await work(); setOn(next); } catch (e) { setError(said(e)); } finally { setBusy(false); } };
-  return <section className="pp-card"><h2>{on ? 'Ce téléphone vous avertit' : 'Soyez averti tout de suite'}</h2><p>À chaque paiement reçu, à chaque absence ou retard, et avant la date de paiement.</p>
+  return <section className={`pp-card ${on ? '' : 'pp-ring'}`}><h2>{on ? 'Ce téléphone vous avertit' : 'Soyez averti tout de suite'}</h2><p>Votre téléphone sonne, même si EduSync est fermé : paiement reçu, communiqué, invitation, absence ou retard.</p>
     {on ? <button type="button" className="pp-btn pp-soft" disabled={busy} onClick={() => void run(async () => { await act('/push', 'DELETE'); quiet(); }, false)}>Ne plus m’avertir ici</button>
       : <button type="button" className="pp-btn" disabled={busy} onClick={() => void run(() => ring(cfg, token => act('/push', 'PUT', {token})), true)}>{busy ? 'Un instant…' : 'M’avertir sur ce téléphone'}</button>}
+    {!on && !always && <button type="button" className="pp-btn pp-soft" disabled={busy} onClick={putOff}>Plus tard</button>}
     {error && <p className="pp-error" role="alert">{error}</p>}</section>;
 }
 
 const Line = ({tone, title, text, onOpen}: {tone: string; title: string; text: string; onOpen: () => void}) =>
   <button type="button" className={`pp-line pp-${tone}`} onClick={onOpen}><b>{title}</b><span>{text}</span><em>Voir</em></button>;
 
-export function PaymentsTab(page: Page) {
+export function PaymentsTab({open = '', ...page}: Page & {open?: string}) {
   return <><h1>Paiements</h1><Part<Payments> {...page} part="payments">{d => {
     const of = (...s: Fee['state'][]) => d.fees.filter(f => s.includes(f.state));
     return <>
@@ -81,14 +92,15 @@ export function PaymentsTab(page: Page) {
         : <><strong>Aucun retard</strong><p>Tous les mois passés sont payés. Merci.</p></>}
         {d.now.length > 0 && <p className="pp-now">À payer ce mois-ci : <b>{sums(d.now)}</b></p>}</section>
       <Fees title="À payer" list={of('LATE', 'NOW')}/>
-      <section className="pp-card"><h2>Reçus de l’école</h2>{d.payments.length === 0 ? <p>Aucun paiement enregistré cette année.</p> : <ul className="pp-list">{d.payments.map((p, i) => <Receipt key={i} p={p}/>)}</ul>}
+      <section className="pp-card"><h2>Reçus de l’école</h2>{d.payments.length === 0 ? <p>Aucun paiement enregistré cette année.</p> : <ul className="pp-list">{d.payments.map((p, i) => <Receipt key={p.id ?? i} p={p} page={page} open={!!p.id && p.id === open}/>)}</ul>}
         <p className="pp-note">Un paiement qui n’est pas ici n’est pas arrivé à la caisse. Demandez toujours le reçu.</p></section>
       <Fees title="Plus tard" list={of('LATER')} folded/><Fees title="Déjà payé" list={of('PAID')} folded/>
     </>;
   }}</Part></>;
 }
-const Receipt = ({p}: {p: Payment}) => <li className={p.cancelled ? 'pp-off' : ''}><span><b>{money(p)}</b><small>{p.for.join(', ') || 'Paiement'}</small></span>
-  <span className="pp-end"><small>{day(p.paid_at)}</small><small>{p.cancelled ? 'Reçu annulé' : `Reçu ${p.receipt}`}</small></span></li>;
+const Receipt = ({p, page, open}: {p: Payment; page: Page; open: boolean}) => <li className={`pp-receipt ${p.cancelled ? 'pp-off' : ''}`}><div><span><b>{money(p)}</b><small>{p.for.join(', ') || 'Paiement'}</small></span>
+  <span className="pp-end"><small>{day(p.paid_at)}</small><small>{p.cancelled ? 'Reçu annulé' : `Reçu ${p.receipt}`}</small></span></div>
+  {p.id && !p.cancelled && <Paper path={`/children/${page.child.id}/receipts/${p.id}.pdf`} onOut={page.onOut} open={open} slip words={{see: 'Voir le reçu', close: 'Fermer le reçu', old: 'Pas d’Internet : voici le reçu gardé sur ce téléphone.', file: `recu-${p.receipt}.pdf`}}/>}</li>;
 function Fees({title, list, folded}: {title: string; list: Fee[]; folded?: boolean}) {
   if (!list.length) return null;
   const rows = <ul className="pp-list">{list.map((f, i) => <li key={i}><span><b>{f.label}</b><small>{f.state === 'LATE' ? 'En retard' : f.state === 'NOW' ? 'Ce mois-ci' : f.state === 'PAID' ? 'Payé' : f.due_date ? `Pour le ${day(f.due_date)}` : ''}</small></span>
@@ -106,23 +118,27 @@ export function ResultsTab({onPay, ...page}: Page & {onPay?: () => void}) {
 }
 
 const Sheet = lazy(() => import('../platform/pdf_viewer').then(m => ({default: m.MobilePdf})));
-/** The State's page itself, drawn in the application: nothing to install, and it opens again without Internet. */
-function Bulletin({child, onOut}: Page) {
+/** The school's own paper, drawn in the application: nothing to install, and it opens again without Internet. */
+function Paper({path, onOut, open = false, slip = false, words}: {path: string; onOut: () => void; open?: boolean; slip?: boolean; words: {see: string; close: string; old: string; file: string}}) {
+  const box = useRef<HTMLDivElement>(null);
   const [got, setGot] = useState<{url: string; file: Blob; old: boolean} | null>(null), [busy, setBusy] = useState(false), [error, setError] = useState('');
   useEffect(() => () => { if (got) URL.revokeObjectURL(got.url); }, [got]);
-  async function open() {
+  useEffect(() => { if (open) void show().then(() => box.current?.scrollIntoView({block: 'start'})); }, [open, path]);
+  async function show() {
     setBusy(true); setError('');
-    try { const {file, old} = await bulletin(child.id); setGot({url: URL.createObjectURL(file), file, old}); }
+    try { const {file, old} = await paper(path); setGot({url: URL.createObjectURL(file), file, old}); }
     catch (e) { if (e instanceof Refused && e.status === 401) onOut(); else setError(said(e)); } finally { setBusy(false); }
   }
-  return <section className="pp-card"><h2>Bulletin de {firstName(child.full_name)}</h2>
-    {!got ? <><p>La page officielle, avec les points déjà proclamés.</p><button type="button" className="pp-btn" disabled={busy} onClick={() => void open()}>{busy ? 'Un instant…' : 'Voir le bulletin'}</button></>
-      : <>{got.old && <p className="pp-note" role="status">Pas d’Internet : voici le dernier bulletin ouvert sur ce téléphone.</p>}
-        <div className="pp-sheet"><Suspense fallback={<div className="pp-wait" aria-label="Chargement"><i/><i/><i/></div>}><Sheet url={got.url} blob={got.file}/></Suspense></div>
-        <a className="pp-btn pp-as-link" href={got.url} download={`bulletin-${firstName(child.full_name)}.pdf`}>Enregistrer sur ce téléphone</a>
-        <button type="button" className="pp-btn pp-soft" onClick={() => setGot(null)}>Fermer le bulletin</button></>}
-    {error && <p className="pp-error" role="alert">{error}</p>}</section>;
+  return <div ref={box} className="pp-paper">
+    {!got ? <button type="button" className={`pp-btn ${slip ? 'pp-soft' : ''}`} disabled={busy} onClick={() => void show()}>{busy ? 'Un instant…' : words.see}</button>
+      : <>{got.old && <p className="pp-note" role="status">{words.old}</p>}
+        <div className={`pp-sheet ${slip ? 'pp-slip' : ''}`}><Suspense fallback={<div className="pp-wait" aria-label="Chargement"><i/><i/><i/></div>}><Sheet url={got.url} blob={got.file}/></Suspense></div>
+        <a className="pp-btn pp-as-link" href={got.url} download={words.file}>Enregistrer sur ce téléphone</a>
+        <button type="button" className="pp-btn pp-soft" onClick={() => setGot(null)}>{words.close}</button></>}
+    {error && <p className="pp-error" role="alert">{error}</p>}</div>;
 }
+const Bulletin = ({child, onOut}: Page) => <section className="pp-card"><h2>Bulletin de {firstName(child.full_name)}</h2><p>La page officielle, avec les points déjà proclamés.</p>
+  <Paper path={`/children/${child.id}/bulletin.pdf`} onOut={onOut} words={{see: 'Voir le bulletin', close: 'Fermer le bulletin', old: 'Pas d’Internet : voici le dernier bulletin ouvert sur ce téléphone.', file: `bulletin-${firstName(child.full_name)}.pdf`}}/></section>;
 function Periods({columns, children}: {columns: Column[]; children?: React.ReactNode}) {
   const [code, setCode] = useState(columns[0].code);
   const c = columns.find(x => x.code === code) ?? columns[0];

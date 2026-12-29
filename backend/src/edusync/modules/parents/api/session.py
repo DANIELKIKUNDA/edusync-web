@@ -13,6 +13,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from edusync.adapters.postgres_family_read_model import PostgresFamilyReadModel
 from edusync.adapters.postgres_parent_gate import PostgresParentGate
+from edusync.adapters.postgres_receipts import PlatformCashiers
 from edusync.bootstrap.dependencies import _claims, get_services
 from edusync.bootstrap.services import AppServices
 from edusync.modules.parents.application.family import FamilyQueries
@@ -71,7 +72,7 @@ def family_of(parent: Parent = Depends(require_parent), services: AppServices = 
     @contextmanager
     def open_school(school_id: str):
         with services.tenant_db.tenant_transaction(school_id=UUID(school_id)) as conn:
-            yield PostgresFamilyReadModel(conn, school_id)
+            yield PostgresFamilyReadModel(conn, school_id, PlatformCashiers(services.platform_db))
     return FamilyQueries(parent.links, open_school)
 
 

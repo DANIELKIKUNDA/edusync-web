@@ -7,11 +7,13 @@ POST /parent/password          change his password
 GET  /parent/home              his children, and what each school opened
 GET  /parent/letters, POST /parent/letters/{id}/read           what the school wrote to him; the school knows it was read
 GET  /parent/push, PUT|DELETE /parent/push                     the notifications of this phone
+GET  /parent/children/{id}/receipts/{payment}.pdf              the receipt of a payment of this child
 GET  /parent/children/{id}/bulletin.pdf                        the official bulletin, with the proclaimed periods only
 GET  /parent/children/{id}/news | payments | results | homework | presence | conduct      one child; a child of another family: 404
 """
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import datetime, timezone
 from typing import Literal
 from uuid import UUID
@@ -25,6 +27,7 @@ from edusync.bootstrap.services import AppServices
 from edusync.bootstrap.settings import is_protected_env
 from edusync.modules.iam.api.router import _assert_same_origin
 from edusync.modules.parents.api.session import Parent, ParentSecrets, access_token, client_ip, family_of, require_parent
+from edusync.modules.parents.application.child import ChildQueries
 from edusync.modules.parents.application.entry import Activate, EntryHandler, SignIn
 from edusync.modules.parents.application.family import FamilyQueries
 from edusync.modules.parents.domain.access import AccountExists, CodeRefused, phone_of
@@ -208,16 +211,25 @@ def silence(parent: Parent = Depends(require_parent), services: AppServices = De
         _devices(conn, services).silence(parent.session_id)
 
 
-@router.get("/children/{student_id}/bulletin.pdf")
-def bulletin(student_id: UUID, family: FamilyQueries = Depends(family_of)):
+def _paper(family: FamilyQueries, student_id: UUID, name: str, read: Callable[[ChildQueries], bytes]) -> Response:
     try:
         with family.child(str(student_id), school_now().date()) as file:
-            pdf = file.bulletin()
+            pdf = read(file)
     except PermissionError as e:
         raise HTTPException(403, str(e)) from e
     except LookupError as e:
         raise HTTPException(404, str(e)) from e
-    return Response(pdf, media_type="application/pdf", headers={"Cache-Control": "no-store", "Content-Disposition": 'inline; filename="bulletin.pdf"'})
+    return Response(pdf, media_type="application/pdf", headers={"Cache-Control": "no-store", "Content-Disposition": f'inline; filename="{name}.pdf"'})
+
+
+@router.get("/children/{student_id}/bulletin.pdf")
+def bulletin(student_id: UUID, family: FamilyQueries = Depends(family_of)):
+    return _paper(family, student_id, "bulletin", lambda file: file.bulletin())
+
+
+@router.get("/children/{student_id}/receipts/{payment_id}.pdf")
+def receipt(student_id: UUID, payment_id: UUID, family: FamilyQueries = Depends(family_of)):
+    return _paper(family, student_id, "recu", lambda file: file.receipt(str(payment_id)))
 
 
 @router.get("/children/{student_id}/{part}")

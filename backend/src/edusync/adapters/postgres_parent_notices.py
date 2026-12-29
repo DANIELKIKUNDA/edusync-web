@@ -4,6 +4,7 @@ from __future__ import annotations
 from sqlalchemy import text
 
 from edusync.modules.parents.domain import notices as say
+from edusync.modules.parents.domain.alert import alert
 from edusync.modules.parents.ports.notices import Fact, Push, Reader
 
 # Every parent who entered the portal of a school that has it, for one pupil (st) of a family he answers for.
@@ -72,13 +73,13 @@ class PostgresNoticeWork:
     def take(self):
         row = self._run("""UPDATE parent_notices n SET push_next_at=now()+interval '2 minutes' FROM schools s
             WHERE s.id=n.school_id AND n.id=(SELECT id FROM parent_notices WHERE push_state='WAITING' AND push_next_at<=now() ORDER BY push_next_at LIMIT 1 FOR UPDATE SKIP LOCKED)
-            RETURNING n.id::text AS id,n.school_id,n.guardian_id,n.kind,n.push_attempts,s.name""").mappings().first()
+            RETURNING n.id::text AS id,n.school_id,n.guardian_id,n.student_id::text AS student_id,n.kind,n.title,n.source_key,n.push_attempts,s.name""").mappings().first()
         if row is None:
             return None
         phones = self._run("""SELECT d.id::text,d.token_ciphertext FROM parent_links l JOIN parent_accounts a ON a.id=l.account_id AND a.active
             JOIN parent_sessions s ON s.account_id=a.id AND s.revoked_at IS NULL AND s.account_version=a.version JOIN parent_devices d ON d.session_id=s.id AND d.revoked_at IS NULL
             WHERE l.school_id=:s AND l.guardian_id=:g AND l.withdrawn_at IS NULL""", s=row["school_id"], g=row["guardian_id"]).all()
-        return Push(row["id"], row["kind"], row["name"], row["push_attempts"], [(p[0], p[1]) for p in phones])
+        return Push(row["id"], alert(row["kind"], row["title"], row["name"], row["student_id"], row["source_key"]), row["push_attempts"], [(p[0], p[1]) for p in phones])
 
     def settle(self, notice_id, state, retry_in=None):
         self._run("UPDATE parent_notices SET push_state=:t,push_attempts=push_attempts+1,push_next_at=now()+make_interval(secs=>:r) WHERE id=:i", t=state, r=retry_in or 0, i=notice_id)

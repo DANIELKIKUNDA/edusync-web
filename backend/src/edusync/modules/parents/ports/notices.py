@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Protocol
 
+from edusync.modules.parents.domain.alert import Alert
 from edusync.modules.parents.domain.letters import Reader
 from edusync.modules.parents.domain.notices import Words
 
@@ -21,8 +22,7 @@ class Fact:
 @dataclass(frozen=True, slots=True)
 class Push:
     notice_id: str
-    kind: str
-    school: str
+    alert: Alert
     attempts: int
     devices: list[tuple[str, str]]          # (device, sealed token)
 

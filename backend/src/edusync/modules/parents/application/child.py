@@ -5,7 +5,7 @@ from dataclasses import asdict, dataclass
 from datetime import date
 
 from edusync.modules.parents.domain.homework import OVER, by_day
-from edusync.modules.parents.domain.money import late_labels, situation
+from edusync.modules.parents.domain.money import late_labels, receipt_of, situation
 from edusync.modules.parents.domain.news import news
 from edusync.modules.parents.domain.opening import KeptBack, Opening, check_open
 from edusync.modules.parents.domain.presence import presence
@@ -24,6 +24,10 @@ class ChildQueries:
     def payments(self) -> dict:
         check_open(self.opening.payments)
         return {**situation(self.file.charges(), self.today), "payments": self.file.payments()[:SHOWN_PAYMENTS]}
+
+    def receipt(self, payment_id: str) -> bytes:
+        check_open(self.opening.payments)
+        return self.file.receipt(receipt_of(self.file.payments(), payment_id)["id"])
 
     def results(self) -> dict:
         """Kept back while past months are not paid, when the school chose so. It opens by itself once they are."""

@@ -6,6 +6,7 @@ import pytest
 
 from edusync.modules.parents.application.mail import Announce, MailHandler, MailQueries, Write
 from edusync.modules.parents.application.notices import collect, deliver_one
+from edusync.modules.parents.domain.alert import alert
 from edusync.modules.parents.domain.delivery import MOST_ATTEMPTS, OVERLAP, verdict
 from edusync.modules.parents.domain import notices as say
 from edusync.modules.parents.domain.letters import Audience, Letter, Reader
@@ -57,7 +58,7 @@ def test_a_mistake_can_be_corrected_before_the_parent_is_told():
 
 
 class Queue:
-    def __init__(self, devices, attempts=0): self.push, self.settled, self.gone = Push("n", say.PAYMENT, "EP Robot", attempts, devices), [], []
+    def __init__(self, devices, attempts=0): self.push, self.settled, self.gone = Push("n", alert(say.PAYMENT, "Paiement reçu", "EP Robot", "p1", "pay1"), attempts, devices), [], []
     def take(self): p, self.push = self.push, None; return p
     def settle(self, notice_id, state, retry_in=None): self.settled.append((state, retry_in))
     def device_used(self, device_id): pass
@@ -75,6 +76,18 @@ def test_ringing_the_phones(devices, answers, attempts, state, gone):
     q = Queue(devices, attempts)
     assert deliver_one(q, lambda device, sealed, notice, title: answers[device]) and q.settled == [state] and q.gone == gone
     assert deliver_one(q, None) is False
+
+
+def test_one_touch_opens_the_right_page_and_the_phone_shows_nothing_private():
+    told = alert(say.PAYMENT, "Paiement reçu", "EP Robot", "p1", "pay1")
+    assert (told.title, told.text, told.link) == ("Paiement reçu par l’école — EP Robot", "Touchez pour voir le reçu.", "/parents?enfant=p1&voir=payments&recu=pay1")
+    assert alert(say.CANCELLED, "", "E", "p1", "pay1").link == "/parents?enfant=p1&voir=payments"          # a cancelled receipt no longer opens
+    assert alert(say.LATE, "", "E", "p1", "k").link.endswith("voir=presence") and alert(say.RESULTS, "", "E", "p1", "k").link.endswith("voir=results")
+    assert alert(say.MESSAGE, say.announcement("Pas de cours").title, "E", "p1", "k").title == "Communiqué de l’école — E"
+    assert alert(say.MESSAGE, "Message de l’école", "E", "p1", "k").link == "/parents"
+    seen = []
+    deliver_one(Queue([("a", "x")]), lambda device, sealed, notice, what: seen.append(what.link) or "SENT")
+    assert seen == [told.link]
 
 
 class School:

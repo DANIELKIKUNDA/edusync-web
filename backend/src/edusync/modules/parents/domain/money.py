@@ -39,6 +39,16 @@ def by_currency(amounts: Iterable[tuple[str, Decimal]]) -> list[dict]:
     return [{"currency": c, "amount": str(a)} for c, a in sorted(total.items()) if a]
 
 
+def receipt_of(payments: list[dict], payment_id: str) -> dict:
+    """A receipt opens only for a payment of this very child, and never once the school cancelled it."""
+    found = next((p for p in payments if p["id"] == payment_id), None)
+    if found is None:
+        raise LookupError("Reçu introuvable.")
+    if found["cancelled"]:
+        raise LookupError("Ce reçu a été annulé par l’école. Demandez pourquoi à la caisse.")
+    return found
+
+
 def situation(charges: list[Charge], today: date) -> dict:
     fees = [{"label": c.label, "currency": c.currency, "expected": str(c.expected), "settled": str(c.settled), "left": str(c.left),
              "due_date": c.due_date, "state": c.moment(today), "partial": ZERO < c.settled < c.expected} for c in charges if c.expected > ZERO]

@@ -15,10 +15,13 @@ from sqlalchemy.exc import DBAPIError
 
 from edusync.adapters.postgres_communications_school import PostgresCommunicationsSchoolDesk
 from edusync.adapters.postgres_messaging import PostgresSmsWallet, preview_message, request_message, resolve_audience
+from edusync.adapters.postgres_parent_line import PostgresParentLine
 from edusync.bootstrap.dependencies import get_services, require_school_actor
 from edusync.bootstrap.services import AppServices
+from edusync.modules.communications.application.messaging import ParentLetterHandler, ParentReachQueries
 from edusync.modules.communications.domain.outbound import MAX_SMS_CHARS, sms_units
 from edusync.modules.communications.domain.models import TEMPLATE_VARIABLES, render_template, sms_segments, validate_template
+from edusync.modules.school_modules.api.guard import school_module_codes
 from edusync.shared.application.context import ActorContext
 from edusync.shared.messaging.factory import channel_status
 
@@ -143,6 +146,10 @@ def _authorize(actor, b: Draft, channels: list[str]) -> str:
     return cap
 
 
+def _parents(c, actor: ActorContext, services: AppServices) -> PostgresParentLine:
+    return PostgresParentLine(c, actor.school_id, actor.user_id, 'PARENT_PORTAL' in school_module_codes(services, actor.school_id))
+
+
 def _check_channels(s: dict, channels: list[str], platform: dict) -> None:
     for ch in channels:
         if ch not in ('SMS', 'EMAIL', 'PUSH'):
@@ -171,7 +178,8 @@ def preview(b: Draft, actor: ActorContext = Depends(require_school_actor), servi
             raise HTTPException(422, str(e)) from e
         except PermissionError as e:
             raise HTTPException(403, str(e)) from e
-        return preview_message(c, actor.school_id, recipients, channels, b.body)
+        reached = ParentReachQueries(_parents(c, actor, services)).count(recipients, channels)
+        return {**preview_message(c, actor.school_id, recipients, channels, b.body), 'push_parents': reached}
 
 
 @router.post('/send')
@@ -204,6 +212,10 @@ def send(b: Draft, actor: ActorContext = Depends(require_school_actor), services
                                   idempotency_key=b.idempotency_key, created_by=actor.user_id, subject=b.subject,
                                   audience_type=b.audience_type, audience_ref=b.audience_ref)
             if not out['replayed']:
+                try:
+                    ParentLetterHandler(_parents(c, actor, services)).write(recipients, channels, b.body, out['id'])
+                except ValueError as e:
+                    raise HTTPException(422, str(e)) from e
                 _audit(c, actor, 'COMMUNICATION_SMS_BULK_REQUESTED' if 'SMS' in channels and b.audience_type != 'INDIVIDUAL' else 'COMMUNICATION_REQUESTED',
                        'CommunicationMessage', out['id'], {'channels': channels, 'audience': b.audience_type, 'recipients': out['recipients'],
                                                            'sms_units_reserved': out['sms_units_reserved']})

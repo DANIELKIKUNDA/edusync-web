@@ -31,6 +31,9 @@ class ChildFile(Protocol):
     def payments(self) -> list[dict]:
         """The latest first, a cancelled receipt marked as such."""
 
+    def receipt(self, payment_id: str) -> bytes:
+        """The school's receipt of one of these payments (PDF), marked as the parent's copy."""
+
     def proclaimed(self) -> list[Proclaimed]: ...
     def has_bulletin(self) -> bool:
         """Is the State's page of this class ready?"""

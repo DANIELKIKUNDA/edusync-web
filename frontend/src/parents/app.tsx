@@ -1,7 +1,7 @@
 import React, {useCallback, useEffect, useState} from 'react';
 import {dismissBoot} from '../platform/boot';
 import {NavGlyph} from '../platform/nav_icons';
-import {act, type Child, day, forget, type Home, kept, read, type Read, Refused, said} from './api';
+import {act, type Child, day, forget, type Home, kept, read, type Read, Refused, said, takeWish, type Wish, wishOf} from './api';
 import {type BellConfig, isOld, ring} from './bell';
 import {Gate} from './gate';
 import {HomeTab, MeTab, PaymentsTab, PresenceTab, ResultsTab} from './screens';
@@ -22,7 +22,7 @@ export function ParentApp({paper}: {paper: {phone: string; code: string} | null}
     const copy = paper ? null : kept<Home>('/home'); return copy && {...copy, old: false}; });
   const [out, setOut] = useState(!!paper), [error, setError] = useState('');
   const [childId, setChildId] = useState(() => { try { return localStorage.getItem(CHOSEN) ?? ''; } catch { return ''; } });
-  const [tab, setTab] = useState<Tab>('home');
+  const [tab, setTab] = useState<Tab>('home'), [wish, setWish] = useState<Wish | null>(takeWish);
   const leave = useCallback(() => { forget(); setHome(null); setTab('home'); setOut(true); }, []);
   const load = useCallback(async () => {
     setError('');
@@ -33,11 +33,15 @@ export function ParentApp({paper}: {paper: {phone: string; code: string} | null}
   useEffect(() => { if (home || out || error) dismissBoot(); }, [home, out, error]);
   useEffect(() => {        // back on the screen, or the network is back: the news of the school
     const again = () => { if (document.visibilityState === 'visible' && !out) void load(); };
-    const rung = (e: MessageEvent) => { if (String(e.data?.type).startsWith('edusync-push')) again(); };
+    const rung = (e: MessageEvent) => { if (!String(e.data?.type).startsWith('edusync-push')) return; if (e.data.type === 'edusync-push-open') setWish(wishOf(String(e.data.link))); again(); };
     document.addEventListener('visibilitychange', again); window.addEventListener('online', again); navigator.serviceWorker?.addEventListener('message', rung);
     return () => { document.removeEventListener('visibilitychange', again); window.removeEventListener('online', again); navigator.serviceWorker?.removeEventListener('message', rung); };
   }, [load, out]);
   useEffect(() => { if (isOld()) void read<BellConfig>('/push').then(c => ring(c.data, token => act('/push', 'PUT', {token}))).catch(() => undefined); }, []);
+  useEffect(() => {        // the notification he touched: the right child, the right page
+    if (!wish || out || !home?.data.children.some(c => c.id === wish.child)) return;
+    setChildId(wish.child); setTab(t => { if (t === 'home' && wish.page !== 'home') history.pushState(null, ''); return wish.page as Tab; }); window.scrollTo(0, 0);
+  }, [wish, out, home?.data.children.length]);
   // Android's back button returns to « Accueil » first, instead of leaving the application
   useEffect(() => { const back = () => setTab('home'); window.addEventListener('popstate', back); return () => window.removeEventListener('popstate', back); }, []);
 
@@ -47,7 +51,7 @@ export function ParentApp({paper}: {paper: {phone: string; code: string} | null}
 
   const children = home.data.children, child = children.find(c => c.id === childId) ?? children[0], tabs = tabsOf(child);
   const shown = tabs.some(t => t.key === tab) ? tab : 'home';
-  const go = (t: Tab) => { if (t !== 'home' && shown === 'home') history.pushState(null, ''); setTab(t); window.scrollTo(0, 0); };
+  const go = (t: Tab) => { if (t !== 'home' && shown === 'home') history.pushState(null, ''); setTab(t); setWish(null); window.scrollTo(0, 0); };
   const choose = (id: string) => { setChildId(id); try { localStorage.setItem(CHOSEN, id); } catch { /* private mode */ } };
   const page = {child, stamp: home.at, onOut: leave};
   return <div className="pp-app">
@@ -57,10 +61,10 @@ export function ParentApp({paper}: {paper: {phone: string; code: string} | null}
         : child ? <div className="pp-one"><b>{child.full_name}</b><small>{child.class_label} · {child.school.name}</small></div> : <div className="pp-one"><b>EduSync Parents</b></div>}
     </header>
     {home.old && <p className="pp-old" role="status">Pas d’Internet. Informations du {day(new Date(home.at).toISOString())}.</p>}
-    <main className="pp-main" key={`${child?.id}-${shown}`}>
+    <main className="pp-main" key={`${child?.id}-${shown}-${wish?.receipt ?? ''}`}>
       {shown === 'me' ? <MeTab parent={home.data.parent} schools={[...new Set(children.map(c => c.school.name))]} onOut={leave}/>
         : !child ? <section className="pp-card"><h2>Aucun enfant à afficher</h2><p>L’école n’a plus d’élève inscrit cette année sous votre nom, ou elle n’utilise plus ce service. Parlez-en au secrétariat.</p></section>
-        : shown === 'payments' ? <PaymentsTab {...page}/> : shown === 'results' ? <ResultsTab {...page} onPay={child.opened.payments ? () => go('payments') : undefined}/>
+        : shown === 'payments' ? <PaymentsTab {...page} open={wish?.child === child.id ? wish.receipt : ''}/> : shown === 'results' ? <ResultsTab {...page} onPay={child.opened.payments ? () => go('payments') : undefined}/>
         : shown === 'presence' ? <PresenceTab {...page}/> : <HomeTab {...page} go={go}/>}
     </main>
     <nav className="pp-bar" aria-label="Menu">{tabs.map(t => <button key={t.key} type="button" aria-current={shown === t.key ? 'page' : undefined} onClick={() => go(t.key)}>

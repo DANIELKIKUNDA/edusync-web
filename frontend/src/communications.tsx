@@ -132,7 +132,7 @@ function Composer({token, can, ready, schoolId, onSent}: {token: string; can: (p
     {(channels.includes('EMAIL') || channels.includes('PUSH')) && <label className="commField"><span>Objet</span>
       <input value={subject} maxLength={180} onChange={e => setSubject(e.target.value)} placeholder="Objet de l’e-mail ou titre de la notification" aria-label="Objet"/></label>}
     <label className="commField"><span>Message</span>
-      <textarea value={body} maxLength={channels.includes('SMS') ? ready.max_sms_characters : 4000} rows={5} onChange={e => setBody(e.target.value)} aria-label="Message"
+      <textarea value={body} maxLength={channels.includes('SMS') ? ready.max_sms_characters : channels.includes('PUSH') ? 600 : 4000} rows={5} onChange={e => setBody(e.target.value)} aria-label="Message"
         placeholder="Texte envoyé aux destinataires"/>
       <small className="commCount">{body.length} caractères{channels.includes('SMS') ? ` · ${units} unité(s) SMS par destinataire · maximum ${ready.max_sms_characters}` : ''}</small></label>
     {pv && <div className={`commPreview ${pv.sufficient && !pv.too_long ? '' : 'warn'}`} aria-live="polite">
@@ -141,13 +141,15 @@ function Composer({token, can, ready, schoolId, onSent}: {token: string; can: (p
         <div><b>{pv.sms_invalid}</b><small>invalides (non facturés)</small></div><div><b>{pv.sms_duplicates_removed}</b><small>doublons retirés</small></div>
         <div><b>{pv.sms_units}</b><small>unités SMS nécessaires</small></div><div><b>{pv.balance_after}</b><small>solde après envoi</small></div></>}
       {channels.includes('EMAIL') && <div><b>{pv.email_valid}</b><small>adresses e-mail</small></div>}
+      {channels.includes('PUSH') && <div><b>{pv.push_parents}</b><small>parents dans EduSync Parents</small></div>}
+      {channels.includes('PUSH') && pv.push_parents < pv.recipients && <p className="commWarn">{pv.push_parents === 0 ? 'Aucun de ces parents n’est' : `${pv.recipients - pv.push_parents} parent(s) ne sont pas`} encore dans EduSync Parents : leur téléphone ne sonnera pas. Donnez-leur un code.</p>}
       {!pv.sufficient && <p className="commWarn">Crédit SMS insuffisant : demandez une recharge à EduSync.</p>}
       {pv.too_long && <p className="commWarn">Message trop long pour un SMS.</p>}
     </div>}
     {error && <div className="error" role="alert">{error}</div>}
     <div className="commActions">
       <button className="softBtn" disabled={busy || !online || needRef || !body.trim() || !channels.length} onClick={() => void check()}>Vérifier l’envoi</button>
-      <button className="primaryBtn" disabled={busy || !online || !pv || !pv.sufficient || pv.too_long || pv.recipients === 0} onClick={() => void send()}>
+      <button className="primaryBtn" disabled={busy || !online || !pv || !pv.sufficient || pv.too_long || pv.recipients === 0 || (channels.join() === 'PUSH' && pv.push_parents === 0)} onClick={() => void send()}>
         {channels.includes('SMS') && pv ? `Confirmer l’envoi (${pv.sms_units} unités)` : 'Confirmer l’envoi'}</button>
     </div>
   </div>;
@@ -182,7 +184,7 @@ function History({token, can}: {token: string; can: (p: string) => boolean}) {
         <small>{fmt(m.created_at)} · {m.author ?? '—'} · {m.recipient_count} destinataire(s){m.sms_units_billed ? ` · ${m.sms_units_billed} unité(s) SMS` : ''}</small>
         {isInternalAlert && <small className="commAvailable">Disponible dans EduSync pour les destinataires. Le push est seulement l’alerte externe sur leur appareil.</small>}
         <span className="commStatuses">{statuses.length ? statuses.map(([k, n]) => { const [ch, st] = k.split(':'); return <i key={k} className={`st-${st}`}>{ch === 'PUSH' ? 'Push appareil' : (CHANNEL_LABEL[ch] ?? ch)} · {deliveryStatusLabel(ch, st)} · {n}</i>; })
-          : <i className="st-QUEUED">{m.dispatched_at ? 'Aucun envoi externe' : 'En préparation'}</i>}</span>
+          : <i className="st-QUEUED">{m.dispatched_at ? (m.channels.includes('PUSH') && !isInternalAlert ? 'Remis à EduSync Parents' : 'Aucun envoi externe') : 'En préparation'}</i>}</span>
         {m.errors?.length ? <small className="commErr">À vérifier : {m.errors.map(deliveryErrorLabel).join(' · ')}</small> : null}
       </button>
       {open === m.id && <ul className="commDeliveries">{rows.map(d => <li key={d.id}>

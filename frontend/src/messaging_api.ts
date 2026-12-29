@@ -25,7 +25,7 @@ export type Readiness = {
 };
 export type Preview = {
   recipients: number; sms_valid: number; sms_invalid: number; sms_duplicates_removed: number; email_valid: number; characters: number;
-  units_per_sms: number; sms_units: number; wallet_available: number; balance_after: number; sufficient: boolean; too_long: boolean; fingerprint: string;
+  units_per_sms: number; sms_units: number; wallet_available: number; balance_after: number; sufficient: boolean; too_long: boolean; fingerprint: string; push_parents: number;
 };
 export type Draft = {audience_type: 'INDIVIDUAL' | 'CLASS' | 'SECTION' | 'SCHOOL'; audience_ref?: string | null; channels: string[]; subject?: string; body: string};
 export type HistoryItem = {

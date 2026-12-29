@@ -288,3 +288,23 @@ def test_webhook_requires_secret_and_is_idempotent():
     assert "hmac.compare_digest" in s and "len(expected) < 24" in s and "ON CONFLICT (provider_code, provider_message_id, provider_status) DO NOTHING" in with_called_methods(s)
     w = (SRC / "modules/communications/worker.py").read_text(encoding="utf-8") + (SRC / "adapters/postgres_delivery_queue.py").read_text(encoding="utf-8")
     assert "def process_receipts" in w and "FOR UPDATE SKIP LOCKED" in w
+
+
+def test_a_push_to_the_families_goes_through_their_own_application():
+    from uuid import uuid4
+
+    from edusync.modules.communications.application.messaging import ParentLetterHandler, ParentReachQueries
+    from edusync.modules.communications.domain.outbound import Recipient, device_channels
+    mum, clerk = Recipient("GUARDIAN", uuid4()), Recipient("USER", uuid4())
+
+    class Line:
+        def __init__(self, found): self.found, self.wrote = found, []
+        def reached(self, guardians): return self.found
+        def write(self, guardians, body, message_id): self.wrote.append(guardians); return self.found
+    assert device_channels(["SMS", "PUSH"], "GUARDIAN") == ["SMS"] and device_channels(["PUSH"], "USER") == ["PUSH"]
+    line = Line(1)
+    assert ParentReachQueries(line).count([mum], ["PUSH"]) == 1 and ParentReachQueries(line).count([mum], ["SMS"]) == 0
+    assert ParentLetterHandler(line).write([mum, clerk], ["PUSH"], "Pas de cours", "m") == 1 and line.wrote == [[mum.ref]]
+    with pytest.raises(ValueError, match="code"):
+        ParentLetterHandler(Line(0)).write([mum], ["PUSH"], "Pas de cours", "m")
+    assert ParentLetterHandler(Line(0)).write([mum], ["SMS", "PUSH"], "Pas de cours", "m") == 0          # the SMS leaves all the same

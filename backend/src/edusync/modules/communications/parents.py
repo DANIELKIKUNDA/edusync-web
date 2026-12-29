@@ -9,6 +9,7 @@ from edusync.adapters.postgres_parent_notices import PostgresNoticeWork
 from edusync.adapters.postgres_parent_reminders import PostgresReminderWork
 from edusync.modules.parents.application.notices import collect, deliver_one
 from edusync.modules.parents.application.reminders import remind
+from edusync.modules.parents.domain.alert import Alert
 from edusync.shared.infrastructure.school_time import school_now
 from edusync.shared.messaging import ports
 from edusync.shared.messaging.factory import build_push_provider
@@ -58,10 +59,10 @@ def tell_parents(cfg, engine) -> int:
         return 0
     box = cipher(cfg, PUSH_TOKEN)
 
-    def send(device_id: str, sealed: str, notice_id: str, title: str) -> str:
+    def send(device_id: str, sealed: str, notice_id: str, alert: Alert) -> str:
         try:
             token = box.decrypt(sealed, owner=device_id)
-            result = asyncio.run(provider.send_push(token=token, title=title[:120], body="Ouvrez EduSync Parents pour lire.", link="/parents", data={"notice_id": notice_id}))
+            result = asyncio.run(provider.send_push(token=token, title=alert.title[:120], body=alert.text, link=alert.link, data={"notice_id": notice_id, "urgent": "1"}))
         except Exception as e:  # noqa: BLE001 — never the token nor the provider's words in the log
             log.warning("parent push failed error=%s", type(e).__name__)
             return ports.RETRYABLE

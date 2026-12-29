@@ -15,6 +15,15 @@ def own_receipts_only(actor: ActorContext) -> UUID | None:
     return None if "finance.cash.other.read" in actor.permissions else actor.user_id
 
 
+def signed(facts: dict[str, Any], cashiers: CashierDirectory) -> dict[str, Any]:
+    """The receipt with the name of whoever received the money."""
+    if facts.get("school_id") and (not facts.get("cashier") or not facts.get("cashier_membership_id")):
+        found = cashiers.find(facts["actor_user_id"], facts["school_id"])
+        if found:
+            return {**facts, "cashier": found["full_name"], "cashier_civility": found["civility"]}
+    return facts
+
+
 @dataclass(slots=True)
 class ReceiptDocuments:
     reader: ReceiptReader
@@ -52,11 +61,7 @@ class ReceiptDocuments:
         copies = self.reader.copies(payment_id)
         if copies:
             self.actor.require("finance.receipts.reprint")
-        if facts.get("school_id") and (not facts.get("cashier") or not facts.get("cashier_membership_id")):
-            found = self.cashiers.find(facts["actor_user_id"], facts["school_id"])
-            if found:
-                facts = {**facts, "cashier": found["full_name"], "cashier_civility": found["civility"]}
-        return {**facts, "copy_no": copies + 1}
+        return {**signed(facts, self.cashiers), "copy_no": copies + 1}
 
     def _pdf(self, receipts: list[dict[str, Any]], fmt: str | None) -> bytes:
         settings = self.reader.settings()

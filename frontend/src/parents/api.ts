@@ -7,7 +7,7 @@ export type Opened = {payments: boolean; bulletins: boolean; attendance: boolean
 export type Child = {id: string; full_name: string; matricule: string; class_label: string; section_label: string; school: {id: string; name: string}; opened: Opened};
 export type Home = {parent: {full_name: string; phone: string}; children: Child[]};
 export type Amount = {currency: string; amount: string};
-export type Payment = {receipt: string; paid_at: string; amount: string; currency: string; cancelled: boolean; for: string[]};
+export type Payment = {id?: string; receipt: string; paid_at: string; amount: string; currency: string; cancelled: boolean; for: string[]};
 export type Fee = {label: string; currency: string; expected: string; settled: string; left: string; due_date: string | null; state: 'PAID' | 'LATE' | 'NOW' | 'LATER'; partial: boolean};
 export type Payments = {late: Amount[]; late_labels: string[]; now: Amount[]; paid: Amount[]; fees: Fee[]; payments: Payment[]};
 export type Letter = {id: string; kind: 'MESSAGE' | 'SUMMONS' | 'FEES'; title: string; body: string; sent_at: string; read: boolean; school: string};
@@ -95,9 +95,9 @@ export async function read<T>(path: string): Promise<Read<T>> {
   }
 }
 
-/** The official bulletin of a child: the school's own at each opening, the last one read when there is no Internet. */
-export async function bulletin(childId: string): Promise<{file: Blob; old: boolean}> {
-  const path = `/children/${childId}/bulletin.pdf`, files = typeof caches === 'undefined' ? null : await caches.open(FILES).catch(() => null);
+/** A paper of the school (bulletin, receipt): the school's own at each opening, the last one read when there is no Internet. */
+export async function paper(path: string): Promise<{file: Blob; old: boolean}> {
+  const files = typeof caches === 'undefined' ? null : await caches.open(FILES).catch(() => null);
   try {
     if (!token && !await reopen()) throw new Refused(401, 'Reconnectez-vous');
     let r = await send(path);
@@ -120,6 +120,18 @@ export async function act(path: string, method: 'POST' | 'PUT' | 'DELETE', body?
   let r = await go();
   if (r.status === 401 && await reopen()) r = await go();
   await answer<void>(r);
+}
+
+/** What the touched notification asks to open: /parents?enfant=…&voir=payments&recu=… It leaves the address at once. */
+export type Wish = {child: string; page: string; receipt: string};
+export function wishOf(link: string): Wish | null {
+  const q = new URL(link, location.origin).searchParams, child = q.get('enfant');
+  return child ? {child, page: q.get('voir') ?? 'home', receipt: q.get('recu') ?? ''} : null;
+}
+export function takeWish(): Wish | null {
+  const wish = wishOf(location.href);
+  if (wish) history.replaceState(null, '', location.pathname + location.hash);
+  return wish;
 }
 
 /** /parents#243812345678-12345678, printed as a QR code. What follows « # » never leaves the phone by itself. */

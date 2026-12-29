@@ -26,6 +26,15 @@ class SmsWallet(Protocol):
         """One movement (SMS_WALLET_MODEL.md): row lock, idempotency key, role checks, never a negative balance."""
 
 
+class ParentLine(Protocol):
+    """EduSync Parents, seen from here."""
+    def reached(self, guardians: Sequence[UUID]) -> int:
+        """How many of them entered it."""
+
+    def write(self, guardians: Sequence[UUID], body: str, message_id: str) -> int:
+        """The letter each of them reads there; the phone rings after the commit. The same message is written once."""
+
+
 class MessageBox(Protocol):
     def already_asked(self, school_id: UUID | None, key: str) -> dict[str, Any] | None: ...
     def record(self, school_id: UUID | None, message: Message, sms_units: int) -> UUID: ...
