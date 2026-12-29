@@ -21,6 +21,9 @@ RULES: tuple[tuple[str, re.Pattern, str, int, int], ...] = tuple((m, re.compile(
     ("POST", r"^/api/v1/setup/first-manager$", "setup", 10, 3600),
     ("POST", r"^/api/v1/auth/(platform/)?password$", "password", 10, 3600),
     ("POST", r"^/api/v1/auth/refresh$", "refresh", 120, 600),
+    # A school asks to open its space, without an account: per address.
+    ("POST", r"^/api/v1/school-openings$", "school_opening", 10, 3600),
+    ("POST", r"^/api/v1/platform/school-openings/[^/]+/(accept|refuse)$", "school_opening_decide", 60, 3600),
     # Account links sent by e-mail: recovery requests per IP, single-use link checks / redemptions.
     ("POST", r"^/api/v1/auth/password/forgot$", "account_recovery", 5, 3600),
     ("POST", r"^/api/v1/auth/(password/reset|invitations/accept)$", "account_link_use", 20, 3600),

@@ -31,6 +31,8 @@ from edusync.modules.organisations.api.platform_router import router as organisa
 from edusync.modules.organisations.api.school_router import router as organisations_school_router
 from edusync.modules.organisations.api.space_router import router as organisations_space_router
 from edusync.modules.parents.api.parent_router import router as parent_router
+from edusync.modules.school_openings.api.platform_router import router as school_openings_router
+from edusync.modules.school_openings.api.public_router import router as ask_for_a_school_router
 from edusync.modules.parents.api.school_router import router as parents_school_router
 from edusync.modules.finance_agent.api.router import router as finance_agent_router
 from edusync.modules.finance_fee_tracking.api.router import router as finance_fee_tracking_router
@@ -238,6 +240,8 @@ def create_app(*, settings: Settings | None = None, services: AppServices | None
     app.include_router(organisations_platform_router, prefix="/api/v1/platform")
     app.include_router(organisations_space_router, prefix="/api/v1/organisation")
     app.include_router(organisations_school_router, prefix="/api/v1/settings")
+    app.include_router(school_openings_router, prefix="/api/v1/platform")
+    app.include_router(ask_for_a_school_router, prefix="/api/v1")
     app.include_router(platform_router, prefix="/api/v1/platform")
     app.include_router(subscriptions_router, prefix="/api/v1/platform/billing")
     app.include_router(school_subscription_router, prefix="/api/v1/subscription")

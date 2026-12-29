@@ -16,6 +16,14 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.51.0] — 2026-12-29
+
+- **Créer mon école** (demande du propriétaire) : à l'adresse `/creer-mon-ecole`, une école demande elle-même son espace, en trois
+  petites étapes, sans compte. Rien n'est créé avant la décision de la plateforme.
+- Plateforme, Écoles, « Demandes » : appeler la personne, accepter ou refuser avec un motif. Accepter crée l'école avec sa formule et
+  donne son accès à la personne (lien par e-mail, ou mot de passe provisoire si l'e-mail n'est pas branché).
+- Les gestionnaires de la plateforme sont prévenus dans EduSync et par e-mail. Migration 0162.
+
 ## [1.50.0] — 2026-12-28
 
 - **Page publique d'EduSync** (dossier `site/`, prévue pour `myeducsync.com`) : présentation, formules, groupes d'écoles et demande

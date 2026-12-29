@@ -1,0 +1,39 @@
+/* « Créer mon école » (owner, 2026-12-28): public page, one column, big targets; own namespace. */
+:root{--ink:#14203a;--soft:#56627a;--line:#d5dcea;--blue:#1557d6;--red:#b42318;--green:#0b6b45;font-family:"Inter Variable",Inter,"Segoe UI",system-ui,sans-serif;color:var(--ink);font-size:17px;line-height:1.45}
+*{box-sizing:border-box}
+html,body{margin:0;background:#0a2350}
+.op-page button,.op-page input,.op-page select{font:inherit;color:inherit}
+.op-page :focus-visible{outline:3px solid #7aa7ff;outline-offset:2px}
+.op-page{min-height:100dvh;background:radial-gradient(70vmax 50vmax at 80% -10%,rgba(37,140,255,.35),transparent 60%),linear-gradient(170deg,#061430,#0a2350);padding:calc(18px + env(safe-area-inset-top)) 14px calc(28px + env(safe-area-inset-bottom));display:grid;align-content:start;justify-items:center;gap:16px}
+.op-page header{display:flex;align-items:center;gap:10px;width:100%;max-width:520px;color:#fff}
+.op-page header img{border-radius:12px}.op-page header b{font-size:20px}.op-page header span{margin-left:auto;color:#c9d6f0;font-size:15px}
+.op-card{width:100%;max-width:520px;background:#fff;border-radius:22px;padding:20px 18px}
+.op-card h1{font-size:25px;line-height:1.2;letter-spacing:-.4px;margin:18px 0 16px;outline:0}
+.op-card form{display:grid;gap:14px}.op-card form h1{margin-bottom:2px}
+.op-card p{margin:0}
+.op-steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.op-steps li{border-top:5px solid var(--line);padding-top:8px;font-size:14px;color:var(--soft);display:flex;gap:6px}
+.op-steps i{font-style:normal;font-weight:800}
+.op-steps .op-past{border-color:var(--green)}.op-steps [aria-current]{border-color:var(--blue);color:var(--ink);font-weight:700}
+.op-field{display:grid;gap:6px}.op-field label{font-weight:650}
+.op-field input,.op-field select{width:100%;min-height:52px;padding:0 14px;border:1.5px solid #8593ad;border-radius:14px;background:#fff}
+.op-field [aria-invalid=true]{border-color:var(--red)}
+.op-field small,.op-soft{color:var(--soft);font-size:15px}
+.op-card .op-bad{color:var(--red);font-weight:600}
+.op-alert{background:#fdecea;border-radius:12px;padding:12px 14px}
+.op-trap{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+.op-module{display:flex;gap:14px;align-items:center;min-height:76px;padding:12px 14px;border:1.5px solid var(--line);border-radius:16px;cursor:pointer}
+.op-module:has(input:checked){border-color:var(--blue);background:#eef4ff}
+.op-module input{flex:none;width:26px;height:26px;accent-color:var(--blue)}
+.op-module b,.op-module small{display:block}.op-module small{color:var(--soft);font-size:15px}
+.op-price{background:#0a2350;color:#fff;border-radius:16px;padding:14px 16px;display:grid;gap:2px}
+.op-price strong{font-size:32px;line-height:1.15}.op-price small{font-size:15px;font-weight:500;color:#d3def4}
+.op-foot{display:flex;gap:10px;margin-top:4px}
+.op-btn{flex:1;min-height:54px;border:0;border-radius:14px;background:var(--blue);font-weight:750;padding:8px 14px;cursor:pointer}
+.op-page .op-btn{color:#fff}.op-page .op-btn.op-second{flex:0 0 auto;min-width:104px;background:#e7eefc;color:#0f3f9e}
+.op-btn:disabled{opacity:.6}
+.op-link{display:flex;align-items:center;justify-content:center;min-height:48px;margin-top:8px;color:#0f3f9e;font-weight:650;text-align:center}
+.op-done{display:grid;justify-items:center;gap:10px;text-align:center}.op-done h1{margin:4px 0}
+.op-tick{display:grid;place-items:center;width:72px;height:72px;border-radius:50%;background:var(--green);color:#fff;margin-top:6px}
+.op-ref{font-size:28px;font-weight:800;letter-spacing:1px;background:#eef4ff;border-radius:14px;padding:8px 20px}
+.op-after{text-align:left;margin:6px 0;padding-left:24px;display:grid;gap:8px;overflow-wrap:anywhere}
