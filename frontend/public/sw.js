@@ -128,7 +128,7 @@ self.addEventListener('push',event=>{
   event.waitUntil((async()=>{
     const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});
     windows.filter(c=>/^\/parents(\/|$)/.test(new URL(c.url).pathname)===PARENTS).forEach(c=>c.postMessage({type:'edusync-push',title,body,link}));   // foreground: in-app toast as well
-    await self.registration.showNotification(title,{body,icon:'/icons/icon-192.png',badge:'/icons/icon-192.png',tag:data.message_id||undefined,data:{link}});
+    await self.registration.showNotification(title,{body,icon:'/icons/icon-192.png',badge:'/icons/icon-192.png',tag:data.message_id||undefined,data:{link},...(data.urgent?{requireInteraction:true,vibrate:[300,150,300,150,300]}:{})});
   })());
 });
 

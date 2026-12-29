@@ -30,7 +30,7 @@ from edusync.adapters.postgres_messaging import PostgresSmsWallet
 from edusync.bootstrap.settings import Settings, worker_url
 from edusync.modules.communications.domain.email_templates import render as render_email
 from edusync.modules.communications.domain.outbound import sms_units
-from edusync.modules.communications.domain.policy import decide
+from edusync.modules.communications.domain.policy import RING_NOW, decide
 from edusync.modules.communications.parents import tell_parents
 from edusync.shared.infrastructure.heartbeat import beat
 from edusync.shared.messaging import health as provider_health
@@ -163,7 +163,7 @@ async def _send(cfg, engine, row) -> ports.SendResult | None:
         title = (row.get('subject') or row.get('school_name') or 'EduSync')[:120]
         text_ = 'Cet appareil recevra les notifications de votre école.' if row['kind'] == 'PUSH_TEST' else 'Ouvrez EduSync pour lire le message.'
         return await p.send_push(token=token, title=title, body=text_, link=row.get('link_path') or '/',
-                                 data={'message_id': str(row['message_id'])})
+                                 data={'message_id': str(row['message_id']), **({'urgent': '1'} if row['template_code'] in RING_NOW else {})})
     return ports.SendResult(ports.PERMANENT, error_code='CHANNEL_UNSUPPORTED')
 
 

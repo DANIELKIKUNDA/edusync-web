@@ -83,7 +83,7 @@ const SCHOOL_SESSION='edusync.school.session';
 export type SavedSchoolSession={token:string;school:SchoolLoginResult['school'];user:SchoolLoginResult['user'];permissions:string[]};
 
 /** A reloaded or shared link to the schools or accounts screen (?school=<id>, ?user=<id>, filters) opens that screen, not the dashboard. */
-const schoolsDeepLink=():'dashboard'|'schools'|'billing'|'access'|'team'|'notifications'|'audit'|'diagnostics'|'messaging'=>/[?&]billing=/.test(window.location.search)?'billing':/[?&]msg=/.test(window.location.search)?'messaging':/[?&]service=/.test(window.location.search)?'diagnostics':/[?&](aevent|aq|acat|aact|asch|aactor|ares|afrom|ato|asort)=/.test(window.location.search)?'audit':/[?&]campaign=/.test(window.location.search)?'notifications':/[?&]member=/.test(window.location.search)?'team':ACCESS_URL_KEYS.test(window.location.search)?'access':/[?&](school|q|status|config|sort|page|needs_admin)=/.test(window.location.search)?'schools':'dashboard';
+const schoolsDeepLink=():'dashboard'|'schools'|'billing'|'access'|'team'|'notifications'|'audit'|'diagnostics'|'messaging'=>/[?&]billing=/.test(window.location.search)?'billing':/[?&]msg=/.test(window.location.search)?'messaging':/[?&]service=/.test(window.location.search)?'diagnostics':/[?&](aevent|aq|acat|aact|asch|aactor|ares|afrom|ato|asort)=/.test(window.location.search)?'audit':/[?&]campaign=/.test(window.location.search)?'notifications':/[?&]member=/.test(window.location.search)?'team':ACCESS_URL_KEYS.test(window.location.search)?'access':/[?&](school|q|status|config|sort|page|needs_admin|demandes)=/.test(window.location.search)?'schools':'dashboard';
 function AtelierPro({token,user,onLogout,onSwitchSpace}:{token:string;user:PlatformUser;onLogout:()=>void;onSwitchSpace?:()=>void}){
   const [tab,setTab]=useState<'dashboard'|'schools'|'organisations'|'billing'|'access'|'team'|'notifications'|'audit'|'diagnostics'|'messaging'>(schoolsDeepLink);
   // Server-computed identity and menu: a PLATFORM_CUSTOM account only sees (and only loads) what its roles open.
@@ -98,6 +98,10 @@ function AtelierPro({token,user,onLogout,onSwitchSpace}:{token:string;user:Platf
   const [notificationOpen,setNotificationOpen]=useState(false);
   const [schoolsPreset,setSchoolsPreset]=useState<SchoolsPreset|null>(null);const [schoolsVisited,setSchoolsVisited]=useState(false);
   const [creatingSchool,setCreatingSchool]=useState(false);
+  // The alert « Nouvelle école » pressed on this device, while EduSync is open or being restored.
+  useEffect(()=>{const lead=(path:unknown)=>{if(!/[?&]demandes=/.test(String(path)))return;try{sessionStorage.removeItem('edusync.pending.push')}catch{/* private mode */}setSchoolsPreset({nonce:Date.now(),openings:true});setTab('schools')};
+    const rung=(e:Event)=>lead((e as CustomEvent).detail?.path);let kept:string|null=null;try{kept=sessionStorage.getItem('edusync.pending.push')}catch{/* private mode */}lead(kept);
+    window.addEventListener('edusync:navigate',rung);return()=>window.removeEventListener('edusync:navigate',rung)},[]);
   const [accessPreset,setAccessPreset]=useState<AccessPreset|null>(null);const [teamPreset,setTeamPreset]=useState<TeamPreset|null>(null);const [accessVisited,setAccessVisited]=useState(false);
   // Step-up (decision 2026-10-13): sensitive actions ask for a fresh code through this dialog, then resume by themselves.
   const [stepUp,setStepUp]=useState<((ok:boolean)=>void)|null>(null);

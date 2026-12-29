@@ -14,7 +14,7 @@ import './schools.css';
    "Charger la suite" on phones), clickable rows, contextual actions from capabilities and the real status.
    The view state lives in the URL (?q=&status=&config=&sort=&page= ; ?school=<id> for a sheet). */
 
-export type SchoolsPreset = {status?: string; filter?: 'needs_admin'; openId?: string; nonce: number};
+export type SchoolsPreset = {status?: string; filter?: 'needs_admin'; openId?: string; openings?: boolean; nonce: number};
 type Props = {token: string; has: (cap: string) => boolean; preset?: SchoolsPreset | null; active: boolean; onChanged: () => void};
 
 const LIMIT = 25;
@@ -67,7 +67,7 @@ export function SchoolsModule({token, has, preset, active, onChanged}: Props) {
   const [searchOpen, setSearchOpen] = useState(Boolean(initial.current.f.q));
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [creating, setCreating] = useState(false);
-  const [openings, setOpenings] = useState(false), [waiting, setWaiting] = useState(0);
+  const [openings, setOpenings] = useState(() => /[?&]demandes=/.test(window.location.search)), [waiting, setWaiting] = useState(0);
   const [action, setAction] = useState<SchoolAction | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const listTop = useRef<HTMLDivElement>(null);
@@ -77,6 +77,7 @@ export function SchoolsModule({token, has, preset, active, onChanged}: Props) {
   // Dashboard → filtered list (one source of truth with the indicator that was clicked).
   useEffect(() => {
     if (!preset) return;
+    if (preset.openings) { setOpenSchool(null); setOpenings(true); return; }
     // the caller has just pushed the schools screen: the sheet takes that history entry (one Back returns to the caller)
     if (preset.openId) { setOpenSchool(preset.openId); writeUrl(f, page, preset.openId); return; }
     const next: SchoolFilters = {q: '', status: (preset.status || '') as SchoolFilters['status'], config: '', sort: 'name', needsAdmin: preset.filter === 'needs_admin'};
@@ -130,7 +131,7 @@ export function SchoolsModule({token, has, preset, active, onChanged}: Props) {
     <SchoolSheetView token={token} id={openSchool} has={has} onBack={back} onChanged={changed}/>
   </>;
 
-  if (openings) return <SchoolOpenings token={token} onBack={() => { setOpenings(false); changed(); }} onOpened={id => { setOpenings(false); changed(); open(id); }}/>;
+  if (openings) return <SchoolOpenings key={preset?.openings ? preset.nonce : 0} token={token} onBack={() => { setOpenings(false); changed(); }} onOpened={id => { setOpenings(false); changed(); open(id); }}/>;
 
   const rows = [...(data?.items || []), ...extra];
   const totalPages = data ? Math.max(1, Math.ceil(data.total / LIMIT)) : 1;

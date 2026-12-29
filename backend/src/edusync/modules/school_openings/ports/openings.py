@@ -25,6 +25,8 @@ class OpeningDirectory(Protocol):
     """Reading side."""
     def page(self, status: str, limit: int) -> list[Mapping[str, Any]]: ...
     def waiting(self) -> int: ...
+    def told(self, person: UUID) -> bool:
+        """Is this person among those told of each new request?"""
 
 
 class Managers(Protocol):

@@ -13,6 +13,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 
+# Someone waits for a person: the phone rings at once, even asleep, and the alert stays until it is read (owner, 2026-12-29).
+RING_NOW: frozenset[str] = frozenset({"SCHOOL_OPENING"})
+
+
 @dataclass(frozen=True)
 class ChannelDecision:
     channel: str
