@@ -26,6 +26,9 @@ addEventListener('scroll',()=>$('.top').classList.toggle('solid',scrollY>40),{pa
   else{let i=0,on=true;seen([$('#pops')],e=>{on=e.isIntersecting},{rootMargin:'400px'});setTimeout(function next(){if(on){if(i<pops.length)pops[i].classList.add('on');else if(i===pops.length+3){pops.forEach(p=>p.classList.remove('on'));i=-1}i++}setTimeout(next,900)},1300)}
 }
 
+/* The opening leans a little towards the mouse. */
+if(!still&&matchMedia('(hover:hover)').matches)$('.hero').addEventListener('pointermove',e=>{const s=$('.stage').style;s.setProperty('--mx',(e.clientX/innerWidth*2-1).toFixed(2));s.setProperty('--my',(e.clientY/innerHeight*2-1).toFixed(2))},{passive:true});
+
 /* 3. What appears when one reaches it. */
 seen($$('.rise'),(e,w)=>{
   if(!e.isIntersecting&&e.boundingClientRect.top>0)return;w.unobserve(e.target);e.target.classList.add('in');
@@ -62,8 +65,37 @@ seen($$('.rise'),(e,w)=>{
 /* 6. The phone that changes with the person one is reading about. */
 {
   const parts=$$('#visite article'),imgs=$$('#tenu img');
-  const show=i=>{parts.forEach((p,k)=>p.classList.toggle('on',k===i));imgs.forEach((m,k)=>m.classList.toggle('on',k===i))};show(0);
+  const show=i=>{parts.forEach((p,k)=>p.classList.toggle('on',k===i));imgs.forEach((m,k)=>m.classList.toggle('on',k===i));$('#roles').dataset.hour=i};show(0);
   seen(parts,e=>{if(e.isIntersecting)show(+e.target.dataset.img)},{rootMargin:'-48% 0px -48% 0px'});
+}
+
+/* The money that waits outside: pupils × fees × share of late payers. Nothing leaves the page. */
+{
+  const fc=n=>`${n.toLocaleString('fr-FR').replace(/\s/g,'\u00a0')}\u00a0FC`,v=id=>+$(id).value;
+  const show=()=>{const n=v('#eleves'),f=v('#frais'),late=Math.round(n*v('#retard')/10);
+    $('#o-eleves').textContent=n.toLocaleString('fr-FR');$('#o-frais').textContent=fc(f);$('#o-retard').textContent=`${v('#retard')} sur 10`;
+    $('#dehors').textContent=fc(late*f);$('#combien').textContent=late?`${late.toLocaleString('fr-FR')} élèves à suivre`:'Tout le monde a payé. Bravo !'};
+  ['#eleves','#frais','#retard'].forEach(i=>$(i).addEventListener('input',show));show();
+}
+
+/* Everything EduSync does, one module at a time. */
+{
+  const tabs=$$('[role=tab]'),open=t=>tabs.forEach(b=>{const on=b===t;b.setAttribute('aria-selected',on);b.tabIndex=on?0:-1;$(`#${b.getAttribute('aria-controls')}`).hidden=!on});
+  tabs.forEach((b,i)=>{b.addEventListener('click',()=>open(b));b.addEventListener('keydown',e=>{const d={ArrowRight:1,ArrowLeft:-1}[e.key];if(!d)return;const t=tabs[(i+d+tabs.length)%tabs.length];open(t);t.focus()})});
+}
+
+/* The visit in 40 seconds, read like a status: it goes on alone, one can stop it or turn the page. */
+{
+  const box=$('#film'),film=$('.film'),scenes=$$('#scenes>li'),bars=$$('.film-bars i'),pause=$('#pause');let at=0;
+  const hold=on=>{film.classList.toggle('held-on',on);pause.textContent=on?'Continuer':'Pause'};
+  const go=i=>{at=Math.max(0,Math.min(scenes.length-1,i));scenes.forEach((s,k)=>s.classList.toggle('on',k===at));
+    bars.forEach((b,k)=>{b.className='';void b.offsetWidth;b.className=k<at||(k===at&&(still||at===scenes.length-1))?'past':k===at?'now':''});
+    $('#avant').disabled=at===0;$('#apres').disabled=pause.disabled=at===scenes.length-1};
+  $('.film-bars').addEventListener('animationend',()=>go(at+1));
+  $('#avant').addEventListener('click',()=>{hold(false);go(at-1)});$('#apres').addEventListener('click',()=>{hold(false);go(at+1)});pause.addEventListener('click',()=>hold(!film.classList.contains('held-on')));if(still)pause.hidden=true;
+  box.addEventListener('keydown',e=>{const d={ArrowRight:1,ArrowLeft:-1}[e.key];if(d){hold(false);go(at+d)}});
+  $$('[data-dialog=film]').forEach(b=>b.addEventListener('click',()=>{scenes.forEach(s=>{const m=s.querySelector('img');if(m)m.loading='eager'});hold(false);go(0)}));
+  $$('#menu nav a').forEach(a=>a.addEventListener('click',()=>$('#menu').close()));
 }
 
 /* 7. The price: the six formulas, made by touching the modules. */

@@ -9,10 +9,12 @@
 <link rel="canonical" href="https://myeducsync.com/">
 <meta property="og:title" content="EduSync — Toute l’école, en direct">
 <meta property="og:description" content="Frais, présences, cotes, bulletins et parents. Même sans Internet.">
+<meta property="og:url" content="https://myeducsync.com/"><meta property="og:image" content="https://myeducsync.com/img/partage.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="EduSync : toute l’école, en direct."><meta name="twitter:card" content="summary_large_image">
 <meta property="og:type" content="website"><meta property="og:locale" content="fr_CD">
 <link rel="icon" href="img/favicon-32.png">
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <link rel="preload" href="font/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"EduSync","applicationCategory":"EducationalApplication","operatingSystem":"Web, Android, Windows","url":"https://myeducsync.com/","publisher":{"@type":"Organization","name":"VolcanoTech","url":"https://volcanotech.app/","sameAs":["https://www.facebook.com/1140079832521152/"]}}</script>
 <script>document.documentElement.classList.add('js')</script>
 <link rel="stylesheet" href="site.css">
 </head>
@@ -21,9 +23,10 @@
 <header class="top" id="haut">
   <div class="wrap bar">
     <a class="logo" href="#haut" aria-label="EduSync, début de la page"><img src="img/edusync-mark.svg" width="36" height="36" alt=""><span>EduSync</span></a>
-    <nav aria-label="Menu principal"><a href="#fonctions">Fonctions</a><a href="#roles">Pour qui</a><a href="#groupes">Groupes d’écoles</a><a href="#tarifs">Tarifs</a></nav>
+    <nav aria-label="Menu principal"><a href="#fonctions">Fonctions</a><a href="#roles">Une journée</a><a href="#groupes">Groupes d’écoles</a><a href="#tarifs">Tarifs</a><a href="#questions">Questions</a></nav>
     <button class="login" type="button" data-dialog="entrer">Se connecter</button>
     <button class="btn small" type="button" data-dialog="creer">Créer mon école</button>
+    <button class="burger" type="button" data-dialog="menu" aria-label="Ouvrir le menu"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M4 8h16M4 16h16" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>
   </div>
 </header>
 
@@ -35,7 +38,7 @@
     <p class="lead">Un élève paie : le reçu sort, la caisse est à jour et le parent le voit. EduSync relie toute l’école, même quand Internet s’arrête.</p>
     <div class="actions center">
       <button class="btn sun" type="button" data-dialog="creer">Créer mon école</button>
-      <a class="btn line" href="https://wa.me/243977712959?text=Bonjour%2C%20je%20voudrais%20voir%20une%20d%C3%A9monstration%20d%E2%80%99EduSync%20pour%20mon%20%C3%A9cole." rel="noopener">Voir une démonstration</a>
+      <button class="btn line" type="button" data-dialog="film"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M7 4.5v15l12-7.5z" fill="currentColor"/></svg>Voir EduSync en 40 secondes</button>
     </div>
     <p class="under">30 jours d’essai gratuit, sans payer d’avance</p>
   </div>
@@ -106,24 +109,36 @@
         <ol class="podium" aria-hidden="true"><li><b>2e</b><span>Naomi</span><i>78,6 %</i></li><li><b>1re</b><span>Exaucée</span><i>84,2 %</i></li><li><b>3e</b><span>David</span><i>76,1 %</i></li></ol>
       </article>
     </div>
-    <ul class="more rise" aria-label="Aussi dans EduSync"><li>Inscriptions et réinscriptions</li><li>Fiches des familles</li><li>Import depuis Excel</li><li>Personnel</li><li>Stocks et matériel</li><li>Délibération et repêchage</li><li>Devoirs à la maison</li><li>Convocations</li><li>Rapports en PDF</li><li>Nouvelle année en un geste</li></ul>
   </div>
 </section>
 
-<section class="roles" id="roles" aria-labelledby="r-t">
+<section class="roles" id="roles" data-hour="0" aria-labelledby="r-t">
   <div class="wrap">
-    <h2 id="r-t" class="rise">Chacun ouvre son téléphone<br><span>et voit son travail.</span></h2>
+    <h2 id="r-t" class="rise">Une journée d’école,<br><span>du premier appel au dernier rapport.</span></h2>
     <div class="tour">
       <div class="steps" id="visite">
-        <article data-img="0"><h3>Caisse</h3><p>L’argent du jour, les familles à contacter et la clôture du soir. Un reçu numéroté à chaque paiement.</p><div class="phone"><img src="img/tel-caisse.webp" width="585" height="1266" loading="lazy" alt="Accueil de la caisse sur téléphone."></div></article>
-        <article data-img="1"><h3>Enseignant</h3><p>L’appel, les cotes et les devoirs de ses classes. Seulement les siennes, même sans réseau.</p><div class="phone"><img src="img/tel-enseignant.webp" width="585" height="1266" loading="lazy" alt="Appel d’une classe sur téléphone."></div></article>
-        <article data-img="2"><h3>Direction</h3><p>Les résultats, la délibération, les bulletins et le palmarès, sans calculatrice.</p><div class="phone"><img src="img/tel-direction.webp" width="585" height="1266" loading="lazy" alt="Palmarès sur téléphone."></div></article>
-        <article data-img="3"><h3>Parent</h3><p>Ce qui est payé, ce qui reste, les absences, les devoirs et le bulletin après la proclamation.</p><div class="phone"><img src="img/tel-parent.webp" width="585" height="1266" loading="lazy" alt="Accueil d’un parent sur téléphone."></div></article>
-        <article data-img="4"><h3>Promoteur</h3><p>L’argent, les effectifs et les alertes de l’école, où qu’il soit. Il regarde, son équipe agit.</p><div class="phone"><img src="img/tel-promoteur.webp" width="585" height="1266" loading="lazy" alt="Accueil du promoteur sur téléphone."></div></article>
+        <article data-img="0"><time>7 h 30</time><h3>Enseignant</h3><p>L’appel est fait en entrant en classe. Ensuite les cotes et les devoirs, seulement pour ses classes, même sans réseau.</p><div class="phone"><img src="img/tel-enseignant.webp" width="585" height="1266" loading="lazy" alt="Appel d’une classe sur téléphone."></div></article>
+        <article data-img="1"><time>9 h</time><h3>Caisse</h3><p>Un parent paie, le reçu numéroté sort. L’écran montre la caisse du jour et les familles à contacter.</p><div class="phone"><img src="img/tel-caisse.webp" width="585" height="1266" loading="lazy" alt="Accueil de la caisse sur téléphone."></div></article>
+        <article data-img="2"><time>12 h 30</time><h3>Parent</h3><p>Il voit ce qui est payé, ce qui reste, l’absence de ce matin et les devoirs pour demain.</p><div class="phone"><img src="img/tel-parent.webp" width="585" height="1266" loading="lazy" alt="Accueil d’un parent sur téléphone."></div></article>
+        <article data-img="3"><time>16 h</time><h3>Direction</h3><p>Les résultats, la délibération, les bulletins et le palmarès sortent sans calculatrice.</p><div class="phone"><img src="img/tel-direction.webp" width="585" height="1266" loading="lazy" alt="Palmarès sur téléphone."></div></article>
+        <article data-img="4"><time>19 h</time><h3>Promoteur</h3><p>L’argent, les effectifs et les alertes de la journée, où qu’il soit. Il regarde, son équipe agit.</p><div class="phone"><img src="img/tel-promoteur.webp" width="585" height="1266" loading="lazy" alt="Accueil du promoteur sur téléphone."></div></article>
       </div>
-      <div class="held" aria-hidden="true"><div class="phone" id="tenu"><img src="img/tel-caisse.webp" alt="" class="on"><img src="img/tel-enseignant.webp" alt="" loading="lazy"><img src="img/tel-direction.webp" alt="" loading="lazy"><img src="img/tel-parent.webp" alt="" loading="lazy"><img src="img/tel-promoteur.webp" alt="" loading="lazy"></div></div>
+      <div class="held" aria-hidden="true"><i class="sunball"></i><div class="phone" id="tenu"><img src="img/tel-enseignant.webp" alt="" class="on"><img src="img/tel-caisse.webp" alt="" loading="lazy"><img src="img/tel-parent.webp" alt="" loading="lazy"><img src="img/tel-direction.webp" alt="" loading="lazy"><img src="img/tel-promoteur.webp" alt="" loading="lazy"></div></div>
     </div>
     <p class="note">Écrans réels d’EduSync, avec une école et des élèves d’essai.</p>
+  </div>
+</section>
+
+<section class="owed" id="calcul" aria-labelledby="o-t">
+  <div class="wrap owed-grid">
+    <div><h2 id="o-t" class="rise">Combien d’argent<br>attend dehors ?</h2>
+      <p class="rise">Mettez les chiffres de votre école. Le calcul reste sur cette page.</p>
+      <div class="dials rise">
+        <label for="eleves"><span>Élèves</span><output id="o-eleves" for="eleves">400</output><input type="range" id="eleves" min="50" max="2000" step="10" value="400"></label>
+        <label for="frais"><span>Frais par mois</span><output id="o-frais" for="frais">45 000 FC</output><input type="range" id="frais" min="10000" max="300000" step="5000" value="45000"></label>
+        <label for="retard"><span>Élèves en retard</span><output id="o-retard" for="retard">3 sur 10</output><input type="range" id="retard" min="0" max="10" step="1" value="3"></label>
+      </div></div>
+    <div class="owed-sum rise"><p>Pas encore entré ce mois-ci</p><strong id="dehors">5 400 000 FC</strong><p id="combien">120 élèves à suivre</p><p class="then">EduSync vous dit qui, depuis quand et combien. Le message à la famille est déjà écrit.</p><button class="btn night wide" type="button" data-dialog="creer">Suivre mes paiements</button></div>
   </div>
 </section>
 
@@ -132,7 +147,7 @@
     <div><h2 id="g-t" class="rise">Plusieurs écoles ?<br><span>Un seul regard.</span></h2>
       <p class="rise">Pour les promoteurs de plusieurs écoles et les coordinations. Chaque école garde son travail et ses données ; vous suivez les effectifs, les présences, les résultats et les alertes de toutes.</p>
       <ul class="ticks rise"><li>Les écoles comparées sur un même écran</li><li>Les élèves en difficulté signalés à temps</li><li>Un rapport du mois en une page</li><li>Une coordination ne voit jamais l’argent des écoles</li></ul>
-      <a class="btn sun rise" href="https://wa.me/243977712959?text=Bonjour%2C%20je%20dirige%20plusieurs%20%C3%A9coles%20et%20je%20voudrais%20d%C3%A9couvrir%20EduSync." rel="noopener">Parler de mon groupe</a></div>
+      <a class="btn sun rise" href="https://wa.me/243977712959?text=Bonjour%2C%20je%20dirige%20plusieurs%20%C3%A9coles%20et%20je%20voudrais%20d%C3%A9couvrir%20EduSync." target="_blank" rel="noopener">Parler de mon groupe</a></div>
     <svg class="net-map" viewBox="0 0 520 520" role="img" aria-label="Quatre écoles reliées à un même tableau de bord">
       <g class="wires"><path d="M260 260 96 100"/><path d="M260 260 430 88"/><path d="M260 260 84 410"/><path d="M260 260 440 416"/></g>
       <g class="pulse"><path d="M96 100 260 260"/><path d="M430 88 260 260"/><path d="M84 410 260 260"/><path d="M440 416 260 260"/></g>
@@ -142,6 +157,16 @@
       <g class="node"><circle cx="440" cy="416" r="54"/><text x="440" y="412">Kipushi</text><text x="440" y="432" class="n">198 élèves</text></g>
       <circle class="hub" cx="260" cy="260" r="82"/><text x="260" y="252" class="big">1 426</text><text x="260" y="280" class="hubt">élèves suivis</text>
     </svg>
+  </div>
+</section>
+
+<section class="all" id="tout" aria-labelledby="a-t">
+  <div class="wrap"><h2 id="a-t" class="rise">Tout ce qu’EduSync fait.</h2>
+    <div class="tabs rise" role="tablist" aria-label="Fonctions par module"><button type="button" role="tab" id="t-fin" aria-controls="p-fin" aria-selected="true">Finance</button><button type="button" role="tab" id="t-ped" aria-controls="p-ped" aria-selected="false" tabindex="-1">Pédagogie</button><button type="button" role="tab" id="t-par" aria-controls="p-par" aria-selected="false" tabindex="-1">Portail parents</button><button type="button" role="tab" id="t-sec" aria-controls="p-sec" aria-selected="false" tabindex="-1">Pour toute l’école</button></div>
+    <ul role="tabpanel" id="p-fin" aria-labelledby="t-fin"><li><b>Caisses personnelles</b><span>Chaque caisse a son responsable, son ouverture et sa clôture.</span></li><li><b>Reçus numérotés</b><span>Sur petite imprimante ou sur feuille, en franc ou en dollar.</span></li><li><b>Frais par classe</b><span>Mensualités, inscription et autres frais, avec leurs échéances.</span></li><li><b>Exonérations et réductions</b><span>Toujours visibles, avec leur motif.</span></li><li><b>Qui n’a pas payé</b><span>Par classe, par mois et par famille.</span></li><li><b>Familles à contacter</b><span>Promesses, réponses et message déjà écrit.</span></li><li><b>Dépenses</b><span>Chaque sortie d’argent est notée avec son auteur.</span></li><li><b>Retenues du mois</b><span>Pour les enfants du personnel payés sur le salaire.</span></li><li><b>Stock et ventes</b><span>Uniformes, cahiers et autres articles de l’école.</span></li><li><b>Rapports financiers</b><span>Du jour, du mois ou de l’année, à imprimer.</span></li></ul>
+    <ul role="tabpanel" id="p-ped" aria-labelledby="t-ped" hidden><li><b>Cotes</b><span>Par cours et par période, même sans Internet.</span></li><li><b>Bulletins</b><span>Sur le modèle de l’État, calculés seuls.</span></li><li><b>Délibération</b><span>Avec repêchage et deuxième session.</span></li><li><b>Palmarès</b><span>Par section, par option et par classe.</span></li><li><b>Tableau d’honneur</b><span>Les meilleurs élèves, prêts à afficher.</span></li><li><b>Appel et retards</b><span>Le registre du mois se remplit chaque jour.</span></li><li><b>Élèves à suivre</b><span>Trop d’absences ? L’école est prévenue.</span></li><li><b>Conduite</b><span>Les points se calculent selon vos règles.</span></li><li><b>Titulaire absent</b><span>Un remplaçant fait l’appel en attendant son retour.</span></li><li><b>De la maternelle aux humanités</b><span>Chaque section garde ses propres règles.</span></li></ul>
+    <ul role="tabpanel" id="p-par" aria-labelledby="t-par" hidden><li><b>Paiements et reçus</b><span>Ce qui est payé, ce qui reste et pour quel mois.</span></li><li><b>Absences et retards</b><span>Le parent le sait le jour même.</span></li><li><b>Devoirs à la maison</b><span>Ce qu’il faut faire pour demain.</span></li><li><b>Résultats</b><span>Après la proclamation, avec des conseils simples.</span></li><li><b>Bulletin</b><span>La page officielle, sur le téléphone.</span></li><li><b>Invitations</b><span>L’école invite, le parent répond « J’ai lu ».</span></li><li><b>Communiqués</b><span>Un seul message pour tous les parents.</span></li><li><b>Plusieurs enfants</b><span>Une seule entrée pour toute la famille.</span></li></ul>
+    <ul role="tabpanel" id="p-sec" aria-labelledby="t-sec" hidden><li><b>Inscriptions</b><span>Nouveaux élèves et réinscriptions, même sans Internet.</span></li><li><b>Fiches des familles</b><span>Un responsable, plusieurs enfants, un seul dossier.</span></li><li><b>Import depuis Excel</b><span>Vos listes entrent en une fois.</span></li><li><b>Personnel</b><span>Enseignants et agents, avec leurs classes.</span></li><li><b>Accès par fonction</b><span>Chacun voit son travail, rien de plus.</span></li><li><b>Journal</b><span>Qui a fait quoi, et quand.</span></li><li><b>Nouvelle année</b><span>Les classes et les frais se préparent d’avance.</span></li><li><b>Groupes d’écoles</b><span>Rapport du mois, alertes et comparaison d’une année à l’autre.</span></li></ul>
   </div>
 </section>
 
@@ -180,10 +205,17 @@
     </div></div>
 </section>
 
-<section class="last"><div class="wrap"><h2 class="rise">Demain matin,<br>votre école peut commencer.</h2><div class="actions center"><button class="btn night" type="button" data-dialog="creer">Créer mon école</button><a class="btn dark-line" href="https://wa.me/243977712959" rel="noopener">Parler sur WhatsApp</a></div></div></section>
+<section class="last"><div class="wrap"><h2 class="rise">Demain matin,<br>votre école peut commencer.</h2><div class="actions center"><button class="btn night" type="button" data-dialog="creer">Créer mon école</button><a class="btn dark-line" href="https://wa.me/243977712959?text=Bonjour%2C%20je%20voudrais%20voir%20une%20d%C3%A9monstration%20d%E2%80%99EduSync%20pour%20mon%20%C3%A9cole." target="_blank" rel="noopener">Demander une démonstration</a></div></div></section>
 </main>
 
-<footer><div class="wrap foot"><a class="logo" href="#haut"><img src="img/edusync-mark.svg" width="32" height="32" alt=""><span>EduSync</span></a><p class="made">Un logiciel de <a href="https://volcanotech.app">VolcanoTech</a>, Lubumbashi, RDC</p><p><a href="tel:+243977712959">+243 977 712 959</a><a href="mailto:contact@volcanotech.app">contact@volcanotech.app</a><a href="https://volcanotech.app/confidentialite.html">Confidentialité</a></p></div></footer>
+<footer><div class="wrap">
+  <div class="follow"><p><b>Suivez-nous.</b> Les nouveautés d’EduSync paraissent sur la page Facebook de VolcanoTech.</p><div class="actions"><a class="btn fb" href="https://www.facebook.com/1140079832521152/" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="M24 12a12 12 0 1 0-13.9 11.9v-8.4H7.1V12h3V9.4c0-3 1.8-4.7 4.6-4.7 1.3 0 2.7.2 2.7.2v3h-1.5c-1.5 0-2 .9-2 1.9V12h3.4l-.5 3.5h-2.9v8.4A12 12 0 0 0 24 12"/></svg>Page Facebook</a><a class="btn line" href="https://wa.me/?text=D%C3%A9couvrez%20EduSync%2C%20le%20logiciel%20qui%20relie%20toute%20l%E2%80%99%C3%A9cole%2C%20m%C3%AAme%20sans%20Internet%20%3A%20https%3A%2F%2Fmyeducsync.com%2F" target="_blank" rel="noopener">Envoyer à une autre école</a></div></div>
+  <div class="foot">
+    <div><a class="logo" href="#haut"><img src="img/edusync-mark.svg" width="36" height="36" alt=""><span>EduSync</span></a><p>Un logiciel de VolcanoTech, conçu à Lubumbashi pour les écoles de la RDC.</p></div>
+    <nav aria-label="Découvrir"><h3>Découvrir</h3><a href="#fonctions">Fonctions</a><a href="#roles">Une journée d’école</a><a href="#tout">Toutes les fonctions</a><a href="#groupes">Groupes d’écoles</a><a href="#tarifs">Tarifs</a><a href="#questions">Questions</a></nav>
+    <nav aria-label="Entrer"><h3>Entrer</h3><a href="https://app.myeducsync.com/">Personnel de l’école</a><a href="https://app.myeducsync.com/parents">Parents</a><button type="button" data-dialog="creer">Créer mon école</button></nav>
+    <nav aria-label="Nous joindre"><h3>Nous joindre</h3><a href="https://wa.me/243977712959" target="_blank" rel="noopener">WhatsApp</a><a href="tel:+243977712959">+243 977 712 959</a><a href="mailto:contact@volcanotech.app">contact@volcanotech.app</a><a href="https://volcanotech.app/">volcanotech.app</a><a href="https://volcanotech.app/confidentialite.html">Confidentialité</a></nav>
+  </div></div></footer>
 
 <dialog id="creer" aria-labelledby="c-t"><form id="demande">
   <button class="close" type="button" aria-label="Fermer" data-close><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
@@ -199,6 +231,16 @@
   <a href="https://app.myeducsync.com/"><b>Je travaille à l’école</b><span>Caisse, enseignants, direction, promoteur</span></a>
   <a href="https://app.myeducsync.com/parents"><b>Je suis parent</b><span>Avec le code remis par l’école</span></a>
   <button type="button" data-dialog="creer"><b>Mon école n’est pas encore là</b><span>Créer mon école</span></button></div></dialog>
+<dialog id="film" aria-label="EduSync en 40 secondes"><div class="film">
+  <div class="film-bars" aria-hidden="true"><i><b></b></i><i><b></b></i><i><b></b></i><i><b></b></i><i><b></b></i><i><b></b></i><i><b></b></i><i><b></b></i></div>
+  <button class="close" type="button" aria-label="Fermer" data-close><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+  <ol id="scenes"><li class="on"><h3>La classe entre.</h3><p>L’enseignant touche seulement les absents. L’appel est fait.</p><div class="phone"><img src="img/tel-enseignant.webp" width="585" height="1266" alt="" loading="lazy"></div></li><li><h3>La caisse ouvre.</h3><p>EduSync montre quoi faire aujourd’hui, une chose à la fois.</p><div class="phone"><img src="img/tel-caisse.webp" width="585" height="1266" alt="" loading="lazy"></div></li><li><h3>Le parent voit son paiement.</h3><p>Le reçu est là, avec le mois qui reste à payer.</p><div class="phone"><img src="img/tel-paiements.webp" width="585" height="1266" alt="" loading="lazy"></div></li><li><h3>L’école invite, le parent répond.</h3><p>Un message clair, puis « J’ai lu ».</p><div class="phone"><img src="img/tel-invitation.webp" width="585" height="1266" alt="" loading="lazy"></div></li><li><h3>Les résultats sont proclamés.</h3><p>Le parent sait où son enfant a besoin d’aide.</p><div class="phone"><img src="img/tel-resultats.webp" width="585" height="1266" alt="" loading="lazy"></div></li><li><h3>Le palmarès est prêt.</h3><p>Chaque section a le sien, avec son tableau d’honneur.</p><div class="phone"><img src="img/tel-direction.webp" width="585" height="1266" alt="" loading="lazy"></div></li><li><h3>Le promoteur voit tout.</h3><p>L’argent de chacune de ses écoles, sur un seul écran.</p><div class="phone"><img src="img/tel-argent.webp" width="585" height="1266" alt="" loading="lazy"></div></li><li class="end"><h3>Et si c’était votre école ?</h3><p>30 jours d’essai gratuit, sans payer d’avance.</p><button class="btn sun" type="button" data-dialog="creer">Créer mon école</button><a class="btn line" href="https://wa.me/243977712959?text=Bonjour%2C%20je%20voudrais%20voir%20une%20d%C3%A9monstration%20d%E2%80%99EduSync%20pour%20mon%20%C3%A9cole." target="_blank" rel="noopener">Demander une démonstration</a></li></ol>
+  <div class="film-nav"><button type="button" id="avant">Précédent</button><button type="button" id="pause">Pause</button><button type="button" id="apres">Suivant</button></div>
+</div></dialog>
+
+<dialog id="menu" aria-label="Menu"><div class="enter"><button class="close" type="button" aria-label="Fermer" data-close><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button><h2>EduSync</h2>
+  <nav aria-label="Menu du téléphone"><a href="#fonctions">Fonctions</a><a href="#roles">Une journée d’école</a><a href="#groupes">Groupes d’écoles</a><a href="#tout">Tout ce qu’EduSync fait</a><a href="#tarifs">Tarifs</a><a href="#questions">Questions</a></nav>
+  <button type="button" data-dialog="entrer"><b>Se connecter</b><span>École ou parent</span></button></div></dialog>
 <script src="site.js" defer></script>
 </body>
 </html>
