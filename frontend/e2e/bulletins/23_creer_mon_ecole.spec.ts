@@ -43,6 +43,12 @@ test('créer mon école — demander, accepter, refuser', async ({browser}, info
   test.setTimeout(240_000);
   const use = info.project.use; const visitor = await fresh(browser, use);
   await test.step('une personne sans compte demande son école', () => ask(visitor, GOOD, EMAIL, true));
+  await test.step('la formule touchée sur le site public est déjà choisie', async () => {
+    await visitor.goto('/creer-mon-ecole?formule=PR'); await visitor.getByLabel('Nom de l’école').fill('École Essai'); await visitor.getByLabel('Province').selectOption('Lualaba');
+    await visitor.getByLabel('Ville').fill('Kolwezi'); await visitor.getByRole('button', {name: 'Continuer'}).click();
+    await visitor.getByLabel('Votre nom complet').fill('Aline Mbuyi'); await visitor.getByLabel('Votre téléphone').fill('081 234 56 78'); await visitor.getByLabel('Votre e-mail').fill(EMAIL);
+    await visitor.getByRole('button', {name: 'Continuer'}).click(); await expect(visitor.getByText('Pédagogie + Portail parents')).toBeVisible(); await expect(visitor.getByText('45 $ par mois')).toBeVisible();
+  });
   await test.step('une autre demande', () => ask(visitor, BAD, `inconnu-${RUN}@exemple.test`));
 
   const desk = await fresh(browser, {...use, permissions: ['notifications']});

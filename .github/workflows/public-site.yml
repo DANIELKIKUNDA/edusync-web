@@ -1,0 +1,22 @@
+# The public site (site/): its image is built and questioned as a visitor would. Nothing is published here.
+name: Site public
+
+on:
+  pull_request:
+    paths: ["site/**", "tools/ci/public_site_check.sh", ".github/workflows/public-site.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  site:
+    name: Site public — la page répond et mène au formulaire
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t edusync-site site
+      - run: |
+          docker run -d --name site -p 8088:80 edusync-site
+          for i in $(seq 1 20); do curl -fsS -o /dev/null http://127.0.0.1:8088/ && break; sleep 1; done
+          bash tools/ci/public_site_check.sh http://127.0.0.1:8088 || { docker logs site; exit 1; }

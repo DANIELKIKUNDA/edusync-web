@@ -1,5 +1,5 @@
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
-const WHATSAPP='https://wa.me/243977712959?text=',still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
 const seen=(els,fn,o)=>{const w=new IntersectionObserver(es=>es.forEach(e=>fn(e,w)),o);els.forEach(e=>w.observe(e))};
 
 /* 1. The ruled lines of a copybook, lifted like a page that turns. Drawn only while the opening is on screen. */
@@ -107,17 +107,12 @@ let formula='FPR';
     formula=mods.filter(m=>m.getAttribute('aria-pressed')==='true').map(m=>m.dataset.mod).join('');const f=FORMULAS[formula];
     $('#nom').textContent=f?f[0]:formula==='R'?'Portail parents':'Votre formule';price.textContent=f?`${f[1]} $`:'…';
     $('#aide').textContent=f?'Élèves, familles, personnel et documents sont compris.':formula==='R'?'Le Portail parents s’ajoute à Finance ou à Pédagogie. Choisissez l’un des deux.':'Touchez au moins Finance ou Pédagogie.';
-    $('#choisir').disabled=!f;$('#choisir').hidden=!f;price.classList.remove('bump');void price.offsetWidth;price.classList.add('bump');
+    $('#choisir').hidden=!f;$('#choisir').href=`/creer-mon-ecole?formule=${formula}`;price.classList.remove('bump');void price.offsetWidth;price.classList.add('bump');
     $$('#formules tr').forEach(r=>r.classList.toggle('on',r.dataset.f===formula));
   };
   mods.forEach(m=>m.addEventListener('click',()=>{m.setAttribute('aria-pressed',m.getAttribute('aria-pressed')!=='true');show()}));show();
-  $('#choisir').addEventListener('click',()=>{$('#demande').formule.value=formula;$('#creer').showModal()});
 }
 
-/* 8. The doors. The person sends the request themselves, from their own WhatsApp. */
+/* 8. The doors. « Créer mon école » is a real address: site/nginx.conf says where the form is. */
 $$('[data-dialog]').forEach(b=>b.addEventListener('click',()=>{$$('dialog[open]').forEach(d=>d.close());$(`#${b.dataset.dialog}`).showModal()}));
 $$('dialog').forEach(d=>{d.addEventListener('click',e=>{if(e.target===d)d.close()});d.querySelector('[data-close]').addEventListener('click',()=>d.close())});
-$('#demande').addEventListener('submit',e=>{
-  e.preventDefault();const f=e.target,v=k=>f[k].value.trim();if(!v('ecole')||!v('ville'))return;const plan=FORMULAS[v('formule')];
-  window.open(WHATSAPP+encodeURIComponent(`Bonjour, je veux créer mon école sur EduSync.\nÉcole : ${v('ecole')}\nVille : ${v('ville')}\nFormule : ${plan?`${plan[0]}, ${plan[1]} $ par mois`:'je ne sais pas encore'}`),'_blank','noopener');$('#creer').close();
-});

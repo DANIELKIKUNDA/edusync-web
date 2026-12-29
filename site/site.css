@@ -10,7 +10,7 @@ h2{font-size:clamp(2.3rem,5.4vw,4.4rem);font-weight:780;letter-spacing:-.05em;li
 h2 span{color:#6d86b3}
 h3{font-size:clamp(1.45rem,2.2vw,1.9rem);font-weight:720;letter-spacing:-.035em;line-height:1.12}
 img,svg{display:block;max-width:100%}img{height:auto}
-button,input,select{font:inherit;color:inherit}a{color:inherit}
+[hidden]{display:none!important}button,input,select{font:inherit;color:inherit}a{color:inherit}
 :focus-visible{outline:3px solid var(--sky);outline-offset:3px;border-radius:10px}
 .wrap{width:min(1200px,100% - 48px);margin-inline:auto}
 .skip{position:absolute;left:-999px}.skip:focus{left:12px;top:12px;z-index:30;background:#fff;color:var(--ink);padding:12px}
@@ -200,3 +200,4 @@ dialog label{display:grid;gap:6px;font-weight:620}dialog input,dialog select{min
 }
 @media (max-width:379px){.login{display:none}.hero .btn.line{padding-inline:12px}.seats{gap:6px}}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*:before,*:after{animation:none!important;transition:none!important}.js .rise,.js .pop{opacity:1;transform:none}.js .rise:not(.in) .bars i,.js .rise:not(.in) .podium li{transform:none}}
+.lost{min-height:100vh;display:grid;align-content:center;justify-items:center;gap:20px;padding:24px;text-align:center}.lost p{margin:0}
