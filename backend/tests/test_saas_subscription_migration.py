@@ -37,6 +37,13 @@ def test_future_modules_cannot_be_sold_as_active():
     assert draft_block.count("'DRAFT'") >= 5
 
 
+def test_every_built_module_is_on_sale_since_0161():
+    sql = (ROOT / "backend/migrations/0161_modules_on_sale.sql").read_text(encoding="utf-8")
+    for code in ("ACADEMIC", "GRADES", "REPORT_CARDS", "MULTI_SCHOOL"):
+        assert f"'{code}'" in sql
+    assert "SET status='ACTIVE'" in sql and "saas_entitlements" not in sql      # no school receives or loses a module
+
+
 def test_least_privilege_and_owner_capabilities_are_provisioned():
     assert "REVOKE ALL ON saas_modules" in SQL
     assert "TO edusync_platform" in SQL
