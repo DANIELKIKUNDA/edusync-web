@@ -12,6 +12,7 @@ from edusync.adapters.postgres_repositories import (
 )
 from edusync.adapters.postgres_school_modules import PostgresSchoolModules
 from edusync.adapters.postgres_schools_directory import PostgresSchoolCodes
+from edusync.adapters.postgres_trials import begin_trial
 from edusync.modules.communications.domain.outbound import Message, Recipient
 from edusync.modules.iam.domain.account_links import INVITATION
 from edusync.modules.platform.application.queries import next_school_code
@@ -90,6 +91,7 @@ class PostgresSchoolFounder:
             name=wish.school_name, code=next_school_code(PostgresSchoolCodes(c)), province=wish.province, city=wish.city, contact_name=wish.person_name,
             contact_function=wish.person_function, contact_phone=wish.phone, contact_email=wish.email))
         GiveModules(PostgresSchoolModules(c)).at_creation(school.id, finance=wish.finance, pedagogy=wish.pedagogy, parents=wish.parents)
+        begin_trial(c, school.id)
         existed, temporary = users.get_by_email(wish.email) is not None, new_temporary_password()
         user, membership = BootstrapSchoolAdmin(schools, users, PostgresMembershipRepository(c), audit, outbox, hash_password).execute(
             self.actor, BootstrapSchoolAdminCommand(school_id=school.id, email=wish.email, full_name=wish.person_name, password=temporary))

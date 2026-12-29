@@ -13,6 +13,7 @@ from edusync.modules.subscriptions.ports.billing import DeadlineBook
 @dataclass(slots=True)
 class DeadlinesHandler:
     book: DeadlineBook
+    blocking: bool
 
     def run(self, today: date) -> dict[str, Any]:
         """Every subscription, once."""
@@ -27,6 +28,6 @@ class DeadlinesHandler:
             new = expected_status(current=old, period_end=s["current_period_end"], grace_days=s["grace_days"], today=today)
             if new == old:
                 continue
-            self.book.move(s, new.value, modules_status=modules_status(new), reason=AUTOMATIC_REASON)
+            self.book.move(s, new.value, modules_status=modules_status(new, blocking=self.blocking), keep_open=not self.blocking, reason=AUTOMATIC_REASON)
             out["transitions"].append({"subscription_id": str(s["id"]), "from": old.value, "to": new.value})
         return out

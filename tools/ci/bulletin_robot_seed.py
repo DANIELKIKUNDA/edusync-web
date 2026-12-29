@@ -101,6 +101,8 @@ def school_without_finance(c) -> dict:
     sql(c, "INSERT INTO fee_types(id,school_id,code,label,periodicity,default_currency,regulatory,enabled) VALUES(:i,:s,'INSCRIPTION','Inscription','ONE_TIME','CDF',false,true)", i=fee, s=sid)
     sql(c, """INSERT INTO fee_schedules(id,school_id,academic_year_id,class_id,fee_type_id,period_code,period_label,period_order,due_date,amount,currency)
               VALUES(:i,:s,:y,:c,:f,'*','Inscription',NULL,'2026-09-01',15000,'CDF')""", i=uuid.uuid4(), s=sid, y=yid, c=cls, f=fee)
+    # it is in its free days, 24 left (2026-12-29)
+    sql(c, "INSERT INTO saas_trials(school_id,starts_on,ends_on) VALUES(:s,CURRENT_DATE-6,CURRENT_DATE+24)", s=sid)
     return accounts_of(c, sid, code, {"sf_promoteur": "PROMOTEUR", "sf_inscrit": "SECRETARIAT", "sf_admin": "ADMIN_SYSTEME_ECOLE"})
 
 

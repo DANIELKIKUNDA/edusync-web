@@ -76,4 +76,12 @@ test('créer mon école — demander, accepter, refuser', async ({browser}, info
     await expect(desk.getByText(EMAIL).first()).toBeVisible();
     await shot(desk, '09-fiche');
   });
+  await test.step('ses 30 jours gratuits sont comptés', async () => {
+    await desk.getByRole('button', {name: 'Tous les modules'}).click();
+    await desk.getByRole('dialog', {name: /Menu/}).getByRole('button', {name: 'Abonnements', exact: true}).click();
+    await desk.getByRole('tab', {name: /^Essais/}).click();
+    await expect(card(GOOD).getByText('Encore 30 jours gratuits')).toBeVisible();
+    await expect(card(GOOD).getByText('50 $ par mois')).toBeVisible();
+    await shot(desk, '10-essais'); await phoneQuality(desk, 'Essais gratuits');
+  });
 });

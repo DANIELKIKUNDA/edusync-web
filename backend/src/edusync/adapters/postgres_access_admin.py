@@ -246,7 +246,7 @@ class PostgresAccessAdminDesk:
                 VALUES(:u,:r,:s,:m,:vu,:by,:reason) RETURNING id"""), params).scalar_one()
 
     def has_subscription(self, params):
-        return self.connection.execute(text("SELECT 1 FROM saas_subscriptions WHERE school_id=:s AND status<>'CANCELLED' LIMIT 1"), params).first()
+        return self.connection.execute(text("SELECT 1 FROM saas_subscriptions WHERE school_id=:s AND status<>'CANCELLED' UNION ALL SELECT 1 FROM saas_trials WHERE school_id=:s LIMIT 1"), params).first()
 
     def member_roles(self, params):
         return self.connection.execute(text("""SELECT r.id, r.label FROM rbac_assignments a

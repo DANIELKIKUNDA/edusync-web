@@ -133,6 +133,8 @@ def run(A: dict, B: dict) -> None:
     check("grâce dépassée → LIMITÉ (sans aucun blocage tant que l'étape 2 n'est pas décidée)",
           one("SELECT status FROM saas_subscriptions WHERE id=:i", i=sub)[0] == "LIMITED"
           and as_(gest).get("/api/v1/schooling/families").status_code == 200)
+    check("aucun module de cet abonnement ne se ferme, ni maintenant ni plus tard", one("""SELECT count(*) FROM saas_entitlements
+        WHERE subscription_id=:i AND (status<>'ACTIVE' OR ends_at IS NOT NULL)""", i=sub)[0] == 0)
 
 
 def main() -> int:

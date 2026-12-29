@@ -1,4 +1,5 @@
 import { UserFacingError, friendlyHttpMessage } from "./errors";
+import type { Trial } from "./trial";
 const API = import.meta.env.VITE_API_BASE_URL ?? "/api/v1";
 export type SchoolSubscription = {
   id: string;
@@ -56,6 +57,7 @@ export type SchoolPayment = {
 };
 export type SchoolSubscriptionAccount = {
   subscription: SchoolSubscription | null;
+  trial: Trial | null;
   modules: SchoolModule[];
   invoices: SchoolInvoice[];
   payments: SchoolPayment[];

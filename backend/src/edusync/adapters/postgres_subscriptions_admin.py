@@ -75,7 +75,7 @@ class PostgresSubscriptionsAdminDesk:
 
     def insert_saas_entitlements(self, params):
         return self.connection.execute(text("""INSERT INTO saas_entitlements(school_id,subscription_id,module_code,source,status,ends_at,limits,reason)
-          SELECT :school,:subscription,module_code,'PLAN','ACTIVE',:ends,limits,:reason FROM saas_plan_modules WHERE plan_version_id=:plan
+          SELECT :school,:subscription,module_code,'PLAN','ACTIVE',CAST(:ends AS timestamptz),limits,:reason FROM saas_plan_modules WHERE plan_version_id=:plan
           ON CONFLICT (school_id,module_code) WHERE status='ACTIVE' DO NOTHING"""), params)
 
     def select_saas_subscriptions_2(self, params):
