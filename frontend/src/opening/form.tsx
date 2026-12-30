@@ -1,10 +1,10 @@
 import React, {useEffect, useRef, useState} from 'react';
-import {EMPTY, formula, missing, PROVINCES, Refused, send, STEPS, type Field, type Wish} from './request';
+import {EMPTY, firstWish, formula, missing, PROVINCES, Refused, send, STEPS, type Field, type Wish} from './request';
 
 /* « Créer mon école » (owner, 2026-12-28): one thing at a time, on a phone. The request leaves; EduSync checks it, then the
    person receives by e-mail the link that opens the school. Nothing is created here. */
 export function OpeningForm({onReady}: {onReady?: () => void}) {
-  const [w, setW] = useState<Wish>(EMPTY), [step, setStep] = useState(0);
+  const [w, setW] = useState<Wish>(() => firstWish(window.location.search)), [step, setStep] = useState(0);
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({}), [error, setError] = useState(''), [busy, setBusy] = useState(false), [reference, setReference] = useState('');
   const title = useRef<HTMLHeadingElement>(null), moved = useRef(false);
   useEffect(() => { onReady?.(); }, []);

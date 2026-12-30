@@ -16,6 +16,16 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.55.0] — 2026-12-29
+
+### Ajouté
+- Le site public est prêt à être mis en ligne sur myeducsync.com : image à part, sans lien avec les données des écoles.
+- « Créer mon école » ouvre maintenant le vrai formulaire. La formule touchée sur le site y est déjà choisie.
+- Une page simple quand l'adresse n'existe pas.
+
+### Sécurité
+- Le site n'accepte aucun script extérieur et reste caché des moteurs de recherche tant que le formulaire mène à l'essai.
+
 ## [1.54.0] — 2026-12-29
 
 Le téléphone du parent sonne, et le reçu s'ouvre d'un seul toucher.

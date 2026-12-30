@@ -6,6 +6,12 @@ export type Wish = {school_name: string; province: string; city: string; person_
   finance: boolean; pedagogy: boolean; parents: boolean; website: string};
 export type Field = keyof Wish;
 export const EMPTY: Wish = {school_name: '', province: '', city: '', person_name: '', person_function: '', phone: '', email: '', finance: true, pedagogy: false, parents: false, website: ''};
+/** The formula touched on the public site: ?formule=FPR (Finance, Pédagogie, Portail parents). Anything else: the usual start. */
+export function firstWish(search: string): Wish {
+  const code = new URLSearchParams(search).get('formule') ?? '';
+  if (!/^(F|P|FP|FR|PR|FPR)$/.test(code)) return EMPTY;
+  return {...EMPTY, finance: code.includes('F'), pedagogy: code.includes('P'), parents: code.includes('R')};
+}
 export const STEPS = ['Votre école', 'Vous', 'Votre formule'] as const;
 
 const phoneOk = (v: string) => {
