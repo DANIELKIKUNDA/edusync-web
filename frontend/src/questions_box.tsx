@@ -1,7 +1,9 @@
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useEffect, useId, useRef, useState} from 'react';
+import {createPortal} from 'react-dom';
 import {askQuestion, questionExamples} from './api';
 import {getConnectivity} from './platform/connectivity';
 import {friendlyError, UserFacingError} from './platform/errors';
+import {Modal} from './platform/account';
 import {NavGlyph} from './platform/nav_icons';
 import {canOpenAnswerScreen, openAnswerScreen, type Answer} from './questions';
 import './questions.css';
@@ -11,7 +13,9 @@ const restoring = (e: unknown) => e instanceof UserFacingError && e.code === 'SE
 
 /* « Posez votre question » (owner, 2026-12-30): the figure comes from the query of the screen, on the server. Without network
    there is no answer rather than an old one. */
-export function QuestionBox({token, modules, onOpen}: {token: string; modules: string[]; onOpen: (module: string) => void}) {
+type Props = {token: string; modules: string[]; onOpen: (module: string) => void};
+export function QuestionBox({token, modules, onOpen}: Props) {
+  const field = useId();
   const [text, setText] = useState(''), [asked, setAsked] = useState(''), [busy, setBusy] = useState(false);
   const [answer, setAnswer] = useState<Answer | null>(null), [error, setError] = useState(''), [examples, setExamples] = useState<string[]>([]);
   const session = useRef(token); session.current = token;
@@ -45,8 +49,8 @@ export function QuestionBox({token, modules, onOpen}: {token: string; modules: s
   const hidden = answer ? answer.total_rows - answer.rows.length : 0;
   return <section className="qa-box" aria-label="Posez votre question">
     <form onSubmit={e => { e.preventDefault(); (document.activeElement as HTMLElement | null)?.blur?.(); void ask(text); }}>
-      <label htmlFor="qa-text">Posez votre question</label>
-      <div className="qa-line"><input id="qa-text" type="text" enterKeyHint="search" autoComplete="off" maxLength={200} value={text} placeholder="Ex. : qui n’a pas payé septembre ?" onChange={e => setText(e.target.value)}/>
+      <label htmlFor={field}><NavGlyph g="sparkles" size={18}/>Posez votre question</label>
+      <div className="qa-line"><input id={field} type="text" enterKeyHint="search" autoComplete="off" maxLength={200} value={text} placeholder="Ex. : qui n’a pas payé septembre ?" onChange={e => setText(e.target.value)}/>
         <button type="submit" className="es-btn es-btn-primary" disabled={busy || !text.trim()}>{busy ? 'Je cherche…' : 'Demander'}</button></div>
     </form>
     <div ref={result} className="qa-result" aria-live="polite">
@@ -66,4 +70,12 @@ export function QuestionBox({token, modules, onOpen}: {token: string; modules: s
     </div>
     {proposed.length > 0 && <div className="qa-proposed" role="group" aria-label="Exemples de questions">{proposed.map(p => <button type="button" key={p} onClick={() => void ask(p)}>{p}</button>)}</div>}
   </section>;
+}
+
+/* The same box on every screen: one tap on the star of the top bar (owner, 2026-12-30). */
+export function QuestionButton(props: Props) {
+  const [open, setOpen] = useState(false);
+  return <><button type="button" className="es-icon-btn qa-open" aria-label="Poser une question" title="Poser une question" aria-haspopup="dialog" onClick={() => setOpen(true)}><NavGlyph g="sparkles" size={20}/></button>
+    {/* out of the top bar: its blur would hold a full-screen window inside it */}
+    {open && createPortal(<div className="qa-window"><Modal title="Demandez à EduSync" subtitle="Un chiffre, un élève, un écran, ou comment faire" onClose={() => setOpen(false)} wide><QuestionBox {...props} onOpen={m => { setOpen(false); props.onOpen(m); }}/></Modal></div>, document.body)}</>;
 }

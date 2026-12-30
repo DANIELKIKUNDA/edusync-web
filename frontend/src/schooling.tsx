@@ -86,7 +86,8 @@ export default function SchoolingPage({token,permissions,schoolName,onNavigate}:
   // Level order and labels of the RDC reference catalogue: next class proposed at re-enrollment, level groups in the class picker.
   useEffect(()=>{if(!can('settings.structure.read'))return;/* readers without it keep the alphabetical order */getReferenceCatalog(token).then(r=>{setRefOrder(Object.fromEntries(r.classes.map(c=>[c.code.toUpperCase(),c.sort_order])));setRefLabels(Object.fromEntries(r.classes.map(c=>[c.code.toUpperCase(),c.label])))}).catch(()=>{})},[token]);
   // Deep link from the home search: open the pupil chosen there (owner report 2026-10-25).
-  useEffect(()=>{let id='';try{id=sessionStorage.getItem('edusync.students.open')||'';sessionStorage.removeItem('edusync.students.open')}catch{/* facultatif */}if(id)getStudent(token,id).then(setSelected).catch(()=>{})},[token]);
+  useEffect(()=>{const open=()=>{let id='';try{id=sessionStorage.getItem('edusync.students.open')||'';sessionStorage.removeItem('edusync.students.open')}catch{/* facultatif */}if(id)getStudent(token,id).then(setSelected).catch(()=>{})};
+    open();window.addEventListener('edusync:student-open',open);return()=>window.removeEventListener('edusync:student-open',open)},[token]);
   async function openStudent(student:SchoolingStudent){
     setError('');
     try{setSelected(await getStudent(token,student.id))}

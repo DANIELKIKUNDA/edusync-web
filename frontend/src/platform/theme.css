@@ -66,7 +66,7 @@
 
 /* ================================================================ dark theme (platform space only) */
 :root[data-theme=dark] body{background:#0b1220;color:#e6ebf5}
-:root[data-theme=dark] .es-shell,:root[data-theme=dark] .es-stepup-layer{
+:root[data-theme=dark] .es-shell,:root[data-theme=dark] .es-stepup-layer,:root[data-theme=dark] .qa-window{
   --es-brand:#6fa1ff;--es-brand-strong:#9cbcff;--es-brand-soft:rgba(111,161,255,.14);--es-brand-line:rgba(111,161,255,.45);
   --es-ink:#e6ebf5;--es-ink-2:#c3cbdb;--es-muted:#94a0b8;--es-line:#26314a;--es-bg:#0b1220;--es-surface:#121a2c;
   --es-ok:#5fd39a;--es-ok-soft:rgba(95,211,154,.13);--es-warn:#f2c46b;--es-warn-soft:rgba(242,196,107,.14);--es-warn-line:rgba(242,196,107,.40);

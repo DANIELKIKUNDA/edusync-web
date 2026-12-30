@@ -26,6 +26,7 @@ const EffectifsPage=lazyPage(()=>import('./effectifs'));
 const DocumentsPage=lazyPage(()=>import('./documents'));
 const FinancePage=lazyPage(()=>import('./finance'));
 const HomePage=lazyPage(()=>import('./home'));
+const QuestionButton=React.lazy(()=>import('./questions_box').then(m=>({default:m.QuestionButton})));
 const CommunicationsPage=lazyPage(()=>import('./communications'));
 const SupervisionCenter=lazyPage(()=>import('./supervision_center'));
 const PlatformMessaging=lazyPage(()=>import('./platform/messaging'));
@@ -253,7 +254,7 @@ function SchoolApp({session,onLogout,onSwitchSpace}:{session:SavedSchoolSession;
     ...(installable?[{key:'install',label:'Installer l’application',icon:'download',onSelect:()=>{void installApp()}}]:[]),
     {key:'logout',label:'Se déconnecter',icon:'logout',onSelect:onLogout,danger:true}]};
   const yearSelect=(where:string)=>shellYears.length>0&&<label className={`es-year es-year-${where}`} title="Année scolaire consultée"><NavGlyph g="calendar" size={15}/><span>Année</span><select aria-label="Année scolaire consultée" value={selectedYearId} onChange={e=>selectShellYear(e.target.value)}>{shellYears.map(y=><option key={y.id} value={y.id} title={y.status==='ACTIVE'?'Année en cours':y.status==='CLOSED'?'Année clôturée':undefined}>{y.code||y.label}</option>)}</select></label>;
-  const tools=<>{yearSelect('top')}<StatusChip compact={false}/><OutboxCenter/>{session.permissions.includes('notifications.internal.read')&&<NotificationBell token={session.token} canDismiss={session.permissions.includes('notifications.internal.dismiss')}/>}</>;
+  const tools=<>{yearSelect('top')}<ScreenBoundary compact label="questions"><Suspense fallback={null}><QuestionButton token={session.token} modules={nav.map(x=>x.key)} onOpen={goModule}/></Suspense></ScreenBoundary><StatusChip compact={false}/><OutboxCenter/>{session.permissions.includes('notifications.internal.read')&&<NotificationBell token={session.token} canDismiss={session.permissions.includes('notifications.internal.dismiss')}/>}</>;
   // Same shell conventions as the platform (owner decision 10): account docked in the sidebar, space switch in the
   // account menu, breadcrumb back to the home, one local boundary per screen (decision 11).
   return <AppShell accountDock onBack={module!=='home'?()=>{replaceMobileRoot('school','home');setModule('home');window.scrollTo(0,0)}:undefined} orgLabel={session.school.name} orgCode={session.school.code} drawerTools={yearSelect('drawer')} nav={shellNav} title={currentLabel} context={`${session.school.name}${yearLabel?` · ${yearLabel}`:''}`} tools={tools} account={account}>

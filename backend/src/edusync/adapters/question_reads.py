@@ -8,13 +8,14 @@ from uuid import UUID
 from edusync.adapters.postgres_attendance import PostgresRegister
 from edusync.adapters.postgres_effectifs import PostgresEffectifsRepository
 from edusync.adapters.postgres_finance_recovery import PostgresFinanceRecoveryRepository
+from edusync.adapters.postgres_periodic_reports import PostgresPeriodicReportsRepository
 from edusync.adapters.postgres_recovery_cash import PostgresCashMovements
 from edusync.adapters.postgres_schooling import PostgresSchoolingRepository
 from edusync.modules.attendance.application.queries import AttendanceQueries
 from edusync.modules.attendance.domain.rights import READ, TAKE, WRITE, Member
 from edusync.modules.finance_recovery.application.queries import RecoveryQueries
 from edusync.modules.questions.domain.question import Fee, SchoolClass
-from edusync.modules.questions.domain.rights import BY_CLASS, PUPILS, RECOVERY
+from edusync.modules.questions.domain.rights import ACCOUNT, BY_CLASS, PUPILS, RECOVERY
 from edusync.shared.infrastructure.school_time import school_now
 
 
@@ -74,6 +75,12 @@ class SchoolQuestionReads:
         member = Member(a.permissions, a.scopes_for(TAKE), a.scopes_for(READ), a.scopes_for(WRITE))
         return AttendanceQueries(PostgresRegister(self.conn, a, self.platform_db), member, self.today()).report(start, end)
 
+    def charges(self, student_id):
+        try:
+            return PostgresPeriodicReportsRepository(self.conn).student_account(self.school_id, UUID(student_id), scopes=self.actor.scopes_for(ACCOUNT))["charges"]
+        except LookupError:
+            return None
+
     def pupils(self, word):
         rows = PostgresSchoolingRepository(self.conn).list_students(self.school_id, scopes=self.actor.scopes_for(PUPILS), q=word, academic_year_id=self._year["id"], limit=500, offset=0)
-        return [{"enrollment_id": r["enrollment_id"], "class_label": r["class_label"], "name": " ".join(filter(None, (r["last_name"], r["middle_name"], r["first_name"])))} for r in rows]
+        return [{"student_id": str(r["id"]), "enrollment_id": r["enrollment_id"], "class_label": r["class_label"], "name": " ".join(filter(None, (r["last_name"], r["middle_name"], r["first_name"])))} for r in rows]

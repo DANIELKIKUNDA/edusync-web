@@ -1,6 +1,9 @@
 /* Moteur de questions (30/12/2026): phone first, touch targets of 44 px or more. */
 .qa-box{display:grid;gap:12px;grid-template-columns:minmax(0,1fr);padding:14px;border:1px solid var(--es-line);border-radius:16px;background:var(--es-surface,#fff);color:var(--es-ink)}
-.qa-box form{display:grid;gap:8px}.qa-box label{font-size:16px;font-weight:700}
+.qa-box form{display:grid;gap:8px}.qa-box label{display:flex;align-items:center;gap:7px;font-size:16px;font-weight:700}.qa-box label svg,.qa-open svg{color:var(--es-brand,#1457d9)}
+/* the window opens outside the shell: the same colours as the shell (dark ones: theme.css) */
+.qa-window{--es-brand:#0f4fbf;--es-brand-strong:#0b3f9c;--es-brand-soft:#ecf2ff;--es-ink:#14213d;--es-ink-2:#3d4a63;--es-muted:#6b778c;--es-line:#e4e8f0;--es-surface:#fff;--es-warn-soft:#fff4df;--es-bad:#b42318;--es-focus:#2f6fe4}
+.es-modal .qa-box{padding:0;border:0;border-radius:0}
 .qa-result{scroll-margin:80px 0 110px}
 .qa-line{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
 .qa-line input{width:100%;box-sizing:border-box;min-height:48px;padding:10px 12px;border:1px solid var(--es-line);border-radius:11px;background:var(--es-surface,#fff);color:inherit;font:inherit;font-size:16px}

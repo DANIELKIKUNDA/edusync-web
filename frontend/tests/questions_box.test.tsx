@@ -5,7 +5,7 @@ import {afterEach, beforeEach, expect, it, vi} from 'vitest';
 
 const ask = vi.fn(), examples = vi.fn();
 vi.mock('../src/api', () => ({askQuestion: (...a: unknown[]) => ask(...a), questionExamples: (...a: unknown[]) => examples(...a)}));
-import {QuestionBox} from '../src/questions_box';
+import {QuestionBox, QuestionButton} from '../src/questions_box';
 import {UserFacingError} from '../src/platform/errors';
 import {takeUnpaid} from '../src/unpaid_nav';
 
@@ -30,6 +30,14 @@ it('asked while the session is being taken back: it waits and leaves with the ne
   const view = render(<QuestionBox token="ancien" modules={['finance']} onOpen={vi.fn()}/>);
   type('qui n’a pas payé'); view.rerender(<QuestionBox token="nouveau" modules={['finance']} onOpen={vi.fn()}/>);
   expect(await screen.findByText(ANSWER.sentence, {}, {timeout: 3000})).toBeTruthy(); expect(ask).toHaveBeenLastCalledWith('nouveau', 'qui n’a pas payé');
+});
+
+it('the star of the top bar opens the same box, and an answer about a pupil opens the record', async () => {
+  ask.mockResolvedValue({...ANSWER, screen: {key: 'STUDENT', label: 'Ouvrir sa fiche', period_order: null, student_id: 's1'}}); const open = vi.fn();
+  render(<QuestionButton token="t" modules={['students']} onOpen={open}/>);
+  fireEvent.click(screen.getByRole('button', {name: 'Poser une question'})); type('combien de mois Kasongo a payé');
+  fireEvent.click(await screen.findByRole('button', {name: 'Ouvrir sa fiche'}));
+  expect(open).toHaveBeenCalledWith('students'); expect(sessionStorage.getItem('edusync.students.open')).toBe('s1'); expect(screen.queryByRole('dialog')).toBeNull();
 });
 
 it('never offers a screen the person does not have', async () => {

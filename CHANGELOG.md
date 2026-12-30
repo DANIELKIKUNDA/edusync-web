@@ -23,6 +23,9 @@ seulement comme « compilation » pour le support.
 - **Posez votre question** : sur l'accueil, chacun écrit sa question avec ses mots (« qui n'a pas payé septembre ? »), même avec des fautes.
   Le chiffre vient du calcul de l'écran correspondant, un bouton ouvre cet écran, et la correction lue est montrée.
 - Impayés, élèves en ordre, situation d'un élève, argent encaissé, dépenses, effectifs, classes, départs, présences.
+- L'étoile en haut de **chaque écran** ouvre la même question ; la réponse ouvre l'écran, ou la fiche de l'élève.
+- « Combien de mois Kasongo a déjà payé ? » : mois par mois, payé, en partie, à payer maintenant, avec le reste.
+- **Chaque droit devient une question** : « où sont les stocks ? », « ouvre les bulletins », « comment ajouter un agent ? » mènent à l'écran, selon les droits de la personne. Un droit ajouté sans sa question est refusé par les tests.
 - « Comment… ? » : les étapes, avec le nom exact des boutons, pour qui a le droit.
 - Un mot inconnu, une classe hors du périmètre ou un droit manquant : c'est dit, et aucun chiffre n'est donné. Sans intelligence artificielle ; aucune donnée ne sort.
 

@@ -37,6 +37,14 @@ test('moteur de questions — le chiffre de l’écran, jamais un chiffre devin�
     const a = await ask(desk, 'Comment ouvrir la caisse ?');
     await expect(a.getByRole('listitem')).toHaveCount(3); await expect(a).toContainText('Ouvrir ma caisse'); await box(desk).screenshot({path: `${OUT}/05-comment.png`});
   });
+  await test.step('l’étoile du haut, sur tout écran : les mois d’un élève, puis sa fiche', async () => {
+    await desk.goto('/'); await desk.getByRole('button', {name: 'Élèves', exact: true}).last().click();
+    await desk.getByRole('button', {name: 'Poser une question'}).click(); const a = await ask(desk, 'combien de mois Alice Kitenge a déjà payé ?');
+    await expect(a).toContainText('KITENGE'); await expect(a).toContainText('Septembre'); await phoneQuality(desk, 'Mois d’un élève');
+    await desk.screenshot({path: `${OUT}/08-mois.png`}); await a.getByRole('button', {name: 'Ouvrir sa fiche'}).click();
+    await expect(desk.getByRole('dialog')).toContainText(/KITENGE/, {timeout: 30_000}); await desk.screenshot({path: `${OUT}/09-fiche.png`});
+    await desk.goto('/');
+  });
   await test.step('sans internet : dit clairement', async () => {
     await desk.context().setOffline(true); await box(desk).getByRole('textbox').fill('qui n’a pas payé ?'); await box(desk).getByRole('button', {name: 'Demander'}).click();
     await expect(box(desk)).toContainText(/Internet|connexion/i, {timeout: 60_000}); await expect(box(desk).getByRole('article')).toHaveCount(0);

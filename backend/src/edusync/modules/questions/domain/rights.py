@@ -7,6 +7,7 @@ from edusync.modules.questions.domain.question import Topic
 
 RECOVERY, UNPAID_LIST, CASH = "finance.recovery.monthly.read", "finance.recovery.tab.unpaid", "finance.cash.other.read"
 HEADCOUNTS, BY_CLASS, PUPILS = "headcounts.read", "headcounts.by_class.read", "students.read"
+ACCOUNT = "students.account.read"
 CALLS, OWN_CALLS = "pedagogy.attendance.read", "pedagogy.attendance.take"
 
 NEEDED: dict[Topic, tuple[str, ...]] = {

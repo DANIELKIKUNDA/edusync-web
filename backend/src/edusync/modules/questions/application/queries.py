@@ -7,10 +7,12 @@ from dataclasses import dataclass, replace
 from edusync.modules.questions.domain import answer as say
 from edusync.modules.questions.domain.answer import Answer
 from edusync.modules.questions.domain.guides import find
+from edusync.modules.questions.domain.places import find_places
 from edusync.modules.questions.domain.period import fee_period, period_of
-from edusync.modules.questions.domain.question import Question, SchoolWords, Span, Topic, Unclear
-from edusync.modules.questions.domain.refusals import (beyond_scope, no_guide, no_period, no_year, not_allowed, not_clear, steps)
-from edusync.modules.questions.domain.rights import BY_CLASS, CALLS, OWN_CALLS, RECOVERY, SCOPE, examples, may_ask
+from edusync.modules.questions.domain.question import Question, SchoolWords, Span, Topic, Unclear, Wanted
+from edusync.modules.questions.domain.refusals import (beyond_scope, go_there, no_guide, no_period, no_year, not_allowed, not_clear, not_yours, steps,
+                                                        which_pupil)
+from edusync.modules.questions.domain.rights import ACCOUNT, BY_CLASS, CALLS, OWN_CALLS, RECOVERY, SCOPE, examples, may_ask
 from edusync.modules.questions.domain.understanding import understand
 from edusync.modules.questions.domain.words import tokens
 from edusync.modules.questions.ports.reads import SchoolReads
@@ -32,11 +34,13 @@ class AskHandler:
         school = self._words()
         q = understand(text, school)
         if isinstance(q, Unclear):
-            return not_clear(q), examples(self.permissions)
+            return self._place(q.words) or not_clear(q), examples(self.permissions)
         if q.topic is Topic.GUIDE:
             guide, offered = find(q.guide, self.permissions)
             if guide and guide.right in self.permissions:
                 return steps(guide), ()
+            if guide is None and len(offered) != 1 and (place := self._place(q.guide)):
+                return place, ()
             return no_guide(guide), tuple(f"Comment {g.title[:1].lower()}{g.title[1:]} ?" for g in offered)
         if not may_ask(q.topic, self.permissions):
             return not_allowed(q.topic), examples(self.permissions)
@@ -44,6 +48,13 @@ class AskHandler:
             return no_year(), ()
         answer = self._answer(q, school)
         return say.with_corrections(answer, q), () if answer.understood else examples(self.permissions)
+
+    def _place(self, words: tuple[str, ...]) -> Answer | None:
+        """No figure and no steps for this: the screen whose right bears these words, if there is one."""
+        mine, others = find_places(words, self.permissions)
+        if mine:
+            return go_there(mine, asked_a_number=bool({"combien", "nombre"} & set(words)))
+        return not_yours(others[0]) if others else None
 
     def _words(self) -> SchoolWords:
         rights = [r for r in (BY_CLASS, RECOVERY, CALLS, OWN_CALLS) if r in self.permissions]
@@ -75,6 +86,10 @@ class AskHandler:
             return beyond_scope(q)
         return say.absences(q, report, period, whole_school=CALLS in self.permissions and self.reads.whole_school(CALLS))
 
+    def _months(self, pupil) -> Answer | None:
+        charges = self.reads.charges(pupil["student_id"])
+        return None if charges is None else say.pupil_months(pupil, charges, self.reads.today())
+
     def _money_due(self, q: Question, school: SchoolWords, whole: bool) -> Answer:
         if q.span is Span.MONTH and q.month is None:
             q = replace(q, month=self.reads.today().month)
@@ -87,5 +102,8 @@ class AskHandler:
         if q.topic is Topic.PUPIL_ACCOUNT:
             names = tokens(q.name)
             found = [p for p in self.reads.pupils(max(names, key=len)) if set(names) <= set(tokens(p["name"]))]
-            return say.pupil_account(q, found, reports, period_order=order)
+            if len(found) == 1 and not (q.fee or q.month or q.currency) and ACCOUNT in self.permissions:
+                months, owed = self._months(found[0]), say.pupil_account(q, found, reports, period_order=order)
+                return owed if months is None else replace(months, sentence=owed.sentence) if q.wanted is Wanted.AMOUNT else months
+            return which_pupil(q.name, found) if q.months and len(found) > 1 else say.pupil_account(q, found, reports, period_order=order)
         return (say.unpaid if q.topic is Topic.UNPAID else say.in_order)(q, reports, whole_school=whole, period_order=order)

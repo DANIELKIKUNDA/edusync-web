@@ -3,12 +3,14 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
+from datetime import date
 from decimal import Decimal
 from typing import Any
 
 from edusync.modules.questions.domain.period import Period
 from edusync.modules.questions.domain.question import Question, SchoolClass, Topic, Wanted
-from edusync.modules.questions.domain.vocabulary import MONTH_LABEL, SHOWN_AS
+from edusync.modules.questions.domain.vocabulary import MONTH_LABEL, MONTHS, SHOWN_AS
+from edusync.modules.questions.domain.words import plain
 
 SHOWN = 30                                       # names given with the answer; the screen has them all
 _CURRENCY = {"CDF": "FC", "USD": "USD"}
@@ -27,6 +29,7 @@ class Screen:
     key: str                                     # UNPAID | CASH | HEADCOUNTS | ATTENDANCE | STUDENTS | CHECKOUT…
     label: str
     period_order: int | None = None
+    student_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -137,9 +140,48 @@ def pupil_account(q: Question, matches: Sequence[Mapping[str, Any]], reports: Ma
         lines.append(Row(m["name"], m["class_label"] or "", " + ".join(left) or "En ordre"))
     if len(lines) > 1:
         return Answer(f"{number(len(lines))} élèves portent le nom « {name} ». Voici la situation de chacun{about}.", rows=tuple(lines[:SHOWN]), total_rows=len(lines), screen=screen)
-    one = lines[0]
+    one, screen = lines[0], Screen("STUDENT", "Ouvrir sa fiche", student_id=str(matches[0]["student_id"]))
     owes = f"doit encore {one.value}{about}" if one.value != "En ordre" else f"est en ordre{about}"
     return Answer(f"{one.title}{f' ({one.detail})' if one.detail else ''} {owes}.", rows=(), screen=screen)
+
+
+def pupil_months(pupil: Mapping[str, Any], charges: Iterable[Mapping[str, Any]], today: date) -> Answer:
+    """« Combien de mois a-t-il déjà payé ? »: the charges of the pupil's own record, month by month. A month is paid when nothing of
+    it is left to pay; a month begun, or free, is said apart and never counted as paid."""
+    months: dict[int, list[Mapping[str, Any]]] = {}
+    for c in charges:
+        month = MONTHS.get((plain(str(c["fee_name"])).split() or [""])[0])
+        if month:
+            months.setdefault(month, []).append(c)
+    screen = Screen("STUDENT", "Ouvrir sa fiche", student_id=str(pupil["student_id"]))
+    who = f"{pupil['name']}{f' ({pupil["class_label"]})' if pupil['class_label'] else ''}"
+    if not months:
+        return Answer(f"{who} n’a aucun frais par mois cette année.", screen=screen)
+    paid, begun, due, rows = [], [], [], []
+    for month, parts in months.items():
+        label = MONTH_LABEL[month]
+        total = lambda key, only=None: [money(v, cur) for cur in ("CDF", "USD") if (v := sum((Decimal(str(p[key])) for p in parts if p["currency"] == cur), Decimal(0))) > 0]   # noqa: E731, B023
+        owed, given, left = total("net_amount"), total("paid"), total("balance")
+        late = any(p["due_date"] and p["due_date"] <= today and Decimal(str(p["balance"])) > 0 for p in parts)
+        if not owed:
+            state = "Rien à payer"
+        elif not left:
+            state = "Payé"
+            paid.append(label)
+        else:
+            state = "Payé en partie" if given else "Pas payé" if late else "Pas encore dû"
+            if given:
+                begun.append(label)
+            if late:
+                due.append(label)
+        rows.append(Row(label.capitalize(), state, "" if not owed else " + ".join(given) if not left else f"Reste {' + '.join(left)}"))
+    said = f"{who} a payé {number(len(paid))} mois : {listed(paid)}." if paid else f"{who} n’a encore payé aucun mois en entier."
+    notes = ((f"Payé en partie : {listed(begun)}.",) if begun else ()) + ((f"À payer maintenant : {listed(due)}.",) if due else ())
+    return Answer(said, (Row("Mois payés", value=number(len(paid))), Row("Mois à payer maintenant", value=number(len(due)))), tuple(rows), len(rows), notes, screen)
+
+
+def listed(words: Sequence[str]) -> str:
+    return " et ".join(filter(None, (", ".join(words[:-1]), words[-1]))) if words else ""
 
 
 def received(q: Question, amounts: Mapping[str, Any], period: Period) -> Answer:

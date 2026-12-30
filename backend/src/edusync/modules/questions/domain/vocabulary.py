@@ -15,6 +15,7 @@ class Idea(StrEnum):
     RECEIVED = "RECEIVED"
     SPENT = "SPENT"
     DESK = "DESK"
+    ACCOUNT = "ACCOUNT"
     PUPIL = "PUPIL"
     GIRL = "GIRL"
     BOY = "BOY"
@@ -38,6 +39,7 @@ WORDS: dict[Idea, str] = {
     Idea.RECEIVED: "entre entree entrees rentre encaisse encaisser encaissement encaissements recette recettes percu gagne",
     Idea.SPENT: "depense depenses depenser sortie sorties sorti",
     Idea.DESK: "caisse caisses",
+    Idea.ACCOUNT: "situation releve",
     Idea.PUPIL: "eleve eleves enfant enfants ecolier ecoliers apprenant apprenants inscrit inscrits inscrite inscrites effectif effectifs",
     Idea.GIRL: "fille filles",
     Idea.BOY: "garcon garcons",
@@ -59,7 +61,7 @@ MONTH_LABEL = {1: "janvier", 2: "février", 3: "mars", 4: "avril", 5: "mai", 6: 
 SHOWN_AS = {"eleve": "élève", "eleves": "élèves", "paye": "payé", "payes": "payés", "payee": "payée", "payees": "payées", "impaye": "impayé", "impayes": "impayés",
             "depense": "dépense", "depenses": "dépenses", "entre": "entré", "encaisse": "encaissé", "garcon": "garçon", "garcons": "garçons", "deces": "décès",
             "regle": "règle", "fevrier": "février", "aout": "août", "decembre": "décembre", "annee": "année", "rentree": "rentrée", "presence": "présence", "presences": "présences",
-            "abandonne": "abandonné", "transfere": "transféré", "transferes": "transférés", "arriere": "arriéré", "arrieres": "arriérés", "verse": "versé"}
+            "abandonne": "abandonné", "transfere": "transféré", "transferes": "transférés", "arriere": "arriéré", "arrieres": "arriérés", "verse": "versé", "releve": "relevé"}
 CURRENCIES = {"dollar": "USD", "dollars": "USD", "usd": "USD", "franc": "CDF", "francs": "CDF", "cdf": "CDF", "fc": "CDF"}
 
 # Words that change the question in a way the engine does not follow: never corrected, never taken for a name.
@@ -73,4 +75,4 @@ SILENT = frozenset("""c d l m n ne nont s t a ai ait au aux avec avoir avons ce 
     ecole est et etait ete etre eu eux faire fait faut il ils j je la le les leur leurs lui ma me mes moi mon
     notre nos nous on ont ou parmi pour que quoi sa se ses si son sont sur svp stp ta te tes ton toi
     tous tout toute toutes tu un une va vas veux voudrais vos votre vous y argent frais section niveau scolaire savoir dire dis
-    bonjour bonsoir merci edusync sais peux peut peuvent actuellement maintenant""".split())
+    bonjour bonsoir merci edusync sais peux peut peuvent actuellement maintenant financiere financier""".split())

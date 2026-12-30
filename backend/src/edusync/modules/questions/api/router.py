@@ -10,9 +10,9 @@ from edusync.adapters.question_reads import SchoolQuestionReads
 from edusync.bootstrap.dependencies import get_services, require_school_actor
 from edusync.bootstrap.services import AppServices
 from edusync.modules.questions.application.queries import AskHandler
-from edusync.modules.questions.domain.rights import CALLS, OWN_CALLS, examples
+from edusync.modules.questions.domain.rights import examples
 from edusync.modules.school_modules.api.guard import school_has_module
-from edusync.modules.school_modules.domain.catalog import PEDAGOGY
+from edusync.modules.school_modules.domain.catalog import PARENTS, PEDAGOGY
 from edusync.shared.application.context import ActorContext
 
 router = APIRouter(tags=["Questions"])
@@ -23,10 +23,12 @@ class Asked(BaseModel):
 
 
 def _rights(actor: ActorContext, services: AppServices) -> frozenset[str]:
-    """Attendance belongs to a module the school may not have (the finance rights are already taken out of the actor)."""
-    if actor.permissions & {CALLS, OWN_CALLS} and not school_has_module(services, actor.school_id, PEDAGOGY):
-        return actor.permissions - {CALLS, OWN_CALLS}
-    return actor.permissions
+    """Pedagogy and the parents' portal are modules the school may not have (the finance rights are already taken out of the actor)."""
+    held = actor.permissions
+    for begins, module in (("pedagogy.", PEDAGOGY), ("parents.", PARENTS)):
+        if any(p.startswith(begins) for p in held) and not school_has_module(services, actor.school_id, module):
+            held = frozenset(p for p in held if not p.startswith(begins))
+    return held
 
 
 @router.post("")

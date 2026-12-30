@@ -67,6 +67,7 @@ class Question:
     events: tuple[str, ...] = ()
     currency: str | None = None
     name: str = ""                               # the pupil the question is about
+    months: bool = False                         # « combien de mois a-t-il payé ? »
     guide: tuple[str, ...] = ()                  # words of a « Comment… ? »
     corrected: tuple[tuple[str, str], ...] = field(default=())     # (typed, read)
 
@@ -76,3 +77,4 @@ class Unclear:
     """The question is not understood: said so, with the words that stopped it. A figure is never guessed."""
     unknown: tuple[str, ...] = ()
     reason: str = "TOPIC"                        # TOPIC | WORDS | CLASS | FILTER
+    words: tuple[str, ...] = field(default=(), compare=False)      # the whole question: it may be about a screen
