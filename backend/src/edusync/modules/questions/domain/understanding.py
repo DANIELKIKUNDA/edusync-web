@@ -1,0 +1,234 @@
+"""From the words typed to a question. Every word must be explained: one that is not stops the engine, because a filter
+silently forgotten (« les élèves du transport ») would give a true figure for another question."""
+from __future__ import annotations
+
+from dataclasses import dataclass, field, replace
+
+from edusync.modules.questions.domain.question import Fee, Question, SchoolClass, SchoolWords, Span, Topic, Unclear, Wanted
+from edusync.modules.questions.domain.vocabulary import CURRENCIES, IDEA_OF, MONTHS, SILENT, STOPPING, Idea
+from edusync.modules.questions.domain.words import nearest, tokens, without_elision
+
+SECTIONS = {"maternelle": "MATERNELLE", "primaire": "PRIMAIRE", "secondaire": "SECONDAIRE"}
+_SPANS = {"aujourd": Span.TODAY, "aujourdhui": Span.TODAY, "hui": Span.TODAY, "hier": Span.YESTERDAY, "rentree": Span.YEAR,
+          "semaine": Span.WEEK, "annee": Span.YEAR, "jour": Span.TODAY}
+_KNOWN = tuple(dict.fromkeys((*IDEA_OF, *MONTHS, *SECTIONS, *CURRENCIES, *_SPANS)))
+# What each topic can be limited to. A limit it cannot honour is refused aloud, never dropped.
+_CAN: dict[Topic, frozenset[str]] = {
+    Topic.UNPAID: frozenset({"classes", "month", "fee", "currency", "MONTH", "YEAR"}),
+    Topic.IN_ORDER: frozenset({"classes", "month", "fee", "currency", "MONTH", "YEAR"}),
+    Topic.PUPIL_ACCOUNT: frozenset({"month", "fee", "currency", "TODAY", "MONTH", "YEAR"}),
+    Topic.RECEIVED: frozenset({"month", "fee", "currency", "TODAY", "YESTERDAY", "WEEK", "MONTH", "YEAR"}),
+    Topic.SPENT: frozenset({"month", "currency", "TODAY", "YESTERDAY", "WEEK", "MONTH"}),
+    Topic.HEADCOUNT: frozenset({"classes", "gender", "TODAY", "YEAR"}),
+    Topic.CLASSES: frozenset({"classes", "TODAY", "YEAR"}),
+    Topic.DEPARTURES: frozenset({"classes", "gender", "YEAR"}),
+    Topic.ABSENCES: frozenset({"classes", "month", "TODAY", "YESTERDAY", "WEEK", "MONTH"}),
+}
+_LIMIT_SAID = {"gender": "filles / garçons", "classes": "une classe", "month": "un mois", "fee": "un frais", "currency": "une monnaie", "TODAY": "aujourd’hui",
+               "YESTERDAY": "hier", "WEEK": "la semaine", "MONTH": "le mois", "YEAR": "l’année"}
+
+
+@dataclass(slots=True)
+class _Reading:
+    ideas: set[Idea] = field(default_factory=set)
+    month: int | None = None
+    sections: set[str] = field(default_factory=set)
+    currency: str | None = None
+    span: Span | None = None
+    fee: Fee | None = None
+    classes: tuple[SchoolClass, ...] = ()
+    place: str = ""
+    unknown: list[str] = field(default_factory=list)
+    corrected: list[tuple[str, str]] = field(default_factory=list)
+    no_such_class: str = ""
+    stopped: bool = False                        # a word that no name can explain
+    one_pupil: bool = False                      # « l’élève Kabongo », in the singular
+
+
+def understand(text: str, school: SchoolWords) -> Question | Unclear:
+    words = tokens(text)
+    if "comment" in words or (words and nearest(words[0], ("comment",))):
+        return Question(Topic.GUIDE, Wanted.LIST, guide=tuple(w for w in words if w not in SILENT and w != "comment"))
+    r = _read(words, school)
+    if r.no_such_class:
+        return Unclear((r.no_such_class,), "CLASS")
+    if r.sections and not _in_sections(r, school):
+        return Unclear((_place(r),), "CLASS")
+    topic = _topic(r)
+    named = _is_a_name(r, topic)
+    if r.unknown and not named:
+        return Unclear(tuple(r.unknown), "WORDS")
+    if named:
+        topic = Topic.PUPIL_ACCOUNT
+    if topic is None:
+        return Unclear(("caisse",), "WORDS") if Idea.DESK in r.ideas else Unclear()
+    question = Question(topic, _wanted(r, topic), classes=_in_sections(r, school), place=_place(r), month=r.month, fee=r.fee, span=r.span,
+                        currency=r.currency, corrected=tuple(r.corrected), name=" ".join(r.unknown) if named else "",
+                        gender="F" if Idea.GIRL in r.ideas and Idea.BOY not in r.ideas else "M" if Idea.BOY in r.ideas and Idea.GIRL not in r.ideas else None)
+    if topic is Topic.DEPARTURES:
+        kinds = ((Idea.DROPOUT, "ABANDON"), (Idea.TRANSFER, "TRANSFER"), (Idea.DEATH, "DEATH"))
+        question = replace(question, events=tuple(code for idea, code in kinds if idea in r.ideas))
+    if topic is Topic.ABSENCES:
+        kinds = ((Idea.ABSENT, "ABSENT"), (Idea.LATE, "LATE"), (Idea.PRESENT, "PRESENT"))
+        question = replace(question, events=tuple(code for idea, code in kinds if idea in r.ideas))
+    refused = _beyond(question, r)
+    return Unclear(refused, "FILTER") if refused else question
+
+
+def _beyond(q: Question, r: _Reading) -> tuple[str, ...]:
+    asked = {"classes": q.classes, "month": q.month, "fee": q.fee, "currency": q.currency, "gender": q.gender}
+    limits = [k for k, v in asked.items() if v] + ([q.span.value] if q.span else [])
+    can = _CAN[q.topic]
+    if q.topic in (Topic.UNPAID, Topic.IN_ORDER) and (Idea.IN_ORDER in r.ideas or Idea.OWE in r.ideas):
+        can |= {"TODAY"}                    # « en ordre aujourd’hui » is clear; « ont payé aujourd’hui » is another question
+    return tuple(_LIMIT_SAID[k] for k in limits if k not in can)
+
+
+# ---------------------------------------------------------------------------------------------------- reading the words
+def _read(words: list[str], school: SchoolWords) -> _Reading:
+    r = _Reading(one_pupil="eleve" in words or "enfant" in words)
+    words, i, a_month = _fees_out(words, school, r), 0, False
+    while i < len(words):
+        w, following = words[i], words[i + 1] if i + 1 < len(words) else ""
+        if w[:-1].isdigit() and w.endswith("e"):
+            i = _class(words, i, school, r)
+            continue
+        if (w, following) in (("par", "classe"), ("par", "classes"), ("depuis", "rentree")):
+            i += 1 if following == "rentree" else 2
+            continue
+        if w == "depuis" and words[i + 1:i + 3] == ["la", "rentree"]:
+            i += 1
+            continue
+        if w == "mois":
+            a_month = True
+        elif w in STOPPING or (w in _KNOWN and not _known(w, r)):
+            r.unknown.append(w)
+            r.stopped = True
+        elif w not in _KNOWN and w not in SILENT:
+            bare = without_elision(w)
+            meant = nearest(w, _KNOWN) or (bare and (bare if bare in IDEA_OF else nearest(bare, _KNOWN)))
+            if meant and _known(meant, r):
+                r.corrected.append((w, meant))
+            else:
+                r.unknown.append(w)
+        i += 1
+    if a_month and r.month is None and r.span is None:
+        r.span = Span.MONTH
+    return r
+
+
+def _known(w: str, r: _Reading) -> bool:
+    if w in IDEA_OF:
+        r.ideas.add(IDEA_OF[w])
+    elif w in SECTIONS:
+        r.sections.add(SECTIONS[w])
+    elif w in MONTHS:
+        return _once(r, "month", MONTHS[w])
+    elif w in CURRENCIES:
+        return _once(r, "currency", CURRENCIES[w])
+    elif w in _SPANS:
+        return _once(r, "span", _SPANS[w])
+    else:
+        return False
+    return True
+
+
+def _once(r: _Reading, what: str, value: object) -> bool:
+    """« septembre et octobre »: the second month is not understood, rather than taking the place of the first."""
+    if getattr(r, what) not in (None, value):
+        return False
+    setattr(r, what, value)
+    return True
+
+
+def _fees_out(words: list[str], school: SchoolWords, r: _Reading) -> list[str]:
+    """The longest name of a fee of the school written in the question, taken out of it."""
+    left = list(words)
+    for fee in sorted(school.fees, key=lambda f: -len(tokens(f.label))):
+        name = [t for t in tokens(fee.label) if t not in SILENT]
+        if not name or all(t in IDEA_OF for t in name):
+            continue
+        spots = [next((i for i, w in enumerate(left) if w == t or nearest(w, (t,))), None) for t in name]
+        if None not in spots and len(set(spots)) == len(spots):
+            r.fee = fee
+            return [w for i, w in enumerate(left) if i not in spots]
+    return left
+
+
+def _class(words: list[str], i: int, school: SchoolWords, r: _Reading) -> int:
+    """« 7e » = every 7e; « 7e A » = that one. The words that follow count only when a class of the school bears them."""
+    said, found = [words[i]], [c for c in school.classes if words[i] in tokens(c.label)]
+    j = i + 1
+    while found and j < len(words):
+        section = SECTIONS.get(words[j])
+        narrower = [c for c in found if words[j] in tokens(c.label)[1:] or (section and c.section_code.upper() == section)]
+        if not narrower:
+            break
+        found, said, j = narrower, [*said, words[j]], j + 1
+    if not found:
+        r.no_such_class = words[i]
+        return j
+    r.classes = tuple(dict.fromkeys((*r.classes, *found)))
+    r.place = f"{r.place} et {_said(said)}" if r.place else _said(said)
+    return j
+
+
+def _said(words: list[str]) -> str:
+    return " ".join(w if w in SECTIONS else ("1re" if w == "1e" else w.upper() if len(w) <= 3 and not w[0].isdigit() else w) for w in words)
+
+
+# ------------------------------------------------------------------------------------------------- what it is about
+def _topic(r: _Reading) -> Topic | None:
+    """None when the words fit no question the engine answers, or fit two: it then says so."""
+    has = r.ideas.__contains__
+    no = has(Idea.NOT)
+    money = has(Idea.PAY) or has(Idea.OWE) or r.fee is not None or r.currency is not None
+    if has(Idea.DESK) and not has(Idea.RECEIVED) and not has(Idea.SPENT):
+        return None                                                      # what is in the desk now: only the desk itself says it
+    if has(Idea.ABSENT) or has(Idea.PRESENT) or (has(Idea.LATE) and not money and r.month is None):
+        return None if no else Topic.ABSENCES
+    if has(Idea.SPENT):
+        return None if no else Topic.SPENT
+    if has(Idea.LATE):
+        return None if no else Topic.UNPAID
+    if has(Idea.OWE):
+        return Topic.UNPAID if not no else None if has(Idea.PAY) else Topic.IN_ORDER     # « n’ont pas de dette »
+    if has(Idea.RECEIVED):
+        return None if no else Topic.RECEIVED
+    if has(Idea.PAY) or has(Idea.IN_ORDER):
+        return Topic.UNPAID if no else Topic.IN_ORDER
+    if no:
+        return None
+    if has(Idea.DROPOUT) or has(Idea.TRANSFER) or has(Idea.DEATH):
+        return Topic.DEPARTURES
+    if has(Idea.PUPIL) or has(Idea.GIRL) or has(Idea.BOY):
+        return Topic.HEADCOUNT if r.fee is None and r.currency is None else None
+    return Topic.CLASSES if has(Idea.CLASS) else None
+
+
+def _is_a_name(r: _Reading, topic: Topic | None) -> bool:
+    """« Combien doit Kabongo Amani ? »: one person, never a group."""
+    group = {Idea.GIRL, Idea.BOY, Idea.CLASS} & r.ideas or (Idea.PUPIL in r.ideas and not r.one_pupil)
+    return bool(r.unknown) and not r.stopped and not group and not r.classes and not r.sections and topic in (Topic.UNPAID, Topic.IN_ORDER) \
+        and all(w.isalpha() and len(w) > 2 for w in r.unknown) and len(r.unknown) <= 4
+
+
+def _wanted(r: _Reading, topic: Topic) -> Wanted:
+    has = r.ideas.__contains__
+    if topic in (Topic.RECEIVED, Topic.SPENT):
+        return Wanted.AMOUNT
+    people = has(Idea.PUPIL) or has(Idea.GIRL) or has(Idea.BOY)
+    if topic is Topic.UNPAID and has(Idea.OWE) and has(Idea.COUNT) and not people:
+        return Wanted.AMOUNT                                    # « Combien reste-t-il à payer ? »
+    return Wanted.NUMBER if has(Idea.COUNT) else Wanted.LIST
+
+
+def _in_sections(r: _Reading, school: SchoolWords) -> tuple[SchoolClass, ...]:
+    if not r.sections:
+        return r.classes
+    return tuple(c for c in (r.classes or school.classes) if c.section_code.upper() in r.sections)
+
+
+def _place(r: _Reading) -> str:
+    names = [label for label, code in SECTIONS.items() if code in r.sections]
+    return " ".join(x for x in (r.place, " et ".join(names)) if x)
