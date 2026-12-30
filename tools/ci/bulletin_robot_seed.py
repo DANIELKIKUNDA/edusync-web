@@ -106,6 +106,13 @@ def school_without_finance(c) -> dict:
     return accounts_of(c, sid, code, {"sf_promoteur": "PROMOTEUR", "sf_inscrit": "SECRETARIAT", "sf_admin": "ADMIN_SYSTEME_ECOLE"})
 
 
+def open_pedagogy(c, sid, role: str, *rights: str) -> None:
+    """The school itself opens a part of the pedagogy to a role that does not have it by default (owner, 2026-12-30)."""
+    for right in ("pedagogy.referential.read", *rights):
+        sql(c, """INSERT INTO rbac_school_role_policies(school_id,role_id,capability_code,effect,reason)
+                  SELECT :s,id,:c,'GRANT','choix de l’école' FROM rbac_roles WHERE code=:r AND school_id IS NULL""", s=sid, c=right, r=role)
+
+
 def accounts_of(c, sid, code: str, roles: dict[str, str]) -> dict:
     accounts = {}
     for slug, role in roles.items():
@@ -173,6 +180,7 @@ def school_that_calls_the_roll(c) -> dict:
     GiveModules(PostgresSchoolModules(c)).at_creation(sid, finance=True, pedagogy=True)
     sql(c, "INSERT INTO academic_years(id,school_id,code,label,start_date,end_date,status) VALUES(:i,:s,'2026-2027','2026-2027','2026-09-01','2027-07-01','ACTIVE')", i=yid, s=sid)
     accounts = accounts_of(c, sid, code, {"pr_titulaire": "ENSEIGNANT", "pr_etudes": "DIRECTEUR_ETUDES", "pr_admin": "ADMIN_SYSTEME_ECOLE", "pr_remplacant": "ENSEIGNANT"})
+    open_pedagogy(c, sid, "ADMIN_SYSTEME_ECOLE", "pedagogy.attendance.read", "pedagogy.attendance.configure")
     member, user = sql(c, "SELECT m.id,u.id FROM school_memberships m JOIN users u ON u.id=m.user_id WHERE m.school_id=:s AND u.email='robot-pr-titulaire@exemple.test'", s=sid).one()
     sections = {k: uuid.uuid4() for k in ("PRIMAIRE", "SECONDAIRE")}
     for k, i in sections.items():
@@ -360,6 +368,7 @@ def school_with_a_palmares(c) -> dict:
     sql(c, "INSERT INTO academic_years(id,school_id,code,label,start_date,end_date,status) VALUES(:i,:s,'2026-2027','2026-2027',CURRENT_DATE-300,CURRENT_DATE+5,'ACTIVE')", i=yid, s=sid)
     sql(c, "INSERT INTO families(id,school_id,code,display_name) VALUES(:i,:s,'F-PALMARES','Famille du palmarès')", i=fam, s=sid)
     accounts = accounts_of(c, sid, code, {"pl_admin": "ADMIN_SYSTEME_ECOLE", "pl_prefet": "PREFET_ETUDES", "pl_teacher": "ENSEIGNANT"})
+    open_pedagogy(c, sid, "ADMIN_SYSTEME_ECOLE", "pedagogy.grades.read")
     teacher = sql(c, "SELECT m.id FROM school_memberships m JOIN users u ON u.id=m.user_id WHERE m.school_id=:s AND u.email='robot-pl-teacher@exemple.test'", s=sid).scalar_one()
     humanities = [tuple(r) for r in sql(c, "SELECT DISTINCT ON (option_code) code,option_code FROM ref_classes WHERE cycle='HUMANITE' AND level_order=(SELECT max(level_order) FROM ref_classes) ORDER BY option_code LIMIT 2")]
     sections, number = {}, 0

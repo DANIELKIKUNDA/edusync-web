@@ -87,7 +87,8 @@ class ReadinessSnapshot:
 def compute_readiness(*, school_id: UUID, has_identity: bool, active_years: int,
                       enabled_sections: int, enabled_classes: int, active_fee_types: int,
                       active_tariffs: int, internal_notifications_enabled: bool,
-                      external_sms_enabled: bool, finance: bool = True) -> ReadinessSnapshot:
+                      external_sms_enabled: bool, finance: bool = True,
+                      pedagogy: bool = False, pedagogy_leaders: int = 0) -> ReadinessSnapshot:
     """Progressive readiness. Never returns a global product lock."""
     items = (
         ReadinessItem("IDENTITY", "Identité de l'école", "READY" if has_identity else "TO_COMPLETE",
@@ -112,6 +113,10 @@ def compute_readiness(*, school_id: UUID, has_identity: bool, active_years: int,
     )
     if not finance:                                       # modules à la carte: no fee to configure without the finance
         items = tuple(i for i in items if i.code not in ("FEE_TYPES", "TARIFFS"))
+    if pedagogy:                                          # its roles already hold it: only their accounts are missing (owner, 2026-12-30)
+        items += (ReadinessItem("PEDAGOGY_LEADER", "Comptes de la pédagogie", "READY" if pedagogy_leaders else "TO_COMPLETE",
+                                "Le préfet ou un directeur a son compte : la pédagogie lui est déjà ouverte." if pedagogy_leaders else
+                                "Créez les comptes du préfet, des directeurs et des enseignants : la pédagogie leur est déjà ouverte.", ()),)
     return ReadinessSnapshot(school_id=school_id, items=items)
 
 

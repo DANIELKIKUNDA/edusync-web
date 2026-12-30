@@ -68,7 +68,8 @@ def run(A: dict, B: dict) -> None:
     check("l’enseignant voit seulement la classe dont il est titulaire", [c["class_id"] for c in mine["classes"]] == [str(sec)] and mine["classes"][0]["may_call"], mine["classes"])
     check("une classe dont il n’est pas titulaire : introuvable", call(teacher, pri, d1, [kid]).status_code == 404 and as_(teacher).get(f"{BASE}/class/{pri}").status_code == 404)
     check("le directeur de discipline du secondaire ne voit pas le primaire", {c["class_id"] for c in as_(director).get(BASE + "/day").json()["classes"]} == {str(sec)})
-    boss = actor_for("PROMOTEUR", A["id"])
+    check("le promoteur n’a pas la pédagogie d’office (403)", as_(actor_for("PROMOTEUR", A["id"])).get(BASE + "/day").status_code == 403)
+    boss = actor_for("PROMOTEUR", A["id"], extra={"pedagogy.referential.read", "pedagogy.attendance.read"})      # his school opened it to him
     check("le promoteur suit sans faire l’appel (403)", len(as_(boss).get(BASE + "/day").json()["classes"]) == 2 and call(boss, sec, d1, P).status_code == 403)
     check("le caissier n’a rien (403)", as_(actor_for("CAISSIER", A["id"])).get(BASE + "/day").status_code == 403)
 
@@ -177,7 +178,7 @@ def run(A: dict, B: dict) -> None:
     check("une justification notée par erreur se retire", gone.status_code == 200 and P[1] not in as_(teacher).get(f"{BASE}/class/{sec}?day={d2}").json()["excused"], gone.text[:200])
 
     print("\n-- le titulaire est absent")
-    sub, office, chief = actor_for("ENSEIGNANT", A["id"]), actor_for("ADMIN_SYSTEME_ECOLE", A["id"]), actor_for("DIRECTION_SECTION", A["id"], scope=("SECTION", "PRIMAIRE"))
+    sub, office, chief = actor_for("ENSEIGNANT", A["id"]), actor_for("PREFET_ETUDES", A["id"]), actor_for("DIRECTION_SECTION", A["id"], scope=("SECTION", "PRIMAIRE"))
     for a in (sub, teacher):
         role = one("INSERT INTO rbac_assignments(user_id,role_id,school_id,membership_id,active,reason) SELECT :u,id,:s,:m,true,'essai' FROM rbac_roles WHERE code='ENSEIGNANT' AND school_id IS NULL RETURNING id",
                    u=a.user_id, s=A["id"], m=a.membership_id)[0]

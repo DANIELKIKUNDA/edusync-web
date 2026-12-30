@@ -26,6 +26,8 @@ from edusync.adapters.postgres_school_profile import BULLETIN_IDENTITY, Postgres
 from edusync.bootstrap.dependencies import get_services, require_school_actor
 from edusync.bootstrap.services import AppServices
 from edusync.modules.audit.domain.audit import AuditRecord
+from edusync.modules.school_modules.api.guard import school_module_codes
+from edusync.modules.school_modules.domain.catalog import PEDAGOGY
 from edusync.modules.settings.domain.models import AcademicYear
 from edusync.modules.sync.domain.outbox import OutboxMessage
 from edusync.shared.application.context import ActorContext
@@ -140,8 +142,9 @@ def _clean_bulletin_identity(body:IdentityPatch,old:dict)->dict:
 @router.get('/overview')
 def overview(actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
     _need(actor,'settings.school_identity.read')
+    pedagogy=PEDAGOGY in school_module_codes(services,actor.school_id)
     with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
-        repo=PostgresSettingsRepository(conn); snap,bootstrap=repo.readiness(actor.school_id); profile=PostgresSchoolProfile(conn)
+        repo=PostgresSettingsRepository(conn); snap,bootstrap=repo.readiness(actor.school_id,pedagogy=pedagogy); profile=PostgresSchoolProfile(conn)
         school=PostgresSchoolRepository(conn).get(actor.school_id)
         return {
             'school':{'id':str(school.id),'code':school.code,'name':school.name,'email':school.email,'phone':school.phone,'logo_url':school.logo_url,'address':school.address,'city':school.city,'province':school.province,'version':school.version,
@@ -1084,7 +1087,7 @@ def backups_test(actor: ActorContext = Depends(require_school_actor), services: 
 
 
 def _diagnostic(conn, actor: ActorContext, services: AppServices) -> dict:
-    snap, _bootstrap = PostgresSettingsRepository(conn).readiness(actor.school_id)
+    snap, _bootstrap = PostgresSettingsRepository(conn).readiness(actor.school_id, pedagogy=PEDAGOGY in school_module_codes(services, actor.school_id))
     readiness = {'percent': snap.percent, 'items': [{'code': x.code, 'label': x.label, 'state': x.state} for x in snap.items]}
     return _maint.diagnostic(PostgresSchoolProfile(conn), actor.school_id, readiness=readiness, backup=_platform_backup(services))
 

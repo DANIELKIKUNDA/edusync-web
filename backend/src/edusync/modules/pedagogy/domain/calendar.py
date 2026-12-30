@@ -13,6 +13,8 @@ from datetime import date, timedelta
 
 CODES = {"TRIMESTRIEL": ("P1", "P2", "EX1", "P3", "P4", "EX2", "P5", "P6", "EX3"),
          "SEMESTRIEL": ("P1", "P2", "EX1", "P3", "P4", "EX2")}
+# which sections live by each calendar
+SECTIONS = {"TRIMESTRIEL": frozenset({"MATERNELLE", "PRIMAIRE"}), "SEMESTRIEL": frozenset({"SECONDAIRE"})}
 TERM_WORD = {"TRIMESTRIEL": "trimestre", "SEMESTRIEL": "semestre"}
 ORDINAL = {1: "1re", 2: "2e", 3: "3e", 4: "4e", 5: "5e", 6: "6e"}
 TERM_ORDINAL = {1: "1er", 2: "2e", 3: "3e"}
@@ -21,6 +23,11 @@ EXAM_DAYS = 10            # proposed length of an exam session (adjustable by th
 
 class CalendarError(ValueError):
     pass
+
+
+def may_manage(structure: str, sections: frozenset[str] | set[str] | None) -> bool:
+    """A section director keeps the calendar of his own section; `None` = the whole school (owner, 2026-12-30)."""
+    return sections is None or bool(SECTIONS[structure] & set(sections))
 
 
 @dataclass(frozen=True)

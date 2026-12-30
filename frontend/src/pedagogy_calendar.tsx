@@ -28,7 +28,7 @@ export function CalendarTab({token, onChanged}: {token: string; onChanged?: () =
   if (!data) return <Skeleton lines={8}/>;
   return <div className="pc">
     <p className="pc-intro">Année scolaire <b>{data.year.label}</b> : du {fmt(data.year.start_date, true)} au {fmt(data.year.end_date, true)}.</p>
-    {data.calendars.map(c => <CalendarCard key={c.structure} token={token} cal={c} year={data.year} canManage={data.can_manage}
+    {data.calendars.map(c => <CalendarCard key={c.structure} token={token} cal={c} year={data.year} canManage={c.can_manage ?? data.can_manage}
       onSaved={next => { setData(d => d && {...d, calendars: d.calendars.map(x => x.structure === next.structure ? next : x)}); onChanged?.(); }}/>)}
   </div>;
 }

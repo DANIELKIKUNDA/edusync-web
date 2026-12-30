@@ -10,6 +10,7 @@ from uuid import UUID, uuid4
 from sqlalchemy import text
 from sqlalchemy.engine import Connection
 
+from edusync.adapters.rbac_effective import ASSIGNMENT_CAPABILITIES
 from edusync.modules.settings.domain.models import AcademicYear, AcademicYearStatus, compute_readiness
 from edusync.shared.domain.concurrency import OptimisticConcurrencyError
 
@@ -55,7 +56,7 @@ class PostgresSettingsRepository:
         return {"sections":sections,"classes":classes,"fee_types":fees}
 
     # ---------- readiness ----------
-    def readiness(self, school_id: UUID):
+    def readiness(self, school_id: UUID, *, pedagogy: bool = False):
         school=self.connection.execute(text("SELECT name FROM schools WHERE id=:sid"),{"sid":school_id}).first()
         if school is None: raise LookupError("École introuvable")
         def count(sql:str)->int:
@@ -74,8 +75,20 @@ class PostgresSettingsRepository:
             active_tariffs=count("SELECT count(*) FROM tariffs WHERE school_id=:sid AND enabled"),
             internal_notifications_enabled=internal,external_sms_enabled=sms,
             finance=bool(self.connection.execute(text("SELECT school_finance_active(:sid)"),{"sid":school_id}).scalar()),
+            pedagogy=pedagogy,
+            pedagogy_leaders=self._holders(school_id,"pedagogy.calendar.manage") if pedagogy else 0,
         )
         return snap, None if bootstrap is None else dict(_m(bootstrap))
+
+    def _holders(self, school_id: UUID, capability: str) -> int:
+        """Active members holding a right through their roles, with the choices of the school."""
+        return int(self.connection.execute(text(f"""
+            SELECT count(DISTINCT a.membership_id) FROM rbac_assignments a
+              JOIN rbac_roles r ON r.id=a.role_id AND r.status='ACTIVE'
+              JOIN school_memberships m ON m.id=a.membership_id AND m.active
+              CROSS JOIN LATERAL ({ASSIGNMENT_CAPABILITIES}) c
+             WHERE a.school_id=:sid AND a.active AND a.valid_from<=now() AND (a.valid_until IS NULL OR a.valid_until>now())
+               AND c.capability_code=:cap"""),{"sid":school_id,"cap":capability}).scalar_one())
 
     # ---------- academic year ----------
     @staticmethod
