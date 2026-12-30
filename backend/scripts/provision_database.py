@@ -307,6 +307,7 @@ def main() -> None:
             ("0162_school_openings", "0162_school_openings.sql"),
             # Owner, 2026-12-28: 30 free days for a school that opens its space by itself
             ("0163_free_trials", "0163_free_trials.sql"),
+            ("0164_pedagogy_for_pedagogic_roles", "0164_pedagogy_for_pedagogic_roles.sql"),
         ]
         # CI only (rbac-contract job): stop after a given migration to snapshot the state BEFORE a later one.
         until = os.environ.get("EDUSYNC_MIGRATE_UNTIL", "").strip()

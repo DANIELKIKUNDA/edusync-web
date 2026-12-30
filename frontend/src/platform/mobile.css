@@ -72,7 +72,7 @@
   .fxKpis>button i{width:36px!important;height:36px!important}
   .fxKpis>button b{font-size:22px!important;line-height:1.1}
   .fxKpis>button span{font-size:12.5px!important}
-  .fxKpis>button small{font-size:11.5px!important;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
+  .fxKpis>button small{font-size:11.5px!important;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 
   /* home: small figure cards side by side (2 per row); cards carrying a list or a chart keep the full width */
   .sh-home .ui-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px!important}
