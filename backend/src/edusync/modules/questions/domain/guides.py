@@ -1,0 +1,65 @@
+"""« Comment… ? »: the steps, with the very names of the buttons, for whoever has the right to do it."""
+from __future__ import annotations
+
+from collections.abc import Sequence, Set
+from dataclasses import dataclass
+
+from edusync.modules.questions.domain.answer import Screen
+from edusync.modules.questions.domain.words import nearest, without_elision
+
+
+@dataclass(frozen=True, slots=True)
+class Guide:
+    title: str
+    right: str
+    steps: tuple[str, ...]
+    screen: Screen
+    actions: str                                 # one of these words…
+    objects: str                                 # …and one of these
+
+
+_CASH, _STUDENTS = Screen("CASH", "Ouvrir la caisse"), Screen("STUDENTS", "Ouvrir les élèves")
+_CANCEL, _PAID = "annuler annulation supprimer effacer", "recu recus paiement paiements encaissement"
+_AFTER = "Le paiement reste dans l’historique ; les frais qu’il réglait redeviennent payables."
+_RECORD = "Cherchez l’élève et ouvrez sa fiche."
+GUIDES: tuple[Guide, ...] = (
+    Guide("Annuler un paiement de l’école", "finance.payments.reverse.supervisor",
+          ("Ouvrez « Finance », puis « Caisse ».", "Dans « Journée de caisse de l’école », cherchez l’élève, le reçu ou le montant.", "Touchez « Annuler le paiement » et écrivez le motif.", _AFTER),
+          _CASH, _CANCEL, _PAID),
+    Guide("Annuler un paiement de ma caisse", "finance.payments.reverse",
+          ("Ouvrez « Finance », puis « Caisse ». Votre caisse doit être ouverte.", "Dans « Mouvements de ma caisse », cherchez le reçu.", "Touchez « Contre-opération » et écrivez le motif.", _AFTER),
+          _CASH, _CANCEL, _PAID),
+    Guide("Réimprimer un reçu", "finance.receipts.reprint", ("Ouvrez « Élèves ».", _RECORD, "Dans « Frais », regardez les paiements.", "Touchez le numéro du reçu."), _STUDENTS,
+          "reimprimer imprimer retrouver", "recu recus"),
+    Guide("Encaisser un paiement", "finance.checkout.collect", ("Ouvrez « Finance », puis « Encaissement ».", "Cherchez l’élève.", "Choisissez les frais à payer, puis confirmez."),
+          Screen("CHECKOUT", "Ouvrir l’encaissement"), "encaisser payer enregistrer percevoir", "paiement paiements frais minerval argent eleve"),
+    Guide("Ouvrir la caisse", "finance.cash.open", ("Ouvrez « Finance », puis « Caisse ».", "Touchez « Ouvrir ma caisse ».", "Écrivez le fond initial en FC et en USD, puis confirmez."), _CASH,
+          "ouvrir commencer", "caisse"),
+    Guide("Clôturer la caisse", "finance.cash.close", ("Ouvrez « Finance », puis « Caisse ».", "Touchez « Clôturer ma caisse ».", "Comptez l’argent et comparez-le au montant théorique, puis confirmez."), _CASH,
+          "cloturer fermer terminer", "caisse"),
+    Guide("Enregistrer une dépense", "finance.cash.expense.create", ("Ouvrez « Finance », puis « Caisse ». Votre caisse doit être ouverte.", "Touchez « Nouvelle dépense ».", "Écrivez la catégorie, le montant et le motif, puis confirmez."), _CASH,
+          "enregistrer faire noter ajouter saisir", "depense depenses sortie"),
+    Guide("Changer un élève de classe", "students.class.change", ("Ouvrez « Élèves ».", _RECORD, "Touchez « Changer de classe »."), _STUDENTS, "changer deplacer", "classe"),
+    Guide("Transférer un élève", "students.lifecycle.transfer", ("Ouvrez « Élèves ».", _RECORD, "Touchez « Transfert ».", "Écrivez le motif et la date."), _STUDENTS, "transferer transfert", "eleve eleves enfant ecole transfert transferer"),
+    Guide("Déclarer un abandon", "students.lifecycle.abandon", ("Ouvrez « Élèves ».", _RECORD, "Touchez « Déclarer abandon ».", "Écrivez le motif et la date."), _STUDENTS,
+          "declarer noter signaler enregistrer", "abandon abandons"),
+    Guide("Noter un décès", "students.lifecycle.abandon", ("Ouvrez « Élèves ».", _RECORD, "Touchez « Noter un décès ». Il est compté à part des abandons."), _STUDENTS,
+          "declarer noter signaler enregistrer", "deces mort"),
+    Guide("Réintégrer un élève", "students.lifecycle.reintegrate", ("Ouvrez « Élèves ».", _RECORD, "Touchez « Réintégrer »."), _STUDENTS, "reintegrer", "eleve eleves enfant reintegrer"),
+    Guide("Inscrire un nouvel élève", "enrollments.create", ("Ouvrez « Élèves ».", "Touchez « Nouvelle inscription ».", "Suivez les étapes : la famille, l’élève, la classe."), _STUDENTS,
+          "inscrire ajouter enregistrer creer", "eleve eleves enfant enfants nouveau nouvel inscription inscrire"),
+    Guide("Faire l’appel", "pedagogy.attendance.take", ("Ouvrez « Pédagogie », puis « Présences ».", "Choisissez votre classe.", "Marquez les absents et les retards, puis enregistrez."),
+          Screen("ATTENDANCE", "Ouvrir les présences"), "faire prendre marquer noter", "appel presence presences absence absences absent absents"),
+)
+
+
+def find(words: Sequence[str], permissions: Set[str]) -> tuple[Guide | None, tuple[Guide, ...]]:
+    """(the guide asked for, the guides this person may be offered). No guide when two fit: they are offered instead."""
+    offered = tuple(g for g in GUIDES if g.right in permissions)
+    known = tuple(dict.fromkeys(w for g in GUIDES for w in (g.actions + " " + g.objects).split()))
+    read = {w if w in known else nearest(w, known) or nearest(without_elision(w) or "", known) for w in words}
+    fit = [g for g in GUIDES if read & set(g.actions.split()) and read & set(g.objects.split())]
+    mine = [g for g in fit if g in offered]
+    if mine:
+        return (mine[0], ()) if len(mine) == 1 else (None, tuple(mine))
+    return (fit[0] if fit else None), offered
