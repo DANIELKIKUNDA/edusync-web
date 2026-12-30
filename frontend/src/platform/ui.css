@@ -132,9 +132,10 @@ button.ui-step:active{transform:scale(.995)}
   .ui-grid,.ui-grid-2{grid-template-columns:1fr;gap:12px}
   .ui-card{padding:15px 14px}
   .ui-card-value{font-size:27px}
-  .ui-step{grid-template-columns:30px minmax(0,1fr) auto;row-gap:6px}
+  .ui-step{grid-template-columns:30px minmax(0,1fr);row-gap:6px}
   .ui-step .ui-badge{grid-column:2;justify-self:start}
-  .ui-step-go{grid-column:3;grid-row:1}
+  .ui-step-go{grid-column:2;justify-self:start;min-height:28px}      /* under the text: beside it, the text had a third of the width */
+  .ui-card-title{font-size:13px;letter-spacing:-.2px}
   .ui-journey-head{gap:14px}
 }
 .ui-page{display:grid;gap:22px;min-width:0;padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}

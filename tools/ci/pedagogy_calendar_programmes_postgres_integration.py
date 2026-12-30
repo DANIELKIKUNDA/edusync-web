@@ -21,6 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import three_roles_postgres_integration as H  # noqa: E402
 from three_roles_postgres_integration import CLIENT, RESULTS, actor_for, as_, check, one, school, sql  # noqa: E402
 from pedagogy_referential_postgres_integration import grant_pedagogy, school_class  # noqa: E402
+from edusync.modules.pedagogy.domain.calendar import propose  # noqa: E402
 from sqlalchemy.exc import IntegrityError  # noqa: E402
 
 
@@ -59,6 +60,17 @@ def run() -> None:
     check("le préfet valide le calendrier", r.status_code == 200 and r.json()["status"] == "VALIDATED", r.text[:160])
     de = actor_for("DIRECTEUR_ETUDES", A["id"])
     check("le directeur des études peut aussi valider", as_(de).post("/api/v1/pedagogy/calendars/SEMESTRIEL/validate").status_code == 200)
+    chief = actor_for("DIRECTION_SECTION", A["id"], scope=("SECTION", "PRIMAIRE"))
+    check("le directeur du primaire ne touche pas au calendrier du secondaire (403)",
+          as_(chief).put("/api/v1/pedagogy/calendars/SEMESTRIEL", json={"periods": periods, "reason": "Essai interdit"}).status_code == 403)
+    seen = {c["structure"]: c["can_manage"] for c in as_(chief).get("/api/v1/pedagogy/calendars").json()["calendars"]}
+    check("… et l’écran ne le lui propose pas ; celui de sa section, oui", seen.get("SEMESTRIEL") is not True and seen.get("TRIMESTRIEL", True) is True, seen)
+    tri = [{"code": p.code, "starts_on": p.starts_on.isoformat(), "ends_on": p.ends_on.isoformat()} for p in propose("TRIMESTRIEL", *one(
+        "SELECT start_date,end_date FROM academic_years WHERE school_id=:s AND status='ACTIVE'", s=A["id"]))]
+    r = as_(chief).put("/api/v1/pedagogy/calendars/TRIMESTRIEL", json={"periods": tri})
+    check("il règle lui-même le calendrier du primaire", r.status_code == 200 and r.json()["can_manage"], r.text[:200])
+    for role in ("ADMIN_SYSTEME_ECOLE", "PROMOTEUR"):
+        check(f"{role} : pas de pédagogie d’office (403)", as_(actor_for(role, A["id"])).get("/api/v1/pedagogy/calendars").status_code == 403)
     r = as_(prefet).put("/api/v1/pedagogy/calendars/SEMESTRIEL", json={"periods": periods})
     check("modifier un calendrier validé exige un motif", r.status_code == 409 and "motif" in r.text, r.text[:160])
     r = as_(prefet).put("/api/v1/pedagogy/calendars/SEMESTRIEL", json={"periods": periods, "reason": "Vacances déplacées par la province"})
@@ -71,7 +83,7 @@ def run() -> None:
     check("réouverture avec motif", r.status_code == 200 and next(p for p in r.json()["periods"] if p["code"] == "P1")["entry_closed_at"] is None)
     audits = dict(sql("SELECT action,count(*) FROM audit_events WHERE school_id=:s AND action LIKE 'PEDAGOGY_%' AND entity_type='PedagogyCalendar' GROUP BY 1", s=A["id"]).all())
     check("journal : enregistrements, validations, clôture, réouverture",
-          audits.get("PEDAGOGY_CALENDAR_SAVED") == 2 and audits.get("PEDAGOGY_CALENDAR_VALIDATED") == 1 and audits.get("PEDAGOGY_ENTRY_CLOSED") == 1
+          audits.get("PEDAGOGY_CALENDAR_SAVED") == 3 and audits.get("PEDAGOGY_CALENDAR_VALIDATED") == 1 and audits.get("PEDAGOGY_ENTRY_CLOSED") == 1
           and audits.get("PEDAGOGY_ENTRY_REOPENED") == 1, audits)
 
     r = as_(prefet).get("/api/v1/pedagogy/programmes")

@@ -87,8 +87,13 @@ export async function phoneQuality(page: Page, screen: string) {
     const scroller = (el: Element) => { for (let e = el.parentElement; e && e !== document.body; e = e.parentElement) { const ox = getComputedStyle(e).overflowX; if (ox === 'auto' || ox === 'scroll') return true; } return false; };
     const wide = [...scope.querySelectorAll('*')].filter(e => vis(e) && e.getBoundingClientRect().right > W + 1 && !scroller(e))
       .map(e => `${e.tagName.toLowerCase()}.${String((e as HTMLElement).className || '').split(' ')[0]} « ${((e as HTMLElement).innerText || '').trim().slice(0, 30)} »`);
-    return {overflow: document.documentElement.scrollWidth - W, small: [...new Set(small)].slice(0, 6), wide: [...new Set(wide)].slice(-4)};
+    const piled = [...document.querySelectorAll('[class*="kpis" i]')].filter(vis).filter(g => {        // figure cards: blocks of 2 × 2, never one under the other
+      const tops = [...g.children].filter(vis).map(c => Math.round(c.getBoundingClientRect().top));
+      return tops.length >= 4 && new Set(tops).size === tops.length;
+    }).map(g => String((g as HTMLElement).className));
+    return {piled, overflow: document.documentElement.scrollWidth - W, small: [...new Set(small)].slice(0, 6), wide: [...new Set(wide)].slice(-4)};
   });
   expect.soft(m.overflow, `${screen} : rien ne déborde sur le côté du téléphone — dépasse : ${m.wide.join(' | ')}`).toBeLessThanOrEqual(1);
+  expect.soft(m.piled, `${screen} : les petites cartes de chiffres vont deux par deux`).toEqual([]);
   expect.soft(m.small, `${screen} : boutons et cases assez grands pour le doigt (≥ 40 px)`).toEqual([]);
 }

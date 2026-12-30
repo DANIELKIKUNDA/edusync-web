@@ -59,6 +59,26 @@ def _structure(value: str) -> str:
     return s
 
 
+def _managed_sections(actor: ActorContext) -> set[str] | None:
+    """None = whole school; else the sections whose calendar the member keeps."""
+    scopes = actor.scopes_for(MANAGE)
+    if not scopes or any(t == "SCHOOL" for t, _ in scopes):
+        return None
+    return {str(v).upper() for t, v in scopes if t == "SECTION" and v}
+
+
+def _manages(actor: ActorContext, structure: str) -> bool:
+    return MANAGE in actor.permissions and cal.may_manage(structure, _managed_sections(actor))
+
+
+def _need_calendar(actor: ActorContext, value: str) -> str:
+    _need(actor, MANAGE)
+    structure = _structure(value)
+    if not _manages(actor, structure):
+        raise HTTPException(403, "Ce calendrier est celui d’une autre section : son directeur ou le préfet le règle.")
+    return structure
+
+
 def _tx(services: AppServices, actor: ActorContext):
     return services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id)
 
@@ -106,7 +126,7 @@ def _calendar(conn, actor: ActorContext, year: dict, structure: str) -> dict:
     return {"structure": structure, "label": "Maternelle et primaire" if structure == "TRIMESTRIEL" else "Éducation de base et humanités",
             "saved": saved, "status": status, "version": row["version"] if row else 0,
             "validated_at": row["validated_at"].isoformat() if row and row["validated_at"] else None,
-            "periods": out_periods, "gaps": gaps}
+            "periods": out_periods, "gaps": gaps, "can_manage": _manages(actor, structure)}
 
 
 @router.get("/calendars")
@@ -118,14 +138,13 @@ def calendars(actor: ActorContext = Depends(require_school_actor), services: App
         needed = _needed_structures(conn, actor)
         items = [_calendar(conn, actor, year, s) for s in needed]
     return {"year": {"id": str(year["id"]), "label": year["label"], "start_date": year["start_date"].isoformat(), "end_date": year["end_date"].isoformat()},
-            "can_manage": MANAGE in actor.permissions, "calendars": items}
+            "can_manage": any(i["can_manage"] for i in items), "calendars": items}
 
 
 @router.put("/calendars/{structure}")
 def save_calendar(structure: str, body: CalendarIn, actor: ActorContext = Depends(require_school_actor),
                   services: AppServices = Depends(get_services), _module: ActorContext = Depends(require_pedagogy)):
-    _need(actor, MANAGE)
-    structure = _structure(structure)
+    structure = _need_calendar(actor, structure)
     periods = [cal.Period(p.code.strip().upper(), p.starts_on, p.ends_on) for p in body.periods]
     with _tx(services, actor) as conn:
         year = active_year(conn, actor)
@@ -162,8 +181,7 @@ def _existing(conn, actor: ActorContext, year: dict, structure: str) -> dict:
 @router.post("/calendars/{structure}/validate")
 def validate_calendar(structure: str, actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services),
                       _module: ActorContext = Depends(require_pedagogy)):
-    _need(actor, MANAGE)
-    structure = _structure(structure)
+    structure = _need_calendar(actor, structure)
     with _tx(services, actor) as conn:
         year = active_year(conn, actor)
         row = _existing(conn, actor, year, structure)
@@ -174,8 +192,7 @@ def validate_calendar(structure: str, actor: ActorContext = Depends(require_scho
 
 
 def _entry(structure: str, code: str, reason: str | None, close: bool, actor: ActorContext, services: AppServices):
-    _need(actor, MANAGE)
-    structure = _structure(structure)
+    structure = _need_calendar(actor, structure)
     code = code.strip().upper()
     clean = " ".join((reason or "").split())
     if not close and len(clean) < 5:

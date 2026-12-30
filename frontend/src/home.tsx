@@ -32,10 +32,11 @@ const frDate=(v?:string|null)=>{if(!v)return '—';const [y,m,d]=String(v).slice
 /** Settings section opened by a readiness step (read once by the settings page). */
 export const SETTINGS_TARGET_KEY='edusync.settings.open';
 const READINESS_SECTION:Record<string,string>={IDENTITY:'identity',ACADEMIC_YEAR:'years',STRUCTURE:'structure',FEE_TYPES:'fees',TARIFFS:'tariffs',PAYMENT_POLICY:'payment',DOCUMENTS:'identity',ENROLLMENT_POLICY:'enrollment'};
-export function readinessSteps(o:SettingsOverview,open:(section:string)=>void):JourneyStep[]{
+export function readinessSteps(o:SettingsOverview,open:(section:string)=>void,members?:()=>void):JourneyStep[]{
   return o.readiness.items.filter(i=>i.state!=='NOT_APPLICABLE').map(i=>({key:i.code,label:i.label,detail:i.detail,
     status:i.state==='READY'?'done':i.state==='TO_COMPLETE'?'todo':'check',priority:i.state==='TO_COMPLETE'&&i.blocking_only_for.length>0,
-    onClick:READINESS_SECTION[i.code]?()=>open(READINESS_SECTION[i.code]):undefined,actionLabel:i.state==='READY'?'Voir':'Compléter'}));
+    onClick:i.code==='PEDAGOGY_LEADER'?members:READINESS_SECTION[i.code]?()=>open(READINESS_SECTION[i.code]):undefined,
+    actionLabel:i.state==='READY'?'Voir':i.code==='PEDAGOGY_LEADER'?'Créer les comptes':'Compléter'}));
 }
 
 // Live (2026-11-01): a home card re-reads its figures when something changes elsewhere in the school, silently — the
@@ -80,10 +81,10 @@ function AdminCard({w,d,index,go}:{w:AccessWidget;d:Loaded<Record<string,any>>;i
   }
 }
 
-function Readiness({token,open,go}:{token:string;open:(section:string)=>void;go:()=>void}){
+function Readiness({token,open,go,members}:{token:string;open:(section:string)=>void;go:()=>void;members?:()=>void}){
   const s=useData(()=>getSettingsOverview(token),[token]);
   return <Card level="priority" wide title="Mise en service de l’établissement" icon="checkCircle" className="sh-readiness">
-    <Async s={s} lines={4}>{o=>{const steps=readinessSteps(o,open);
+    <Async s={s} lines={4}>{o=>{const steps=readinessSteps(o,open,members);
       return <><ProgressJourney percent={o.readiness.percent} title={o.readiness.percent>=100?'Paramétrage complet':'Votre parcours de paramétrage'} steps={steps} max={4} showDone={!steps.some(x=>x.status==='todo'||x.status==='check')}/>
         <div className="sh-readiness-foot"><Button variant="quiet" icon="settings" onClick={go}>Tout le paramétrage</Button></div></>}}</Async>
   </Card>;
@@ -280,7 +281,7 @@ export default function HomePage({token,me,schoolName,userName,onNavigate,yearId
     <ScreenBoundary compact label="conduct-week"><ConductWeekCard token={token} onOpen={()=>onNavigate('pedagogy')}/></ScreenBoundary>
     <ScreenBoundary compact label="class-standing"><ClassStandingCard token={token}/></ScreenBoundary>
     {me.widgets.length===0?(me.permissions.includes('pedagogy.grades.enter')||me.permissions.includes('pedagogy.conduct.manage')?null:<EmptyState icon="home" title="Aucun suivi pour votre rôle" text="Les modules auxquels vous avez accès sont dans le menu."/>):<>
-      {readiness&&<ScreenBoundary compact label="readiness"><Readiness token={token} open={openSettings} go={()=>openSettings('overview')}/></ScreenBoundary>}
+      {readiness&&<ScreenBoundary compact label="readiness"><Readiness token={token} open={openSettings} go={()=>openSettings('overview')} members={me.navigation.some(x=>x.key==='access')?()=>onNavigate('access'):undefined}/></ScreenBoundary>}
       {executive&&(()=>{
         /* Order (owner, 2026-11-08): the money, the pupils, the day's points, then recovery and the cash desks; checks only
            for whoever acts on them (decisions, stock…); recent official reports last. Personnel and movements are summed up

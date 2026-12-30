@@ -282,7 +282,15 @@ def finance_switch() -> None:
     r = enroll(fin, fill(fin)["class"], "ELIE", who=secretary(fin))
     check("école avec Finance : le Secrétariat n'inscrit toujours pas", r.status_code == 403, r.text[:160])
     admin = real("ADMIN_SYSTEME_ECOLE", ped)
-    items = {i["code"] for i in as_(admin).get("/api/v1/settings/overview").json()["readiness"]["items"]}
+    step = lambda: {i["code"]: i["state"] for i in as_(admin).get("/api/v1/settings/overview").json()["readiness"]["items"]}  # noqa: E731
+    items = set(step())
+    check("Pédagogie sans préfet ni directeur : l'accueil demande de créer leurs comptes", step().get("PEDAGOGY_LEADER") == "TO_COMPLETE", step())
+    prefet, aid = actor_for("PREFET_ETUDES", ped), uuid.uuid4()
+    sql("""INSERT INTO rbac_assignments(id,user_id,role_id,school_id,membership_id)
+           SELECT :a,:u,id,:s,:m FROM rbac_roles WHERE code='PREFET_ETUDES' AND school_id IS NULL""", a=aid, u=prefet.user_id, s=ped, m=prefet.membership_id)
+    sql("INSERT INTO rbac_assignment_scopes(assignment_id,scope_type,scope_value) VALUES(:a,'SECTION','SECONDAIRE')", a=aid)
+    check("le préfet a son compte : l'étape est faite, sans rien lui donner de plus", step().get("PEDAGOGY_LEADER") == "READY", step())
+    check("une école sans Pédagogie n'en entend pas parler", "PEDAGOGY_LEADER" not in {i["code"] for i in as_(real("ADMIN_SYSTEME_ECOLE", fin)).get("/api/v1/settings/overview").json()["readiness"]["items"]})
     check("Pédagogie seule : la mise en service ne réclame ni frais ni tarifs", items and not items & {"FEE_TYPES", "TARIFFS"}, items)
     with H.ENGINE.begin() as c:
         c.execute(text("SELECT set_config('app.school_id', :s, true)"), {"s": str(ped)})

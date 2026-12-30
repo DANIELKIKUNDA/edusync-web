@@ -899,7 +899,7 @@ export type Structure='TRIMESTRIEL'|'SEMESTRIEL';
 export type CalPeriod={code:string;label:string;term:number;is_exam:boolean;starts_on:string;ends_on:string;days:number;
   entry_state:'DRAFT'|'UPCOMING'|'ONGOING'|'OPEN'|'CLOSED';entry_allowed:boolean;entry_closed_at:string|null};
 export type CalGap={after:string;before:string;from:string;to:string;days:number};
-export type PedCalendar={structure:Structure;label:string;saved:boolean;status:'DRAFT'|'VALIDATED';version:number;validated_at:string|null;periods:CalPeriod[];gaps:CalGap[]};
+export type PedCalendar={structure:Structure;label:string;saved:boolean;status:'DRAFT'|'VALIDATED';version:number;validated_at:string|null;periods:CalPeriod[];gaps:CalGap[];can_manage?:boolean};
 export type PedCalendars={year:{id:string;label:string;start_date:string;end_date:string};can_manage:boolean;calendars:PedCalendar[]};
 export async function getCalendars(token:string):Promise<PedCalendars>{return json<PedCalendars>(await fetch(`${API}/pedagogy/calendars`,{headers:auth(token)}),'Calendrier indisponible')}
 export async function saveCalendar(token:string,structure:Structure,periods:{code:string;starts_on:string;ends_on:string}[],reason?:string){return json<PedCalendar>(await fetch(`${API}/pedagogy/calendars/${structure}`,{method:'PUT',headers:mutationHeaders(token),body:JSON.stringify({periods,reason:reason||null})}),'Calendrier non enregistré')}

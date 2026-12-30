@@ -7256,13 +7256,6 @@
     "notifications.internal.dismiss",
     "notifications.internal.read",
     "notifications.internal.read_all",
-    "pedagogy.calendar.manage",
-    "pedagogy.class_links.manage",
-    "pedagogy.conduct.configure",
-    "pedagogy.grades.read",
-    "pedagogy.programmes.manage",
-    "pedagogy.referential.read",
-    "pedagogy.teaching.manage",
     "personnel.access_link.manage",
     "personnel.access_link.read",
     "settings.academic_year.activate",
@@ -7328,8 +7321,6 @@
     "sync.device.revoke",
     "sync.finance.quarantine.read",
     "sync.status.read",
-    "pedagogy.attendance.configure",
-    "pedagogy.attendance.read",
     "parents.message.send"
    ],
    "locked": [
@@ -7713,6 +7704,9 @@
     "headcounts.read",
     "notifications.internal.dismiss",
     "notifications.internal.read",
+    "pedagogy.calendar.manage",
+    "pedagogy.class_links.manage",
+    "pedagogy.attendance.configure",
     "pedagogy.conduct.report",
     "pedagogy.grades.read",
     "pedagogy.programmes.manage",
@@ -8172,8 +8166,6 @@
     "inventory.stock.sheet.print",
     "notifications.internal.read",
     "notifications.internal.read_all",
-    "pedagogy.grades.read",
-    "pedagogy.referential.read",
     "personnel.assignments.read",
     "personnel.directory.export",
     "personnel.directory.export_xlsx",
@@ -8206,8 +8198,7 @@
     "students.lifecycle.history.read",
     "students.profile.print_pdf",
     "students.read",
-    "subscription.account.read",
-    "pedagogy.attendance.read"
+    "subscription.account.read"
    ],
    "locked": []
   },

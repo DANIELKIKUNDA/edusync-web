@@ -16,6 +16,18 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.55.1] — 2026-12-30
+
+### Modifié
+- La Pédagogie va d'office à ceux qui en ont le métier : préfet, directeur des études, directeur de discipline, directeurs du
+  primaire et de la maternelle, enseignants. Le promoteur et l'administrateur ne la voient plus d'office ; une école qui le
+  souhaite la leur ouvre dans « Accès & rôles ». Les choix déjà faits par une école restent.
+- Le directeur du primaire ou de la maternelle prépare lui-même ses classes, son calendrier et les jours d'école.
+- Une école qui a la Pédagogie voit à l'accueil s'il manque encore le compte du préfet ou d'un directeur.
+
+### Corrigé
+- Sur téléphone, les cartes de « Effectifs & dépôts » se rangent deux par deux.
+
 ## [1.55.0] — 2026-12-29
 
 ### Ajouté
