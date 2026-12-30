@@ -25,6 +25,10 @@ class AskHandler:
 
     def ask(self, text: str) -> tuple[Answer, tuple[str, ...]]:
         """The answer, and the questions to propose when there is none."""
+        answer, proposed = self._ask(text)
+        return say.typeset(answer), proposed
+
+    def _ask(self, text: str) -> tuple[Answer, tuple[str, ...]]:
         school = self._words()
         q = understand(text, school)
         if isinstance(q, Unclear):

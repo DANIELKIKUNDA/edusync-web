@@ -55,6 +55,11 @@ MONTHS = {"janvier": 1, "fevrier": 2, "mars": 3, "avril": 4, "mai": 5, "juin": 6
           "octobre": 10, "novembre": 11, "decembre": 12}
 MONTH_LABEL = {1: "janvier", 2: "février", 3: "mars", 4: "avril", 5: "mai", 6: "juin", 7: "juillet", 8: "août", 9: "septembre",
                10: "octobre", 11: "novembre", 12: "décembre"}
+# How the words read without accents are shown again.
+SHOWN_AS = {"eleve": "élève", "eleves": "élèves", "paye": "payé", "payes": "payés", "payee": "payée", "payees": "payées", "impaye": "impayé", "impayes": "impayés",
+            "depense": "dépense", "depenses": "dépenses", "entre": "entré", "encaisse": "encaissé", "garcon": "garçon", "garcons": "garçons", "deces": "décès",
+            "regle": "règle", "fevrier": "février", "aout": "août", "decembre": "décembre", "annee": "année", "rentree": "rentrée", "presence": "présence", "presences": "présences",
+            "abandonne": "abandonné", "transfere": "transféré", "transferes": "transférés", "arriere": "arriéré", "arrieres": "arriérés", "verse": "versé"}
 CURRENCIES = {"dollar": "USD", "dollars": "USD", "usd": "USD", "franc": "CDF", "francs": "CDF", "cdf": "CDF", "fc": "CDF"}
 
 # Words that change the question in a way the engine does not follow: never corrected, never taken for a name.

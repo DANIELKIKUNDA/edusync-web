@@ -8,7 +8,7 @@ from typing import Any
 
 from edusync.modules.questions.domain.period import Period
 from edusync.modules.questions.domain.question import Question, SchoolClass, Topic, Wanted
-from edusync.modules.questions.domain.vocabulary import MONTH_LABEL
+from edusync.modules.questions.domain.vocabulary import MONTH_LABEL, SHOWN_AS
 
 SHOWN = 30                                       # names given with the answer; the screen has them all
 _CURRENCY = {"CDF": "FC", "USD": "USD"}
@@ -218,11 +218,18 @@ def absences(q: Question, report: Mapping[str, Any], period: Period, *, whole_sc
     return Answer(f"{text[:1].upper()}{text[1:]} {period.said}{at}.", rows=tuple(lines[:SHOWN]), total_rows=len(lines), notes=notes, screen=screen)
 
 
+def typeset(answer: Answer) -> Answer:
+    """French spacing: a guillemet or a question mark never stands alone at the start of a line."""
+    def fix(text: str) -> str:
+        return text.replace("« ", "«\u00a0").replace(" »", "\u00a0»").replace(" ?", "\u00a0?").replace(" :", "\u00a0:")
+    return replace(answer, sentence=fix(answer.sentence), notes=tuple(map(fix, answer.notes)), rows=tuple(replace(r, title=fix(r.title)) for r in answer.rows))
+
+
 def with_corrections(answer: Answer, q: Question) -> Answer:
     """What was read in place of what was typed is always shown."""
     if not q.corrected:
         return answer
-    return replace(answer, notes=(*answer.notes, "J’ai lu : " + ", ".join(f"« {read} » pour « {typed} »" for typed, read in q.corrected) + "."))
+    return replace(answer, notes=(*answer.notes, "J’ai lu : " + ", ".join(f"« {SHOWN_AS.get(read, read)} » pour « {typed} »" for typed, read in q.corrected) + "."))
 
 
 TOPIC_LABEL = {Topic.UNPAID: "les impayés", Topic.IN_ORDER: "les paiements", Topic.PUPIL_ACCOUNT: "les paiements des élèves", Topic.RECEIVED: "l’argent encaissé",

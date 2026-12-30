@@ -16,6 +16,16 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.56.0] — 2026-12-30
+
+### Ajouté
+
+- **Posez votre question** : sur l'accueil, chacun écrit sa question avec ses mots (« qui n'a pas payé septembre ? »), même avec des fautes.
+  Le chiffre vient du calcul de l'écran correspondant, un bouton ouvre cet écran, et la correction lue est montrée.
+- Impayés, élèves en ordre, situation d'un élève, argent encaissé, dépenses, effectifs, classes, départs, présences.
+- « Comment… ? » : les étapes, avec le nom exact des boutons, pour qui a le droit.
+- Un mot inconnu, une classe hors du périmètre ou un droit manquant : c'est dit, et aucun chiffre n'est donné. Sans intelligence artificielle ; aucune donnée ne sort.
+
 ## [1.55.1] — 2026-12-30
 
 ### Modifié
