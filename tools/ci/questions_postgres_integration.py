@@ -177,6 +177,15 @@ def run(A: dict, B: dict) -> None:
     check("la leçon dit pourquoi, ouvre la bonne partie, et propose la suite", a["lesson"] and a["screen"]["section"] == "years" and any(n.startswith("Pourquoi") for n in a["notes"]) and a["proposed"] == ["Comment activer l’année scolaire ?"], a)
     check("un caissier n’a pas les réglages de l’école", ask("Comment préparer l'année scolaire ?", cashier)["understood"] is False)
 
+    print("\n-- les inscriptions d’un mois, et « Vouliez-vous dire… »")
+    a = ask("Combien d'élèves ont été inscrits en septembre ?", boss)
+    n = one("SELECT count(*) FROM enrollments e JOIN academic_years y ON y.id=e.academic_year_id WHERE e.school_id=:s AND y.status='ACTIVE' AND e.status<>'CANCELLED' AND extract(month FROM e.enrolled_on)=9", s=A["id"])[0]
+    check("inscrits en septembre : le nombre des dossiers", a["understood"] and a["sentence"].startswith(f"{n} élève" if n else "Aucun élève"), (n, a))
+    a = ask("Combien d'élèves étaient là en septembre ?", boss)
+    check("présents à la fin du mois", a["understood"] and "fréquentai" in a["sentence"], a)
+    a = ask("Combien d'élèves zigzaguent en septembre ?", boss)
+    check("un mot inconnu : la question la plus proche est proposée, sans chiffre", a["understood"] is False and "Combien d’élèves en septembre ?" in a["proposed"] and not a["figures"], a)
+
     check("poser des questions n’écrit rien", counts() == before, (before, counts()))
     check("question vide ou trop longue : refusée", [as_(boss).post(URL, json={"question": q}).status_code for q in ("", "a" * 201)] == [422, 422])
 

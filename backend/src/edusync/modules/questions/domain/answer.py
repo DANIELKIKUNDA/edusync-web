@@ -288,6 +288,21 @@ def headcount(q: Question, rows: Iterable[Any], *, whole_school: bool) -> Answer
                   tuple(lines[:SHOWN]), len(lines), notes, Screen("HEADCOUNTS", "Voir les effectifs"))
 
 
+def headcount_then(q: Question, rows: Iterable[Mapping[str, Any]], period: Period, *, whole_school: bool) -> Answer:
+    """Who was enrolled between two days, or who was at the school at the end of them: from the dates written in the records."""
+    ids = {c.id for c in q.classes}
+    kept = [r for r in rows if not ids or str(r["class_id"]) in ids]
+    new_ones = q.topic is Topic.ENROLLED
+    of = lambda r, g: r[("joined" if new_ones else "there") + {"F": "_f", "M": "_m"}.get(g or "", "")]        # noqa: E731
+    n = sum(of(r, q.gender) for r in kept)
+    figures = () if q.gender else (Row("Filles", value=number(sum(of(r, "F") for r in kept))), Row("Garçons", value=number(sum(of(r, "M") for r in kept))))
+    lines = [Row(r["label"], r["section"], number(of(r, q.gender))) for r in kept if of(r, q.gender)]
+    e, s = ("e" if q.gender == "F" else ""), ("s" if n > 1 else "")
+    text = f"{pupils(n, q.gender)} inscrit{e}{s} {period.said}{where(q.place, whole_school)}." if new_ones else \
+        f"{pupils(n, q.gender)} {'fréquentait' if n < 2 else 'fréquentaient'} l’école le {period.end:%d/%m/%Y}{where(q.place, whole_school)}."
+    return Answer(text, figures, tuple(lines[:SHOWN]), len(lines), ("Compté avec la date d’inscription écrite dans chaque dossier.",), Screen("HEADCOUNTS", "Voir les effectifs"))
+
+
 def classes(q: Question, seen: Sequence[SchoolClass], *, whole_school: bool) -> Answer:
     kept = [c for c in seen if not q.classes or c in q.classes]
     n = len(kept)
@@ -375,5 +390,5 @@ def with_corrections(answer: Answer, q: Question) -> Answer:
 
 
 TOPIC_LABEL = {Topic.UNPAID: "les impayés", Topic.IN_ORDER: "les paiements", Topic.PUPIL_ACCOUNT: "les paiements des élèves", Topic.RECEIVED: "l’argent encaissé",
-               Topic.SPENT: "les dépenses", Topic.HEADCOUNT: "les effectifs", Topic.CLASSES: "les classes", Topic.DEPARTURES: "les départs", Topic.ABSENCES: "les présences",
+               Topic.SPENT: "les dépenses", Topic.HEADCOUNT: "les effectifs", Topic.ENROLLED: "les inscriptions", Topic.CLASSES: "les classes", Topic.DEPARTURES: "les départs", Topic.ABSENCES: "les présences",
                Topic.STAFF: "le personnel", Topic.STOCK: "les stocks", Topic.BRIEFING: "les chiffres de l’école", Topic.SETUP: "les paramètres de l’école"}

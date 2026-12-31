@@ -16,7 +16,7 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
-## [1.59.0] — 2026-12-31
+## [1.60.0] — 2026-12-31
 
 ### Ajouté
 
@@ -28,6 +28,14 @@ seulement comme « compilation » pour le support.
 - Les accusés de réception d'ACTOR Hub arrivent par un webhook signé (HMAC-SHA256, horodatage de moins de 5 minutes).
 - Une clé de test (`ahk_test_…`) est refusée en démonstration et en production : elle n'envoie aucun SMS et ne doit jamais
   consommer les crédits d'une école.
+
+## [1.59.0] — 2026-12-31
+
+- « Posez votre question » s’ouvre avec un bouton flottant « Demander », le même sur tous les écrans. L’accueil est libéré. Sur téléphone, quand l’écran a sa barre d’action (« Encaisser »), le bouton se range en haut pour ne cacher aucun montant.
+- Le moteur comprend beaucoup plus de façons de parler : 480 phrases dans son cahier d’entraînement, vérifiées à chaque version.
+- Quand un mot l’arrête, il propose les questions les plus proches (« Vouliez-vous demander ceci ? ») au lieu de seulement refuser.
+- Nouvelles réponses : les élèves inscrits pendant un mois, une semaine ou un jour, et l’effectif à la fin d’un mois.
+- Corrigé : « la 7e a combien d’élèves » donnait seulement la 7e A.
 
 ## [1.58.0] — 2026-12-31
 

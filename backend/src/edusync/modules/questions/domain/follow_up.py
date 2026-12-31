@@ -8,6 +8,7 @@ from edusync.modules.questions.domain.question import Question, SchoolWords, Top
 from edusync.modules.questions.domain.understanding import _beyond, _in_sections, _place, _read, understand
 from edusync.modules.questions.domain.vocabulary import Idea
 from edusync.modules.questions.domain.words import tokens
+from edusync.modules.questions.domain.phrasing import reworded
 
 KEPT = 12                                        # questions remembered at most
 _LINKS = ("et", "alors", "ensuite")
@@ -20,7 +21,7 @@ def in_conversation(text: str, before: Sequence[str], school: SchoolWords) -> tu
     q = understand(text, school)
     if not before:
         return q, False
-    words = tokens(text)
+    words = reworded(tokens(text))
     linked = bool(words) and words[0] in _LINKS
     if isinstance(q, Question) and not linked:
         return q, False

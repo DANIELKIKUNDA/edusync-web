@@ -6,7 +6,10 @@ import {test, expect, phoneQuality} from './fixtures';
 
 const OUT = `${process.env.ROBOT_OUT || 'robot-bulletins'}/questions`; mkdirSync(OUT, {recursive: true});
 const box = (page: Page) => page.getByRole('region', {name: 'Posez votre question'});
+const floating = (page: Page) => page.getByRole('button', {name: 'Poser une question'});
+async function openBox(page: Page) { if (!await box(page).isVisible()) await floating(page).click({timeout: 60_000}); await expect(box(page)).toBeVisible(); }
 async function ask(page: Page, text: string) {
+  await openBox(page);
   await box(page).getByRole('textbox').fill(text);
   await box(page).getByRole('button', {name: 'Demander'}).click();
   const answer = box(page).getByRole('article'); await expect(answer).toBeVisible({timeout: 30_000});
@@ -15,7 +18,10 @@ async function ask(page: Page, text: string) {
 
 test('moteur de questions — le chiffre de l’écran, jamais un chiffre deviné', async ({phone}) => {
   const desk = await phone('ag_caissier', 'questions-caissier');
-  await test.step('l’accueil propose des questions', async () => {
+  await test.step('l’accueil n’a que le bouton flottant ; un appui propose des questions', async () => {
+    await expect(floating(desk)).toBeVisible({timeout: 60_000}); await expect(box(desk)).toHaveCount(0); await expect(floating(desk)).toHaveCount(1);
+    await desk.waitForTimeout(1500); await desk.screenshot({path: `${OUT}/00-bouton.png`});
+    const mark = (await floating(desk).boundingBox())!, menu = (await desk.locator('.es-bottom').boundingBox())!; expect(mark.y + mark.height).toBeLessThanOrEqual(menu.y); await openBox(desk);
     await expect(box(desk).getByRole('button', {name: /n’ont pas payé/})).toBeVisible({timeout: 60_000});
     await phoneQuality(desk, 'Accueil avec la question'); await desk.screenshot({path: `${OUT}/01-accueil.png`});
   });
@@ -31,7 +37,7 @@ test('moteur de questions — le chiffre de l’écran, jamais un chiffre devin�
   });
   await test.step('un mot inconnu : aucun chiffre', async () => {
     await desk.goto('/'); const a = await ask(desk, 'combien d’élèves n’ont pas payé le transport ?');
-    await expect(a).toContainText('« transport »'); await expect(a.locator('dd, li')).toHaveCount(0); await box(desk).screenshot({path: `${OUT}/04-inconnu.png`});
+    await expect(a).toContainText('« transport »'); await expect(a.locator('dd, li')).toHaveCount(0); await expect(a).toContainText('Vouliez-vous demander'); await box(desk).screenshot({path: `${OUT}/04-inconnu.png`});
   });
   await test.step('« Comment… ? » : les étapes', async () => {
     const a = await ask(desk, 'Comment ouvrir la caisse ?');
@@ -64,26 +70,34 @@ test('moteur de questions — le chiffre de l’écran, jamais un chiffre devin�
   });
   await test.step('l’étoile du haut, sur tout écran : les mois d’un élève, puis sa fiche', async () => {
     await desk.goto('/'); await desk.getByRole('button', {name: 'Élèves', exact: true}).last().click();
-    await desk.getByRole('button', {name: 'Poser une question'}).click(); const a = await ask(desk, 'combien de mois Alice Kitenge a déjà payé ?');
+    const a = await ask(desk, 'combien de mois Alice Kitenge a déjà payé ?');
     await expect(a).toContainText('KITENGE'); await expect(a).toContainText('Septembre'); await phoneQuality(desk, 'Mois d’un élève');
     await desk.screenshot({path: `${OUT}/08-mois.png`}); await a.getByRole('button', {name: 'Ouvrir sa fiche'}).click();
     await expect(desk.getByRole('dialog')).toContainText(/KITENGE/, {timeout: 30_000}); await desk.screenshot({path: `${OUT}/09-fiche.png`});
     await desk.goto('/');
   });
   await test.step('sans internet : dit clairement', async () => {
-    await desk.context().setOffline(true); await box(desk).getByRole('textbox').fill('qui n’a pas payé ?'); await box(desk).getByRole('button', {name: 'Demander'}).click();
+    await desk.context().setOffline(true); await openBox(desk); await box(desk).getByRole('textbox').fill('qui n’a pas payé ?'); await box(desk).getByRole('button', {name: 'Demander'}).click();
     await expect(box(desk)).toContainText(/Internet|connexion/i, {timeout: 60_000}); await expect(box(desk).getByRole('article')).toHaveCount(0);
     await box(desk).screenshot({path: `${OUT}/06-sans-internet.png`}); await desk.context().setOffline(false);
   });
   await test.step('le préfet, sans l’argent : la question d’argent est refusée sans chiffre', async () => {
-    const prefet = await phone('prefet', 'questions-prefet'); await expect(box(prefet)).toBeVisible({timeout: 60_000});
+    const prefet = await phone('prefet', 'questions-prefet'); await expect(floating(prefet)).toBeVisible({timeout: 60_000});
     const a = await ask(prefet, 'combien est entré aujourd’hui ?'); await expect(a).toContainText('pas accès'); await expect(a).not.toContainText('FC');
     await box(prefet).screenshot({path: `${OUT}/07-prefet.png`});
   });
 });
 
+test('à la caisse, le bouton ne cache ni la barre ni les montants', async ({phone}) => {
+  const desk = await phone('ag_caissier', 'questions-barre'); await expect(floating(desk)).toBeVisible({timeout: 60_000});
+  await desk.getByRole('button', {name: 'Encaisser', exact: true}).last().click(); await desk.getByPlaceholder(/^Nom, matricule/).fill('Kitenge'); await desk.getByRole('button', {name: /KITENGE/i}).first().click({timeout: 30_000}); await expect(desk.locator('.posDock')).toBeVisible({timeout: 30_000}); await expect(floating(desk)).toBeVisible(); await desk.waitForTimeout(1800);
+  await desk.screenshot({path: `${OUT}/40-barre.png`});
+  const bar = (await desk.locator('.posDock').boundingBox())!, mark = (await floating(desk).boundingBox())!, head = (await desk.locator('.es-top').boundingBox())!;
+  expect(bar.y).toBeGreaterThan(mark.y + mark.height); expect(mark.y + mark.height).toBeLessThanOrEqual(head.y + head.height); await expect(floating(desk)).toHaveCount(1);
+});
+
 test('mise en service — l’école se règle en posant des questions', async ({phone}) => {
-  const admin = await phone('admin', 'questions-admin'); await expect(box(admin)).toBeVisible({timeout: 60_000});
+  const admin = await phone('admin', 'questions-admin'); await expect(floating(admin)).toBeVisible({timeout: 60_000});
   await test.step('ce qui reste à faire, puis la leçon proposée', async () => {
     const a = await ask(admin, 'Qu’est-ce qui reste à faire pour mon école ?'); await expect(a).toContainText(/étape|prêt/); await phoneQuality(admin, 'Ce qui reste à faire');
     await box(admin).screenshot({path: `${OUT}/20-reste.png`});
@@ -98,6 +112,14 @@ test('mise en service — l’école se règle en posant des questions', async (
     }
     await expect(teacher).toContainText('Étape 4 sur 4'); await expect(teacher).toContainText('Préparer l’année'); await expect(teacher).toContainText('C’est votre vrai écran'); await admin.screenshot({path: `${OUT}/23-formulaire.png`});
     await teacher.getByRole('button', {name: 'Arrêter la leçon'}).click();       // nothing is saved
+  });
+  await test.step('les vraies questions du propriétaire (01/01/2027)', async () => {
+    const prefet = await phone('prefet', 'questions-comptes'); await expect(floating(prefet)).toBeVisible({timeout: 60_000});
+    for (const [i, q] of ['Combien d’élèves sont comptés pour les mois de septembre ?', 'Combien d’élèves ont été inscrits en septembre ?'].entries()) {
+      const a = await ask(prefet, q); await expect(a).not.toHaveClass(/qa-unsure/); await expect(a).toContainText(/élève/); await box(prefet).screenshot({path: `${OUT}/3${i}-proprietaire.png`});
+    }
+    await ask(prefet, 'Combien d’élèves zigzaguent en septembre ?'); await box(prefet).getByRole('button', {name: 'Combien d’élèves en septembre ?'}).click();
+    await expect(box(prefet).getByRole('article')).not.toHaveClass(/qa-unsure/); await prefet.screenshot({path: `${OUT}/32-propose.png`});
   });
   await test.step('« M’y emmener » ouvre la bonne partie des paramètres', async () => {
     await admin.goto('/'); const a = await ask(admin, 'Comment fixer les tarifs ?'); await a.getByRole('button', {name: 'M’y emmener'}).click();

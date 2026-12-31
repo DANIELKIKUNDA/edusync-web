@@ -87,15 +87,40 @@ export function QuestionBox({token, person, menu, onOpen, onLesson}: Props) {
           <button type="button" className="es-btn es-btn-ghost" onClick={clear}>Nouvelle question</button></div>
       </article>}
     </div>
-    {proposed.length > 0 && <div className="qa-proposed" role="group" aria-label={answer?.understood ? 'Pour continuer' : 'Exemples de questions'}>{proposed.map(p => <button type="button" key={p} onClick={() => void ask(p)}>{p}</button>)}</div>}
+    {proposed.length > 0 && <div className={`qa-proposed${answer && !answer.understood ? ' qa-choice' : ''}`} role="group" aria-label={answer?.understood ? 'Pour continuer' : answer ? 'Questions proposées' : 'Exemples de questions'}>{proposed.map(p => <button type="button" key={p} onClick={() => void ask(p)}>{p}</button>)}</div>}
   </section>;
 }
 
-/* The same box on every screen: one tap on the star of the top bar (owner, 2026-12-30). */
+/* One way in, on every screen (owner, 2027-01-01): a floating button, like the assistants people already know. It covers nothing one
+   needs: it sits above the menu; on a phone, a screen with its own action bar (« Encaisser 45 000 FC ») sends it to the top bar, where it
+   hides no amount; it leaves while one writes or learns. */
+const LOOK_MS = 700, GAP = 12, TYPING = 'input:not([type=checkbox]):not([type=radio]):not([type=button]), textarea, select';
+/** What the screen keeps at its bottom: how high it goes, and whether it is more than the menu (« Encaisser », « Enregistrer »…). */
+function bottomTaken(): {up: number; acting: boolean} {
+  const tall = window.innerHeight, x = window.innerWidth - 44;
+  let top = tall, acting = false;
+  for (let y = tall - 6; y > Math.max(tall / 2, top - 40); y -= 16) {
+    for (const e of document.elementsFromPoint?.(x, y) ?? []) {
+      const style = getComputedStyle(e);
+      if ((style.position !== 'fixed' && style.position !== 'sticky') || style.bottom === 'auto' || e.closest('.qa-window')) continue;
+      const r = e.getBoundingClientRect();
+      if (r.height < tall / 2) { top = Math.min(top, r.top); acting ||= !e.closest('.es-bottom'); }
+    }
+  }
+  return {up: tall - top, acting};
+}
 export function QuestionButton(props: Props) {
-  const [open, setOpen] = useState(false);
-  return <><button type="button" className="es-icon-btn qa-open" aria-label="Poser une question" title="Poser une question" aria-haspopup="dialog" onClick={() => setOpen(true)}><NavGlyph g="sparkles" size={20}/></button>
-    {/* out of the top bar: its blur would hold a full-screen window inside it */}
-    {open && createPortal(<div className="qa-window"><Modal title="Demandez à EduSync" subtitle="Un chiffre, un élève, un écran, ou comment faire" onClose={() => setOpen(false)} wide><QuestionBox {...props} onLesson={() => setOpen(false)} onOpen={m => { setOpen(false); props.onOpen(m); }}/></Modal></div>, document.body)}
-    <LessonCoach person={props.person} modules={props.menu.map(m => m.key)} onOpen={props.onOpen}/></>;
+  const [open, setOpen] = useState(false), [learning, setLearning] = useState(false), [typing, setTyping] = useState(false), [up, setUp] = useState(0), [aside, setAside] = useState(false), [small, setSmall] = useState(false);
+  useEffect(() => {
+    const look = () => { if (document.hidden) return; const phone = window.innerWidth < 768, taken = bottomTaken(); setUp(taken.up); setAside(phone && taken.acting); setSmall(window.scrollY > 40); setTyping(phone && !!document.activeElement?.matches(TYPING)); };
+    look();
+    const every = window.setInterval(look, LOOK_MS);
+    window.addEventListener('scroll', look, {passive: true}); document.addEventListener('focusin', look); document.addEventListener('focusout', look);
+    return () => { window.clearInterval(every); window.removeEventListener('scroll', look); document.removeEventListener('focusin', look); document.removeEventListener('focusout', look); };
+  }, []);
+  const shown = !open && !learning && !typing;
+  return <>{shown && aside && <button type="button" className="es-icon-btn qa-open" aria-label="Poser une question" title="Poser une question" aria-haspopup="dialog" onClick={() => setOpen(true)}><NavGlyph g="sparkles" size={20}/></button>}{createPortal(<div className="qa-window">
+    {shown && !aside && <button type="button" className={`qa-fab${small ? ' qa-small' : ''}`} style={{bottom: up + GAP}} aria-label="Poser une question" title="Poser une question" aria-haspopup="dialog" onClick={() => setOpen(true)}><NavGlyph g="sparkles" size={24}/><span aria-hidden="true">Demander</span></button>}
+    {open && <Modal title="Demandez à EduSync" subtitle="Un chiffre, un élève, un écran, ou comment faire" onClose={() => setOpen(false)} wide><QuestionBox {...props} onLesson={() => setOpen(false)} onOpen={m => { setOpen(false); props.onOpen(m); }}/></Modal>}
+    <LessonCoach person={props.person} modules={props.menu.map(m => m.key)} onOpen={props.onOpen} onRunning={setLearning}/></div>, document.body)}</>;
 }
