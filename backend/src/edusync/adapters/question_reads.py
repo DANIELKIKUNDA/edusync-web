@@ -12,11 +12,14 @@ from edusync.adapters.postgres_periodic_reports import PostgresPeriodicReportsRe
 from edusync.adapters.postgres_personnel import PostgresPersonnelRepository
 from edusync.adapters.postgres_recovery_cash import PostgresCashMovements
 from edusync.adapters.postgres_schooling import PostgresSchoolingRepository
+from edusync.adapters.postgres_school_modules import PostgresSchoolModules
+from edusync.adapters.postgres_settings import PostgresSettingsRepository
 from edusync.adapters.postgres_stewardship import PostgresStewardshipReads
 from edusync.modules.attendance.application.queries import AttendanceQueries
 from edusync.modules.attendance.domain.rights import READ, TAKE, WRITE, Member
 from edusync.modules.finance_recovery.application.queries import RecoveryQueries
 from edusync.modules.questions.domain.answer import SHOWN
+from edusync.modules.school_modules.domain.catalog import PEDAGOGY
 from edusync.modules.questions.domain.question import Fee, SchoolClass
 from edusync.modules.questions.domain.rights import ACCOUNT, BY_CLASS, PUPILS, RECOVERY, STAFF
 from edusync.shared.infrastructure.school_time import school_now
@@ -65,6 +68,11 @@ class SchoolQuestionReads:
 
     def received_by_fee(self, start, end):
         return [{"currency": r["currency"], "fee": r["fee"], "amount": r["year"]} for r in self.cash.received_by_fee(self._year["id"], end, start)]
+
+    def setup(self):
+        with self.platform_db.platform_transaction() as conn:      # the tenant role cannot read the commercial tables
+            pedagogy = PostgresSchoolModules(conn).has(self.school_id, PEDAGOGY)
+        return [(i.code, i.label, i.state, i.detail) for i in PostgresSettingsRepository(self.conn).readiness(self.school_id, pedagogy=pedagogy)[0].items]
 
     def staff(self):
         count = PostgresPersonnelRepository(self.conn).count_staff

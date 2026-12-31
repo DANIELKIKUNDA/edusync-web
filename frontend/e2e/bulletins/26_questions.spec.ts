@@ -81,3 +81,26 @@ test('moteur de questions — le chiffre de l’écran, jamais un chiffre devin�
     await box(prefet).screenshot({path: `${OUT}/07-prefet.png`});
   });
 });
+
+test('mise en service — l’école se règle en posant des questions', async ({phone}) => {
+  const admin = await phone('admin', 'questions-admin'); await expect(box(admin)).toBeVisible({timeout: 60_000});
+  await test.step('ce qui reste à faire, puis la leçon proposée', async () => {
+    const a = await ask(admin, 'Qu’est-ce qui reste à faire pour mon école ?'); await expect(a).toContainText(/étape|prêt/); await phoneQuality(admin, 'Ce qui reste à faire');
+    await box(admin).screenshot({path: `${OUT}/20-reste.png`});
+  });
+  await test.step('la leçon dit pourquoi, puis conduit jusqu’au bouton', async () => {
+    const a = await ask(admin, 'Comment préparer l’année scolaire ?'); await expect(a).toContainText('Pourquoi'); await expect(box(admin).getByRole('button', {name: /activer l’année scolaire/})).toBeVisible();
+    await box(admin).screenshot({path: `${OUT}/21-annee.png`}); await a.getByRole('button', {name: 'Montrez-moi sur l’écran'}).click();
+    const teacher = admin.getByRole('region', {name: /^Leçon/}), light = admin.locator('.qa-light');
+    for (let i = 0; i < 7 && !(await teacher.innerText()).includes('Étape 4 sur 4'); i++) {
+      await expect(light).toBeVisible(); await admin.waitForTimeout(900); const b = (await light.boundingBox())!; await admin.screenshot({path: `${OUT}/22-regler-${i}.png`});
+      await admin.mouse.click(b.x + b.width / 2, b.y + b.height / 2); await admin.waitForTimeout(900);
+    }
+    await expect(teacher).toContainText('Étape 4 sur 4'); await expect(teacher).toContainText('Préparer l’année'); await expect(teacher).toContainText('C’est votre vrai écran'); await admin.screenshot({path: `${OUT}/23-formulaire.png`});
+    await teacher.getByRole('button', {name: 'Arrêter la leçon'}).click();       // nothing is saved
+  });
+  await test.step('« M’y emmener » ouvre la bonne partie des paramètres', async () => {
+    await admin.goto('/'); const a = await ask(admin, 'Comment fixer les tarifs ?'); await a.getByRole('button', {name: 'M’y emmener'}).click();
+    await expect(admin.getByRole('heading', {name: /Tarifs & barèmes/}).first()).toBeVisible({timeout: 30_000}); await admin.screenshot({path: `${OUT}/24-tarifs.png`});
+  });
+});

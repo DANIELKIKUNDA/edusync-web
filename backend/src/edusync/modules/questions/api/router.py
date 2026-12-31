@@ -50,4 +50,4 @@ def proposed_questions(actor: ActorContext = Depends(require_school_actor), serv
 
 @router.get("/lessons")
 def my_lessons(actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services)):
-    return {"items": [{"title": g.title, "steps": g.steps, "screen": asdict(g.screen)} for g in held(_rights(actor, services))]}
+    return {"items": [{"title": g.title, "steps": g.steps, "why": g.why, "first": g.first, "screen": asdict(g.screen)} for g in held(_rights(actor, services))]}
