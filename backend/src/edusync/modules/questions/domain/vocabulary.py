@@ -42,7 +42,7 @@ class Idea(StrEnum):
 
 
 WORDS: dict[Idea, str] = {
-    Idea.COUNT: "combien nombre total montant somme chiffre nbre denombre",
+    Idea.COUNT: "combien nombre total montant valeur somme chiffre nbre denombre",
     Idea.WHO: "qui quel quels quelle quelles lesquels liste montre montrer affiche afficher donne donner voir nom noms cite imprime lister enumere trouve trouver sors sortir cherche chercher",
     Idea.HOW: "comment",
     Idea.NOT: "pas non",
@@ -93,7 +93,7 @@ CURRENCIES = {"dollar": "USD", "dollars": "USD", "usd": "USD", "franc": "CDF", "
 # Words that change the question in a way the engine does not follow: never corrected, never taken for a name.
 STOPPING = frozenset("""jamais aucun aucune sans sauf depuis avant apres jusqu jusque pendant durant entre plus moins mieux pire dernier derniere
     derniers dernieres passe passee prochain prochaine autre autres seulement presque environ rien personne pourquoi quand moyenne meilleur
-    meilleurs premier premiers ancien anciens nouveau nouveaux nouvelle nouvelles par chaque hors excepte
+    meilleurs premier premiers ancien anciens nouveau nouveaux nouvelle nouvelles par chaque hors excepte net nette nettes benefice benefices
     perdu perdue perdus perdre annule annulee annules annulees annulation annulations""".split()) - {"entre"}
 
 # Words that carry nothing by themselves: read, and left aside. A word that would change the answer (« depuis », « sauf »,
@@ -104,4 +104,4 @@ SILENT = frozenset("""c d l m n ne nont s t a ai ait au aux avec avoir avons ce 
     tous tout toute toutes tu un une va vas veux voudrais vos votre vous y argent frais section niveau scolaire savoir dire dis
     bonjour bonsoir merci edusync sais peux peut peuvent actuellement maintenant financiere financier fais dois puis alors ensuite
     etaient etions etiez etais avait avaient avions aviez sera seront aura aurons ceux celles celui celle ci ici chacun etudie etudient frequente frequentent existe existent
-    actif actifs travaille travaillent ouvert ouverts ouverte ouvertes connaitre aimerais souhaite souhaiterais besoin toujours etablissement global globale possede heberge trouvent suivent fonctionnent font faites beaucoup bien donc aussi stp exact exactement""".split())
+    actif actifs travaille travaillent ouvert ouverts ouverte ouvertes connaitre aimerais souhaite souhaiterais besoin toujours etablissement global globale possede heberge trouvent suivent fonctionnent font faites beaucoup bien general generale actuel actuelle ca veut chef frere cours ayant membres petit petits scolaires monde donc aussi stp exact exactement""".split())

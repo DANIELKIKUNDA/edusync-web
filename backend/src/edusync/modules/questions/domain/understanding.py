@@ -347,6 +347,8 @@ def _wanted(r: _Reading, topic: Topic) -> Wanted:
         return Wanted.AMOUNT if has(Idea.OWE) and not r.months else Wanted.LIST       # « combien doit-il ? »: the amount first
     if topic in (Topic.RECEIVED, Topic.SPENT):
         return Wanted.AMOUNT
+    if topic is Topic.ENROLLED:
+        return Wanted.NUMBER                                    # « les inscriptions de septembre »: how many, class by class
     people = has(Idea.PUPIL) or has(Idea.GIRL) or has(Idea.BOY)
     if topic is Topic.UNPAID and has(Idea.COUNT) and (r.money_first or (has(Idea.OWE) and not people)):
         return Wanted.AMOUNT                                    # « Combien reste-t-il à payer ? »
