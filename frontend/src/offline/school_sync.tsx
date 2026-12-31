@@ -176,7 +176,7 @@ export function useScreenCopies(token: string, yearId: string, permissions: stri
           }
           const classes = await (await get(`/api/v1/finance/recovery/classes?year_id=${yearId}`))?.json().catch(() => null);
           const sections = await (await get(`/api/v1/finance/recovery/sections?year_id=${yearId}`))?.json().catch(() => null);
-          for (const url of recoveryDetailScreens(classes?.items ?? [], sections?.items ?? [], yearId)) {
+          for (const url of recoveryDetailScreens(classes?.items ?? [], sections?.items ?? [], yearId, (Array.isArray(fees?.items) ? fees.items : []).map((f: {id: string}) => f.id))) {
             const r = await get(url); void r?.body?.cancel().catch(() => undefined); if (!active) return;
           }
           if (start && Array.isArray(fees?.items)) lastUnpaid = Date.now();

@@ -63,8 +63,19 @@ export function usePedagogyCopies(token: string, permissions: string[]) {
         if (direction) {
           const progress = await json('/api/v1/pedagogy/grades/progress');
           for (const c of progress?.items ?? []) classes.set(c.class_id, c);
-          for (const url of ['/api/v1/pedagogy/class-links', '/api/v1/pedagogy/programmes', '/api/v1/pedagogy/teaching', '/api/v1/pedagogy/grades/missing'])
+          for (const url of ['/api/v1/pedagogy/class-links', '/api/v1/pedagogy/teaching', '/api/v1/pedagogy/grades/missing', '/api/v1/pedagogy/model-changes'])
             void (await get(url)).body?.cancel().catch(() => undefined);
+          // robot hors connexion (31/12/2026): « Voir » of a programme, and the « Palmarès » of each section, asked for the network
+          const list = (v: any): any[] => Array.isArray(v) ? v : Array.isArray(v?.items) ? v.items : [];
+          for (const p of list(await json('/api/v1/pedagogy/programmes'))) {
+            if (!active) return;
+            for (const id of [p?.id, p?.in_use?.id, p?.draft?.id]) if (typeof id === 'string') void (await get(`/api/v1/pedagogy/programmes/${id}`)).body?.cancel().catch(() => undefined);
+          }
+          for (const s of list(await json('/api/v1/pedagogy/honours/sections'))) {
+            if (!active) return;
+            const code = s?.section_code ?? s?.code;
+            if (typeof code === 'string') void (await get(`/api/v1/pedagogy/honours/section?section_code=${encodeURIComponent(code)}&column=TG`)).body?.cancel().catch(() => undefined);
+          }
         }
         // the classes opened lately first (what the person is working on), then the others
         const recent = readMap(RECENT_KEY), docsAt = readMap(DOCS_KEY), now = Date.now();

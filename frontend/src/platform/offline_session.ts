@@ -17,7 +17,9 @@ export type OfflineContextKind='PLATFORM'|'SCHOOL'|'ORGANISATION';
    or a change of space erases it with every cached read. Offline, every write is refused before the network. */
 export const OFFLINE_DAYS=30;
 export const OFFLINE_POLICY:Record<OfflineContextKind,{ttlMs:number;storageKey:string;maxReads:number}>={
-  PLATFORM:{ttlMs:OFFLINE_DAYS*24*3600_000,storageKey:'edusync.platform.readonly-context',maxReads:40},
+  // 31/12/2026 (robot hors connexion, plateforme): 40 copies were filled by one tour of the modules, so the first screens
+  // opened were already pushed out when the network fell. The school keeps 1500.
+  PLATFORM:{ttlMs:OFFLINE_DAYS*24*3600_000,storageKey:'edusync.platform.readonly-context',maxReads:400},
   // 2026-12-02: 400 screens (was 120) — the daily screens of every role plus « Qui n'a pas payé ? » per month and fee no longer
   // push each other out of the device copy (least recently written first).
   SCHOOL:{ttlMs:OFFLINE_DAYS*24*3600_000,storageKey:'edusync.school.readonly-context',maxReads:1500},
@@ -138,7 +140,7 @@ export function knownContext(){return known;}
 // No provider credentials, account/security responses, MFA secrets, exports,
 // streams or files. Cache only a bounded JSON representation of approved reads.
 export function cacheablePlatformPath(path:string){
-  return /^\/api\/v1\/platform\/(dashboard(?:\/|$)|schools(?:\/|$)|identities(?:\/|$)|team(?:\/|$)|audit(?:-log)?(?:\/|$)|inbox(?:\/|$)|messaging(?:\/|$)|notification-campaigns(?:\/|$)|system\/health(?:\/|$))/.test(path)
+  return /^\/api\/v1\/platform\/(dashboard(?:\/|$)|schools(?:\/|$)|schools-page$|school-openings$|organisations(?:\/|$)|billing\/(subscriptions|invoices|payments|catalog|trials)$|identities(?:\/|$)|team(?:\/|$)|audit(?:-log)?(?:\/|$)|inbox(?:\/|$)|messaging(?:\/|$)|notification-campaigns(?:\/|$)|system\/health(?:\/|$))/.test(path)
     && !/\/(config|stream|avatar|sessions|recovery|mfa)(?:\/|$)|\/export(?:[./]|$)/.test(path);
 }
 // School screens already consulted (lists, records, settings, finance reports). Never accounts / sessions / MFA,
@@ -158,9 +160,11 @@ export function cacheableSchoolPath(path:string){
     || /^\/api\/v1\/pedagogy\/reprise$/.test(path)
     // 11/12/2026 (étape 3, « tout le module 100 % hors ligne »): every Pédagogie screen to READ opens from the device —
     // never a PDF (documents come with part 3) nor an action. offline/pedagogy_sync.ts prepares them in the background.
-    || /^\/api\/v1\/pedagogy\/(referential(\/classes\/[^/]+)?|calendars|class-links|programmes(\/[0-9a-f-]{36})?|courses|teachers|teaching|my-teaching|conduct\/(classes|scale|class\/[0-9a-f-]{36})|attendance\/(day|settings|report|watch|class\/[0-9a-f-]{36}|register\/[0-9a-f-]{36})|grades\/(sheet|progress|missing)|results\/(class|missing)|proclamations\/state|bulletins\/availability|deliberations\/(criteria|preview|repechage|repechage\/mine|second)|e13|model-changes(\/[0-9a-f-]{36})?|documents\/offline-copy)$/.test(path)
+    || /^\/api\/v1\/pedagogy\/(referential(\/classes\/[^/]+)?|calendars|class-links|programmes(\/[0-9a-f-]{36})?|courses|teachers|teaching|my-teaching|conduct\/(classes|scale|class\/[0-9a-f-]{36})|attendance\/(day|settings|report|watch|class\/[0-9a-f-]{36}|register\/[0-9a-f-]{36})|grades\/(sheet|progress|missing)|results\/(class|missing)|proclamations\/state|bulletins\/availability|deliberations\/(criteria|preview|repechage|repechage\/mine|second)|e13|model-changes(\/[0-9a-f-]{36})?|honours\/(sections|section)|documents\/offline-copy)$/.test(path)
     // 2026-12-08 (audit hors ligne des 13 rôles): screens to READ without network that the allow-list refused —
     // Surveillance (every role), Synchronisation, the school logo. Accès & rôles stays out (identities: tests/offline.test.ts). Changing them still needs the network.
+    // 31/12/2026 (robot hors connexion): the school side of « Portail parents » (its list of classes).
+    || /^\/api\/v1\/parents\/classes$/.test(path)
     || /^\/api\/v1\/(supervision\/incidents|sync\/(devices|outbox\/pending|conflicts|review-conflicts)|documents\/branding\/logo)$/.test(path);
 }
 // Largest answers kept on the device: the class packs and « Qui n'a pas payé ? » of a whole school (every pupil not in

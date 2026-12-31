@@ -81,7 +81,12 @@ describe('« Suivi des frais » d’un membre limité à une section', () => {
   it('chaque lecture est préparée avec sa section, une seule fois par section', async () => {
     const {feeSectionScreens} = await import('../src/offline/screen_copies');
     const u = feeSectionScreens([{section_id: 'prim'}, {section_id: 'prim'}, {section_id: null}]);
-    expect(u).toEqual(['/api/v1/finance/fees/taxonomy?currency=CDF&section_id=prim', '/api/v1/finance/fees/overview?currency=CDF&section_id=prim',
-      '/api/v1/finance/fees/students?currency=CDF&section_id=prim&limit=200']);
+    expect(u.slice(0, 6)).toEqual(['/api/v1/finance/fees/taxonomy?currency=CDF&section_id=prim', '/api/v1/finance/fees/overview?currency=CDF&section_id=prim',
+      '/api/v1/finance/fees/students?currency=CDF&section_id=prim&limit=200',
+      // robot hors connexion (31/12/2026): the other currency too, after the school's own, then « Situation »
+      '/api/v1/finance/fees/taxonomy?currency=USD&section_id=prim', '/api/v1/finance/fees/overview?currency=USD&section_id=prim',
+      '/api/v1/finance/fees/students?currency=USD&section_id=prim&limit=200']);
+    expect(u).toContain('/api/v1/finance/fees/students?currency=CDF&section_id=prim&status=PARTIAL&limit=200');
+    expect(new Set(u).size).toBe(u.length);
   });
 });

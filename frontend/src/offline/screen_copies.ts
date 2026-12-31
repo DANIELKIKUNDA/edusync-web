@@ -4,7 +4,12 @@
 // the screen found nothing and showed « pas disponible hors connexion ». The list below was taken from the requests the
 // screens really make, per role (crawl of 6 roles); the server keeps applying the role and section scope to each answer.
 import {isClosedSchoolMonth} from '../recovery_due';
-import {schoolCurrency} from '../school_currency';
+import {schoolCurrency, type Currency} from '../school_currency';
+
+/** Every currency a school of the RDC bills in, its own first (robot hors connexion, 31/12/2026: the money screens were kept
+ *  in ONE currency only, so « Devise » USD ↔ FC asked for the network on every Finance tab). The school's own currency
+ *  comes first: on a weak network the default view is kept before the other one. */
+export const currencies = (): Currency[] => schoolCurrency() === 'USD' ? ['USD', 'CDF'] : ['CDF', 'USD'];
 
 const pad = (n: number) => String(n).padStart(2, '0');
 export const localDay = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -58,11 +63,19 @@ export const FIXED_SCREENS: [string, string][] = [
   ['/api/v1/settings/overview', ''], ['/api/v1/settings/academic-years', ''], ['/api/v1/settings/sections', ''],
   ['/api/v1/settings/classes', ''], ['/api/v1/settings/classes/selector', ''], ['/api/v1/settings/fee-types', 'finance.'],
   ['/api/v1/settings/tariffs', 'finance.'], ['/api/v1/settings/contributions', ''], ['/api/v1/settings/products', 'finance.'],
-  ['/api/v1/supervision/incidents?state=active&domain=', ''], ['/api/v1/sync/status', ''], ['/api/v1/sync/devices', 'sync.'],
+  // Robot hors connexion (31/12/2026): every « État » × « Domaine » of the Surveillance, and the settings sections the
+  // administrator opens (exact addresses measured online) — they asked for the network.
+  ...['active', 'resolved', 'all'].flatMap(state => ['', 'FINANCE', 'CASH', 'SCHOOLING', 'ACADEMIC', 'DISCIPLINE'].map(domain =>
+    [`/api/v1/supervision/incidents?state=${state}&domain=${domain}`, ''] as [string, string])),
+  ['/api/v1/settings/organisation', 'settings.'], ['/api/v1/settings/numbering', 'settings.'], ['/api/v1/settings/options', 'settings.'],
+  ['/api/v1/settings/policies/ENROLLMENT', 'settings.'], ['/api/v1/settings/payment-policy', 'settings.'],
+  ['/api/v1/settings/billing-policy', 'settings.'], ['/api/v1/settings/document-settings', 'settings.'],
+  ['/api/v1/settings/backups/status', 'settings.'], ['/api/v1/settings/diagnostics', 'settings.'],
+  ['/api/v1/settings/visibility-policy', 'settings.'], ['/api/v1/documents/history?offset=0&limit=50&scope=mine', 'documents.'], ['/api/v1/sync/status', ''], ['/api/v1/sync/devices', 'sync.'],
   ['/api/v1/sync/outbox/pending?limit=50', 'sync.'], ['/api/v1/sync/conflicts?limit=50', 'sync.'], ['/api/v1/sync/review-conflicts', 'sync.'], ['/api/v1/communications/templates', 'communications.'],
   ['/api/v1/communications/wallet/ledger', 'communications.'], ['/api/v1/notifications/push-subscriptions', ''],
-  ['/api/v1/documents/branding/logo', 'settings.documents.'], ['/api/v1/finance/checkout/payment-options', 'finance.checkout.'],
-  ['/api/v1/finance/checkout/print-settings', 'finance.'], ['/api/v1/finance/checkout/products?q=', 'finance.checkout.'],
+  ['/api/v1/documents/branding/logo', ''], ['/api/v1/finance/checkout/payment-options', 'finance.checkout.'],
+  ['/api/v1/finance/checkout/print-settings', 'finance.|settings.'], ['/api/v1/finance/checkout/products?q=', 'finance.checkout.'],
   ['/api/v1/schooling/enrollment-dossiers', 'enrollments.'], ['/api/v1/schooling/families?limit=50&offset=0', 'families.'],
 ];
 
@@ -72,15 +85,18 @@ export function dailyScreens(perms: string[], yearId: string, now = new Date()):
   const u: string[] = [];
   if (has(perms, 'finance.recovery.monthly.read')) u.push(
     `/api/v1/finance/recovery/classes${q({year_id: yearId})}`, `/api/v1/finance/recovery/sections${q({year_id: yearId})}`,
-    `/api/v1/finance/recovery/fees${q({year_id: yearId})}`, `/api/v1/finance/recovery/monthly${q({year_id: yearId, currency: 'USD'})}`,
-    '/api/v1/finance/recovery/unpaid-summary?currency=CDF',
-    `/api/v1/finance/recovery/summary/school${q({year_id: yearId, currency: schoolCurrency()})}`);
+    `/api/v1/finance/recovery/fees${q({year_id: yearId})}`,
+    ...currencies().flatMap(currency => [`/api/v1/finance/recovery/monthly${q({year_id: yearId, currency})}`,
+      `/api/v1/finance/recovery/unpaid-summary${q({currency})}`,
+      `/api/v1/finance/recovery/summary/school${q({year_id: yearId, currency})}`]));
   // 2026-12-23 (agent finance): the day's list and the families to contact, readable without network.
   if (perms.some(p => p.startsWith('finance.'))) u.push('/api/v1/finance/agent/today');
   if (has(perms, 'finance.recovery.monthly.read') && has(perms, 'finance.recovery.tab.unpaid')) u.push('/api/v1/finance/agent/families');
   // « Suivi des frais » (2026-12-05, audit Finance sans réseau) : ses quatre lectures n'étaient jamais préparées.
   if (has(perms, 'finance.analysis.by_fee.read')) u.push('/api/v1/settings/classes/selector?capability=finance.analysis.by_fee.read',
-    '/api/v1/finance/fees/taxonomy?currency=CDF', '/api/v1/finance/fees/overview?currency=CDF', '/api/v1/finance/fees/students?currency=CDF&limit=200');
+    ...currencies().flatMap(currency => [`/api/v1/finance/fees/taxonomy${q({currency})}`, `/api/v1/finance/fees/overview${q({currency})}`,
+      `/api/v1/finance/fees/students${q({currency, limit: 200})}`]),
+    ...FEE_STATUSES.map(status => `/api/v1/finance/fees/students${q({currency: currencies()[0], status, limit: 200})}`));
   if (has(perms, 'finance.reports.periodic.generate')) {
     u.push('/api/v1/finance/reports/profiles');
     for (const profile of ['CONSOLIDE', 'FRAIS_SCOLAIRES', 'ARTICLES_SCOLAIRES']) {
@@ -93,7 +109,12 @@ export function dailyScreens(perms: string[], yearId: string, now = new Date()):
     for (const status of ['ACTIVE', 'CANCELLED', 'ALL']) {
       u.push(`/api/v1/finance/controls/decisions${q({status})}`);
     }
+    // robot hors connexion (31/12/2026): the other tabs of « Décisions financières »
+    u.push('/api/v1/finance/controls/payment-rhythm-suggestions', '/api/v1/finance/controls/responsibilities',
+      ...['OPEN', 'CONSUMED', 'REFUNDED', 'CANCELLED', 'ALL'].map(status => `/api/v1/finance/controls/credits${q({status})}`));
   }
+  if (perms.some(p => p.startsWith('finance.reports.'))) u.push('/api/v1/finance/reports/analysis/fees');
+  if (perms.some(p => p.startsWith('parents.'))) u.push('/api/v1/parents/classes');
   if (has(perms, 'finance.receipts.read')) u.push(receiptQueuePage('PENDING'), receiptQueuePage('ALL'));
   if (has(perms, 'finance.cash.other.read')) u.push(`/api/v1/finance/cash/day${q({day})}`,
     `/api/v1/finance/cash/day-summary${q({day})}`);
@@ -114,6 +135,10 @@ export function dailyScreens(perms: string[], yearId: string, now = new Date()):
     `/api/v1/settings/structure/selector${q({capability: deposits, year_id: yearId})}`,
     registerScreen(deposits, 'ALL', yearId), '/api/v1'+contributionRegisterPath('ALL', yearId),
     ...registerCopies(perms, deposits, 'ALL', yearId));
+  // Settings sections of the selected year (robot hors connexion, 31/12/2026: Inscriptions, Avantages, Plans anticipés,
+  // Tarifs & barèmes asked for the network).
+  if (perms.some(p => p.startsWith('settings.'))) u.push(...['admission-conditions', 'benefit-policies', 'anticipation-plans',
+    'annual-exigibility', 'fee-schedules'].map(k => `/api/v1/settings/${k}${q({year_id: yearId})}`));
   if (has(perms, 'personnel.summary.read')) u.push('/api/v1/personnel/summary');
   if (has(perms, 'personnel.staff_children.read') && has(perms, 'personnel.payroll_deduction.confirm')) u.push('/api/v1/personnel/payroll-deductions/sheet');
   if (has(perms, 'personnel.functions.read')) u.push('/api/v1/personnel/catalog/functions');
@@ -127,7 +152,7 @@ export function dailyScreens(perms: string[], yearId: string, now = new Date()):
   if (has(perms, 'enrollments.create')) u.push('/api/v1/schooling/enrollment-dossiers');
   // Journal de l'établissement, default view (30 days)
   if (perms.some(p => p.startsWith('audit.'))) u.push(`/api/v1/audit/events?limit=50&date_from=${encodeURIComponent(journalSince(30, now))}`);
-  for (const [url, family] of FIXED_SCREENS) if (perms.some(p => p.startsWith(family)) && !u.includes(url)) u.push(url);
+  for (const [url, family] of FIXED_SCREENS) if (family.split('|').some(f => perms.some(p => p.startsWith(f))) && !u.includes(url)) u.push(url);
   return u;
 }
 
@@ -189,26 +214,43 @@ type Fee = {id: string; periods?: {order: number; label: string}[]};
  *  address each screen asks — measured 13 KB per class register, 3 KB per summary (2026-12-05). */
 /** « Suivi des frais » of a member limited to sections (direction de section…): the screen asks each read WITH his section
  *  (measured 2026-12-06 with a section-scoped account: the school-wide copies were never used, the screen stayed empty). */
-export function feeSectionScreens(classes: {section_id?: string | null}[]): string[] {
+export const FEE_STATUSES = ['IN_ORDER', 'PARTIAL', 'NOT_IN_ORDER'];
+export function feeSectionScreens(classes: {id?: string; section_id?: string | null}[]): string[] {
   const sections = [...new Set(classes.map(c => c.section_id).filter((s): s is string => !!s))];
-  return sections.flatMap(s => [`/api/v1/finance/fees/taxonomy${q({currency: schoolCurrency(), section_id: s})}`,
-    `/api/v1/finance/fees/overview${q({currency: schoolCurrency(), section_id: s})}`, `/api/v1/finance/fees/students${q({currency: schoolCurrency(), section_id: s, limit: 200})}`]);
+  const [own] = currencies();
+  return [
+    ...currencies().flatMap(currency => sections.flatMap(s => [`/api/v1/finance/fees/taxonomy${q({currency, section_id: s})}`,
+      `/api/v1/finance/fees/overview${q({currency, section_id: s})}`, `/api/v1/finance/fees/students${q({currency, section_id: s, limit: 200})}`])),
+    // robot hors connexion (31/12/2026): « Situation » of each section, and « Classe » of « Suivi des frais », in the school's currency
+    ...sections.flatMap(s => FEE_STATUSES.map(status => `/api/v1/finance/fees/students${q({currency: own, section_id: s, status, limit: 200})}`)),
+    ...classes.filter(c => c.id).flatMap(c => [`/api/v1/finance/fees/taxonomy${q({currency: own, class_id: c.id})}`,
+      `/api/v1/finance/fees/overview${q({currency: own, class_id: c.id})}`, `/api/v1/finance/fees/students${q({currency: own, class_id: c.id, limit: 200})}`]),
+  ];
 }
 
-export function recoveryDetailScreens(classes: {id: string}[], sections: {id: string}[], yearId: string): string[] {
+/** In every currency, and the « Type de frais » choice of the section and school summaries (robot hors connexion,
+ *  31/12/2026: only « all fees » was kept, so choosing Minerval asked for the network). */
+export function recoveryDetailScreens(classes: {id: string}[], sections: {id: string}[], yearId: string, feeIds: string[] = []): string[] {
   return [
-    ...classes.flatMap(c => [`/api/v1/finance/recovery/class-register${q({class_id: c.id, year_id: yearId, currency: schoolCurrency()})}`,
-      `/api/v1/finance/recovery/summary/class${q({year_id: yearId, currency: schoolCurrency(), class_id: c.id})}`]),
-    ...sections.flatMap(s => [`/api/v1/finance/recovery/fees${q({year_id: yearId, section_id: s.id})}`,
-      `/api/v1/finance/recovery/summary/section${q({year_id: yearId, currency: schoolCurrency(), section_id: s.id})}`]),
+    ...sections.map(s => `/api/v1/finance/recovery/fees${q({year_id: yearId, section_id: s.id})}`),
+    ...currencies().flatMap(currency => [
+      ...classes.flatMap(c => [`/api/v1/finance/recovery/class-register${q({class_id: c.id, year_id: yearId, currency})}`,
+        `/api/v1/finance/recovery/summary/class${q({year_id: yearId, currency, class_id: c.id})}`]),
+      ...sections.flatMap(s => [undefined, ...feeIds].map(fee =>
+        `/api/v1/finance/recovery/summary/section${q({year_id: yearId, currency, section_id: s.id, fee_type_id: fee})}`)),
+      ...feeIds.map(fee => `/api/v1/finance/recovery/summary/school${q({year_id: yearId, currency, fee_type_id: fee})}`),
+    ]),
   ];
 }
 
 export function unpaidScreens(fees: Fee[], yearId: string, yearStart: string, now = new Date()): string[] {
   const asOf = localDay(now);
-  const url = (fee?: string, period?: number) => `/api/v1/finance/recovery/direction-report${q({year_id: yearId, currency: schoolCurrency(), fee_type_id: fee, period_order: period, as_of: asOf})}`;
+  const [own, other] = currencies();
+  const url = (currency: Currency, fee?: string, period?: number) => `/api/v1/finance/recovery/direction-report${q({year_id: yearId, currency, fee_type_id: fee, period_order: period, as_of: asOf})}`;
   const periods = [...new Map(fees.flatMap(f => f.periods ?? []).map(p => [p.order, p])).values()];
   const due = (p: {label: string}) => isClosedSchoolMonth(p.label, yearStart, now);
-  return [url(), ...periods.map(p => url(undefined, p.order)), ...fees.map(f => url(f.id)),
-    ...fees.flatMap(f => (f.periods ?? []).filter(due).map(p => url(f.id, p.order)))];
+  // The school's own currency in full; the other one (« Devise » changed) for the whole year and per fee, to spare data.
+  return [url(own), ...periods.map(p => url(own, undefined, p.order)), ...fees.map(f => url(own, f.id)),
+    ...fees.flatMap(f => (f.periods ?? []).filter(due).map(p => url(own, f.id, p.order))),
+    url(other), ...fees.map(f => url(other, f.id))];
 }
