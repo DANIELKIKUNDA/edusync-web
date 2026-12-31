@@ -3,9 +3,31 @@ import {openPedagogyTab} from './pedagogy_nav';
 import {setFinanceTarget, type FinanceTarget} from './finance_nav';
 import {openUnpaid} from './unpaid_nav';
 
-export type AnswerRow = {title: string; detail: string; value: string};
+export type AnswerRow = {title: string; detail: string; value: string; share?: number | null};
+export type AnswerScreen = {key: string; label: string; period_order: number | null; student_id?: string | null};
+export type AnswerDocument = {key: string; label: string; currency: string; fee_id: string | null; period_order: number | null};
+export type Lesson = {title: string; steps: string[]; screen: AnswerScreen};
 export type Answer = {sentence: string; figures: AnswerRow[]; rows: AnswerRow[]; total_rows: number; notes: string[];
-  screen: {key: string; label: string; period_order: number | null; student_id?: string | null} | null; understood: boolean; proposed: string[]};
+  screen: AnswerScreen | null; understood: boolean; proposed: string[]; lesson?: boolean; documents?: AnswerDocument[]; goes_on?: boolean};
+
+/** The names of buttons written « … » in a step. */
+export const quoted = (step: string) => Array.from(step.matchAll(/«\s*([^»]+?)\s*»/g), m => m[1].replace(/\s+/g, ' '));
+
+/** « Ouvrez « Finances » » : the cashier's menu says « Centre financier ». A lesson speaks with the names of the person's own menu. */
+export type MenuItem = {key: string; label: string};
+export function inMyWords(steps: string[], screen: AnswerScreen, menu: MenuItem[]): string[] {
+  const mine = menu.find(m => m.key === moduleOf(screen.key))?.label;
+  return steps.map((s, i) => (i === 0 && mine ? s.replace(/«\s*[^»]+?\s*»/, `« ${mine} »`) : s).replace(/«\s*/g, '«\u00a0').replace(/\s*»/g, '\u00a0»'));
+}
+
+// Lessons already followed: a mark for the person, on this device only.
+const learnedKey = (person: string) => `edusync.lessons.${person}`;
+export function learned(person: string): string[] {
+  try { const v = JSON.parse(localStorage.getItem(learnedKey(person)) ?? '[]'); return Array.isArray(v) ? v : []; } catch { return []; }
+}
+export function markLearned(person: string, title: string) {
+  try { localStorage.setItem(learnedKey(person), JSON.stringify([...new Set([...learned(person), title])])); } catch { /* optional browser storage */ }
+}
 
 const FINANCE: Record<string, FinanceTarget> = {RECOVERY: 'recovery', CASH: 'cash', CHECKOUT: 'checkout', REPORTS: 'reports', CONTROLS: 'controls', PRODUCTS: 'products', IMPORT: 'import'};
 const PEDAGOGY: Record<string, string> = {ATTENDANCE: 'attendance', FOLLOW: 'follow', MINE: 'mine', BULLETINS: 'bulletins', HONOURS: 'honours', CALENDAR: 'calendar', PROGRAMMES: 'programmes',
@@ -14,7 +36,7 @@ const MODULES = ['students', 'headcounts', 'personnel', 'settings', 'access', 'c
 const moduleOf = (key: string) => key === 'UNPAID' || FINANCE[key] ? 'finance' : PEDAGOGY[key] ? 'pedagogy' : key === 'STUDENT' ? 'students' : MODULES.find(m => m === key.toLowerCase());
 
 /** The module to open, once the screen inside it has been asked for. */
-export function openAnswerScreen(screen: NonNullable<Answer['screen']>, go: (module: string) => void) {
+export function openAnswerScreen(screen: AnswerScreen, go: (module: string) => void) {
   if (screen.key === 'UNPAID') openUnpaid({periodOrder: screen.period_order});
   else if (FINANCE[screen.key]) setFinanceTarget(FINANCE[screen.key]);
   else if (PEDAGOGY[screen.key]) openPedagogyTab(PEDAGOGY[screen.key]);

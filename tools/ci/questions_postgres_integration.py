@@ -30,8 +30,8 @@ def run(A: dict, B: dict) -> None:
     boss, secondary = actor_for("PROMOTEUR", A["id"]), actor_for("CAISSIER", A["id"], scope=("SECTION", "SECONDAIRE"))
     cashier = actor_for("CAISSIER", A["id"])
 
-    def ask(text, actor=boss):
-        r = as_(actor).post(URL, json={"question": text})
+    def ask(text, actor=boss, after=()):
+        r = as_(actor).post(URL, json={"question": text, "before": list(after)})
         if r.status_code != 200:
             check(f"« {text} » répond", False, f"{r.status_code} {r.text[:400]}")
             return {"sentence": "", "figures": [], "rows": [], "total_rows": -1, "notes": [], "understood": None, "proposed": []}
@@ -89,6 +89,34 @@ def run(A: dict, B: dict) -> None:
     check("classes : le même nombre", ask("combien de classes ?")["total_rows"] >= o["active_classes"])
     check("présences : le promoteur n’a pas la pédagogie d’office", "pas accès" in ask("qui est absent aujourd'hui ?")["sentence"])
 
+    print("\n-- l’analyste : les chiffres des écrans, comparés et expliqués")
+    amount = lambda t: int(re.sub(r"\D", "", t) or 0)                                                                                                # noqa: E731
+    a = ask("combien est entré aujourd'hui ?")
+    check("par type de frais : la somme fait le total", a["rows"] and sum(amount(r["value"]) for r in a["rows"]) == 20000 and a["rows"][0]["share"] == 100, a)
+    check("comparé à la veille", "La veille" in a["sentence"], a["sentence"])
+    s, a = screen(), ask("Quelle classe doit le plus ?")
+    owing = sorted((float(c["remaining"]), c["label"]) for c in s["classes"] if float(c["remaining"]) > 0)
+    check("la classe qui doit le plus : celle de l’écran", a["rows"] and a["rows"][0]["title"] == owing[-1][1] and amount(a["rows"][0]["value"]) == owing[-1][0] and len(a["rows"]) == len(owing), (a, owing))
+    a = ask("Qui doit le plus ?")
+    check("l’élève qui doit le plus : le plus grand reste de l’écran", amount(a["rows"][0]["value"]) == max(float(p["remaining"]) for p in s["unpaid"]), a)
+    a, staff = ask("Combien d'agents avons-nous ?"), as_(boss).get("/api/v1/personnel/summary").json()
+    check("personnel : les agents en service", amount(a["sentence"].split("agent")[0]) == staff["active"], (a, staff))
+    keeper = next((x for x in (actor_for(c, A["id"]) for c in ("INTENDANT", "ADMIN_ECOLE", "GESTIONNAIRE", "PROMOTEUR")) if "inventory.stock.low_alerts.read" in x.permissions), None)
+    if keeper:
+        a, low = ask("Quels stocks sont faibles ?", keeper), as_(keeper).get("/api/v1/stewardship/stock/low-alerts").json()
+        check("stocks : les alertes de l’intendance", a["understood"] and a["total_rows"] == low["total"], (a, low))
+    a = ask("Fais le point")
+    check("le point : chaque ligne est la réponse à sa question", {r["title"]: r["detail"] for r in a["rows"]}["Reste à recouvrer"] == ask("Combien reste-t-il à payer ?")["sentence"] and len(a["rows"]) >= 3, a)
+    print("\n-- l’assistant : la suite d’une question, la liste à garder")
+    first = "Combien d'élèves n'ont pas payé ?"
+    a, b = ask("et au primaire ?", after=[first]), ask("combien d'élèves n'ont pas payé au primaire ?")
+    check("« et au primaire ? » : la même réponse que la question entière", a["goes_on"] and a["sentence"] == b["sentence"] and a["rows"] == b["rows"], (a, b))
+    check("la suite respecte ce que la personne peut voir", ask("et au primaire ?", secondary, [first])["understood"] is False)
+    docs = ask(first)["documents"]
+    check("la liste à télécharger", [d["key"] for d in docs] == ["UNPAID_PDF"] and as_(boss).get("/api/v1/finance/recovery/direction-report.pdf?currency=" + docs[0]["currency"]).content[:4] == b"%PDF", docs)
+    check("une seule classe : pas de document de toute l’école", not b["documents"])
+    before = counts()                                        # the document is written in the journal, like from its own screen
+
     print("\n-- chacun ne sait que ce qu'il peut voir")
     a = ask("combien d'élèves n'ont pas payé ?", secondary)
     check("limité au secondaire : ses élèves seulement", a["total_rows"] == 5 and "vos classes" in a["sentence"], a)
@@ -100,6 +128,10 @@ def run(A: dict, B: dict) -> None:
     a = ask("combien est entré aujourd'hui ?", teacher)
     check("un enseignant : pas d’argent", a["understood"] is False and "FC" not in a["sentence"], a)
     check("et aucune question d’argent ne lui est proposée", not any("pay" in q or "entré" in q for q in as_(teacher).get(URL + "/examples").json()["items"]))
+    a = ask("fais le point", teacher)
+    check("le point d’un enseignant : pas d’argent", "FC" not in str(a), a)
+    mine, his = (as_(x).get(URL + "/lessons").json()["items"] for x in (cashier, teacher))
+    check("les leçons du caissier, pas celles des autres", "Encaisser un paiement" in [x["title"] for x in mine] and "Encaisser un paiement" not in [x["title"] for x in his], (len(mine), len(his)))
     other = actor_for("PROMOTEUR", B["id"])
     check("une autre école : aucun élève de la première", "FC" not in (x := ask(f"combien doit {name}", other))["sentence"] and not x["rows"], x)
 
@@ -125,7 +157,7 @@ def run(A: dict, B: dict) -> None:
     before = counts()
 
     print("\n-- jamais un chiffre deviné")
-    for text in ("combien d'élèves n'ont pas payé le transport", "combien reste en caisse", "qui n'a pas payé depuis septembre", "bonjour", "combien d'élèves en 12e"):
+    for text in ("quelle section doit le plus", "combien d'élèves n'ont pas payé le transport", "combien reste en caisse", "qui n'a pas payé depuis septembre", "bonjour", "combien d'élèves en 12e"):
         a = ask(text)
         check(f"« {text} » : aucun chiffre", a["understood"] is False and not a["figures"] and not a["rows"], a)
     check("des questions sont proposées à la place", len(ask("bonjour")["proposed"]) >= 4)

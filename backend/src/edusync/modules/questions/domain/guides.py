@@ -24,20 +24,20 @@ _AFTER = "Le paiement reste dans l’historique ; les frais qu’il réglait red
 _RECORD = "Cherchez l’élève et ouvrez sa fiche."
 GUIDES: tuple[Guide, ...] = (
     Guide("Annuler un paiement de l’école", "finance.payments.reverse.supervisor",
-          ("Ouvrez « Finance », puis « Caisse ».", "Dans « Journée de caisse de l’école », cherchez l’élève, le reçu ou le montant.", "Touchez « Annuler le paiement » et écrivez le motif.", _AFTER),
+          ("Ouvrez « Finances », puis « Caisse ».", "Dans « Journée de caisse de l’école », cherchez l’élève, le reçu ou le montant.", "Touchez « Annuler le paiement » et écrivez le motif.", _AFTER),
           _CASH, _CANCEL, _PAID),
     Guide("Annuler un paiement de ma caisse", "finance.payments.reverse",
-          ("Ouvrez « Finance », puis « Caisse ». Votre caisse doit être ouverte.", "Dans « Mouvements de ma caisse », cherchez le reçu.", "Touchez « Contre-opération » et écrivez le motif.", _AFTER),
+          ("Ouvrez « Finances », puis « Caisse ». Votre caisse doit être ouverte.", "Dans « Mouvements de ma caisse », cherchez le reçu.", "Touchez « Contre-opération » et écrivez le motif.", _AFTER),
           _CASH, _CANCEL, _PAID),
     Guide("Réimprimer un reçu", "finance.receipts.reprint", ("Ouvrez « Élèves ».", _RECORD, "Dans « Frais », regardez les paiements.", "Touchez le numéro du reçu."), _STUDENTS,
           "reimprimer imprimer retrouver", "recu recus"),
-    Guide("Encaisser un paiement", "finance.checkout.collect", ("Ouvrez « Finance », puis « Encaissement ».", "Cherchez l’élève.", "Choisissez les frais à payer, puis confirmez."),
+    Guide("Encaisser un paiement", "finance.checkout.collect", ("Ouvrez « Finances », puis « Encaissement ».", "Cherchez l’élève.", "Choisissez les frais à payer, puis confirmez."),
           Screen("CHECKOUT", "Ouvrir l’encaissement"), "encaisser payer enregistrer percevoir", "paiement paiements frais minerval argent eleve"),
-    Guide("Ouvrir la caisse", "finance.cash.open", ("Ouvrez « Finance », puis « Caisse ».", "Touchez « Ouvrir ma caisse ».", "Écrivez le fond initial en FC et en USD, puis confirmez."), _CASH,
+    Guide("Ouvrir la caisse", "finance.cash.open", ("Ouvrez « Finances », puis « Caisse ».", "Touchez « Ouvrir ma caisse ».", "Écrivez le fond initial en FC et en USD, puis confirmez."), _CASH,
           "ouvrir commencer", "caisse"),
-    Guide("Clôturer la caisse", "finance.cash.close", ("Ouvrez « Finance », puis « Caisse ».", "Touchez « Clôturer ma caisse ».", "Comptez l’argent et comparez-le au montant théorique, puis confirmez."), _CASH,
+    Guide("Clôturer la caisse", "finance.cash.close", ("Ouvrez « Finances », puis « Caisse ».", "Touchez « Clôturer ma caisse ».", "Comptez l’argent et comparez-le au montant théorique, puis confirmez."), _CASH,
           "cloturer fermer terminer", "caisse"),
-    Guide("Enregistrer une dépense", "finance.cash.expense.create", ("Ouvrez « Finance », puis « Caisse ». Votre caisse doit être ouverte.", "Touchez « Nouvelle dépense ».", "Écrivez la catégorie, le montant et le motif, puis confirmez."), _CASH,
+    Guide("Enregistrer une dépense", "finance.cash.expense.create", ("Ouvrez « Finances », puis « Caisse ». Votre caisse doit être ouverte.", "Touchez « Nouvelle dépense ».", "Écrivez la catégorie, le montant et le motif, puis confirmez."), _CASH,
           "enregistrer faire noter ajouter saisir", "depense depenses sortie"),
     Guide("Changer un élève de classe", "students.class.change", ("Ouvrez « Élèves ».", _RECORD, "Touchez « Changer de classe »."), _STUDENTS, "changer deplacer", "classe"),
     Guide("Transférer un élève", "students.lifecycle.transfer", ("Ouvrez « Élèves ».", _RECORD, "Touchez « Transfert ».", "Écrivez le motif et la date."), _STUDENTS, "transferer transfert", "eleve eleves enfant ecole transfert transferer"),
@@ -50,6 +50,20 @@ GUIDES: tuple[Guide, ...] = (
           "inscrire ajouter enregistrer creer", "eleve eleves enfant enfants nouveau nouvel inscription inscrire"),
     Guide("Faire l’appel", "pedagogy.attendance.take", ("Ouvrez « Pédagogie », puis « Présences ».", "Choisissez votre classe.", "Marquez les absents et les retards, puis enregistrez."),
           Screen("ATTENDANCE", "Ouvrir les présences"), "faire prendre marquer noter", "appel presence presences absence absences absent absents"),
+    Guide("Voir qui n’a pas payé", "finance.recovery.tab.unpaid", ("Ouvrez « Finances », puis « Recouvrement ».", "Touchez « Qui n’a pas payé ? ».", "Choisissez le frais et le mois. La liste donne le reste de chaque élève."),
+          Screen("RECOVERY", "Ouvrir le recouvrement"), "voir trouver suivre connaitre", "paye payes impaye impayes dette dettes retard"),
+    Guide("Imprimer les bulletins", "pedagogy.grades.read", ("Ouvrez « Pédagogie », puis « Bulletins ».", "Choisissez la classe.", "Choisissez la période, puis imprimez."), Screen("BULLETINS", "Ouvrir les bulletins"),
+          "imprimer voir sortir preparer", "bulletin bulletins"),
+    Guide("Écrire les cotes", "pedagogy.grades.enter", ("Ouvrez « Pédagogie », puis « Mes classes ».", "Touchez votre cours.", "Choisissez la période.", "Écrivez la cote de chaque élève."),
+          Screen("MINE", "Ouvrir mes classes"), "saisir entrer mettre encoder ecrire noter remplir", "cote cotes points note notes"),
+    Guide("Ajouter un agent", "personnel.create", ("Ouvrez « Personnel ».", "Touchez « Nouvel agent ».", "Écrivez son nom et choisissez sa fonction, puis confirmez."), Screen("PERSONNEL", "Ouvrir le personnel"),
+          "ajouter enregistrer creer", "agent agents enseignant professeur personnel"),
+    Guide("Donner un compte à un membre", "access.users.create", ("Ouvrez « Accès & rôles ».", "Touchez « Ajouter un membre ».", "Écrivez son nom et choisissez son rôle, puis confirmez."), Screen("ACCESS", "Ouvrir les accès"),
+          "ajouter creer donner", "utilisateur utilisateurs membre membres compte comptes"),
+    Guide("Écrire un message", "communications.compose", ("Ouvrez « Communication ».", "Touchez « Écrire un message ».", "Choisissez à qui, écrivez, relisez, puis envoyez."), Screen("COMMUNICATIONS", "Ouvrir la communication"),
+          "envoyer ecrire rediger", "message messages communique communiques"),
+    Guide("Noter une entrée de stock", "inventory.stock.receive", ("Ouvrez « Intendance ».", "Cherchez l’article, puis touchez « Entrée ».", "Écrivez la quantité, puis confirmez."), Screen("STEWARDSHIP", "Ouvrir l’intendance"),
+          "enregistrer noter faire ajouter entrer", "stock stocks article articles"),
 )
 
 
@@ -63,3 +77,8 @@ def find(words: Sequence[str], permissions: Set[str]) -> tuple[Guide | None, tup
     if mine:
         return (mine[0], ()) if len(mine) == 1 else (None, tuple(mine))
     return (fit[0] if fit else None), offered
+
+
+def held(permissions: Set[str]) -> tuple[Guide, ...]:
+    """The lessons of a person: what their rights let them do, one lesson for each gesture."""
+    return tuple(g for g in GUIDES if g.right in permissions)

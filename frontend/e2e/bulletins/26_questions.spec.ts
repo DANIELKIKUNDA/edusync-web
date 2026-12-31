@@ -37,6 +37,31 @@ test('moteur de questions — le chiffre de l’écran, jamais un chiffre devin�
     const a = await ask(desk, 'Comment ouvrir la caisse ?');
     await expect(a.getByRole('listitem')).toHaveCount(3); await expect(a).toContainText('Ouvrir ma caisse'); await box(desk).screenshot({path: `${OUT}/05-comment.png`});
   });
+  await test.step('l’analyste : la classe qui doit le plus, puis « et… ? », puis la liste à garder', async () => {
+    await desk.goto('/'); let a = await ask(desk, 'Quelle classe doit le plus ?'); await expect(a.locator('.qa-share').first()).toBeVisible();
+    await phoneQuality(desk, 'Classe qui doit le plus'); await box(desk).screenshot({path: `${OUT}/10-classe.png`});
+    a = await ask(desk, 'qui n’a pas payé ?'); await expect(a).not.toContainText('suite de votre question');
+    await box(desk).getByRole('textbox').fill('et en septembre ?'); await box(desk).getByRole('button', {name: 'Demander'}).click();
+    a = box(desk).getByRole('article'); await expect(a).toContainText('suite de votre question', {timeout: 30_000}); await expect(a).toContainText('pour septembre');
+    await box(desk).screenshot({path: `${OUT}/11-suite.png`});
+  });
+  await test.step('« Fais le point »', async () => {
+    const a = await ask(desk, 'Fais le point'); await expect(a).toContainText('Reste à recouvrer'); await phoneQuality(desk, 'Le point'); await box(desk).screenshot({path: `${OUT}/12-point.png`});
+  });
+  await test.step('l’enseignant : la leçon montre le vrai bouton, la personne le touche, l’étape suivante arrive', async () => {
+    let a = await ask(desk, 'Apprends-moi à utiliser EduSync'); await expect(a.getByRole('button', {name: /Commencer/}).first()).toBeVisible(); await phoneQuality(desk, 'Mes leçons');
+    await box(desk).screenshot({path: `${OUT}/13-lecons.png`}); await a.getByRole('button', {name: /Voir qui n’a pas payé/}).click();
+    const teacher = desk.getByRole('region', {name: /^Leçon/}), light = desk.locator('.qa-light');
+    await expect(teacher).toContainText('Étape 1 sur 3'); await expect(light).toBeVisible(); await desk.screenshot({path: `${OUT}/14-lecon.png`});
+    // the person only follows the light, whatever it shows (the menu, a module, a tab)
+    for (let i = 0; i < 6 && !(await teacher.innerText()).includes('Étape 3 sur 3'); i++) {
+      await desk.waitForTimeout(900); const b = (await light.boundingBox())!; await desk.mouse.click(b.x + b.width / 2, b.y + b.height / 2); await desk.waitForTimeout(900);
+      await desk.screenshot({path: `${OUT}/15-lecon-${i}.png`});
+    }
+    await expect(teacher).toContainText('Étape 3 sur 3'); await teacher.getByRole('button', {name: 'J’ai compris'}).click(); await expect(teacher).toContainText('Bravo');
+    await teacher.getByRole('button', {name: 'Terminer'}).click(); await desk.goto('/');
+    a = await ask(desk, 'Mes leçons'); await expect(a).toContainText('1 sur'); await expect(a.getByRole('button', {name: /Refaire/})).toHaveCount(1);
+  });
   await test.step('l’étoile du haut, sur tout écran : les mois d’un élève, puis sa fiche', async () => {
     await desk.goto('/'); await desk.getByRole('button', {name: 'Élèves', exact: true}).last().click();
     await desk.getByRole('button', {name: 'Poser une question'}).click(); const a = await ask(desk, 'combien de mois Alice Kitenge a déjà payé ?');

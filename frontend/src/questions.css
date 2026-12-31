@@ -26,3 +26,16 @@
 .qa-proposed{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;scrollbar-width:thin}
 .qa-proposed button{flex:none;min-height:44px;padding:8px 14px;border:1px solid var(--es-line);border-radius:22px;background:transparent;color:var(--es-brand-strong,#123f9c);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
 @media (min-width:768px){.qa-figures{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}.qa-figures>div:last-child:nth-child(odd){grid-column:auto}.qa-acts .es-btn{flex:0 0 auto}.qa-proposed{flex-wrap:wrap;overflow:visible}}
+.qa-share{display:block;height:6px;margin-top:5px;width:min(220px,40vw);border-radius:3px;background:var(--es-line);overflow:hidden}.qa-share>i{display:block;height:100%;border-radius:3px;background:var(--es-brand)}
+.qa-lessons{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.qa-lessons button{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;min-height:52px;padding:8px 12px;border:1px solid var(--es-line);border-radius:11px;background:var(--es-surface,#fff);color:inherit;font:inherit;text-align:left;cursor:pointer}
+.qa-lessons span{display:grid;min-width:0}.qa-lessons small{font-size:13px;color:var(--es-muted)}.qa-lessons em{flex:none;font-style:normal;font-weight:700;font-size:14px;color:var(--es-brand-strong)}
+/* the lesson, over the real screen: the light lets every touch through */
+.qa-light{position:fixed;z-index:229;border:3px solid var(--es-brand);border-radius:13px;box-shadow:0 0 0 4px #fff,0 0 0 8px rgba(47,111,228,.45);pointer-events:none;animation:qa-pulse 1.4s ease-in-out infinite}
+@keyframes qa-pulse{50%{box-shadow:0 0 0 4px #fff,0 0 0 13px rgba(47,111,228,.2)}}
+@media (prefers-reduced-motion:reduce){.qa-light{animation:none}}
+.qa-teacher{position:fixed;z-index:230;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));display:grid;gap:6px;max-width:440px;margin:0 auto;padding:8px 14px 12px;border:1px solid var(--es-line);border-radius:16px;background:var(--es-surface,#fff);color:var(--es-ink);box-shadow:0 12px 36px rgba(15,30,60,.28)}
+.qa-teacher.qa-above{bottom:auto;top:calc(72px + env(safe-area-inset-top))}
+.qa-teacher-top{display:flex;justify-content:space-between;align-items:center;gap:8px}.qa-teacher-top span{display:grid}.qa-teacher p{margin:0;font-size:16px;line-height:1.4}.qa-teacher small{font-size:13px;color:var(--es-muted)}.qa-teacher .qa-note{font-size:14px}
+.qa-teacher .es-btn{min-height:46px;flex:1 1 0;padding-inline:8px}.qa-teacher .es-icon-btn{min-width:44px;min-height:44px;color:inherit}
+@media (min-width:768px){.qa-teacher{left:auto;right:24px;bottom:24px;width:400px}}
