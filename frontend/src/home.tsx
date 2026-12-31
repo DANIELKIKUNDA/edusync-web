@@ -11,7 +11,6 @@ import {auditActionLabel} from './platform/labels';
 import {displayTitle} from './platform/format';
 import {AttendanceTodayCard} from './attendance_screens';
 import {TodayCard} from './finance_agent_screens';
-import {QuestionBox} from './questions_box';
 import {ClassStandingCard, ConductWeekCard, MyClassCard, MyCoursesCard} from './class_standing';
 import {Button,Card,EmptyState,PageHeader,ProgressJourney,Section,Skeleton,StatusBadge,type JourneyStep} from './platform/ui';
 import {listStudents,type SchoolingStudent,cashCurrent,cashJournal,cashSessionByFee,cashDaySummary,checkoutProducts,financeDecisions,generatedReports,documentHistory,getSchoolingSummary,getPersonnelSummary,feeTrackingOverview,getAccessDashboard,getEffectifsCounts,getEffectifsMovements,getSettingsOverview,recoveryMonthly,stewardshipCounts,stewardshipDashboard,
@@ -271,7 +270,6 @@ export default function HomePage({token,me,schoolName,userName,onNavigate,yearId
       subtitle={<>{schoolName}{yearLabel?` · année ${yearLabel}`:''} — {executive&&!me.permissions.includes('finance.cash.other.read')?(sectionCount>1?'pilotage de vos sections : les effectifs, les finances de vos sections et les dossiers des élèves.':'pilotage de votre section : les effectifs, les finances de la section et les dossiers des élèves.'):supervisor?'pilotage de l’établissement : l’argent, les effectifs, le recouvrement et les alertes.':desk&&!needsAdmin?'votre guichet du jour : caisse, encaissements, inscriptions.':'voici ce qui demande votre attention aujourd’hui.'}</>}
       actions={headerShortcuts.slice(0,3).map((a,i)=><Button key={a.id} variant={i===0?'primary':'secondary'} icon={a.id==='members.create'||a.id==='enrollments.new'?'plus':a.id==='settings.open'?'settings':a.id==='checkout.new'?'receipt':a.id==='cash.supervise'?'finance':a.id==='reports.open'?'doc':'chevronRight'}
         onClick={()=>a.id==='settings.open'?openSettings('overview'):openAction(a)}>{a.label}</Button>)}/>
-    <ScreenBoundary compact label="questions"><QuestionBox token={token} person={me.membership_id} menu={me.navigation} onOpen={onNavigate}/></ScreenBoundary>
     {search&&<button type="button" className="sh-search" onClick={()=>setSpot(true)} aria-haspopup="dialog"><NavGlyph g="search" size={18}/><span>{search.label}</span><small>nom, matricule ou famille · Ctrl K</small></button>}
     {spot&&<StudentSpotlight token={token} onClose={()=>setSpot(false)} onPick={pick}/>}
     {/* 12/12/2026: « Paiements de ma classe » — only when the school opened it to this person (« Qui voit quoi »). */}

@@ -102,6 +102,20 @@ class PostgresEffectifsRepository:
         stmt=_bind(text(sql),params)
         return [row_from_mapping(r._mapping) for r in self.connection.execute(stmt,{"sid":school_id,"yid":year_id,**params}).all()]
 
+    def between(self,school_id:UUID,year_id:UUID,start,end,*,scopes,scope:str)->list[dict[str,Any]]:
+        """By class: enrolled from `start` to `end` (joined), and at the school on the day `end` (there)."""
+        where,params=_scope_sql(scopes,scope)
+        n=lambda flag:",".join(f"count(*) FILTER (WHERE {flag}{more})::int {flag}{end_}" for end_,more in (("",""),("_f"," AND gender='F'"),("_m"," AND gender='M'")))
+        stmt=_bind(text(f"""WITH base AS (SELECT sc.id class_id,sc.label,ss.label section,s.gender,e.enrolled_on BETWEEN :start AND :end AS joined,
+            e.enrolled_on<=:end AND NOT EXISTS(SELECT 1 FROM student_status_events ev WHERE ev.school_id=e.school_id AND ev.student_id=e.student_id AND ev.event_type IN ('ABANDON','TRANSFER')
+              AND ev.effective_date BETWEEN ay.start_date AND :end AND NOT (ev.event_type='ABANDON' AND EXISTS(SELECT 1 FROM student_status_events ri WHERE ri.school_id=ev.school_id AND ri.student_id=ev.student_id
+                AND ri.event_type='REINTEGRATE' AND ri.effective_date BETWEEN ev.effective_date AND :end))) AS there
+          FROM enrollments e JOIN students s ON s.id=e.student_id AND s.school_id=e.school_id JOIN school_classes sc ON sc.id=e.class_id AND sc.school_id=e.school_id
+          JOIN school_sections ss ON ss.id=sc.section_id AND ss.school_id=e.school_id JOIN academic_years ay ON ay.id=e.academic_year_id AND ay.school_id=e.school_id
+          WHERE e.school_id=:sid AND e.academic_year_id=:yid AND e.status<>'CANCELLED' AND {where})
+          SELECT class_id,label,section,{n("joined")},{n("there")} FROM base GROUP BY class_id,label,section ORDER BY section,label"""),params)
+        return _rows(self.connection.execute(stmt,{"sid":school_id,"yid":year_id,"start":start,"end":end,**params}).all())
+
     def overview(self,school_id:UUID,year_id:UUID,*,scopes,scope:str)->dict[str,Any]:
         rows=self.counts(school_id,year_id,scopes=scopes,scope=scope,group_by="class")
         active=sum(r.active.total for r in rows);girls=sum(r.active.female for r in rows);boys=sum(r.active.male for r in rows);classes=len(rows)

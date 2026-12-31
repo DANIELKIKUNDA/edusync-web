@@ -15,11 +15,11 @@ CALLS, OWN_CALLS = "pedagogy.attendance.read", "pedagogy.attendance.take"
 NEEDED: dict[Topic, tuple[str, ...]] = {
     Topic.UNPAID: (RECOVERY, UNPAID_LIST), Topic.IN_ORDER: (RECOVERY, UNPAID_LIST), Topic.PUPIL_ACCOUNT: (RECOVERY, UNPAID_LIST, PUPILS),
     Topic.RECEIVED: (RECOVERY, CASH), Topic.SPENT: (RECOVERY, CASH),
-    Topic.HEADCOUNT: (HEADCOUNTS, BY_CLASS), Topic.CLASSES: (HEADCOUNTS, BY_CLASS), Topic.DEPARTURES: (HEADCOUNTS, BY_CLASS),
+    Topic.HEADCOUNT: (HEADCOUNTS, BY_CLASS), Topic.CLASSES: (HEADCOUNTS, BY_CLASS), Topic.ENROLLED: (HEADCOUNTS, BY_CLASS), Topic.DEPARTURES: (HEADCOUNTS, BY_CLASS),
     Topic.STAFF: (STAFF,), Topic.STOCK: (LOW_STOCK,), Topic.SETUP: (SETUP,)}
 IN_BRIEFING = (Topic.RECEIVED, Topic.UNPAID, Topic.ABSENCES, Topic.DEPARTURES, Topic.STOCK)
 # the right whose scope (whole school, section, class) limits the answer
-SCOPE: dict[Topic, str] = {Topic.UNPAID: RECOVERY, Topic.IN_ORDER: RECOVERY, Topic.PUPIL_ACCOUNT: RECOVERY, Topic.HEADCOUNT: BY_CLASS, Topic.CLASSES: BY_CLASS, Topic.DEPARTURES: BY_CLASS}
+SCOPE: dict[Topic, str] = {Topic.UNPAID: RECOVERY, Topic.IN_ORDER: RECOVERY, Topic.PUPIL_ACCOUNT: RECOVERY, Topic.HEADCOUNT: BY_CLASS, Topic.CLASSES: BY_CLASS, Topic.ENROLLED: BY_CLASS, Topic.DEPARTURES: BY_CLASS}
 
 
 def may_ask(topic: Topic, permissions: Set[str]) -> bool:
@@ -43,7 +43,8 @@ NEXT: dict[Topic, tuple[tuple[Topic, str], ...]] = {
     Topic.IN_ORDER: ((Topic.UNPAID, "Qui n’a pas payé ?"),),
     Topic.RECEIVED: ((Topic.RECEIVED, "Et cette semaine ?"), (Topic.RECEIVED, "Et le mois passé ?"), (Topic.SPENT, "Combien avons-nous dépensé ce mois ?")),
     Topic.SPENT: ((Topic.SPENT, "Et le mois passé ?"), (Topic.RECEIVED, "Combien est entré ce mois ?")),
-    Topic.HEADCOUNT: ((Topic.HEADCOUNT, "Et les filles ?"), (Topic.HEADCOUNT, "Quelle classe a le plus d’élèves ?"), (Topic.DEPARTURES, "Combien d’abandons cette année ?")),
+    Topic.HEADCOUNT: ((Topic.HEADCOUNT, "Et les filles ?"), (Topic.ENROLLED, "Combien d’élèves inscrits ce mois ?"), (Topic.HEADCOUNT, "Quelle classe a le plus d’élèves ?"), (Topic.DEPARTURES, "Combien d’abandons cette année ?")),
+    Topic.ENROLLED: ((Topic.ENROLLED, "Et le mois passé ?"), (Topic.HEADCOUNT, "Combien d’élèves avons-nous ?")),
     Topic.ABSENCES: ((Topic.ABSENCES, "Et hier ?"), (Topic.ABSENCES, "Et cette semaine ?")),
     Topic.BRIEFING: ((Topic.UNPAID, "Quelle classe doit le plus ?"), (Topic.RECEIVED, "Combien est entré ce mois ?"), (Topic.ABSENCES, "Qui est absent aujourd’hui ?"))}
 

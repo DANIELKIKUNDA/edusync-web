@@ -11,6 +11,7 @@ class Topic(StrEnum):
     RECEIVED = "RECEIVED"        # what came into the cash desks
     SPENT = "SPENT"
     HEADCOUNT = "HEADCOUNT"
+    ENROLLED = "ENROLLED"        # enrolled between two days
     CLASSES = "CLASSES"
     DEPARTURES = "DEPARTURES"
     ABSENCES = "ABSENCES"
