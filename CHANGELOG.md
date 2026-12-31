@@ -16,7 +16,7 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
-## [1.58.0] — 2026-12-31
+## [1.59.0] — 2026-12-31
 
 ### Ajouté
 
@@ -28,6 +28,13 @@ seulement comme « compilation » pour le support.
 - Les accusés de réception d'ACTOR Hub arrivent par un webhook signé (HMAC-SHA256, horodatage de moins de 5 minutes).
 - Une clé de test (`ahk_test_…`) est refusée en démonstration et en production : elle n'envoie aucun SMS et ne doit jamais
   consommer les crédits d'une école.
+
+## [1.58.0] — 2026-12-31
+
+- « Posez votre question » guide une école de l’année scolaire jusqu’au premier paiement : quatorze leçons de mise en service, avec ce qu’il faut avant et pourquoi. La suite est proposée après chaque leçon.
+- « Qu’est-ce qui reste à faire pour mon école ? » donne les mêmes étapes que « Mise en service », et la leçon de chacune.
+- « M’y emmener » ouvre directement la bonne partie des paramètres.
+- La leçon sur l’écran garde le bouton entouré visible quand une page s’ouvre.
 
 ## [1.57.0] — 2026-12-31
 

@@ -32,9 +32,10 @@ _LIMIT_SAID = {"gender": "filles / garçons", "classes": "une classe", "month": 
                "LAST_WEEK": "la semaine passée", "LAST_MONTH": "le mois passé"}
 _LAST = {"mois": Span.LAST_MONTH, "semaine": Span.LAST_WEEK}
 # Whole sentences whose words say little one by one: the words that make them, and what they ask.
-_PHRASES = ((frozenset({"dois", "faire"}), Topic.BRIEFING), (frozenset({"va", "ecole"}), Topic.BRIEFING), (frozenset({"puis", "faire"}), Topic.LEARN), (frozenset({"peux", "faire"}), Topic.LEARN), (frozenset({"sais", "faire"}), Topic.LEARN),
+_PHRASES = ((frozenset({"reste", "faire"}), Topic.SETUP), (frozenset({"mise", "service"}), Topic.SETUP), (frozenset({"ecole", "prete"}), Topic.SETUP), (frozenset({"parametrer", "ecole"}), Topic.SETUP),
+            (frozenset({"configurer", "ecole"}), Topic.SETUP), (frozenset({"dois", "faire"}), Topic.BRIEFING), (frozenset({"va", "ecole"}), Topic.BRIEFING), (frozenset({"puis", "faire"}), Topic.LEARN), (frozenset({"peux", "faire"}), Topic.LEARN), (frozenset({"sais", "faire"}), Topic.LEARN),
             (frozenset({"aide"}), Topic.LEARN), (frozenset({"aider"}), Topic.LEARN))
-_ABOUT_US = frozenset({"comment", "edusync", "application", "logiciel", "systeme", "interface", "aujourd", "hui", "montre", "montrer", "voir", "donne"})
+_ABOUT_US = frozenset({"comment", "edusync", "application", "logiciel", "systeme", "interface", "aujourd", "hui", "montre", "montrer", "voir", "donne", "ecole", "qui"})
 
 
 @dataclass(slots=True)

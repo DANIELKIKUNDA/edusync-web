@@ -168,6 +168,15 @@ def run(A: dict, B: dict) -> None:
     a = ask("Comment annuler un reçu ?", teacher)
     check("sans le droit : dit, sans les étapes", a["understood"] is False and not a["rows"], a)
 
+    print("\n-- la mise en service : les étapes de l’écran, dans l’ordre")
+    admin = actor_for("ADMIN_SYSTEME_ECOLE", A["id"])
+    a, o = ask("Qu'est-ce qui reste à faire pour mon école ?", admin), as_(admin).get("/api/v1/settings/overview").json()["readiness"]["items"]
+    left = [i["label"] for i in o if i["state"] in ("TO_COMPLETE", "TO_CONFIRM")]
+    check("ce qui reste à faire : les mêmes étapes que l’écran", a["understood"] and [r["title"] for r in a["rows"]] == left, (a, o))
+    a = ask("Comment préparer l'année scolaire ?", admin)
+    check("la leçon dit pourquoi, ouvre la bonne partie, et propose la suite", a["lesson"] and a["screen"]["section"] == "years" and any(n.startswith("Pourquoi") for n in a["notes"]) and a["proposed"] == ["Comment activer l’année scolaire ?"], a)
+    check("un caissier n’a pas les réglages de l’école", ask("Comment préparer l'année scolaire ?", cashier)["understood"] is False)
+
     check("poser des questions n’écrit rien", counts() == before, (before, counts()))
     check("question vide ou trop longue : refusée", [as_(boss).post(URL, json={"question": q}).status_code for q in ("", "a" * 201)] == [422, 422])
 
