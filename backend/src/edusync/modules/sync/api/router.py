@@ -3,7 +3,7 @@ from datetime import datetime,timezone
 from fastapi import APIRouter,Depends,HTTPException,Query
 from pydantic import BaseModel,Field
 from uuid import UUID
-from edusync.adapters.postgres_sync import PlatformMemberNames,PostgresSyncDesk
+from edusync.adapters.postgres_sync import PlatformMemberNames,PostgresSyncDesk,SchoolDeviceAlerts
 from edusync.bootstrap.dependencies import get_services,require_school_actor
 from edusync.bootstrap.services import AppServices
 from edusync.shared.application.context import ActorContext
@@ -36,7 +36,7 @@ def register_device(b:DeviceInput,actor:ActorContext=Depends(require_school_acto
 @router.post('/devices/{device_id}/revoke',status_code=204)
 def revoke_device(device_id:UUID,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
     need(actor,'sync.device.revoke')
-    with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as c:commands.revoke_device(PostgresSyncDesk(c),school_id=actor.school_id,device_id=device_id)
+    with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as c:commands.revoke_device(PostgresSyncDesk(c),school_id=actor.school_id,device_id=device_id,audit=PostgresAuditRepository(c),actor=actor)
 @router.get('/conflicts')
 def conflicts(limit:int=Query(100,ge=1,le=300),cursor_at:datetime|None=None,cursor_id:UUID|None=None,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
     need(actor,'sync.conflicts.read')
@@ -86,7 +86,7 @@ def report_installation(installation_id:UUID,b:InstallationReportInput,actor:Act
         last_sync_at=b.last_sync_at,refusals=[r.model_dump() for r in b.refusals],device_id=b.device_id,now=datetime.now(timezone.utc))
     except InvalidDeviceReport as e:raise HTTPException(422,str(e)) from e
     with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as c:
-        return commands.report_device(PostgresSyncDesk(c),actor=actor,report=report)
+        return commands.report_device(PostgresSyncDesk(c),actor=actor,report=report,alerts=SchoolDeviceAlerts(c,services))
 
 @router.get('/installations')
 def installations(actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
@@ -99,3 +99,13 @@ def refusals(actor:ActorContext=Depends(require_school_actor),services:AppServic
     need(actor,'sync.conflicts.read')
     with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as c:
         return {'items':queries.refusals(PostgresSyncDesk(c),school_id=actor.school_id,names=PlatformMemberNames(services.platform_db))}
+
+class AuthorizeInput(BaseModel): user_id:UUID
+
+@router.post('/installations/{installation_id}/authorize')
+def authorize_installation(installation_id:UUID,b:AuthorizeInput,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
+    """From the school's desk: the administrator or the manager authorizes the phone a member already uses (31/12/2026)."""
+    need(actor,'sync.device.register')
+    with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as c:
+        try:return commands.authorize_installation(PostgresSyncDesk(c),PostgresAuditRepository(c),actor=actor,installation_id=installation_id,user_id=b.user_id)
+        except (NotFound,Refused) as e:raise refused(e) from e

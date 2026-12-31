@@ -242,7 +242,7 @@ export function useSchoolOffline(session: {token: string; school: {id: string}; 
       const body = snapshot(rows, last?.lastSync, authorizedDevice(scope), deviceLabel());
       const fingerprint = JSON.stringify(body);
       if (fingerprint === sentFor && navigator.onLine !== false) return;          // nothing new to tell
-      await sendSnapshot(tokenRef.current, body); sentFor = navigator.onLine === false ? '' : fingerprint;
+      await sendSnapshot(tokenRef.current, body, scope); sentFor = navigator.onLine === false ? '' : fingerprint;
     };
     const soon = () => { clearTimeout(timer); timer = setTimeout(() => void send(), 3000); };
     const off = subscribeOutbox(x => { last = x; soon(); });

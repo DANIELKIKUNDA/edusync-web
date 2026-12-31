@@ -56,6 +56,25 @@ def run(A: dict, B: dict) -> None:
     check("un appareil révoqué n’est pas cru (le rapport compte quand même)", r.status_code == 200 and r.json().get("device_authorized") is False, r.text[:160])
     r = as_(cashier).post(url, json={**body, "pending": -1})
     check("un nombre absurde est refusé", r.status_code == 422, str(r.status_code))
+
+    print("\n== Autoriser depuis le bureau (gestionnaire, 31/12/2026)")
+    manager = actor_for("GESTIONNAIRE", A["id"])
+    r = as_(cashier).post(f"/api/v1/sync/installations/{installation}/authorize", json={"user_id": str(cashier.user_id)})
+    check("le caissier ne s’autorise pas lui-même", r.status_code == 403, str(r.status_code))
+    r = as_(manager).post(f"/api/v1/sync/installations/{installation}/authorize", json={"user_id": str(cashier.user_id)})
+    dev = r.json().get("device_id") if r.status_code == 200 else None
+    check("le gestionnaire autorise le téléphone du caissier sans le toucher", r.status_code == 200 and dev and r.json().get("already") is False, f"{r.status_code} {r.text[:160]}")
+    r2 = as_(manager).post(f"/api/v1/sync/installations/{installation}/authorize", json={"user_id": str(cashier.user_id)})
+    check("autoriser deux fois ne crée pas deux appareils", r2.status_code == 200 and r2.json().get("device_id") == dev and r2.json().get("already") is True, r2.text[:160])
+    check("l’autorisation est inscrite au journal", one("SELECT count(*) FROM audit_events WHERE action='sync.device.authorized' AND entity_id=:d", d=dev)[0] == 1)
+    r = as_(cashier).post(url, json={**body, "pending": 0, "refusals": []})
+    check("le téléphone apprend qu’il est autorisé à son rapport suivant", r.status_code == 200 and r.json().get("device_id") == dev and r.json().get("device_authorized") is True, r.text[:200])
+    r = as_(manager).post(f"/api/v1/sync/devices/{dev}/revoke")
+    linked = one("SELECT device_id FROM sync_device_reports WHERE installation_id=:i AND user_id=:u", i=installation, u=cashier.user_id)[0]
+    check("révoqué : le lien tombe et la révocation est au journal", r.status_code == 204 and linked is None
+          and one("SELECT count(*) FROM audit_events WHERE action='sync.device.revoked' AND entity_id=:d", d=dev)[0] == 1, f"{r.status_code} {linked}")
+    r = as_(manager).post(f"/api/v1/sync/installations/{uuid.uuid4()}/authorize", json={"user_id": str(cashier.user_id)})
+    check("un appareil qui n’a jamais donné de nouvelles ne s’autorise pas", r.status_code == 404, str(r.status_code))
     r = as_(actor_for("CAISSIER", A["id"])).get("/api/v1/sync/refusals")
     check("lire les refus demande le droit de voir les conflits", r.status_code in (200, 403), str(r.status_code))
 

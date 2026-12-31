@@ -57,7 +57,10 @@ class Desk:
     def __init__(self, devices=()):
         self.devices, self.calls = set(devices), []
 
+    linked = None
+
     def active_device(self, p): return SimpleNamespace(id=p["id"]) if p["id"] in self.devices else None
+    def linked_device(self, p): return SimpleNamespace(device_id=self.linked) if self.linked else None
     def touch_device(self, p): self.calls.append(("touch", p))
     def save_device_report(self, p): self.calls.append(("save", p))
     def keep_refusal(self, p): self.calls.append(("keep", p))
@@ -76,7 +79,7 @@ def test_seule_la_file_de_l_appelant_est_ecrite_et_les_refus_regles_disparaissen
     assert saved["uid"] == a.user_id and saved["sid"] == a.school_id and saved["inst"] == r.installation_id
     assert [p["key"] for k, p in desk.calls if k == "keep"] == ["k2"]
     assert next(p for k, p in desk.calls if k == "settle")["keys"] == ["k2"]
-    assert out == {"installation_id": str(r.installation_id), "pending": 2, "refused": 1, "device_authorized": False}
+    assert out == {"installation_id": str(r.installation_id), "pending": 2, "refused": 1, "device_authorized": False, "device_id": None}
 
 
 def test_un_appareil_revoque_ou_d_une_autre_ecole_n_est_pas_cru():
@@ -112,3 +115,59 @@ def test_l_etat_distingue_les_evenements_du_serveur_et_ce_que_gardent_les_appare
 
 def test_chaque_installation_porte_son_etat():
     assert queries.installations(ReadDesk(), school_id=uuid4(), now=NOW)[0]["state"] == "REFUSED"
+
+
+class Alerts:
+    def __init__(self): self.told = []
+    def device_to_authorize(self, school_id, **kw): self.told.append(kw); return 1
+
+
+def test_un_appareil_autorise_depuis_le_bureau_garde_son_lien_meme_si_le_telephone_ne_le_connait_pas():
+    known = uuid4(); desk = Desk(devices={known}); desk.linked = known
+    out = commands.report_device(desk, actor=actor(), report=report(device_id=None))
+    assert out["device_authorized"] is True and out["device_id"] == str(known)
+
+
+def test_celui_qui_encaisse_hors_connexion_sur_un_appareil_non_autorise_est_signale_une_fois():
+    a = ActorContext(user_id=uuid4(), school_id=uuid4(), membership_id=uuid4(), permissions=frozenset({"finance.checkout.offline_cash"}))
+    alerts = Alerts()
+    commands.report_device(Desk(), actor=a, report=report(), alerts=alerts)
+    assert len(alerts.told) == 1 and alerts.told[0]["user_id"] == a.user_id
+    other = Alerts()                                   # a secretary, who does not collect cash offline, is not signalled
+    commands.report_device(Desk(), actor=actor(), report=report(), alerts=other)
+    assert other.told == []
+
+
+class AuthDesk(Desk):
+    def __init__(self, row): super().__init__(); self.row = row
+    def installation_report(self, p): return self.row
+    def insert_devices(self, p): self.calls.append(("insert", p))
+    def link_device(self, p): self.calls.append(("link", p))
+
+
+class Audit:
+    def __init__(self): self.records = []
+    def append(self, r): self.records.append(r)
+
+
+def test_autoriser_depuis_le_bureau_cree_l_appareil_le_relie_et_l_inscrit_au_journal():
+    member, inst = uuid4(), uuid4()
+    desk, audit = AuthDesk(SimpleNamespace(installation_id=inst, user_id=member, label="Téléphone Android · Chrome", device_id=None, authorized=False)), Audit()
+    out = commands.authorize_installation(desk, audit, actor=actor(), installation_id=inst, user_id=member)
+    inserted = next(p for k, p in desk.calls if k == "insert")
+    assert inserted["uid"] == member and inserted["l"] == "Téléphone Android · Chrome"
+    assert next(p for k, p in desk.calls if k == "link")["dev"] == inserted["id"]
+    assert audit.records[0].action == "sync.device.authorized" and out["already"] is False
+
+
+def test_autoriser_deux_fois_ne_cree_pas_deux_appareils():
+    dev = uuid4()
+    desk = AuthDesk(SimpleNamespace(installation_id=uuid4(), user_id=uuid4(), label="x", device_id=dev, authorized=True))
+    out = commands.authorize_installation(desk, Audit(), actor=actor(), installation_id=uuid4(), user_id=uuid4())
+    assert out == {"device_id": str(dev), "status": "ACTIVE", "already": True} and not desk.calls
+
+
+def test_un_appareil_inconnu_ne_s_autorise_pas():
+    from edusync.shared.application.errors import NotFound
+    with pytest.raises(NotFound):
+        commands.authorize_installation(AuthDesk(None), Audit(), actor=actor(), installation_id=uuid4(), user_id=uuid4())

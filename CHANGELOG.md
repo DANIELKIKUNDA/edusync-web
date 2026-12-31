@@ -16,6 +16,25 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.59.0] — 2026-12-31
+
+### Ajouté
+
+- **Autoriser un appareil depuis le bureau** (décision du propriétaire, 31/12/2026 ; modèle de la gestion à distance des
+  grands systèmes de caisse) : dans Synchronisation, chaque appareil qui a donné de ses nouvelles porte un bouton
+  « Autoriser ». L'administrateur système ou le gestionnaire autorise le téléphone du caissier sans le prendre en main ;
+  le téléphone l'apprend à son rapport suivant. Autoriser deux fois ne crée pas deux appareils. Autorisation et
+  révocation sont inscrites au journal ; révoquer retire le lien de l'appareil.
+- **Nouvel appareil à autoriser** : qui encaisse en espèces sans internet sur un appareil non autorisé déclenche une
+  alerte, une seule fois, pour ceux qui peuvent autoriser. Sur l'appareil, le caissier lit à qui le demander.
+- Le **gestionnaire** voit Synchronisation, les opérations refusées, et autorise ou révoque les appareils
+  (migration `0166`, registre des capacités mis à jour ; une école qui a ajusté ses rôles garde ses choix).
+
+### Inchangé
+
+- Le serveur ne refuse toujours pas les opérations d'un appareil non autorisé : ce sera la dernière étape, école par école,
+  après l'enregistrement des appareils.
+
 ## [1.58.0] — 2026-12-31
 
 ### Ajouté

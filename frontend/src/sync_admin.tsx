@@ -8,7 +8,7 @@ import {auditActionLabel} from './platform/labels';
 import {confirmAction} from './platform/dialogs';
 import {friendlyError} from './platform/errors';
 import {NavGlyph} from './platform/nav_icons';
-import {syncConflicts, syncDeviceRegister, syncDeviceRevoke, syncDevices, syncInstallations, syncPendingOutbox, syncRefusals, syncResolveConflict, syncReviewConflicts, syncStatus, type SyncCursor, type SyncInstallation, type SyncRefusal} from './api';
+import {syncConflicts, syncDeviceRegister, syncDeviceRevoke, syncDevices, syncAuthorizeInstallation, syncInstallations, syncPendingOutbox, syncRefusals, syncResolveConflict, syncReviewConflicts, syncStatus, type SyncCursor, type SyncInstallation, type SyncRefusal} from './api';
 import {authorizedDevice, rememberAuthorizedDevice} from './offline/device_report';
 import {subscribeOutbox, type OutboxState} from './offline/outbox';
 import {knownContext} from './platform/offline_session';
@@ -58,6 +58,10 @@ export default function SyncAdminPage({token, permissions}: Props) {
   async function moreOut() { if (!outCursor) return; try { setBusy(true); const n = await syncPendingOutbox(token, outCursor); setData((d: any) => ({...d, outbox: {...n, items: [...(d.outbox?.items ?? []), ...(n.items ?? [])]}})); setOutCursor(n.next_cursor ? {at: n.next_cursor.created_at, id: n.next_cursor.id} : undefined); } catch (e) { toast.error(friendlyError(e)); } finally { setBusy(false); } }
   // One authorization per copy of the app (robot hors connexion, 31/12/2026: each click added another « appareil »).
   async function add() { try { setBusy(true); const out = await syncDeviceRegister(token, {label: `Navigateur EduSync · ${new Date().toLocaleDateString('fr-FR')}`, platform: 'WEB'}); if (scope && out?.id) rememberAuthorizedDevice(scope, out.id); toast.success('Cet appareil est maintenant autorisé'); await load(); } catch (e) { toast.error(friendlyError(e)); } finally { setBusy(false); } }
+  async function authorize(x: SyncInstallation) {
+    if (!await confirmAction({title: `Autoriser « ${x.label} » ?`, message: `${x.member ?? 'Ce membre'} pourra travailler sur cet appareil comme appareil de confiance de l’école. Vous pourrez le révoquer à tout moment ; l’autorisation est inscrite au journal.`, confirmLabel: 'Autoriser l’appareil'})) return;
+    try { setBusy(true); await syncAuthorizeInstallation(token, x.installation_id, x.user_id); toast.success('Appareil autorisé'); await load(); } catch (e) { toast.error(friendlyError(e)); } finally { setBusy(false); }
+  }
   async function revoke(id: string, label: string) {
     if (!await confirmAction({title: `Révoquer « ${label} » ?`, message: 'Il ne sera plus compté parmi les appareils de confiance de l’école. Les opérations déjà reçues restent enregistrées. À faire en cas de perte, de vol ou de départ d’un agent.', confirmLabel: 'Révoquer l’appareil', danger: true})) return;
     try { setBusy(true); await syncDeviceRevoke(token, id); if (scope && authorizedDevice(scope) === id) rememberAuthorizedDevice(scope, null); toast.success('Appareil révoqué'); await load(); } catch (e) { toast.error(friendlyError(e)); } finally { setBusy(false); }
@@ -84,6 +88,7 @@ export default function SyncAdminPage({token, permissions}: Props) {
         <span>{head.text}</span>
       </div>
     </header>
+    {permissions.includes('finance.checkout.offline_cash') && !mine && <div className="syncNotice" role="note"><NavGlyph g="shield" size={16}/> Cet appareil n’est pas encore autorisé par l’école. Demandez à l’administrateur ou au gestionnaire de l’autoriser dans Synchronisation.</div>}
     {error && <div className="error" role="alert">{error}</div>}
     <div className="syncKpis">
       <Kpi icon="cloudUp" value={data.status?.devices_pending ?? '—'} label="En attente d’envoi sur les appareils" hint={data.status?.devices_oldest_pending_at ? `La plus ancienne : ${ago(data.status.devices_oldest_pending_at)}` : 'Opérations gardées sans réseau'} onClick={has(permissions, 'sync.status.read') ? () => go('installations') : undefined}/>
@@ -95,7 +100,7 @@ export default function SyncAdminPage({token, permissions}: Props) {
     {has(permissions, 'sync.status.read') && <section className="syncCard" ref={sections.installations}>
       <div className="syncCardHead"><span className="syncCardIcon"><NavGlyph g="device" size={18}/></span><div><h3>Ce que gardent les appareils</h3><p>Chaque téléphone ou ordinateur dit, dès qu’il a du réseau, combien d’opérations il garde encore et lesquelles le serveur a refusées.</p></div></div>
       {installations.length === 0 ? <Empty icon="checkCircle" ok title="Aucun appareil n’a encore donné de nouvelles" text="Ils apparaissent ici après leur première synchronisation."/>
-        : <ul className="syncList">{installations.map(x => { const st = installationState(x); return <li key={`${x.installation_id}-${x.user_id}`}><span><b>{x.label}{x.member ? ` · ${x.member}` : ''}</b><small>{x.device_id ? 'Appareil autorisé · ' : ''}nouvelles {ago(x.reported_at)}{x.last_sync_at ? ` · dernière synchronisation ${ago(x.last_sync_at)}` : ''}</small></span><em className={`pill ${st.tone}`}>{st.text}</em></li>; })}</ul>}
+        : <ul className="syncList">{installations.map(x => { const st = installationState(x); return <li key={`${x.installation_id}-${x.user_id}`}><span><b>{x.label}{x.member ? ` · ${x.member}` : ''}</b><small>{x.device_id ? 'Appareil autorisé · ' : ''}nouvelles {ago(x.reported_at)}{x.last_sync_at ? ` · dernière synchronisation ${ago(x.last_sync_at)}` : ''}</small></span><em className={`pill ${st.tone}`}>{st.text}</em>{!x.device_id && has(permissions, 'sync.device.register') && <button type="button" className="softBtn" disabled={busy} onClick={() => void authorize(x)}>Autoriser</button>}</li>; })}</ul>}
     </section>}
 
     {has(permissions, 'sync.status.read') && <section className="syncCard" ref={sections.devices}>

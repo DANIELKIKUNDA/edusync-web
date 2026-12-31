@@ -45,10 +45,12 @@ export function snapshot(rows: OutboxRequest[], lastSync: number | undefined, de
 }
 
 /** Sends the snapshot; silent when the network is not there (the next one will say the same, fresher). */
-export async function sendSnapshot(token: string, body: DeviceSnapshot): Promise<void> {
+export async function sendSnapshot(token: string, body: DeviceSnapshot, scope?: string): Promise<void> {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
   try {
-    await fetch(`/api/v1/sync/installations/${installationId()}/report`, {method: 'POST',
+    const r = await fetch(`/api/v1/sync/installations/${installationId()}/report`, {method: 'POST',
       headers: {'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+    // The server is the authority on the link (authorized from the school's desk, or revoked): the copy follows it.
+    if (scope && r.ok) { const out = await r.json().catch(() => null); if (out && 'device_id' in out) rememberAuthorizedDevice(scope, out.device_id ?? null); }
   } catch { /* offline or server unreachable: nothing to keep */ }
 }
