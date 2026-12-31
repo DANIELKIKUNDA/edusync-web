@@ -1,19 +1,21 @@
 """Answering a question: read the words, check the right, ask the query of the matching screen, word the answer."""
 from __future__ import annotations
 
-from collections.abc import Set
+from collections.abc import Sequence, Set
 from dataclasses import dataclass, replace
 
 from edusync.modules.questions.domain import answer as say
-from edusync.modules.questions.domain.answer import Answer
-from edusync.modules.questions.domain.guides import find
+from edusync.modules.questions.domain.answer import Answer, Document
+from edusync.modules.questions.domain.follow_up import in_conversation
+from edusync.modules.questions.domain.guides import Guide, find, held
 from edusync.modules.questions.domain.places import find_places
+from edusync.modules.questions.domain.period import before as before_that
 from edusync.modules.questions.domain.period import fee_period, period_of
 from edusync.modules.questions.domain.question import Question, SchoolWords, Span, Topic, Unclear, Wanted
-from edusync.modules.questions.domain.refusals import (beyond_scope, go_there, no_guide, no_period, no_year, not_allowed, not_clear, not_yours, steps,
+from edusync.modules.questions.domain.refusals import (beyond_scope, go_there, lessons, no_guide, no_period, no_year, not_allowed, not_clear, not_yours, steps,
                                                         which_pupil)
-from edusync.modules.questions.domain.rights import ACCOUNT, BY_CLASS, CALLS, OWN_CALLS, RECOVERY, SCOPE, examples, may_ask
-from edusync.modules.questions.domain.understanding import understand
+from edusync.modules.questions.domain.rights import (ACCOUNT, BY_CLASS, CALLS, EXPORT, IN_BRIEFING, OWN_CALLS, RECOVERY, SCOPE, STAFF, examples, may_ask,
+                                                      next_questions)
 from edusync.modules.questions.domain.words import tokens
 from edusync.modules.questions.ports.reads import SchoolReads
 
@@ -25,14 +27,19 @@ class AskHandler:
     reads: SchoolReads
     permissions: Set[str]
 
-    def ask(self, text: str) -> tuple[Answer, tuple[str, ...]]:
-        """The answer, and the questions to propose when there is none."""
-        answer, proposed = self._ask(text)
-        return say.typeset(answer), proposed
-
-    def _ask(self, text: str) -> tuple[Answer, tuple[str, ...]]:
+    def ask(self, text: str, before: Sequence[str] = ()) -> tuple[Answer, tuple[str, ...], bool]:
+        """The answer, the questions to propose, and whether this one went on from the questions asked `before`."""
         school = self._words()
-        q = understand(text, school)
+        q, goes_on = in_conversation(text, before, school)
+        answer, proposed = self._ask(q, school)
+        if answer.understood and isinstance(q, Question) and not proposed:
+            proposed = next_questions(q.topic, self.permissions, text)
+        return say.typeset(answer), proposed, goes_on
+
+    def lessons(self) -> tuple[Guide, ...]:
+        return held(self.permissions)
+
+    def _ask(self, q: Question | Unclear, school: SchoolWords) -> tuple[Answer, tuple[str, ...]]:
         if isinstance(q, Unclear):
             return self._place(q.words) or not_clear(q), examples(self.permissions)
         if q.topic is Topic.GUIDE:
@@ -42,6 +49,8 @@ class AskHandler:
             if guide is None and len(offered) != 1 and (place := self._place(q.guide)):
                 return place, ()
             return no_guide(guide), tuple(f"Comment {g.title[:1].lower()}{g.title[1:]} ?" for g in offered)
+        if q.topic is Topic.LEARN:
+            return lessons(self.lessons()), ()
         if not may_ask(q.topic, self.permissions):
             return not_allowed(q.topic), examples(self.permissions)
         if self.reads.year() is None:
@@ -61,7 +70,18 @@ class AskHandler:
         seen = {c.id: c for r in rights for c in self.reads.classes(r)}
         return SchoolWords(tuple(seen.values()), self.reads.fees() if RECOVERY in self.permissions else ())
 
+    def _briefing(self, school: SchoolWords) -> Answer:
+        asked = {Topic.RECEIVED: Question(Topic.RECEIVED, span=Span.MONTH), Topic.UNPAID: Question(Topic.UNPAID, Wanted.AMOUNT), Topic.ABSENCES: Question(Topic.ABSENCES, events=("ABSENT", "LATE")),
+                 Topic.DEPARTURES: Question(Topic.DEPARTURES, events=("ABANDON", "TRANSFER")), Topic.STOCK: Question(Topic.STOCK)}
+        return say.briefing([(t, self._answer(asked[t], school)) for t in IN_BRIEFING if may_ask(t, self.permissions)], self.reads.today())
+
     def _answer(self, q: Question, school: SchoolWords) -> Answer:
+        if q.topic is Topic.BRIEFING:
+            return self._briefing(school)
+        if q.topic is Topic.STAFF:
+            return say.staff(q, self.reads.staff(), whole_school=self.reads.whole_school(STAFF))
+        if q.topic is Topic.STOCK:
+            return say.stock(*self.reads.low_stock())
         scope = SCOPE.get(q.topic)
         whole = True
         if scope:
@@ -78,9 +98,12 @@ class AskHandler:
         if period is None:
             return no_period(q)
         if q.topic is Topic.RECEIVED:
-            return say.received(q, self.reads.received(period.start, period.end, q.fee.label if q.fee else None), period)
+            fee, past = q.fee.label if q.fee else None, before_that(q, period, self.reads.today(), self.reads.year()[0])
+            then = self.reads.received(past.start, past.end, fee) if past else None
+            return say.received(q, self.reads.received(period.start, period.end, fee), period, then=then, past=past, by_fee=() if fee else self.reads.received_by_fee(period.start, period.end))
         if q.topic is Topic.SPENT:
-            return say.spent(q, self.reads.spent(period.start, period.end), period)
+            past = before_that(q, period, self.reads.today(), self.reads.year()[0])
+            return say.spent(q, self.reads.spent(period.start, period.end), period, then=self.reads.spent(past.start, past.end) if past else None, past=past)
         report = self.reads.absences(period.start, period.end)
         if not {c.id for c in q.classes} <= {str(c["class_id"]) for c in report["classes"]} and not report.get("closed"):
             return beyond_scope(q)
@@ -106,4 +129,10 @@ class AskHandler:
                 months, owed = self._months(found[0]), say.pupil_account(q, found, reports, period_order=order)
                 return owed if months is None else replace(months, sentence=owed.sentence) if q.wanted is Wanted.AMOUNT else months
             return which_pupil(q.name, found) if q.months and len(found) > 1 else say.pupil_account(q, found, reports, period_order=order)
-        return (say.unpaid if q.topic is Topic.UNPAID else say.in_order)(q, reports, whole_school=whole, period_order=order)
+        if q.topic is Topic.IN_ORDER:
+            return say.in_order(q, reports, whole_school=whole, period_order=order)
+        answer = say.unpaid(q, reports, whole_school=whole, period_order=order)
+        if q.classes or q.rank or EXPORT not in self.permissions:
+            return answer                                    # the document has every class: it is offered only for the same list
+        owing = [c for c, r in reports.items() if r["unpaid"]]
+        return replace(answer, documents=tuple(Document("UNPAID_PDF", f"Télécharger la liste{f' ({say.CURRENCY_SAID[c]})' if len(owing) > 1 else ''}", c, q.fee.id if q.fee else None, order) for c in owing))

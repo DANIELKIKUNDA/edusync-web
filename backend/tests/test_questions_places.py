@@ -112,7 +112,7 @@ def test_months_of_no_named_pupil_are_not_this_month():
 def test_the_guides_come_before_the_screens_and_a_right_not_held_is_said():
     assert ask("comment ouvrir la caisse").total_rows == 3
     a = ask("comment ajouter un agent")
-    assert a.understood and "Personnel" in a.sentence
+    assert a.lesson and "Personnel" in a.rows[0].title and "Nouvel agent" in a.rows[1].title
     a = ask("comment ajouter un agent", frozenset({"students.read"}))
     assert not a.understood and "n’a pas ce droit" in a.sentence and a.screen is None
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 
 from edusync.modules.questions.domain.question import Fee, Question, SchoolClass, SchoolWords, Span, Topic, Unclear, Wanted
-from edusync.modules.questions.domain.vocabulary import CURRENCIES, IDEA_OF, MONTHS, SILENT, STOPPING, Idea
+from edusync.modules.questions.domain.vocabulary import CURRENCIES, IDEA_OF, LEARNING, MONTHS, SILENT, STOPPING, Idea
 from edusync.modules.questions.domain.words import nearest, tokens, without_elision
 
 SECTIONS = {"maternelle": "MATERNELLE", "primaire": "PRIMAIRE", "secondaire": "SECONDAIRE"}
@@ -17,15 +17,24 @@ _CAN: dict[Topic, frozenset[str]] = {
     Topic.UNPAID: frozenset({"classes", "month", "fee", "currency", "MONTH", "YEAR"}),
     Topic.IN_ORDER: frozenset({"classes", "month", "fee", "currency", "MONTH", "YEAR"}),
     Topic.PUPIL_ACCOUNT: frozenset({"month", "fee", "currency", "TODAY", "MONTH", "YEAR"}),
-    Topic.RECEIVED: frozenset({"month", "fee", "currency", "TODAY", "YESTERDAY", "WEEK", "MONTH", "YEAR"}),
-    Topic.SPENT: frozenset({"month", "currency", "TODAY", "YESTERDAY", "WEEK", "MONTH"}),
+    Topic.RECEIVED: frozenset({"month", "fee", "currency", "TODAY", "YESTERDAY", "WEEK", "MONTH", "YEAR", "LAST_WEEK", "LAST_MONTH"}),
+    Topic.SPENT: frozenset({"month", "currency", "TODAY", "YESTERDAY", "WEEK", "MONTH", "LAST_WEEK", "LAST_MONTH"}),
     Topic.HEADCOUNT: frozenset({"classes", "gender", "TODAY", "YEAR"}),
     Topic.CLASSES: frozenset({"classes", "TODAY", "YEAR"}),
     Topic.DEPARTURES: frozenset({"classes", "gender", "YEAR"}),
-    Topic.ABSENCES: frozenset({"classes", "month", "TODAY", "YESTERDAY", "WEEK", "MONTH"}),
+    Topic.ABSENCES: frozenset({"classes", "month", "TODAY", "YESTERDAY", "WEEK", "MONTH", "LAST_WEEK", "LAST_MONTH"}),
+    Topic.STAFF: frozenset({"TODAY", "YEAR"}),
+    Topic.STOCK: frozenset({"TODAY"}),
+    Topic.BRIEFING: frozenset({"TODAY"}),
 }
 _LIMIT_SAID = {"gender": "filles / garçons", "classes": "une classe", "month": "un mois", "fee": "un frais", "currency": "une monnaie", "TODAY": "aujourd’hui",
-               "YESTERDAY": "hier", "WEEK": "la semaine", "MONTH": "le mois", "YEAR": "l’année"}
+               "YESTERDAY": "hier", "WEEK": "la semaine", "MONTH": "le mois", "YEAR": "l’année",
+               "LAST_WEEK": "la semaine passée", "LAST_MONTH": "le mois passé"}
+_LAST = {"mois": Span.LAST_MONTH, "semaine": Span.LAST_WEEK}
+# Whole sentences whose words say little one by one: the words that make them, and what they ask.
+_PHRASES = ((frozenset({"dois", "faire"}), Topic.BRIEFING), (frozenset({"va", "ecole"}), Topic.BRIEFING), (frozenset({"puis", "faire"}), Topic.LEARN), (frozenset({"peux", "faire"}), Topic.LEARN), (frozenset({"sais", "faire"}), Topic.LEARN),
+            (frozenset({"aide"}), Topic.LEARN), (frozenset({"aider"}), Topic.LEARN))
+_ABOUT_US = frozenset({"comment", "edusync", "application", "logiciel", "systeme", "interface", "aujourd", "hui", "montre", "montrer", "voir", "donne"})
 
 
 @dataclass(slots=True)
@@ -48,6 +57,14 @@ class _Reading:
 
 def understand(text: str, school: SchoolWords) -> Question | Unclear:
     words = tokens(text)
+    content = {w for w in words if w not in SILENT}
+    for phrase, topic in _PHRASES:
+        if phrase <= set(words) and content <= phrase | _ABOUT_US:
+            return Question(topic, Wanted.LIST)
+    if content & LEARNING:
+        # « faire » says little alone, but « faire l’appel » is a lesson: the small words go with the others
+        rest = tuple(w for w in words if w not in LEARNING | _ABOUT_US)
+        return Question(Topic.GUIDE, Wanted.LIST, guide=rest) if content - LEARNING - _ABOUT_US else Question(Topic.LEARN, Wanted.LIST)
     if "comment" in words or (words and nearest(words[0], ("comment",))):
         return Question(Topic.GUIDE, Wanted.LIST, guide=tuple(w for w in words if w not in SILENT and w != "comment"))
     r = _read(words, school)
@@ -73,6 +90,13 @@ def _question(words: list[str], r: _Reading, school: SchoolWords) -> Question | 
     question = Question(topic, _wanted(r, topic), classes=_in_sections(r, school), place=_place(r), month=r.month, fee=r.fee, span=r.span,
                         currency=r.currency, months=r.months, corrected=tuple(r.corrected), name=" ".join(r.unknown) if named else "",
                         gender="F" if Idea.GIRL in r.ideas and Idea.BOY not in r.ideas else "M" if Idea.BOY in r.ideas and Idea.GIRL not in r.ideas else None)
+    if topic is Topic.STAFF:
+        kinds = [code for idea, code in ((Idea.TEACHER, "ENSEIGNANT"), (Idea.OFFICE, "ADMINISTRATIF"), (Idea.WORKER, "OUVRIER")) if idea in r.ideas]
+        if len(kinds) > 1:
+            return Unclear(("plusieurs catégories d’agents à la fois",), "FILTER")
+        question = replace(question, staff=kinds[0] if kinds else None)
+    if Idea.MOST in r.ideas:
+        question = replace(question, rank="CLASS" if Idea.CLASS in r.ideas else "PUPIL")
     if topic is Topic.DEPARTURES:
         kinds = ((Idea.DROPOUT, "ABANDON"), (Idea.TRANSFER, "TRANSFER"), (Idea.DEATH, "DEATH"))
         question = replace(question, events=tuple(code for idea, code in kinds if idea in r.ideas))
@@ -84,6 +108,10 @@ def _question(words: list[str], r: _Reading, school: SchoolWords) -> Question | 
 
 
 def _beyond(q: Question, r: _Reading) -> tuple[str, ...]:
+    if q.rank and not (q.topic is Topic.UNPAID or (q.topic is Topic.HEADCOUNT and q.rank == "CLASS")):
+        return ("« le plus »",)
+    if Idea.COMPARE in r.ideas and q.topic not in (Topic.RECEIVED, Topic.SPENT):
+        return ("la comparaison, que je fais seulement pour l’argent encaissé et dépensé",)
     asked = {"classes": q.classes, "month": q.month, "fee": q.fee, "currency": q.currency, "gender": q.gender}
     limits = [k for k, v in asked.items() if v] + ([q.span.value] if q.span else [])
     can = _CAN[q.topic]
@@ -103,6 +131,19 @@ def _read(words: list[str], school: SchoolWords) -> _Reading:
         if w[:-1].isdigit() and w.endswith("e"):
             i = _class(words, i, school, r)
             continue
+        if w in _LAST and following in ("dernier", "derniere", "passe", "passee"):
+            # « compare ce mois au mois passé »: the comparison is given with the first period
+            if not ("compare" in words or "comparer" in words) or r.span is None:
+                if not _once(r, "span", _LAST[w]):
+                    r.unknown.append(w)
+            i += 2
+            continue
+        if w in ("le", "la", "les") and following == "plus":
+            r.ideas.add(Idea.MOST)
+            i += 2
+            continue
+        if w == "section" and "plus" in words:
+            r.unknown.append(w)                  # only classes and pupils are ranked
         if (w, following) in (("par", "classe"), ("par", "classes"), ("depuis", "rentree")):
             i += 1 if following == "rentree" else 2
             continue
@@ -196,6 +237,14 @@ def _topic(r: _Reading) -> Topic | None:
     """None when the words fit no question the engine answers, or fit two: it then says so."""
     has = r.ideas.__contains__
     no = has(Idea.NOT)
+    asked = r.ideas - {Idea.COUNT, Idea.WHO}
+    if has(Idea.BRIEF):
+        return Topic.BRIEFING if asked == {Idea.BRIEF} else None
+    if has(Idea.STOCK) or has(Idea.LOW):
+        return Topic.STOCK if asked == {Idea.STOCK, Idea.LOW} else None
+    staff = {Idea.STAFF, Idea.TEACHER, Idea.OFFICE, Idea.WORKER}
+    if asked & staff:
+        return Topic.STAFF if asked <= staff and has(Idea.COUNT) else None       # a list of people: their own screen
     money = has(Idea.PAY) or has(Idea.OWE) or r.fee is not None or r.currency is not None
     if has(Idea.DESK) and not has(Idea.RECEIVED) and not has(Idea.SPENT):
         return None                                                      # what is in the desk now: only the desk itself says it

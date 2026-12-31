@@ -40,9 +40,35 @@ def period_of(q: Question, today: date, year_start: date, year_end: date) -> Per
         return Period(today - timedelta(days=today.weekday()), today, "cette semaine")
     if q.span is Span.MONTH:
         return Period(today.replace(day=1), today, "ce mois")
+    if q.span is Span.LAST_WEEK:
+        monday = today - timedelta(days=today.weekday() + 7)
+        return Period(monday, monday + timedelta(days=6), "la semaine passée")
+    if q.span is Span.LAST_MONTH:
+        last = today.replace(day=1) - timedelta(days=1)
+        return Period(last.replace(day=1), last, "le mois passé")
     if q.span is Span.YEAR:
         return Period(min(year_start, today), today, "depuis la rentrée")
     return Period(today, today, "aujourd’hui")
+
+
+def before(q: Question, period: Period, today: date, year_start: date) -> Period | None:
+    """The same length of time just before, so that two figures may be compared: the 1st to the 12th with the 1st to the 12th, never
+    with a whole month. None: since the start of the year, or before it."""
+    if q.span is Span.YEAR and not q.month:
+        return None
+    monthly = q.month is not None or q.span in (Span.MONTH, Span.LAST_MONTH)
+    if monthly:
+        last = period.start - timedelta(days=1)
+        whole = period.end.day == monthrange(period.end.year, period.end.month)[1]
+        end = last if whole else last.replace(day=min(period.end.day, last.day))
+        found = Period(last.replace(day=1), end, f"en {MONTH_LABEL[last.month]}" + ("" if whole else ", aux mêmes dates"))
+    elif q.span in (Span.WEEK, Span.LAST_WEEK):
+        week = timedelta(days=7)
+        found = Period(period.start - week, period.end - week, "la semaine d’avant" + (", aux mêmes jours" if q.span is Span.WEEK else ""))
+    else:
+        day = period.start - timedelta(days=1)
+        found = Period(day, day, "la veille")
+    return found if found.end >= year_start else None
 
 
 def fee_period(fees: tuple[Fee, ...], fee: Fee | None, month: int) -> int | None:
