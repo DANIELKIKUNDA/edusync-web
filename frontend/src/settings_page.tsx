@@ -105,8 +105,10 @@ export function SettingsPage({session,onHome,links=[],onNavigate}:{session:Saved
   const label=(key:TabKey)=>parameterTabs.find(([, ,k])=>k===key)?.[1]??'Paramètres';
   const status=(key:TabKey)=>sectionStatus(key,{overview,years,classes,fees,tariffs,contributions,products});
   // A readiness step on the home opens its section directly (one-shot hand-over through sessionStorage).
-  useEffect(()=>{let target='';try{target=sessionStorage.getItem(SETTINGS_TARGET_KEY)||'';sessionStorage.removeItem(SETTINGS_TARGET_KEY)}catch{/* facultatif */}
-    if(target&&target!=='overview'&&parameterTabs.some(([, ,k])=>k===target)&&allowed(target as TabKey))open(target as TabKey)},[]);
+  const openTarget=()=>{let target='';try{target=sessionStorage.getItem(SETTINGS_TARGET_KEY)||'';sessionStorage.removeItem(SETTINGS_TARGET_KEY)}catch{/* facultatif */}
+    if(target&&target!=='overview'&&parameterTabs.some(([, ,k])=>k===target)&&allowed(target as TabKey))open(target as TabKey)};
+  const latestOpen=useRef(openTarget);latestOpen.current=openTarget;
+  useEffect(()=>{latestOpen.current();const go=()=>latestOpen.current();window.addEventListener('edusync:settings-open',go);return()=>window.removeEventListener('edusync:settings-open',go)},[]);
   // Phone: the overview (journey + section cards) is the home of the settings; a section opens as its own screen.
   const shown:TabKey=!detail&&phoneLayout()?'overview':tab;
   const toOverview=()=>{if(detail)back();else setTab('overview')};

@@ -2,27 +2,18 @@
 from __future__ import annotations
 
 from collections.abc import Sequence, Set
-from dataclasses import dataclass
 
 from edusync.modules.questions.domain.answer import Screen
+from edusync.modules.questions.domain.guide import Guide
+from edusync.modules.questions.domain.setup_guides import SETUP
 from edusync.modules.questions.domain.words import nearest, without_elision
-
-
-@dataclass(frozen=True, slots=True)
-class Guide:
-    title: str
-    right: str
-    steps: tuple[str, ...]
-    screen: Screen
-    actions: str                                 # one of these words…
-    objects: str                                 # …and one of these
 
 
 _CASH, _STUDENTS = Screen("CASH", "Ouvrir la caisse"), Screen("STUDENTS", "Ouvrir les élèves")
 _CANCEL, _PAID = "annuler annulation supprimer effacer", "recu recus paiement paiements encaissement"
 _AFTER = "Le paiement reste dans l’historique ; les frais qu’il réglait redeviennent payables."
 _RECORD = "Cherchez l’élève et ouvrez sa fiche."
-GUIDES: tuple[Guide, ...] = (
+_DAILY: tuple[Guide, ...] = (
     Guide("Annuler un paiement de l’école", "finance.payments.reverse.supervisor",
           ("Ouvrez « Finances », puis « Caisse ».", "Dans « Journée de caisse de l’école », cherchez l’élève, le reçu ou le montant.", "Touchez « Annuler le paiement » et écrivez le motif.", _AFTER),
           _CASH, _CANCEL, _PAID),
@@ -65,6 +56,7 @@ GUIDES: tuple[Guide, ...] = (
     Guide("Noter une entrée de stock", "inventory.stock.receive", ("Ouvrez « Intendance ».", "Cherchez l’article, puis touchez « Entrée ».", "Écrivez la quantité, puis confirmez."), Screen("STEWARDSHIP", "Ouvrir l’intendance"),
           "enregistrer noter faire ajouter entrer", "stock stocks article articles"),
 )
+GUIDES = SETUP + _DAILY
 
 
 def find(words: Sequence[str], permissions: Set[str]) -> tuple[Guide | None, tuple[Guide, ...]]:

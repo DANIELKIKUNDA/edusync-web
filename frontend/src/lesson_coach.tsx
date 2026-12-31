@@ -6,7 +6,9 @@ import './questions.css';
 
 /* « Un vrai enseignant » (owner, 2026-12-31): the lesson is done on the real screen. The button named by the step lights up, the
    person touches it, the next step comes. Nothing is ever touched in their place. */
-const EVENT = 'edusync:lesson', LOOK_MS = 300, AFTER_TOUCH_MS = 250;
+const EVENT = 'edusync:lesson', LOOK_MS = 300, AFTER_TOUCH_MS = 250, SETTLE_MS = 2000;
+/** The step that writes for good: the person is told it is their real school. */
+const WRITES = /confirmez|enregistrez|envoyez|« (Préparer l’année|Créer l|Enregistrer|Valider|Importer définitivement)/;
 export const startLesson = (lesson: Lesson) => window.dispatchEvent(new CustomEvent<Lesson>(EVENT, {detail: lesson}));
 
 const plain = (s: string) => s.replace(/\s+/g, ' ').trim();
@@ -19,8 +21,8 @@ function covered(e: HTMLElement): boolean {
 /** A button by the name written on it; a badge or a count may follow the name. */
 function named(name: string): HTMLElement | null {
   const all = Array.from(document.querySelectorAll<HTMLElement>('button, a, [role=tab], summary')).filter(e => !e.closest('.qa-coach') && visible(e) && !covered(e));
-  const says = (e: HTMLElement) => [e.getAttribute('aria-label') ?? '', e.textContent ?? ''].map(plain);
-  return all.find(e => says(e).includes(name)) ?? all.find(e => says(e).some(t => t.startsWith(name) && /^\s*[\d:(·]/.test(t.slice(name.length)))) ?? null;
+  const says = (e: HTMLElement) => [e.getAttribute('aria-label') ?? '', e.textContent ?? '', e.querySelector('b')?.textContent ?? '', e.firstChild?.textContent ?? ''].map(t => plain(t).replace(/^\+\s*/, ''));
+  return all.find(e => says(e).includes(name)) ?? all.find(e => says(e).some(t => t.startsWith(name) && /^\s*[\d:(·—]/.test(t.slice(name.length)))) ?? null;
 }
 type Target = {element: HTMLElement; last: boolean; menu: boolean};
 function target(step: string, first: boolean): Target | null {
@@ -41,9 +43,11 @@ export function LessonCoach({person, modules, onOpen}: {person: string; modules:
   const steps = lesson?.steps ?? [], step = steps[at] ?? '';
   useEffect(() => {
     if (!lesson || done) { found.current = null; setBox(null); return; }
+    let since = 0;
     const look = () => {
       const t = target(step, at === 0);
-      if (t && t.element !== found.current?.element) {
+      if (t && t.element !== found.current?.element) since = Date.now();
+      if (t && Date.now() - since < SETTLE_MS) {      // a screen that opens goes back to its top; later, the person scrolls as they like
         const r = t.element.getBoundingClientRect();
         if (r.top < 0 || r.bottom > window.innerHeight || r.left < 0 || r.right > window.innerWidth) t.element.scrollIntoView?.({block: 'center', inline: 'center'});      // tabs slide sideways on a phone
       }
@@ -75,7 +79,7 @@ export function LessonCoach({person, modules, onOpen}: {person: string; modules:
       {done ? <><p>Bravo, vous connaissez ce geste. Vous pouvez refaire la leçon quand vous voulez.</p><div className="qa-acts"><button type="button" className="es-btn es-btn-primary" onClick={close}>Terminer</button></div></> : <>
         <p>{step}</p>
         {box && <p className="qa-note">{box.menu ? 'Touchez d’abord le menu, en haut à gauche.' : 'Touchez le bouton entouré.'}</p>}
-        {/confirmez|enregistrez|envoyez/.test(step) && <p className="qa-note">C’est votre vrai écran : terminez seulement si c’est une vraie opération.</p>}
+        {WRITES.test(step) && <p className="qa-note">C’est votre vrai écran : terminez seulement si c’est une vraie opération.</p>}
         <div className="qa-acts">
           {at > 0 ? <button type="button" className="es-btn es-btn-ghost" onClick={() => setAt(at - 1)}>Étape d’avant</button>
             : canOpenAnswerScreen(lesson.screen, modules) && <button type="button" className="es-btn es-btn-ghost" onClick={() => { openAnswerScreen(lesson.screen, onOpen); setAt(Math.min(1, steps.length - 1)); }}>Ouvrir pour moi</button>}

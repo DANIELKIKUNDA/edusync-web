@@ -37,7 +37,23 @@ def no_year() -> Answer:
 
 
 def steps(guide: Guide) -> Answer:
-    return Answer(guide.title, rows=tuple(Row(s) for s in guide.steps), total_rows=len(guide.steps), screen=guide.screen, lesson=True)
+    notes = tuple(n for n in (f"Avant : {guide.first}" if guide.first else "", f"Pourquoi : {guide.why}" if guide.why else "") if n)
+    return Answer(guide.title, rows=tuple(Row(s) for s in guide.steps), total_rows=len(guide.steps), notes=notes, screen=guide.screen, lesson=True)
+
+
+def as_question(guide: Guide) -> str:
+    return f"Comment {guide.title[:1].lower()}{guide.title[1:]} ?"
+
+
+def setup(items: Sequence[tuple[str, str, str, str]]) -> Answer:
+    """« Qu’est-ce qui reste à faire ? »: the very steps and states of « Mise en service » (code, label, state, detail)."""
+    left = [i for i in items if i[2] in ("TO_COMPLETE", "TO_CONFIRM")]
+    screen = Screen("SETTINGS", "Ouvrir les paramètres")
+    if not left:
+        return Answer("L’essentiel est prêt : votre école peut travailler.", screen=screen)
+    n = len(left)
+    return Answer(f"Il reste {n} étape{'s' if n > 1 else ''} pour votre école. Commencez par : {left[0][1]}.", rows=tuple(Row(label, detail, "À compléter" if state == "TO_COMPLETE" else "À vérifier") for _, label, state, detail in left),
+                  total_rows=n, screen=screen)
 
 
 def lessons(guides: Sequence[Guide]) -> Answer:

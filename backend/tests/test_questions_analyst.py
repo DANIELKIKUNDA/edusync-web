@@ -120,9 +120,10 @@ def test_every_question_proposed_is_understood():
 def test_every_button_named_by_a_lesson_exists_on_the_screens():
     """A lesson that names a button nobody finds is worse than none."""
     written = "\n".join(f.read_text(encoding="utf-8") for f in (ROOT / "frontend/src").rglob("*.tsx")) + (ROOT / "backend/src/edusync/modules/access/application/projection.py").read_text(encoding="utf-8")
+    written = written.replace("&amp;", "&")
     names = {n for g in GUIDES for s in g.steps for n in re.findall(r"«\s*([^»]+?)\s*»", s)}
     assert len(names) > 20
-    assert not [n for n in names if not re.search(rf"""[>'"`}}]\s*{re.escape(n)}\s*[<'"`]""", written)]
+    assert not [n for n in names if not re.search(rf"""[>'"`}}]\s*(?:\+ )?{re.escape(n)}\s*[<'"`]""", written)]
 
 
 def test_a_lesson_begins_with_the_menu():

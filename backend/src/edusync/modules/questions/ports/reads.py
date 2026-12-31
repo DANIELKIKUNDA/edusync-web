@@ -21,6 +21,8 @@ class SchoolReads(Protocol):
     def received(self, start: date, end: date, fee: str | None) -> Mapping[str, Any]: ...
     def received_by_fee(self, start: date, end: date) -> Sequence[Mapping[str, Any]]:
         """[{currency, fee, amount}]: the same money, fee by fee."""
+    def setup(self) -> Sequence[tuple[str, str, str, str]]:
+        """« Mise en service »: (code, label, state, detail)."""
     def staff(self) -> Mapping[str | None, int]:
         """People in service, by category; None: all of them."""
     def low_stock(self) -> tuple[Sequence[Mapping[str, Any]], int]: ...

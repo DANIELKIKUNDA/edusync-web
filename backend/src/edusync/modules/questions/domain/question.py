@@ -19,6 +19,7 @@ class Topic(StrEnum):
     STOCK = "STOCK"              # what is running out
     BRIEFING = "BRIEFING"        # « Fais le point »
     LEARN = "LEARN"              # « Apprends-moi »
+    SETUP = "SETUP"              # what the school still has to set
     GUIDE = "GUIDE"
 
 

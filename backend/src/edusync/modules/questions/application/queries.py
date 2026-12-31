@@ -12,10 +12,11 @@ from edusync.modules.questions.domain.places import find_places
 from edusync.modules.questions.domain.period import before as before_that
 from edusync.modules.questions.domain.period import fee_period, period_of
 from edusync.modules.questions.domain.question import Question, SchoolWords, Span, Topic, Unclear, Wanted
-from edusync.modules.questions.domain.refusals import (beyond_scope, go_there, lessons, no_guide, no_period, no_year, not_allowed, not_clear, not_yours, steps,
+from edusync.modules.questions.domain.refusals import (as_question, beyond_scope, go_there, lessons, no_guide, no_period, no_year, not_allowed, not_clear, not_yours, setup, steps,
                                                         which_pupil)
 from edusync.modules.questions.domain.rights import (ACCOUNT, BY_CLASS, CALLS, EXPORT, IN_BRIEFING, OWN_CALLS, RECOVERY, SCOPE, STAFF, examples, may_ask,
                                                       next_questions)
+from edusync.modules.questions.domain.setup_guides import LESSON_OF, after
 from edusync.modules.questions.domain.words import tokens
 from edusync.modules.questions.ports.reads import SchoolReads
 
@@ -45,14 +46,20 @@ class AskHandler:
         if q.topic is Topic.GUIDE:
             guide, offered = find(q.guide, self.permissions)
             if guide and guide.right in self.permissions:
-                return steps(guide), ()
+                mine = {g.title: g for g in self.lessons()}
+                following = next((mine[t] for t in after(guide.title) if t in mine), None)
+                return steps(guide), (as_question(following),) if following else ()
             if guide is None and len(offered) != 1 and (place := self._place(q.guide)):
                 return place, ()
-            return no_guide(guide), tuple(f"Comment {g.title[:1].lower()}{g.title[1:]} ?" for g in offered)
+            return no_guide(guide), tuple(as_question(g) for g in offered)
         if q.topic is Topic.LEARN:
             return lessons(self.lessons()), ()
         if not may_ask(q.topic, self.permissions):
             return not_allowed(q.topic), examples(self.permissions)
+        if q.topic is Topic.SETUP:
+            items = self.reads.setup()
+            todo = [LESSON_OF.get(code) for code, _, state, _ in items if state in ("TO_COMPLETE", "TO_CONFIRM")]
+            return setup(items), tuple(as_question(g) for title in todo for g in self.lessons() if g.title == title)
         if self.reads.year() is None:
             return no_year(), ()
         answer = self._answer(q, school)

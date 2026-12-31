@@ -32,6 +32,7 @@ class Screen:
     label: str
     period_order: int | None = None
     student_id: str | None = None
+    section: str | None = None                   # the part of the settings
 
 
 @dataclass(frozen=True, slots=True)
@@ -375,4 +376,4 @@ def with_corrections(answer: Answer, q: Question) -> Answer:
 
 TOPIC_LABEL = {Topic.UNPAID: "les impayés", Topic.IN_ORDER: "les paiements", Topic.PUPIL_ACCOUNT: "les paiements des élèves", Topic.RECEIVED: "l’argent encaissé",
                Topic.SPENT: "les dépenses", Topic.HEADCOUNT: "les effectifs", Topic.CLASSES: "les classes", Topic.DEPARTURES: "les départs", Topic.ABSENCES: "les présences",
-               Topic.STAFF: "le personnel", Topic.STOCK: "les stocks", Topic.BRIEFING: "les chiffres de l’école"}
+               Topic.STAFF: "le personnel", Topic.STOCK: "les stocks", Topic.BRIEFING: "les chiffres de l’école", Topic.SETUP: "les paramètres de l’école"}

@@ -8,6 +8,7 @@ from edusync.modules.questions.domain.question import Topic
 RECOVERY, UNPAID_LIST, CASH = "finance.recovery.monthly.read", "finance.recovery.tab.unpaid", "finance.cash.other.read"
 HEADCOUNTS, BY_CLASS, PUPILS = "headcounts.read", "headcounts.by_class.read", "students.read"
 ACCOUNT = "students.account.read"
+SETUP = "settings.school_identity.read"
 STAFF, LOW_STOCK, EXPORT = "personnel.read", "inventory.stock.low_alerts.read", "finance.views.vf01.export"
 CALLS, OWN_CALLS = "pedagogy.attendance.read", "pedagogy.attendance.take"
 
@@ -15,7 +16,7 @@ NEEDED: dict[Topic, tuple[str, ...]] = {
     Topic.UNPAID: (RECOVERY, UNPAID_LIST), Topic.IN_ORDER: (RECOVERY, UNPAID_LIST), Topic.PUPIL_ACCOUNT: (RECOVERY, UNPAID_LIST, PUPILS),
     Topic.RECEIVED: (RECOVERY, CASH), Topic.SPENT: (RECOVERY, CASH),
     Topic.HEADCOUNT: (HEADCOUNTS, BY_CLASS), Topic.CLASSES: (HEADCOUNTS, BY_CLASS), Topic.DEPARTURES: (HEADCOUNTS, BY_CLASS),
-    Topic.STAFF: (STAFF,), Topic.STOCK: (LOW_STOCK,)}
+    Topic.STAFF: (STAFF,), Topic.STOCK: (LOW_STOCK,), Topic.SETUP: (SETUP,)}
 IN_BRIEFING = (Topic.RECEIVED, Topic.UNPAID, Topic.ABSENCES, Topic.DEPARTURES, Topic.STOCK)
 # the right whose scope (whole school, section, class) limits the answer
 SCOPE: dict[Topic, str] = {Topic.UNPAID: RECOVERY, Topic.IN_ORDER: RECOVERY, Topic.PUPIL_ACCOUNT: RECOVERY, Topic.HEADCOUNT: BY_CLASS, Topic.CLASSES: BY_CLASS, Topic.DEPARTURES: BY_CLASS}
