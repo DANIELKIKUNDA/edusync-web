@@ -16,6 +16,35 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.62.0] — 2026-12-31
+
+### Ajouté
+
+- **Portail parents prêt sans internet** (propriétaire, 31/12/2026 : « nous sommes en brousse ») : dès que le téléphone du
+  parent a internet, il garde, sans attendre que le parent les ouvre, chaque enfant, chaque partie que l'école a ouverte
+  (nouvelles, devoirs, paiements, résultats, présences, conduite), les lettres, le bulletin et les cinq derniers reçus.
+  Une fois toutes les dix minutes au plus, l'une après l'autre.
+- **Documents dessinés par l'appareil sans internet**, avec les colonnes et les mots du document du serveur :
+  « Excel (sans numéro) » des rapports périodiques, la fiche de stock (PDF et Excel), le registre du personnel (PDF et
+  Excel). Chacun n'est dessiné que si la liste gardée est complète ; sinon l'écran le dit. Les montants sont recopiés tels
+  que le serveur les a écrits (FC et USD jamais additionnés).
+- **La plateforme prête sans internet** : comme l'école, elle prépare en arrière-plan le premier écran de chaque module
+  de son menu (écoles, organisations, utilisateurs, équipe, abonnements, notifications système, journal d'audit, état du
+  service, messagerie) et leurs filtres habituels, aux adresses mêmes des écrans.
+- **Le logo de l'école sans internet** (Documents › Logo et impression, École & identité) : gardé sur l'appareil avec
+  les autres copies, effacé avec elles.
+
+### Corrigé (robot hors connexion, nuit du 31/12)
+
+- Pédagogie › Palmarès : chaque période du filtre « Résultats de » répond sans internet, pas seulement l'année.
+- Bulletins du titulaire : les changements de bulletin de ses classes sont gardés.
+- Rapports périodiques : les périodes « Hebdomadaire » et « Mensuel » sont gardées, en plus du jour.
+- Communication : le centre s'ouvre sans internet (état et historique gardés). Paramètres : le référentiel est gardé.
+- « Qui voit quoi » : un choix fait sans internet est dit « gardé sur l'appareil », plus « enregistré, s'applique dès
+  maintenant », et l'écran ne se ferme plus.
+- Argent : quand la lecture d'un filtre échoue (Recouvrement, Suivi des frais), le tableau se vide au lieu de garder les
+  chiffres d'un autre filtre ou d'une autre devise sous le nouveau titre.
+
 ## [1.61.0] — 2026-12-31
 
 ### Ajouté

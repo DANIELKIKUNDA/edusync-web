@@ -378,3 +378,27 @@ export async function cachedPlatformRead(url:URL, expectedScope:string|null=know
     return new Response(entry.body,{headers:{'Content-Type':'application/json','X-EduSync-Cached-At':String(entry.at)}});
   }catch{return null}
 }
+/* Files of the school the screens show (robot hors connexion, nuit du 31/12/2026: « Logo et impression » said « pas disponible
+   hors connexion »). Only the files named here, small, kept in the same store as the other copies — erased with them. */
+const SCHOOL_FILES=/^\/api\/v1\/documents\/branding\/logo$/;
+export const isSchoolFile=(path:string)=>SCHOOL_FILES.test(path);
+const FILE_MAX=1_500_000;
+/** « Aucun logo » is an answer too: without network the screen says it again instead of « pas disponible ». */
+export async function rememberNoSchoolFile(path:string):Promise<void>{
+  const context=known;
+  if(!context||context.kind!=='SCHOOL'||!SCHOOL_FILES.test(path))return;
+  try{await platformSnapshot(context.scope,path+'#file',JSON.stringify({none:true}),OFFLINE_POLICY.SCHOOL.maxReads)}catch{/* never blocks */}
+}
+export async function rememberSchoolFile(path:string, file:Blob):Promise<void>{
+  const context=known;
+  if(!context||context.kind!=='SCHOOL'||!SCHOOL_FILES.test(path)||file.size>FILE_MAX)return;
+  try{const bytes=new Uint8Array(await file.arrayBuffer());let raw='';for(let i=0;i<bytes.length;i+=0x8000)raw+=String.fromCharCode(...bytes.subarray(i,i+0x8000));
+    await platformSnapshot(context.scope,path+'#file',JSON.stringify({type:file.type,data:btoa(raw)}),OFFLINE_POLICY.SCHOOL.maxReads)}catch{/* keeping a copy never blocks the screen */}
+}
+export async function keptSchoolFile(path:string):Promise<Response|null>{
+  const context=known;
+  if(!context||context.kind!=='SCHOOL'||!SCHOOL_FILES.test(path))return null;
+  try{const entry=await platformSnapshot(context.scope,path+'#file');if(!entry)return null;const {type,data,none}=JSON.parse(entry.body) as {type:string;data:string;none?:boolean};
+    if(none)return new Response(JSON.stringify({detail:'Aucun fichier'}),{status:404,headers:{'Content-Type':'application/json','X-EduSync-Cached-At':String(entry.at)}});
+    return new Response(new Blob([Uint8Array.from(atob(data),c=>c.charCodeAt(0))],{type}),{headers:{'Content-Type':type,'X-EduSync-Cached-At':String(entry.at)}})}catch{return null}
+}

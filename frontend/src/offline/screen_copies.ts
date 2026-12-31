@@ -20,9 +20,18 @@ const q = (params: Record<string, string | number | undefined>) => {
 };
 const has = (p: string[], ...caps: string[]) => caps.some(c => p.includes(c));
 
-export function periodicReportPath(profile: string, type: string, start: string, end: string): string {
-  return `/finance/reports/periodic${q({profile_code: profile, period_type: type, start, end})}`;
+export function periodicReportPath(profile: string, type: string, start: string, end: string, format: '' | '.xlsx' = ''): string {
+  return `/finance/reports/periodic${format}${q({profile_code: profile, period_type: type, start, end})}`;
 }
+
+/* The days a periodic report covers: the day, its week (Monday to Sunday) or its month. Shared by the screen and its copies. */
+export function periodBounds(type: string, ref: string): [string, string] {
+  const d = new Date(ref + 'T00:00:00');
+  if (type === 'HEBDOMADAIRE') { const day = (d.getDay() + 6) % 7; const a = new Date(d); a.setDate(d.getDate() - day); const b = new Date(a); b.setDate(a.getDate() + 6); return [localDay(a), localDay(b)]; }
+  if (type === 'MENSUEL') { const a = new Date(d.getFullYear(), d.getMonth(), 1); const b = new Date(d.getFullYear(), d.getMonth() + 1, 0); return [localDay(a), localDay(b)]; }
+  return [ref, ref];
+}
+export const REPORT_PERIODS = ['JOURNALIER', 'HEBDOMADAIRE', 'MENSUEL'] as const;
 
 export function headcountsCopyPath(format: 'pdf' | 'xlsx', group: string, scope: string, yearId?: string) {
   return '/effectifs/counts/offline-copy'+q({format, group_by: group, scope, year_id: yearId});
@@ -74,6 +83,8 @@ export const FIXED_SCREENS: [string, string][] = [
   ['/api/v1/settings/backups/status', 'settings.'], ['/api/v1/settings/diagnostics', 'settings.'],
   ['/api/v1/settings/visibility-policy', 'settings.'], ['/api/v1/documents/history?offset=0&limit=50&scope=mine', 'documents.'], ['/api/v1/sync/status', ''], ['/api/v1/sync/devices', 'sync.'],
   ['/api/v1/sync/outbox/pending?limit=50', 'sync.'], ['/api/v1/sync/conflicts?limit=50', 'sync.'], ['/api/v1/sync/review-conflicts', 'sync.'], ['/api/v1/sync/installations', 'sync.status.'], ['/api/v1/sync/refusals', 'sync.conflicts.'], ['/api/v1/communications/templates', 'communications.'],
+  // robot hors connexion (nuit du 31/12): the « Centre de communication » opens on its readiness and its history
+  ['/api/v1/communications/readiness', 'communications.|notifications.'], ['/api/v1/communications/history', 'communications.'],
   ['/api/v1/communications/wallet/ledger', 'communications.'], ['/api/v1/notifications/push-subscriptions', ''],
   ['/api/v1/documents/branding/logo', ''], ['/api/v1/finance/checkout/payment-options', 'finance.checkout.'],
   ['/api/v1/finance/checkout/print-settings', 'finance.|settings.'], ['/api/v1/finance/checkout/products?q=', 'finance.checkout.'],
@@ -100,8 +111,10 @@ export function dailyScreens(perms: string[], yearId: string, now = new Date()):
     ...FEE_STATUSES.map(status => `/api/v1/finance/fees/students${q({currency: currencies()[0], status, limit: 200})}`));
   if (has(perms, 'finance.reports.periodic.generate')) {
     u.push('/api/v1/finance/reports/profiles');
-    for (const profile of ['CONSOLIDE', 'FRAIS_SCOLAIRES', 'ARTICLES_SCOLAIRES']) {
-      u.push('/api/v1' + periodicReportPath(profile, 'JOURNALIER', day, day));
+    // robot hors connexion (nuit du 31/12): the « Période » filter (day, week, month), and so « Excel (sans numéro) »
+    for (const profile of ['CONSOLIDE', 'FRAIS_SCOLAIRES', 'ARTICLES_SCOLAIRES']) for (const type of REPORT_PERIODS) {
+      const [a, b] = periodBounds(type, day);
+      u.push('/api/v1' + periodicReportPath(profile, type, a, b));          // its Excel is drawn by the device from this copy
     }
   }
   if (has(perms, 'finance.reports.daily.generate')) u.push(`/api/v1/finance/cash/day/report-preview${q({day})}`);
@@ -147,6 +160,8 @@ export function dailyScreens(perms: string[], yearId: string, now = new Date()):
   // absences of today, this week and this month — at the address of the device's reads (offline/school_reads.ts).
   if (has(perms, 'students.account.read')) u.push(`/api/v1/finance/reports/students/accounts${q({year_id: yearId})}`);
   if (has(perms, 'personnel.read')) u.push(...STAFF_CATEGORIES.map(staffPath));
+  // robot hors connexion (nuit du 31/12): the stock list, from which the device draws the stock sheet without network
+  if (has(perms, 'inventory.stock.read')) u.push('/api/v1/stewardship/stock');
   if (has(perms, 'inventory.stock.low_alerts.read')) u.push(`/api/v1/stewardship/stock/low-alerts${q({limit: LOW_STOCK_SHOWN, offset: 0})}`);
   if (has(perms, 'pedagogy.attendance.read', 'pedagogy.attendance.take')) u.push(...absencePeriods(now).map(absencePath));
   if (has(perms, 'personnel.staff_children.read') && has(perms, 'personnel.payroll_deduction.confirm')) u.push('/api/v1/personnel/payroll-deductions/sheet');
@@ -158,6 +173,8 @@ export function dailyScreens(perms: string[], yearId: string, now = new Date()):
   if (has(perms, 'students.read')) u.push('/api/v1/schooling/summary', '/api/v1/settings/options/selector?capability=students.read', '/api/v1/schooling/students?limit=50&offset=0',
     ...['NEW', 'REENROLLMENT', 'STAFF_CHILD', 'MOVED', 'TO_COMPLETE'].map(k => `/api/v1/schooling/students?kind=${k}&limit=50&offset=0`), '/api/v1/settings/classes/selector?capability=students.read',
     '/api/v1/settings/reference-catalog');
+  // robot hors connexion (nuit du 31/12): « Paramètres » reads the reference catalogue too (structure), not only the pupils
+  if (has(perms, 'settings.structure.read') && !u.includes('/api/v1/settings/reference-catalog')) u.push('/api/v1/settings/reference-catalog');
   if (has(perms, 'enrollments.create')) u.push('/api/v1/schooling/enrollment-dossiers');
   // Journal de l'établissement, default view (30 days)
   if (perms.some(p => p.startsWith('audit.'))) u.push(`/api/v1/audit/events?limit=50&date_from=${encodeURIComponent(journalSince(30, now))}`);

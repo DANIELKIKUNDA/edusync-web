@@ -3,6 +3,7 @@ import {toast} from 'sonner';
 import {getVisibilityPolicy, putVisibilityPolicy, type VisibilityPolicy} from './api';
 import {friendlyError} from './platform/errors';
 import {NavGlyph} from './platform/nav_icons';
+import {keptToast, wasKept} from './offline/kept';
 import {Button, Skeleton} from './platform/ui';
 import './visibility_policy.css';
 
@@ -19,7 +20,13 @@ export function VisibilityPolicyPanel({token}: {token: string}) {
   useEffect(() => { getVisibilityPolicy(token).then(setData).catch(e => setError(friendlyError(e))); }, [token]);
   async function save(body: {template?: string; levels?: Record<string, number>}) {
     setBusy(true);
-    try { setData(await putVisibilityPolicy(token, body)); toast.success('Réglage enregistré : il s’applique dès maintenant.'); }
+    try {
+      const out = await putVisibilityPolicy(token, body);
+      // robot hors connexion (nuit du 31/12): without network the choice is kept on the device — the server applies it at the
+      // return of the network, not « dès maintenant », and the answer is not yet the new policy (the screen keeps what it shows)
+      if (wasKept(out)) { keptToast('Réglage « Qui voit quoi »'); return; }
+      setData(out); toast.success('Réglage enregistré : il s’applique dès maintenant.');
+    }
     catch (e) { toast.error(friendlyError(e)); } finally { setBusy(false); }
   }
   if (error) return <div className="sc-error" role="alert"><NavGlyph g="alert" size={18}/><div><b>Réglage indisponible</b><small>{error}</small></div></div>;

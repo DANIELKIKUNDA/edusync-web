@@ -188,8 +188,16 @@ export async function endStaffAssignment(token:string,id:string,version:number,i
 export async function listPersonnelHistory(token:string,limit=100,offset=0):Promise<StaffHistoryEvent[]>{const r=await fetch(`${API}/personnel/history/events?limit=${limit}&offset=${offset}`,{headers:auth(token)});if(!r.ok)throw new Error(await errorDetail(r,'Historique Personnel indisponible'));const b=await r.json();return b.items??b;}
 
 async function fetchProtectedBlob(token:string,url:string,fallback:string):Promise<Blob>{const r=await fetch(url,{headers:{'Authorization':`Bearer ${token}`}});if(!r.ok)throw new Error(await errorDetail(r,fallback));return namedBlob(r);}
-export async function personnelRegisterPdf(token:string,filters:{q?:string;status?:string;category?:string}={}):Promise<Blob>{const qs=new URLSearchParams();if(filters.q)qs.set('q',filters.q);if(filters.status)qs.set('status',filters.status);if(filters.category)qs.set('category',filters.category);return fetchProtectedBlob(token,`${API}/personnel/exports/register.pdf?${qs}`,'PDF Personnel impossible');}
-export async function personnelRegisterXlsx(token:string,filters:{q?:string;status?:string;category?:string}={}):Promise<Blob>{const qs=new URLSearchParams();if(filters.q)qs.set('q',filters.q);if(filters.status)qs.set('status',filters.status);if(filters.category)qs.set('category',filters.category);return fetchProtectedBlob(token,`${API}/personnel/exports/register.xlsx?${qs}`,'Excel Personnel impossible');}
+export async function personnelRegisterPdf(token:string,filters:{q?:string;status?:string;category?:string}={}):Promise<Blob>{const qs=new URLSearchParams();if(filters.q)qs.set('q',filters.q);if(filters.status)qs.set('status',filters.status);if(filters.category)qs.set('category',filters.category);
+  // without network: drawn by the device from the list the screen keeps (same filters, limit 200) — robot hors connexion, 31/12/2026
+  const list=new URLSearchParams(qs);list.set('limit','200');list.set('offset','0');
+  return recoveryExportOrCopy(token,`/personnel/exports/register.pdf?${qs}`,`/personnel?${list}`,'PDF Personnel impossible',
+    async data=>(await import('./offline/personnel_exports')).registerDocument('pdf',data,await deviceSchoolName()));}
+export async function personnelRegisterXlsx(token:string,filters:{q?:string;status?:string;category?:string}={}):Promise<Blob>{const qs=new URLSearchParams();if(filters.q)qs.set('q',filters.q);if(filters.status)qs.set('status',filters.status);if(filters.category)qs.set('category',filters.category);
+  // without network: drawn by the device from the list the screen keeps (same filters, limit 200) — robot hors connexion, 31/12/2026
+  const list=new URLSearchParams(qs);list.set('limit','200');list.set('offset','0');
+  return recoveryExportOrCopy(token,`/personnel/exports/register.xlsx?${qs}`,`/personnel?${list}`,'Excel Personnel impossible',
+    async data=>(await import('./offline/personnel_exports')).registerDocument('xlsx',data,await deviceSchoolName()));}
 export async function staffProfilePdf(token:string,id:string):Promise<Blob>{return fetchProtectedBlob(token,`${API}/personnel/${id}/profile.pdf`,'Fiche PDF impossible');}
 export type PersonnelScopeOptions={schoolwide?:boolean;sections:{id:string;code:string;label:string}[];classes:{id:string;code:string;label:string;section_id:string;section_code:string;section_label:string}[]};
 export async function getPersonnelScopeOptions(token:string):Promise<PersonnelScopeOptions>{const r=await fetch(`${API}/personnel/scope-options`,{headers:auth(token)});if(!r.ok)throw new Error(await errorDetail(r,'Périmètres Personnel indisponibles'));return r.json();}
@@ -446,6 +454,13 @@ async function recoveryExportOrCopy(token:string,exportPath:string,screenPath:st
   const copy=await fetch(API+screenPath,{headers:auth(token)});
   if(!copy.ok)throw new Error(await errorDetail(copy,'Ce tableau n’est pas encore gardé sur l’appareil : ouvrez-le une fois avec le réseau.'));
   return build(await copy.json());
+}
+/** The school's name on a document the device draws: the name of the space this device keeps. */
+async function deviceSchoolName():Promise<string>{return (await import('./platform/offline_session')).knownSchool()?.session.school?.name||'EduSync'}
+/** « Excel (sans numéro) » of a periodic report: the server's workbook when it answers, otherwise the device's (same columns). */
+export async function periodicReportExcel(token:string,path:string,xlsxPath:string,type:string):Promise<Blob>{
+  return recoveryExportOrCopy(token,xlsxPath,path,'Export du rapport impossible',
+    async data=>(await import('./offline/report_exports')).periodicReportDocument(data,type,await deviceSchoolName()));
 }
 export async function recoveryMonthlyExport(token:string,kind:'pdf'|'xlsx',yearId?:string,currency:string=schoolCurrency()):Promise<Blob>{
   const q=qp({year_id:yearId,currency});

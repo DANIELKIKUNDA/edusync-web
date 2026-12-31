@@ -59,6 +59,8 @@ export function usePedagogyCopies(token: string, permissions: string[]) {
           for (const t of mine?.titular_of ?? []) { classes.set(t.class_id, t); titular.add(t.class_id); }
           void (await get('/api/v1/pedagogy/homework/mine')).body?.cancel().catch(() => undefined);
           void (await get('/api/v1/pedagogy/deliberations/repechage/mine')).body?.cancel().catch(() => undefined);
+          // robot hors connexion (nuit du 31/12): a titular's « Bulletins » tab shows the bulletin changes of his classes too
+          if (!direction) void (await get('/api/v1/pedagogy/model-changes')).body?.cancel().catch(() => undefined);
         }
         if (direction) {
           const progress = await json('/api/v1/pedagogy/grades/progress');
@@ -74,7 +76,12 @@ export function usePedagogyCopies(token: string, permissions: string[]) {
           for (const s of list(await json('/api/v1/pedagogy/honours/sections'))) {
             if (!active) return;
             const code = s?.section_code ?? s?.code;
-            if (typeof code === 'string') void (await get(`/api/v1/pedagogy/honours/section?section_code=${encodeURIComponent(code)}&column=TG`)).body?.cancel().catch(() => undefined);
+            // every column the « Résultats de » filter offers (1re période… année), not only the year
+            const cols = [...new Set(['TG', ...(Array.isArray(s?.columns) ? s.columns.map((c: {code?: unknown}) => c?.code).filter((c: unknown): c is string => typeof c === 'string') : [])])];
+            for (const col of cols) {
+              if (!active) return;
+              if (typeof code === 'string') void (await get(`/api/v1/pedagogy/honours/section?section_code=${encodeURIComponent(code)}&column=${encodeURIComponent(col)}`)).body?.cancel().catch(() => undefined);
+            }
           }
         }
         // the classes opened lately first (what the person is working on), then the others

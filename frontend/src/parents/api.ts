@@ -148,3 +148,36 @@ export const day = (iso: string) => new Date(iso.length === 10 ? `${iso}T12:00:0
 /** The date of this phone, « 2026-12-28 ». */
 export const isoToday = () => new Date().toLocaleDateString('sv-SE');
 export const count = (n: number, one: string, many = `${one}s`) => `${n} ${n > 1 ? many : one}`;
+
+/* « Nous sommes en brousse » (owner, 31/12/2026): what the parent will open is read while there is Internet, not only what he
+   already opened. Every child, every part the school opened, the letters, the bulletin and the last receipts — quietly, one
+   after the other, at most every ten minutes. Each read is the screen's own read, kept the screen's own way. */
+export const LAST_RECEIPTS = 5;
+export function partsOf(child: Child): string[] {
+  const o = child.opened;
+  return ['news', ...(o.homework ? ['homework'] : []), ...(o.payments ? ['payments'] : []), ...(o.bulletins ? ['results'] : []),
+    ...(o.attendance ? ['presence'] : []), ...(o.conduct ? ['conduct'] : [])];
+}
+let preparedAt = 0;
+export async function prepare(home: Home, now = Date.now()): Promise<number> {
+  if (now - preparedAt < 10 * 60_000 || (typeof navigator !== 'undefined' && navigator.onLine === false)) return 0;
+  preparedAt = now;
+  let done = 0;
+  const quietly = async (work: () => Promise<unknown>) => { try { await work(); done++; } catch { /* the screen will say it, if it is opened */ } };
+  await quietly(() => read('/letters'));
+  for (const child of home.children) {
+    for (const part of partsOf(child)) {
+      const path = `/children/${child.id}/${part}`;
+      if (part === 'payments') await quietly(async () => {
+        const got = await read<Payments>(path);
+        for (const p of got.data.payments.filter(x => x.id && !x.cancelled).slice(0, LAST_RECEIPTS)) await quietly(() => paper(`/children/${child.id}/receipts/${p.id}.pdf`));
+      });
+      else if (part === 'results') await quietly(async () => {
+        const got = await read<Results>(path);
+        if (got.data.bulletin) await quietly(() => paper(`/children/${child.id}/bulletin.pdf`));
+      });
+      else await quietly(() => read(path));
+    }
+  }
+  return done;
+}

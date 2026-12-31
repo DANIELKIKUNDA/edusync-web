@@ -8,7 +8,8 @@ import {ProductSalesReport} from './schooling_parity_ui';
 import {friendlyError} from './platform/errors';
 import {formatMoney,formatDate} from './platform/format';
 import {DateInput} from './platform/date_input';
-import {localDay, periodicReportPath} from './offline/screen_copies';
+import {localDay, periodBounds, periodicReportPath} from './offline/screen_copies';
+import {periodicReportExcel} from './api';
 
 const API = import.meta.env.VITE_API_BASE_URL ?? '/api/v1';
 const auth = (token: string) => ({'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json'});
@@ -18,7 +19,6 @@ export async function getJson<T>(token: string, path: string, fallback: string):
 async function getBlob(token: string, path: string, init: RequestInit = {}, fallback = 'Document indisponible'): Promise<Response> {
   const r = await fetch(`${API}${path}`, {...init, headers: {...auth(token), ...(init.headers ?? {})}}); if (!r.ok) throw new Error(await detail(r, fallback)); return r;
 }
-const qs = (o: Record<string, string>) => '?' + new URLSearchParams(o).toString();
 const money = (v: string | number, c: string) => formatMoney(String(v), c);
 type Profile = {code: string; label: string; title: string; intro: string};
 type Row = {payment_id: string; paid_day: string; last_name?: string; middle_name?: string; first_name?: string; class_label?: string; observation: string; currency: string; amount: string; reporting_status: string};
@@ -27,12 +27,6 @@ type Report = {rows: Row[]; totals: Record<string, string>; partial_reporting_mo
 const MODE_LABEL: Record<string, string> = {SEPARATE: 'acomptes présentés à part', INCLUDE: 'acomptes inclus', EXCLUDE_UNTIL_SETTLED: 'reconnus une fois soldés'};
 function reportActorScope(token:string):string {try {const claims=JSON.parse(atob(token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));if(/^[0-9a-f-]{36}$/i.test(claims.sub)&&/^[0-9a-f-]{36}$/i.test(claims.school_id))return `${claims.school_id}.${claims.sub}`}catch{/* opaque session */}return 'current-session'}
 
-function bounds(type: string, ref: string): [string, string] {
-  const d = new Date(ref + 'T00:00:00');
-  if (type === 'HEBDOMADAIRE') { const day = (d.getDay() + 6) % 7; const a = new Date(d); a.setDate(d.getDate() - day); const b = new Date(a); b.setDate(a.getDate() + 6); return [localDay(a), localDay(b)]; }
-  if (type === 'MENSUEL') { const a = new Date(d.getFullYear(), d.getMonth(), 1); const b = new Date(d.getFullYear(), d.getMonth() + 1, 0); return [localDay(a), localDay(b)]; }
-  return [ref, ref];
-}
 
 export function PeriodicReports({token, can, official = true}: {token: string; can: (p: string) => boolean; official?: boolean}) {
   const today = localDay(new Date());
@@ -40,7 +34,7 @@ export function PeriodicReports({token, can, official = true}: {token: string; c
   const [profiles, setProfiles] = useState<Profile[]>([]); const [profile, setProfile] = useState('CONSOLIDE'); const [type, setType] = useState('JOURNALIER');
   const [ref, setRef] = useState(today); const [start, setStart] = useState(today); const [end, setEnd] = useState(today);
   const [report, setReport] = useState<Report | null>(null); const [generated, setGenerated] = useState<any[]>([]); const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
-  const [a, b] = type === 'PERSONNALISE' ? [start, end] : bounds(type, ref);
+  const [a, b] = type === 'PERSONNALISE' ? [start, end] : periodBounds(type, ref);
   useEffect(() => {
     setOfficialAllowed(false); setHistoryAllowed(false); setGenerated([]);
     getJson<{profiles: Profile[]; official_pdf_available: boolean; generated_history_available: boolean}>(token, '/finance/reports/profiles', 'Profils indisponibles')
@@ -64,7 +58,7 @@ export function PeriodicReports({token, can, official = true}: {token: string; c
     catch (e) { setError(friendlyError(e)); } finally { setBusy(false); }
   }
   async function excel() {
-    try { const r = await getBlob(token, `/finance/reports/periodic.xlsx${qs({profile_code: profile, period_type: type, start: a, end: b})}`); const url = URL.createObjectURL(await r.blob());
+    try { const file = await periodicReportExcel(token, periodicReportPath(profile, type, a, b), periodicReportPath(profile, type, a, b, '.xlsx'), type); const url = URL.createObjectURL(file);
       const link = document.createElement('a'); link.href = url; link.download = `rapport_${profile.toLowerCase()}_${a}.xlsx`; link.click(); }
     catch (e) { setError(friendlyError(e)); }
   }
