@@ -16,6 +16,15 @@ class Idea(StrEnum):
     SPENT = "SPENT"
     DESK = "DESK"
     ACCOUNT = "ACCOUNT"
+    STAFF = "STAFF"
+    TEACHER = "TEACHER"
+    OFFICE = "OFFICE"
+    WORKER = "WORKER"
+    STOCK = "STOCK"
+    LOW = "LOW"
+    COMPARE = "COMPARE"
+    MOST = "MOST"
+    BRIEF = "BRIEF"
     PUPIL = "PUPIL"
     GIRL = "GIRL"
     BOY = "BOY"
@@ -40,6 +49,14 @@ WORDS: dict[Idea, str] = {
     Idea.SPENT: "depense depenses depenser sortie sorties sorti",
     Idea.DESK: "caisse caisses",
     Idea.ACCOUNT: "situation releve",
+    Idea.STAFF: "personnel agent agents employe employes travailleur travailleurs",
+    Idea.TEACHER: "enseignant enseignants enseignante enseignantes professeur professeurs prof profs",
+    Idea.OFFICE: "administratif administratifs",
+    Idea.WORKER: "ouvrier ouvriers",
+    Idea.STOCK: "stock stocks article articles fourniture fournitures",
+    Idea.LOW: "faible faibles rupture epuise epuises reapprovisionner acheter",
+    Idea.COMPARE: "compare comparer comparaison evolution",
+    Idea.BRIEF: "point bilan resume analyse analyser priorite priorites",
     Idea.PUPIL: "eleve eleves enfant enfants ecolier ecoliers apprenant apprenants inscrit inscrits inscrite inscrites effectif effectifs",
     Idea.GIRL: "fille filles",
     Idea.BOY: "garcon garcons",
@@ -53,6 +70,7 @@ WORDS: dict[Idea, str] = {
 }
 IDEA_OF: dict[str, Idea] = {w: idea for idea, words in WORDS.items() for w in words.split()}
 
+LEARNING = frozenset("forme former apprendre apprends apprend apprenez formation lecon lecons maitriser utiliser".split())
 MONTHS = {"janvier": 1, "fevrier": 2, "mars": 3, "avril": 4, "mai": 5, "juin": 6, "juillet": 7, "aout": 8, "septembre": 9,
           "octobre": 10, "novembre": 11, "decembre": 12}
 MONTH_LABEL = {1: "janvier", 2: "février", 3: "mars", 4: "avril", 5: "mai", 6: "juin", 7: "juillet", 8: "août", 9: "septembre",
@@ -75,4 +93,4 @@ SILENT = frozenset("""c d l m n ne nont s t a ai ait au aux avec avoir avons ce 
     ecole est et etait ete etre eu eux faire fait faut il ils j je la le les leur leurs lui ma me mes moi mon
     notre nos nous on ont ou parmi pour que quoi sa se ses si son sont sur svp stp ta te tes ton toi
     tous tout toute toutes tu un une va vas veux voudrais vos votre vous y argent frais section niveau scolaire savoir dire dis
-    bonjour bonsoir merci edusync sais peux peut peuvent actuellement maintenant financiere financier""".split())
+    bonjour bonsoir merci edusync sais peux peut peuvent actuellement maintenant financiere financier fais dois puis alors ensuite""".split())

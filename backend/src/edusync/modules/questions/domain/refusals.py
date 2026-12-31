@@ -37,7 +37,14 @@ def no_year() -> Answer:
 
 
 def steps(guide: Guide) -> Answer:
-    return Answer(guide.title, rows=tuple(Row(s) for s in guide.steps), total_rows=len(guide.steps), screen=guide.screen)
+    return Answer(guide.title, rows=tuple(Row(s) for s in guide.steps), total_rows=len(guide.steps), screen=guide.screen, lesson=True)
+
+
+def lessons(guides: Sequence[Guide]) -> Answer:
+    if not guides:
+        return Answer("Je n’ai pas encore de leçon pour votre travail.", understood=False)
+    n = len(guides)
+    return Answer(f"Vous avez {n} leçon{'s' if n > 1 else ''} pour votre travail. Je vous montre chaque geste sur le vrai écran.", screen=Screen("LESSONS", "Voir mes leçons"))
 
 
 def which_pupil(name: str, found: Sequence[Mapping[str, Any]]) -> Answer:

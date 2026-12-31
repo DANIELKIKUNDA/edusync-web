@@ -16,7 +16,7 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
-## [1.57.0] — 2026-12-31
+## [1.58.0] — 2026-12-31
 
 ### Ajouté
 
@@ -28,6 +28,18 @@ seulement comme « compilation » pour le support.
 - Les accusés de réception d'ACTOR Hub arrivent par un webhook signé (HMAC-SHA256, horodatage de moins de 5 minutes).
 - Une clé de test (`ahk_test_…`) est refusée en démonstration et en production : elle n'envoie aucun SMS et ne doit jamais
   consommer les crédits d'une école.
+
+## [1.57.0] — 2026-12-31
+
+### Ajouté
+
+- Moteur de questions, **l’analyste** : l’argent encaissé et dépensé est comparé à la période d’avant, sur la même durée, et réparti par type de
+  frais. « Quelle classe doit le plus ? », « Qui doit le plus ? », « Par où commencer », « le mois passé », « la semaine passée », « Fais le point ».
+  Chiffres du personnel en service et des stocks à réapprovisionner.
+- **L’assistant** : « Et en 7e ? », « Et le mois passé ? » continuent la question d’avant ; des questions sont proposées pour continuer ; la liste de
+  ceux qui n’ont pas payé se télécharge depuis la réponse.
+- **L’enseignant** : « Apprends-moi » donne les leçons du travail de chacun, selon ses droits. La leçon se fait sur le vrai écran : le bouton à
+  toucher s’allume, la personne le touche, l’étape suivante arrive.
 
 ## [1.56.0] — 2026-12-30
 

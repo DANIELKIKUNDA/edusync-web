@@ -7,13 +7,14 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
+from edusync.modules.questions.domain.analysis import change, shares, where_to_begin
 from edusync.modules.questions.domain.period import Period
 from edusync.modules.questions.domain.question import Question, SchoolClass, Topic, Wanted
 from edusync.modules.questions.domain.vocabulary import MONTH_LABEL, MONTHS, SHOWN_AS
 from edusync.modules.questions.domain.words import plain
 
 SHOWN = 30                                       # names given with the answer; the screen has them all
-_CURRENCY = {"CDF": "FC", "USD": "USD"}
+CURRENCY_SAID = {"CDF": "FC", "USD": "USD"}
 
 
 @dataclass(frozen=True, slots=True)
@@ -21,6 +22,7 @@ class Row:
     title: str
     detail: str = ""
     value: str = ""
+    share: int | None = None                     # its part of the whole, in percent
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,6 +35,16 @@ class Screen:
 
 
 @dataclass(frozen=True, slots=True)
+class Document:
+    """The same list, to keep or print."""
+    key: str                                     # UNPAID_PDF
+    label: str
+    currency: str
+    fee_id: str | None = None
+    period_order: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class Answer:
     sentence: str
     figures: tuple[Row, ...] = ()
@@ -41,6 +53,8 @@ class Answer:
     notes: tuple[str, ...] = ()
     screen: Screen | None = None
     understood: bool = True
+    lesson: bool = False                         # its lines are steps that can be shown on the real screen
+    documents: tuple[Document, ...] = ()
 
 
 # ------------------------------------------------------------------------------------------------------------- wording
@@ -51,7 +65,7 @@ def number(n: int) -> str:
 def money(amount: Any, currency: str) -> str:
     v = Decimal(str(amount or 0)).quantize(Decimal("0.01"))
     whole, cents = f"{v:,.2f}".replace(",", " ").split(".")
-    return f"{whole}{'' if cents == '00' else ',' + cents} {_CURRENCY[currency]}"
+    return f"{whole}{'' if cents == '00' else ',' + cents} {CURRENCY_SAID[currency]}"
 
 
 def pupils(n: int, gender: str | None = None) -> str:
@@ -103,6 +117,8 @@ def unpaid(q: Question, reports: Mapping[str, Mapping[str, Any]], *, whole_schoo
             line["left"].append(money(st["remaining"], currency))
     left = " et ".join(money(p["remaining"], c) for c, p in found.items() if p["remaining"] > 0)
     n = len(owing)
+    if q.rank == "CLASS" and n:
+        return _classes_that_owe(found, about, at, screen)
     if not n:
         sentence = f"Tous les élèves concernés{at} sont en ordre{about}."
     elif q.wanted is Wanted.AMOUNT:
@@ -111,10 +127,33 @@ def unpaid(q: Question, reports: Mapping[str, Mapping[str, Any]], *, whole_schoo
         sentence = f"{pupils(n)}{at} {'n’est pas' if n == 1 else 'ne sont pas'} en ordre{about}. Il reste {left} à recouvrer."
     figures = [Row("Pas en ordre", value=number(n))]
     for currency, part in found.items():
-        tail = f" ({_CURRENCY[currency]})" if len(found) > 1 else ""
+        tail = f" ({CURRENCY_SAID[currency]})" if len(found) > 1 else ""
         figures += [Row(f"En ordre{tail}", value=number(part["in_order"])), Row(f"Reste à payer{tail}", value=money(part["remaining"], currency))]
     lines = [Row(x["name"], x["class"], " + ".join(x["left"])) for x in owing.values()]
-    return Answer(sentence, tuple(figures), tuple(lines[:SHOWN]), n, screen=screen)
+    if q.rank == "PUPIL" and n:
+        # one currency at a time: francs and dollars are never added, so never ranked together
+        most = [(cur, max(p["unpaid"], key=lambda st: st["remaining"])) for cur, p in found.items() if p["unpaid"]]
+        sentence = "Doit le plus : " + " ; ".join(f"{st['student_name']} ({st['class_label']}), {money(st['remaining'], cur)}" for cur, st in most) + "."
+        lines = [Row(st["student_name"], st["class_label"], money(st["remaining"], cur)) for cur, p in found.items() for st in sorted(p["unpaid"], key=lambda st: -st["remaining"])]
+        return Answer(sentence, rows=tuple(lines[:SHOWN]), total_rows=len(lines), screen=screen)
+    notes = []
+    for currency, part in found.items():
+        if len(q.classes) != 1 and (first := where_to_begin(part["classes"])):
+            names, share = first
+            notes.append(f"Par où commencer{f' ({CURRENCY_SAID[currency]})' if len(found) > 1 else ''} : {listed(names)} {'doit' if len(names) == 1 else 'doivent ensemble'} {share} % du reste.")
+    return Answer(sentence, tuple(figures), tuple(lines[:SHOWN]), n, tuple(notes), screen=screen)
+
+
+def _classes_that_owe(found: Mapping[str, Mapping[str, Any]], about: str, at: str, screen: Screen) -> Answer:
+    said, rows = [], []
+    for currency, part in found.items():
+        ranked = shares((c["label"], c["remaining"]) for c in part["classes"])
+        behind = {c["label"]: c["concerned"] - c["in_order"] for c in part["classes"]}
+        if ranked:
+            label, left, share = ranked[0]
+            said.append(f"{label} : {money(left, currency)}, soit {share} % du reste")
+        rows += [Row(label, f"{pupils(behind[label])} · {share} %", money(left, currency), share) for label, left, share in ranked]
+    return Answer(f"La classe qui doit le plus{about}{at} est {' ; '.join(said)}.", rows=tuple(rows[:SHOWN]), total_rows=len(rows), screen=screen)
 
 
 def in_order(q: Question, reports: Mapping[str, Mapping[str, Any]], *, whole_school: bool, period_order: int | None) -> Answer:
@@ -122,9 +161,9 @@ def in_order(q: Question, reports: Mapping[str, Mapping[str, Any]], *, whole_sch
     screen = Screen("RECOVERY", "Voir le recouvrement", period_order)
     if not found:
         return Answer(f"Aucun frais à payer{about}{at}.", screen=screen)
-    said = [f"{pupils(p['in_order'])} sur {number(p['concerned'])}{f' (frais en {_CURRENCY[c]})' if len(found) > 1 else ''}" for c, p in found.items()]
+    said = [f"{pupils(p['in_order'])} sur {number(p['concerned'])}{f' (frais en {CURRENCY_SAID[c]})' if len(found) > 1 else ''}" for c, p in found.items()]
     many = any(p["in_order"] > 1 for p in found.values())
-    rows = [Row(c["label"], f"{number(c['in_order'])} en ordre sur {number(c['concerned'])}", f"{_CURRENCY[cur]}" if len(found) > 1 else "") for cur, p in found.items() for c in p["classes"]]
+    rows = [Row(c["label"], f"{number(c['in_order'])} en ordre sur {number(c['concerned'])}", f"{CURRENCY_SAID[cur]}" if len(found) > 1 else "") for cur, p in found.items() for c in p["classes"]]
     return Answer(f"{' et '.join(said)}{at} {'sont' if many else 'est'} en ordre{about}.", rows=tuple(rows[:SHOWN]), total_rows=len(rows), screen=screen)
 
 
@@ -184,17 +223,42 @@ def listed(words: Sequence[str]) -> str:
     return " et ".join(filter(None, (", ".join(words[:-1]), words[-1]))) if words else ""
 
 
-def received(q: Question, amounts: Mapping[str, Any], period: Period) -> Answer:
+def compared(now: Mapping[str, Decimal], then: Mapping[str, Any] | None, period: Period, past: Period | None) -> str:
+    """« C’est 20 % de plus qu’en novembre, aux mêmes dates (40 000 FC). » A day is not said in percent: one day is too short."""
+    if past is None or then is None:
+        return ""
+    said = []
+    for currency in dict.fromkeys((*now, *then)):
+        old, new_ = Decimal(str(then.get(currency) or 0)), now.get(currency, Decimal(0))
+        if not old and not new_:
+            continue
+        moved = change(new_, old)
+        if past.start == past.end or moved is None:
+            said.append(f"{past.said[:1].upper()}{past.said[1:]} : {money(old, currency)}.")
+        elif moved[0] == "SAME":
+            said.append(f"C’est autant que {past.said} ({money(old, currency)}).")
+        else:
+            than = f"qu’{past.said}" if past.said[0] in "ae" else f"que {past.said}"
+            said.append(f"C’est {moved[1]} % de {'plus' if moved[0] == 'MORE' else 'moins'} {than} ({money(old, currency)}).")
+    return " " + " ".join(said) if said else ""
+
+
+def received(q: Question, amounts: Mapping[str, Any], period: Period, *, then: Mapping[str, Any] | None = None, past: Period | None = None,
+             by_fee: Iterable[Mapping[str, Any]] = ()) -> Answer:
     given = {c: Decimal(str(v or 0)) for c, v in amounts.items() if q.currency in (None, c)}
     said = " et ".join(money(v, c) for c, v in given.items() if v) or money(0, next(iter(given)))
     fee = f" pour « {q.fee.label} »" if q.fee else ""
-    return Answer(f"L’école a encaissé {said}{fee} {period.said}.", notes=("Paiements reçus, moins les annulations. Les dépenses ne sont pas déduites.",), screen=Screen("CASH", "Voir la caisse"))
+    lines = list(by_fee)
+    rows = [Row(name, f"{share} %{f' des {CURRENCY_SAID[c]}' if len(given) > 1 else ''}", money(v, c), share) for c in given
+            for name, v, share in shares((x["fee"], Decimal(str(x["amount"]))) for x in lines if x["currency"] == c)]
+    return Answer(f"L’école a encaissé {said}{fee} {period.said}.{compared(given, then, period, past)}", rows=tuple(rows[:SHOWN]), total_rows=len(rows), notes=("Paiements reçus, moins les annulations. Les dépenses ne sont pas déduites.",), screen=Screen("CASH", "Voir la caisse"))
 
 
-def spent(q: Question, amounts: Mapping[str, Any], period: Period) -> Answer:
+def spent(q: Question, amounts: Mapping[str, Any], period: Period, *, then: Mapping[str, Any] | None = None, past: Period | None = None) -> Answer:
     given = {c: Decimal(str(v or 0)) for c, v in amounts.items() if q.currency in (None, c)}
     said = " et ".join(money(v, c) for c, v in given.items() if v)
-    return Answer(f"Les dépenses de caisse sont de {said} {period.said}." if said else f"Aucune dépense de caisse {period.said}.", screen=Screen("CASH", "Voir la caisse"))
+    text = f"Les dépenses de caisse sont de {said} {period.said}." if said else f"Aucune dépense de caisse {period.said}."
+    return Answer(text + compared(given, then, period, past), screen=Screen("CASH", "Voir la caisse"))
 
 
 # -------------------------------------------------------------------------------------------------------------- pupils
@@ -212,6 +276,11 @@ def headcount(q: Question, rows: Iterable[Any], *, whole_school: bool) -> Answer
     n, girls, boys = (sum(_of(g, r.active) for r in kept) for g in (q.gender, "F", "M"))
     figures = () if q.gender else (Row("Filles", value=number(girls)), Row("Garçons", value=number(boys)))
     lines = [Row(r.label, r.section, number(_of(q.gender, r.active))) for r in kept]
+    if q.rank == "CLASS" and lines:
+        kept = sorted(kept, key=lambda r: -_of(q.gender, r.active))
+        lines = [Row(r.label, r.section, number(_of(q.gender, r.active))) for r in kept]
+        return Answer(f"{lines[0].title} est la classe qui a le plus de {'filles' if q.gender == 'F' else 'garçons' if q.gender == 'M' else 'monde'} : {pupils(_of(q.gender, kept[0].active), q.gender)}.",
+                      rows=tuple(lines[:SHOWN]), total_rows=len(lines), screen=Screen("HEADCOUNTS", "Voir les effectifs"))
     unknown = 0 if q.gender else n - girls - boys
     notes = (f"Le sexe n’est pas indiqué pour {pupils(unknown).lower()}.",) if unknown else ()
     return Answer(f"{pupils(n, q.gender)} {'fréquente' if n < 2 else 'fréquentent'} l’école en ce moment{where(q.place, whole_school)}.", figures,
@@ -260,11 +329,41 @@ def absences(q: Question, report: Mapping[str, Any], period: Period, *, whole_sc
     return Answer(f"{text[:1].upper()}{text[1:]} {period.said}{at}.", rows=tuple(lines[:SHOWN]), total_rows=len(lines), notes=notes, screen=screen)
 
 
+# ------------------------------------------------------------------------------------------------------ staff, stock, all
+def staff(q: Question, counts: Mapping[str | None, int], *, whole_school: bool) -> Answer:
+    n = counts[q.staff]
+    one, many = {"ENSEIGNANT": ("enseignant", "enseignants"), "ADMINISTRATIF": ("agent administratif", "agents administratifs"), "OUVRIER": ("ouvrier", "ouvriers")}.get(q.staff or "", ("agent", "agents"))
+    figures = () if q.staff else tuple(Row(label, value=number(counts[k])) for k, label in (("ENSEIGNANT", "Enseignants"), ("ADMINISTRATIF", "Administratifs"), ("OUVRIER", "Ouvriers")))
+    return Answer(f"{number(n) if n else 'Aucun'} {many if n > 1 else one} en service{'' if whole_school else ' parmi ceux que vous suivez'}.", figures, screen=Screen("PERSONNEL", "Voir le personnel"))
+
+
+def stock(items: Sequence[Mapping[str, Any]], total: int) -> Answer:
+    screen = Screen("STEWARDSHIP", "Ouvrir l’intendance")
+    if not total:
+        return Answer("Aucun article n’est sous son seuil d’alerte.", screen=screen)
+    amount = lambda v: f"{Decimal(str(v)).normalize():f}".replace(".", ",")                                    # noqa: E731
+    out = sum(1 for i in items if i["out_of_stock"])
+    rows = tuple(Row(i["label"], "Épuisé" if i["out_of_stock"] else f"Seuil d’alerte : {amount(i['low_threshold'])}", f"{amount(i['quantity'])} {i['unit'] or ''}".strip()) for i in items[:SHOWN])
+    return Answer(f"{number(total)} article{'s' if total > 1 else ''} à réapprovisionner{f', dont {out} épuisé' + ('s' if out > 1 else '') if out else ''}.", rows=rows, total_rows=total, screen=screen)
+
+
+BRIEFING_TITLE = {Topic.RECEIVED: "Argent encaissé", Topic.SPENT: "Dépenses", Topic.UNPAID: "Reste à recouvrer", Topic.ABSENCES: "Présences", Topic.DEPARTURES: "Départs", Topic.STOCK: "Stocks"}
+
+
+def briefing(parts: Sequence[tuple[Topic, Answer]], today: date) -> Answer:
+    """The point of the day: each line is the answer to its own question, word for word."""
+    rows = tuple(Row(BRIEFING_TITLE[topic], a.sentence) for topic, a in parts)
+    begin = tuple(n for topic, a in parts if topic is Topic.UNPAID for n in a.notes)
+    return Answer(f"Voici le point au {today:%d/%m/%Y}.", rows=rows, total_rows=len(rows), notes=begin)
+
+
 def typeset(answer: Answer) -> Answer:
     """French spacing: a guillemet or a question mark never stands alone at the start of a line."""
     def fix(text: str) -> str:
-        return text.replace("« ", "«\u00a0").replace(" »", "\u00a0»").replace(" ?", "\u00a0?").replace(" :", "\u00a0:")
-    return replace(answer, sentence=fix(answer.sentence), notes=tuple(map(fix, answer.notes)), rows=tuple(replace(r, title=fix(r.title)) for r in answer.rows))
+        for loose, tied in (("« ", "«\u00a0"), (" »", "\u00a0»"), (" ?", "\u00a0?"), (" :", "\u00a0:"), (" ;", "\u00a0;"), (" %", "\u00a0%")):
+            text = text.replace(loose, tied)
+        return text
+    return replace(answer, sentence=fix(answer.sentence), notes=tuple(map(fix, answer.notes)), rows=tuple(replace(r, title=fix(r.title), detail=fix(r.detail)) for r in answer.rows))
 
 
 def with_corrections(answer: Answer, q: Question) -> Answer:
@@ -275,4 +374,5 @@ def with_corrections(answer: Answer, q: Question) -> Answer:
 
 
 TOPIC_LABEL = {Topic.UNPAID: "les impayés", Topic.IN_ORDER: "les paiements", Topic.PUPIL_ACCOUNT: "les paiements des élèves", Topic.RECEIVED: "l’argent encaissé",
-               Topic.SPENT: "les dépenses", Topic.HEADCOUNT: "les effectifs", Topic.CLASSES: "les classes", Topic.DEPARTURES: "les départs", Topic.ABSENCES: "les présences"}
+               Topic.SPENT: "les dépenses", Topic.HEADCOUNT: "les effectifs", Topic.CLASSES: "les classes", Topic.DEPARTURES: "les départs", Topic.ABSENCES: "les présences",
+               Topic.STAFF: "le personnel", Topic.STOCK: "les stocks", Topic.BRIEFING: "les chiffres de l’école"}

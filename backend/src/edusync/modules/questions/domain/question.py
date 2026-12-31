@@ -15,6 +15,10 @@ class Topic(StrEnum):
     DEPARTURES = "DEPARTURES"
     ABSENCES = "ABSENCES"
     PUPIL_ACCOUNT = "PUPIL_ACCOUNT"
+    STAFF = "STAFF"
+    STOCK = "STOCK"              # what is running out
+    BRIEFING = "BRIEFING"        # « Fais le point »
+    LEARN = "LEARN"              # « Apprends-moi »
     GUIDE = "GUIDE"
 
 
@@ -30,6 +34,8 @@ class Span(StrEnum):
     WEEK = "WEEK"
     MONTH = "MONTH"
     YEAR = "YEAR"
+    LAST_WEEK = "LAST_WEEK"
+    LAST_MONTH = "LAST_MONTH"
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,6 +74,8 @@ class Question:
     currency: str | None = None
     name: str = ""                               # the pupil the question is about
     months: bool = False                         # « combien de mois a-t-il payé ? »
+    rank: str | None = None                      # « le plus »: CLASS | PUPIL
+    staff: str | None = None                     # ENSEIGNANT | ADMINISTRATIF | OUVRIER
     guide: tuple[str, ...] = ()                  # words of a « Comment… ? »
     corrected: tuple[tuple[str, str], ...] = field(default=())     # (typed, read)
 

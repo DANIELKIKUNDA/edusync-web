@@ -9,13 +9,16 @@ from edusync.adapters.postgres_attendance import PostgresRegister
 from edusync.adapters.postgres_effectifs import PostgresEffectifsRepository
 from edusync.adapters.postgres_finance_recovery import PostgresFinanceRecoveryRepository
 from edusync.adapters.postgres_periodic_reports import PostgresPeriodicReportsRepository
+from edusync.adapters.postgres_personnel import PostgresPersonnelRepository
 from edusync.adapters.postgres_recovery_cash import PostgresCashMovements
 from edusync.adapters.postgres_schooling import PostgresSchoolingRepository
+from edusync.adapters.postgres_stewardship import PostgresStewardshipReads
 from edusync.modules.attendance.application.queries import AttendanceQueries
 from edusync.modules.attendance.domain.rights import READ, TAKE, WRITE, Member
 from edusync.modules.finance_recovery.application.queries import RecoveryQueries
+from edusync.modules.questions.domain.answer import SHOWN
 from edusync.modules.questions.domain.question import Fee, SchoolClass
-from edusync.modules.questions.domain.rights import ACCOUNT, BY_CLASS, PUPILS, RECOVERY
+from edusync.modules.questions.domain.rights import ACCOUNT, BY_CLASS, PUPILS, RECOVERY, STAFF
 from edusync.shared.infrastructure.school_time import school_now
 
 
@@ -59,6 +62,16 @@ class SchoolQuestionReads:
             if r["fee"] == fee:
                 out[r["currency"]] = r["year"]
         return out
+
+    def received_by_fee(self, start, end):
+        return [{"currency": r["currency"], "fee": r["fee"], "amount": r["year"]} for r in self.cash.received_by_fee(self._year["id"], end, start)]
+
+    def staff(self):
+        count = PostgresPersonnelRepository(self.conn).count_staff
+        return {k: count(self.school_id, status="ACTIVE", category=k, scopes=self.actor.scopes_for(STAFF)) for k in (None, "ENSEIGNANT", "ADMINISTRATIF", "OUVRIER")}
+
+    def low_stock(self):
+        return PostgresStewardshipReads(self.conn, self.school_id).items_under_threshold(SHOWN, 0)
 
     def spent(self, start, end):
         out: dict = {}
