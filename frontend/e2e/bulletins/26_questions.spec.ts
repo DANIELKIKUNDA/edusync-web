@@ -2,7 +2,8 @@
 // le bouton ouvre la même liste ; ce qui n'est pas compris ou pas permis ne reçoit aucun chiffre ; sans internet, c'est dit.
 import {mkdirSync} from 'node:fs';
 import type {Page} from '@playwright/test';
-import {test, expect, phoneQuality} from './fixtures';
+import {test, expect, phoneQuality, school as robot} from './fixtures';
+import {PlatformPage} from './pages/platform';
 
 const OUT = `${process.env.ROBOT_OUT || 'robot-bulletins'}/questions`; mkdirSync(OUT, {recursive: true});
 const box = (page: Page) => page.getByRole('region', {name: 'Posez votre question'});
@@ -124,5 +125,31 @@ test('mise en service — l’école se règle en posant des questions', async (
   await test.step('« M’y emmener » ouvre la bonne partie des paramètres', async () => {
     await admin.goto('/'); const a = await ask(admin, 'Comment fixer les tarifs ?'); await a.getByRole('button', {name: 'M’y emmener'}).click();
     await expect(admin.getByRole('heading', {name: /Tarifs & barèmes/}).first()).toBeVisible({timeout: 30_000}); await admin.screenshot({path: `${OUT}/24-tarifs.png`});
+  });
+});
+
+test('l’équipe entraîne le moteur : le mot appris sert à l’école tout de suite', async ({browser, phone}, info) => {
+  const school = await phone('prefet', 'questions-eleve'), team = await (await browser.newContext({...info.project.use})).newPage(), platform = new PlatformPage(team);
+  await platform.signIn(robot.accounts.pf_moteur);
+  await test.step('l’école pose une question avec un mot inconnu', async () => {
+    const a = await ask(school, 'combien de bambins en septembre ?'); await expect(a).toContainText('« bambins »'); await expect(a.locator('dd')).toHaveCount(0);
+  });
+  await test.step('l’équipe la reçoit, sans nom, et lui apprend le mot', async () => {
+    await team.getByRole('button', {name: 'Tous les modules'}).click();
+    await team.getByRole('dialog', {name: 'Menu EduSync'}).getByRole('button', {name: 'Moteur de questions', exact: true}).click();
+    const card = team.getByRole('listitem').filter({hasText: 'bambins'}); await expect(card).toBeVisible({timeout: 30_000}); await phoneQuality(team, 'Questions à apprendre'); await team.screenshot({path: `${OUT}/50-a-apprendre.png`});
+    await card.getByRole('button', {name: 'Lui apprendre'}).click();
+    const box = team.getByRole('dialog'); await box.getByRole('button', {name: 'élèves', exact: true}).click(); await box.getByRole('button', {name: 'Essayer'}).click();
+    await expect(box).toContainText('Combien d’élèves en septembre ?', {timeout: 30_000}); await expect(box.getByRole('button', {name: /garder pour toutes les écoles/})).toBeInViewport({ratio: 1});
+    await phoneQuality(team, 'Lui apprendre'); await team.screenshot({path: `${OUT}/51-verifier.png`});
+    await platform.confirmed(() => box.getByRole('button', {name: /garder pour toutes les écoles/}).click(), team.getByRole('button', {name: 'Déjà appris (1)'})); await expect(card).toHaveCount(0);
+  });
+  await test.step('l’école repose la même question : elle a son chiffre, et peut dire s’il est juste', async () => {
+    const a = await ask(school, 'combien de bambins en septembre ?'); await expect(a).not.toHaveClass(/qa-unsure/); await expect(a).toContainText(/élève/);
+    await a.getByRole('button', {name: 'Non', exact: true}).click(); await expect(a).toContainText('Merci', {timeout: 30_000}); await box(school).screenshot({path: `${OUT}/52-ecole.png`});
+  });
+  await test.step('l’équipe retire la leçon', async () => {
+    await team.getByRole('button', {name: /Déjà appris/}).click(); await team.getByRole('listitem').filter({hasText: 'bambins'}).getByRole('button', {name: 'Retirer'}).click();
+    await expect(team.getByRole('listitem').filter({hasText: 'bambins'})).toHaveCount(0, {timeout: 30_000});
   });
 });

@@ -16,6 +16,14 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.60.0] — 2026-12-31
+
+- Plateforme, « Moteur de questions » : l’équipe reçoit les questions non comprises, sans nom d’école, de personne ni d’élève, et apprend au moteur ce qu’elles veulent dire. Toutes les écoles en profitent aussitôt ; chaque leçon peut être essayée avant, puis retirée.
+- Une leçon qui changerait une réponse déjà juste est refusée.
+- Sous chaque réponse : « Cette réponse est-elle juste ? ». Un « Non » prévient l’équipe.
+- Le cahier d’entraînement passe à plus de 1 000 phrases, avec les abréviations du téléphone (« cb », « nbr », « 7 eme »).
+- Corrigé : « total à recouvrer » donnait les élèves en ordre ; « les frais scolaires » était pris pour un nom d’élève.
+
 ## [1.59.0] — 2026-12-31
 
 - « Posez votre question » s’ouvre avec un bouton flottant « Demander », le même sur tous les écrans. L’accueil est libéré. Sur téléphone, quand l’écran a sa barre d’action (« Encaisser »), le bouton se range en haut pour ne cacher aucun montant.

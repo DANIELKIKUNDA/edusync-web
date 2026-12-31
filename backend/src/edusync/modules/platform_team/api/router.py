@@ -49,6 +49,7 @@ MENU = (
     ("audit", "Audit", "platform.audit.read"),
     ("diagnostics", "Santé du système", "platform.health.read"),
     ("messaging", "Messagerie", "platform.messaging.read"),
+    ("questions", "Moteur de questions", "platform.questions.train"),
 )
 
 

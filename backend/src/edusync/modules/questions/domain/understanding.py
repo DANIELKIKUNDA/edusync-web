@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
 
-from edusync.modules.questions.domain.phrasing import reworded
+from edusync.modules.questions.domain.phrasing import as_taught, reworded
 from edusync.modules.questions.domain.question import Fee, Question, SchoolClass, SchoolWords, Span, Topic, Unclear, Wanted
 from edusync.modules.questions.domain.vocabulary import CURRENCIES, IDEA_OF, LEARNING, MONTHS, SILENT, STOPPING, Idea
 from edusync.modules.questions.domain.words import nearest, tokens, without_elision
@@ -60,7 +60,7 @@ class _Reading:
 
 
 def understand(text: str, school: SchoolWords) -> Question | Unclear:
-    words = tokens(text)
+    words = as_taught(tokens(text), school.taught)
     said = reworded(words)
     content = {w for w in words if w not in SILENT}
     for phrase, topic in _PHRASES:
@@ -347,6 +347,8 @@ def _wanted(r: _Reading, topic: Topic) -> Wanted:
         return Wanted.AMOUNT if has(Idea.OWE) and not r.months else Wanted.LIST       # « combien doit-il ? »: the amount first
     if topic in (Topic.RECEIVED, Topic.SPENT):
         return Wanted.AMOUNT
+    if topic is Topic.ENROLLED:
+        return Wanted.NUMBER                                    # « les inscriptions de septembre »: how many, class by class
     people = has(Idea.PUPIL) or has(Idea.GIRL) or has(Idea.BOY)
     if topic is Topic.UNPAID and has(Idea.COUNT) and (r.money_first or (has(Idea.OWE) and not people)):
         return Wanted.AMOUNT                                    # « Combien reste-t-il à payer ? »
