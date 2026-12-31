@@ -72,7 +72,7 @@ export const FIXED_SCREENS: [string, string][] = [
   ['/api/v1/settings/billing-policy', 'settings.'], ['/api/v1/settings/document-settings', 'settings.'],
   ['/api/v1/settings/backups/status', 'settings.'], ['/api/v1/settings/diagnostics', 'settings.'],
   ['/api/v1/settings/visibility-policy', 'settings.'], ['/api/v1/documents/history?offset=0&limit=50&scope=mine', 'documents.'], ['/api/v1/sync/status', ''], ['/api/v1/sync/devices', 'sync.'],
-  ['/api/v1/sync/outbox/pending?limit=50', 'sync.'], ['/api/v1/sync/conflicts?limit=50', 'sync.'], ['/api/v1/sync/review-conflicts', 'sync.'], ['/api/v1/communications/templates', 'communications.'],
+  ['/api/v1/sync/outbox/pending?limit=50', 'sync.'], ['/api/v1/sync/conflicts?limit=50', 'sync.'], ['/api/v1/sync/review-conflicts', 'sync.'], ['/api/v1/sync/installations', 'sync.status.'], ['/api/v1/sync/refusals', 'sync.conflicts.'], ['/api/v1/communications/templates', 'communications.'],
   ['/api/v1/communications/wallet/ledger', 'communications.'], ['/api/v1/notifications/push-subscriptions', ''],
   ['/api/v1/documents/branding/logo', ''], ['/api/v1/finance/checkout/payment-options', 'finance.checkout.'],
   ['/api/v1/finance/checkout/print-settings', 'finance.|settings.'], ['/api/v1/finance/checkout/products?q=', 'finance.checkout.'],

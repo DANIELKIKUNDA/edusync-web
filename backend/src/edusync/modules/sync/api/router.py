@@ -1,14 +1,16 @@
 from __future__ import annotations
-from datetime import datetime
+from datetime import datetime,timezone
 from fastapi import APIRouter,Depends,HTTPException,Query
 from pydantic import BaseModel,Field
 from uuid import UUID
-from edusync.adapters.postgres_sync import PostgresSyncDesk
+from edusync.adapters.postgres_sync import PlatformMemberNames,PostgresSyncDesk
 from edusync.bootstrap.dependencies import get_services,require_school_actor
 from edusync.bootstrap.services import AppServices
 from edusync.shared.application.context import ActorContext
 from edusync.shared.application.errors import NotFound,Refused
 from edusync.adapters.postgres_repositories import PostgresAuditRepository
+from edusync.adapters.postgres_access_policies import PostgresRolePolicyBook
+from edusync.modules.sync.domain.device_reports import InvalidDeviceReport,build_report
 from edusync.modules.sync.application import commands,queries
 router=APIRouter(tags=['Synchronisation'])
 def need(a,c):
@@ -20,7 +22,7 @@ def refused(e):
 def status(actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
     need(actor,'sync.status.read')
     with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as c:
-        return queries.status(PostgresSyncDesk(c),school_id=actor.school_id)
+        return queries.status(PostgresSyncDesk(c),school_id=actor.school_id,now=datetime.now(timezone.utc),holders=PostgresRolePolicyBook(c))
 
 class DeviceInput(BaseModel): label:str=Field(min_length=2,max_length=160);platform:str=Field(default='WEB',max_length=40)
 @router.get('/devices')
@@ -66,3 +68,34 @@ def resolve_conflict(conflict_id:UUID,b:ConflictResolutionInput,actor:ActorConte
     with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as c:
         try:return commands.resolve_conflict(PostgresSyncDesk(c),PostgresAuditRepository(c),actor=actor,conflict_id=conflict_id,decision=b.decision,note=b.note)
         except (NotFound,Refused) as e:raise refused(e) from e
+
+
+# What each copy of the app keeps without network (owner, 31/12/2026, robot hors connexion).
+class RefusalInput(BaseModel):
+    operation_key:str=Field(min_length=1,max_length=180);label:str=Field(min_length=1,max_length=400)
+    reason:str|None=Field(default=None,max_length=1000);made_at:datetime|None=None
+class InstallationReportInput(BaseModel):
+    label:str=Field(min_length=1,max_length=400);pending:int=Field(ge=0);oldest_pending_at:datetime|None=None
+    last_sync_at:datetime|None=None;device_id:UUID|None=None;refusals:list[RefusalInput]=Field(default_factory=list,max_length=500)
+
+@router.post('/installations/{installation_id}/report')
+def report_installation(installation_id:UUID,b:InstallationReportInput,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
+    """Every school member works offline (owner, 2026-10-31), so every member reports HIS OWN queue: no capability is
+    required, the user and the school come from the session, and nothing but the caller's own snapshot is written."""
+    try:report=build_report(installation_id=installation_id,label=b.label,pending=b.pending,oldest_pending_at=b.oldest_pending_at,
+        last_sync_at=b.last_sync_at,refusals=[r.model_dump() for r in b.refusals],device_id=b.device_id,now=datetime.now(timezone.utc))
+    except InvalidDeviceReport as e:raise HTTPException(422,str(e)) from e
+    with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as c:
+        return commands.report_device(PostgresSyncDesk(c),actor=actor,report=report)
+
+@router.get('/installations')
+def installations(actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
+    need(actor,'sync.status.read')
+    with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as c:
+        return {'items':queries.installations(PostgresSyncDesk(c),school_id=actor.school_id,now=datetime.now(timezone.utc),names=PlatformMemberNames(services.platform_db))}
+
+@router.get('/refusals')
+def refusals(actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
+    need(actor,'sync.conflicts.read')
+    with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as c:
+        return {'items':queries.refusals(PostgresSyncDesk(c),school_id=actor.school_id,names=PlatformMemberNames(services.platform_db))}
