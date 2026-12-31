@@ -5,6 +5,7 @@ from collections.abc import Mapping, Sequence
 from datetime import date
 from typing import Any, Protocol
 
+from edusync.modules.questions.domain.phrasing import Saying
 from edusync.modules.questions.domain.question import Fee, SchoolClass
 
 
@@ -12,6 +13,8 @@ class SchoolReads(Protocol):
     """Each read applies the scope of the person who asks (whole school, section, class)."""
 
     def today(self) -> date: ...
+    def sayings(self) -> tuple[Saying, ...]:
+        """What the platform taught the engine."""
     def year(self) -> tuple[date, date] | None: ...
     def classes(self, right: str) -> tuple[SchoolClass, ...]: ...
     def whole_school(self, right: str) -> bool: ...

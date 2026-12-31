@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
 
-from edusync.modules.questions.domain.phrasing import reworded
+from edusync.modules.questions.domain.phrasing import as_taught, reworded
 from edusync.modules.questions.domain.question import Fee, Question, SchoolClass, SchoolWords, Span, Topic, Unclear, Wanted
 from edusync.modules.questions.domain.vocabulary import CURRENCIES, IDEA_OF, LEARNING, MONTHS, SILENT, STOPPING, Idea
 from edusync.modules.questions.domain.words import nearest, tokens, without_elision
@@ -60,7 +60,7 @@ class _Reading:
 
 
 def understand(text: str, school: SchoolWords) -> Question | Unclear:
-    words = tokens(text)
+    words = as_taught(tokens(text), school.taught)
     said = reworded(words)
     content = {w for w in words if w not in SILENT}
     for phrase, topic in _PHRASES:

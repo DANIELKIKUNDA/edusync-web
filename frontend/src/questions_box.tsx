@@ -1,6 +1,6 @@
 import React, {useEffect, useId, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
-import {askQuestion, myLessons, questionExamples, recoveryDirectionReportPdf} from './api';
+import {answerNotRight, askQuestion, myLessons, questionExamples, recoveryDirectionReportPdf} from './api';
 import {previewPdf} from './document_io';
 import {LessonCoach, startLesson} from './lesson_coach';
 import {getConnectivity} from './platform/connectivity';
@@ -21,7 +21,7 @@ export function QuestionBox({token, person, menu, onOpen, onLesson}: Props) {
   const field = useId();
   const [text, setText] = useState(''), [asked, setAsked] = useState(''), [busy, setBusy] = useState(false);
   const [answer, setAnswer] = useState<Answer | null>(null), [error, setError] = useState(''), [examples, setExamples] = useState<string[]>([]);
-  const [before, setBefore] = useState<string[]>([]), [lessons, setLessons] = useState<Lesson[] | null>(null), [file, setFile] = useState('');
+  const [before, setBefore] = useState<string[]>([]), [lessons, setLessons] = useState<Lesson[] | null>(null), [file, setFile] = useState(''), [judged, setJudged] = useState('');
   const session = useRef(token); session.current = token;
   const turn = useRef(0), result = useRef<HTMLDivElement>(null);
   useEffect(() => { questionExamples(token).then(r => setExamples(r.items)).catch(() => {/* the box works without them */}); }, [token]);
@@ -30,7 +30,7 @@ export function QuestionBox({token, person, menu, onOpen, onLesson}: Props) {
     const q = question.trim();
     if (!q) return;
     const mine = ++turn.current;
-    setText(q); setAsked(q); setBusy(true); setError(''); setAnswer(null); setLessons(null); setFile('');
+    setText(q); setAsked(q); setBusy(true); setError(''); setAnswer(null); setLessons(null); setFile(''); setJudged('');
     try {
       let got: Answer | null = null;
       // Asked while the session is still being taken back (the application has just been opened): it leaves as soon as it is ready.
@@ -54,6 +54,10 @@ export function QuestionBox({token, person, menu, onOpen, onLesson}: Props) {
     setFile(d.currency); setError('');
     try { previewPdf(await recoveryDirectionReportPdf(session.current, {currency: d.currency, feeTypeId: d.fee_id ?? undefined, periodOrder: d.period_order ?? undefined}), 'Qui n’a pas payé'); }
     catch (e) { setError(friendlyError(e)); } finally { setFile(''); }
+  }
+  async function notRight() {
+    setJudged('Envoi…');
+    try { await answerNotRight(session.current, asked); setJudged('Merci. L’équipe EduSync va regarder cette question, sans voir de nom.'); } catch (e) { setJudged(friendlyError(e)); }
   }
   const teach = (lesson: Lesson) => { onLesson?.(); startLesson({...lesson, steps: inMyWords(lesson.steps, lesson.screen, menu)}); };
   const known = lessons ? learned(person) : [];
@@ -85,6 +89,8 @@ export function QuestionBox({token, person, menu, onOpen, onLesson}: Props) {
           {answer.screen && canOpenAnswerScreen(answer.screen, modules) && <button type="button" className={`es-btn ${guide ? '' : 'es-btn-primary'}`} onClick={() => openAnswerScreen(answer.screen!, onOpen)}>
           <NavGlyph g="chevronRight" size={16}/>{answer.screen.label}</button>}
           <button type="button" className="es-btn es-btn-ghost" onClick={clear}>Nouvelle question</button></div>
+        {answer.understood && !guide && !lessons && (judged ? <p className="qa-note" role="status">{judged}</p> : <div className="qa-judge" role="group" aria-label="Cette réponse est-elle juste ?"><span>Cette réponse est-elle juste ?</span>
+          <button type="button" className="es-btn" onClick={() => setJudged('Merci.')}>Oui</button><button type="button" className="es-btn" onClick={() => void notRight()}>Non</button></div>)}
       </article>}
     </div>
     {proposed.length > 0 && <div className={`qa-proposed${answer && !answer.understood ? ' qa-choice' : ''}`} role="group" aria-label={answer?.understood ? 'Pour continuer' : answer ? 'Questions proposées' : 'Exemples de questions'}>{proposed.map(p => <button type="button" key={p} onClick={() => void ask(p)}>{p}</button>)}</div>}

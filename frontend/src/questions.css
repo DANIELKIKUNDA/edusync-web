@@ -27,6 +27,7 @@
 .qa-proposed button{flex:none;min-height:44px;padding:8px 14px;border:1px solid var(--es-line);border-radius:22px;background:transparent;color:var(--es-brand-strong,#123f9c);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
 @media (min-width:768px){.qa-figures{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}.qa-figures>div:last-child:nth-child(odd){grid-column:auto}.qa-acts .es-btn{flex:0 0 auto}.qa-proposed{flex-wrap:wrap;overflow:visible}}
 .qa-choice{flex-direction:column;overflow:visible}.qa-choice button{width:100%;min-height:48px;font-size:15.5px;text-align:left}
+.qa-judge{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px;font-size:15px}.qa-judge span{flex:1 1 180px}.qa-judge .es-btn{min-height:44px;min-width:64px}
 .qa-fab{position:fixed;right:16px;z-index:72;display:flex;align-items:center;gap:8px;min-width:56px;height:56px;padding:0 20px 0 16px;border:0;border-radius:28px;background:var(--es-brand);color:#fff;font:inherit;font-size:16px;font-weight:700;box-shadow:0 6px 20px rgba(15,30,60,.32);cursor:pointer;transition:bottom .2s ease}
 .qa-fab.qa-small{justify-content:center;width:56px;padding:0}.qa-fab.qa-small span{display:none}
 .qa-fab:hover{background:var(--es-brand-strong)}.qa-fab:focus-visible{outline:3px solid var(--es-focus);outline-offset:3px}

@@ -16,12 +16,14 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import attendance_postgres_integration as AT  # noqa: E402
 import finance_agent_postgres_integration as F  # noqa: E402
+import organisations_postgres_integration as O  # noqa: E402
 import three_roles_postgres_integration as H  # noqa: E402
 from three_roles_postgres_integration import actor_for, as_, check, one, school, sql  # noqa: E402
 
 from edusync.modules.questions.domain.vocabulary import MONTH_LABEL  # noqa: E402
 
 URL = "/api/v1/questions"
+TEAM = "/api/v1/platform/questions"
 
 
 def run(A: dict, B: dict) -> None:
@@ -38,6 +40,7 @@ def run(A: dict, B: dict) -> None:
         return r.json()
     counts = lambda: tuple(one("SELECT (SELECT count(*) FROM finance_payments),(SELECT count(*) FROM audit_events),(SELECT count(*) FROM students)"))   # noqa: E731
     before = counts()
+    told = lambda: {(r.words, r.kind): r.times for r in sql("SELECT words,kind,times FROM question_heard").all()}                                   # noqa: E731
     screen = lambda q="", actor=boss: as_(actor).get("/api/v1/finance/recovery/direction-report?currency=CDF" + q).json()                            # noqa: E731
 
     print("\n-- le même chiffre que l'écran")
@@ -187,6 +190,35 @@ def run(A: dict, B: dict) -> None:
     check("un mot inconnu : la question la plus proche est proposée, sans chiffre", a["understood"] is False and "Combien d’élèves en septembre ?" in a["proposed"] and not a["figures"], a)
 
     check("poser des questions n’écrit rien", counts() == before, (before, counts()))
+    print("\n-- l’équipe de la plateforme entraîne le moteur")
+    sql("DELETE FROM question_heard WHERE words LIKE '%bambins%'")
+    child = one("SELECT last_name,first_name FROM students WHERE school_id=:s ORDER BY id LIMIT 1", s=A["id"])
+    ask(f"{child[0].lower()} zigzague combien", boss)
+    check("aucun nom d’élève dans le cahier", not any(w in child[0].lower().split() for words, _ in told() for w in words.split()) and any("•••" in words for words, _ in told()), told())
+    ask("Combien de bambins en septembre ?", boss)
+    ask("Combien de bambins en septembre ?", boss)
+    check("la question non comprise est comptée, sans école", told().get(("combien bambins en septembre", "UNCLEAR")) == 2 or any("bambins" in k[0] and v == 2 for k, v in told().items()), told())
+    check("« ce n’est pas juste » est noté", as_(boss).post(URL + "/not-right", json={"question": "Combien d'élèves avons-nous ?"}).status_code == 200 and any(k[1] == "WRONG" for k in told()), told())
+    team = O.platform({"platform.questions.train"})
+    O.PLATFORM["actor"] = team
+    page = lambda: H.CLIENT.get(TEAM).json()                                                                                                      # noqa: E731
+    send = lambda path, body=None: H.CLIENT.post(TEAM + path, json=body or {}, headers={"Idempotency-Key": uuid.uuid4().hex})                         # noqa: E731
+    h = next(x for x in page()["waiting"] if "bambins" in x["words"])
+    t = H.CLIENT.post(TEAM + "/try", json={"sentence": h["words"], "said": "bambins", "means": "élèves"}).json()
+    check("essayer montre la question comprise et ne garde rien", t["question"] == "Combien d’élèves en septembre ?" and not page()["taught"], t)
+    check("un mot dangereux est refusé", send("/lessons", {"said": "sauf", "means": ""}).status_code == 422)
+    r = send("/lessons", {"said": "bambins", "means": "élèves", "heard_id": h["id"]})
+    check("la leçon est gardée, la question n’attend plus", r.status_code == 200 and not any("bambins" in x["words"] for x in page()["waiting"]), (r.text, page()))
+    check("toutes les écoles : même réponse qu’avec « élèves »", ask("Combien de bambins en septembre ?")["sentence"] == ask("Combien d'élèves en septembre ?")["sentence"])
+    check("le même mot deux fois : refusé", send("/lessons", {"said": "bambins", "means": "classes"}).status_code == 409)
+    check("la leçon est au journal", one("SELECT count(*) FROM audit_events WHERE action='QUESTION_LESSON_TAUGHT' AND entity_id=:i", i=r.json()["id"])[0] == 1)
+    check("retirée : de nouveau inconnue", send(f"/lessons/{r.json()['id']}/withdraw").status_code == 200 and ask("Combien de bambins en septembre ?")["understood"] is False)
+    check("et la question attend de nouveau", any("bambins" in x["words"] for x in page()["waiting"]))
+    O.PLATFORM["actor"] = O.platform({"platform.schools.read"})
+    check("sans le droit : refusé", [H.CLIENT.get(TEAM).status_code, send("/lessons", {"said": "bambins", "means": "élèves"}).status_code] == [403, 403])
+    O.PLATFORM["actor"] = O.platform({"platform.questions.train"}, stepped_up=False)
+    check("sans code récent : refusé", send("/lessons", {"said": "bambins", "means": "élèves"}).status_code in (401, 403, 428))
+
     check("question vide ou trop longue : refusée", [as_(boss).post(URL, json={"question": q}).status_code for q in ("", "a" * 201)] == [422, 422])
 
 

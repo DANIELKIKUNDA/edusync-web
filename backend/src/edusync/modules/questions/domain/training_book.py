@@ -1,3 +1,7 @@
+"""The training book: « = » a question, then other ways to ask the very same one; « ! » what must stay refused.
+
+Every version of the engine is checked against it, and so is each word the platform teaches."""
+BOOK = """\
 # Le cahier d'entraînement : sous chaque question (« = »), les façons humaines de la poser. Toutes doivent être comprises pareil.
 = Combien d'élèves avons-nous ?
 combien d'élèves
@@ -1194,3 +1198,4 @@ nombre de retardataires
 ! combien avons-nous dépensé cette année
 ! combien dans la caisse aujourd'hui
 ! combien d'argent avons-nous aujourd'hui
+"""

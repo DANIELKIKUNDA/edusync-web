@@ -1194,6 +1194,7 @@ export async function switchActiveRole(token:string,roleId:string|null,previousR
 
 // Agent finance (owner, 2026-12-23)
 export async function askQuestion(token:string,question:string,before:string[]=[]):Promise<import('./questions').Answer>{return json(await fetch(`${API}/questions`,{method:'POST',headers:{...auth(token),'Content-Type':'application/json'},body:JSON.stringify({question,before})}),'Réponse indisponible')}
+export async function answerNotRight(token:string,question:string):Promise<{done:boolean}>{return json(await fetch(`${API}/questions/not-right`,{method:'POST',headers:{...auth(token),'Content-Type':'application/json'},body:JSON.stringify({question})}),'Message non envoyé')}
 export async function myLessons(token:string):Promise<{items:import('./questions').Lesson[]}>{return json(await fetch(`${API}/questions/lessons`,{headers:auth(token)}),'Leçons indisponibles')}
 export async function questionExamples(token:string):Promise<{items:string[]}>{return json(await fetch(`${API}/questions/examples`,{headers:auth(token)}),'Exemples indisponibles')}
 export async function agentToday(token:string):Promise<{as_of:string;tasks:AgentTask[]}>{return json(await fetch(`${API}/finance/agent/today`,{headers:auth(token)}),'Liste du jour indisponible')}

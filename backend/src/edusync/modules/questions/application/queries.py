@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence, Set
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 
 from edusync.modules.questions.domain import answer as say
 from edusync.modules.questions.domain.answer import Answer, Document
@@ -28,12 +28,14 @@ CURRENCIES = ("CDF", "USD")
 class AskHandler:
     reads: SchoolReads
     permissions: Set[str]
+    unclear: Unclear | None = field(default=None, init=False)      # why the last question got no answer
 
     def ask(self, text: str, before: Sequence[str] = ()) -> tuple[Answer, tuple[str, ...], bool]:
         """The answer, the questions to propose, and whether this one went on from the questions asked `before`."""
         school = self._words()
         q, goes_on = in_conversation(text, before, school)
         answer, proposed = self._ask(q, school, text)
+        self.unclear = q if isinstance(q, Unclear) and not answer.understood else None
         if answer.understood and isinstance(q, Question) and not proposed:
             proposed = next_questions(q.topic, self.permissions, text)
         return say.typeset(answer), proposed, goes_on
@@ -78,7 +80,7 @@ class AskHandler:
     def _words(self) -> SchoolWords:
         rights = [r for r in (BY_CLASS, RECOVERY, CALLS, OWN_CALLS) if r in self.permissions]
         seen = {c.id: c for r in rights for c in self.reads.classes(r)}
-        return SchoolWords(tuple(seen.values()), self.reads.fees() if RECOVERY in self.permissions else ())
+        return SchoolWords(tuple(seen.values()), self.reads.fees() if RECOVERY in self.permissions else (), self.reads.sayings())
 
     def _briefing(self, school: SchoolWords) -> Answer:
         asked = {Topic.RECEIVED: Question(Topic.RECEIVED, span=Span.MONTH), Topic.UNPAID: Question(Topic.UNPAID, Wanted.AMOUNT), Topic.ABSENCES: Question(Topic.ABSENCES, events=("ABSENT", "LATE")),

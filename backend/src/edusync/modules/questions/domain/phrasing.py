@@ -5,6 +5,8 @@ A turn of phrase is put back into the words the engine reads. Only ways of sayin
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
+from dataclasses import dataclass
 
 _ORDINALS = {"premiere": "1e", "deuxieme": "2e", "troisieme": "3e", "quatrieme": "4e", "cinquieme": "5e", "sixieme": "6e", "septieme": "7e", "huitieme": "8e"}
 _NOT_A_CLASS = "classe|classes|fois|periode|semaine|tranche|eleve|session|epreuve|de|des|du|place"
@@ -12,6 +14,9 @@ _COME = r"(?:venu|venus|venue|venues|arrive|arrives|arrivee|arrivees)"
 # (what is said, what is read), in this order, on the words without accents and separated by one space
 _SAID: tuple[tuple[re.Pattern[str], str], ...] = tuple((re.compile(rf"\b(?:{said})\b"), read) for said, read in (
     (rf"(?:en|de|la|classe) ({'|'.join(_ORDINALS)})(?! (?:{_NOT_A_CLASS})\b)", ""),       # see _ordinal
+    # words that may also be somebody's name: only in these turns of phrase
+    (r"^(?:mon|ma|cher|chere) (?:frere|soeur|ami|amie)|(?:le |mon )?chef veut savoir", ""), (r"(effectif|total|bilan|nombre|resume) generale?", r"\1"), (r"un petit (bilan|resume|point)", r"\1"),
+    (r"(?:le|la) petite? (?=[a-z]+ [a-z]+ (?:doit|a paye))", ""), (r"valeur (?=des |de |d |totale )", "montant "), (r"suivent (?:les )?cours", "etudient"),
     # as on a telephone
     (r"cb|cmb|cbien|cbn", "combien"), (r"nbr", "nombre"), (r"ki", "qui"), (r"n ?a pas", "pas"), (r"avon", "avons"), (r"(\d{1,2}) (?:eme|em|ieme|e)", r"\1e"),
     (r"(?<=de )sept|sept$", "septembre"), (r"oct", "octobre"), (r"nov", "novembre"), (r"janv", "janvier"), (r"fevr", "fevrier"),
@@ -72,6 +77,32 @@ _SAID: tuple[tuple[re.Pattern[str], str], ...] = tuple((re.compile(rf"\b(?:{said
 def _ordinal(m: re.Match[str]) -> str:
     before, _, word = m.group(0).partition(" ")
     return f"{before} {_ORDINALS[word]}"
+
+
+@dataclass(frozen=True, slots=True)
+class Saying:
+    """What the platform taught: these words mean those. `whole`: only when they are the whole question."""
+    said: tuple[str, ...]
+    means: tuple[str, ...] = ()
+    whole: bool = False
+
+
+def as_taught(words: list[str], sayings: Sequence[Saying]) -> list[str]:
+    for s in sayings:
+        if s.whole:
+            if tuple(words) == s.said:
+                return list(s.means)
+            continue
+        n, i, out = len(s.said), 0, []
+        while i < len(words):
+            if tuple(words[i:i + n]) == s.said:
+                out += s.means
+                i += n
+            else:
+                out.append(words[i])
+                i += 1
+        words = out
+    return words
 
 
 def reworded(words: list[str]) -> list[str]:

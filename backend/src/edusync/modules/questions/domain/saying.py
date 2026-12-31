@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence, Set
 
-from edusync.modules.questions.domain.phrasing import reworded
+from edusync.modules.questions.domain.phrasing import as_taught, reworded
 from edusync.modules.questions.domain.question import Question, SchoolWords, Span, Topic, Unclear, Wanted
 from edusync.modules.questions.domain.rights import may_ask
 from edusync.modules.questions.domain.understanding import understand
@@ -62,7 +62,7 @@ def _same(a: Question | Unclear, b: Question) -> bool:
 def meant(text: str, unclear: Unclear, school: SchoolWords, permissions: Set[str]) -> tuple[str, ...]:
     """The nearest questions the engine can answer: this one, without the words that stopped it. Never answered at once: the person
     reads them and chooses. A « pas » is never the word left out."""
-    words = reworded(tokens(text))
+    words = reworded(as_taught(tokens(text), school.taught))
     heavy = [i for i, w in enumerate(words) if w not in SILENT and IDEA_OF.get(w) is not Idea.NOT]
     unknown = {t for u in unclear.unknown for t in tokens(u)} if unclear.reason in ("WORDS", "CLASS") else set()
     tries: list[Sequence[str]] = [[w for w in words if w not in unknown]] if unknown else []
