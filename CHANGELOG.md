@@ -16,6 +16,19 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.57.0] — 2026-12-31
+
+### Ajouté
+
+- **SMS avec ACTOR Hub** (Kinshasa) : EduSync peut envoyer ses SMS par ACTOR Hub (0,039 $ par segment en RDC, Vodacom, Orange et
+  Airtel), à côté d'Orange. Il suffit de régler `EDUSYNC_SMS_PROVIDER=actorhub`, la clé et le nom d'expéditeur (voir
+  `SMS_ACTORHUB_INTEGRATION.md`). Rien ne change pour les écoles : même Centre de communication, même portefeuille SMS, même
+  interrupteur SMS par école.
+- Un nouvel essai après une coupure n'envoie jamais deux fois le même SMS : chaque envoi porte sa clé d'idempotence.
+- Les accusés de réception d'ACTOR Hub arrivent par un webhook signé (HMAC-SHA256, horodatage de moins de 5 minutes).
+- Une clé de test (`ahk_test_…`) est refusée en démonstration et en production : elle n'envoie aucun SMS et ne doit jamais
+  consommer les crédits d'une école.
+
 ## [1.56.0] — 2026-12-30
 
 ### Ajouté

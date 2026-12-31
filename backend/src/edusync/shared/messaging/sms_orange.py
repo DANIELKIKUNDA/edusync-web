@@ -121,7 +121,7 @@ class OrangeSmsProvider:
             await self._token(client, force=True)
         return {}
 
-    async def send_sms(self, *, to_e164: str, body: str) -> SendResult:
+    async def send_sms(self, *, to_e164: str, body: str, idempotency_key: str | None = None) -> SendResult:   # key unused by Orange
         if not (to_e164.startswith("+") and to_e164[1:].isdigit() and 9 <= len(to_e164) <= 16):
             return SendResult(INVALID_DESTINATION, error_code="INVALID_DESTINATION")
         request = {"address": f"tel:{to_e164}", "senderAddress": self.sender_address, "outboundSMSTextMessage": {"message": body}}

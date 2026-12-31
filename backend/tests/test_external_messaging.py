@@ -47,7 +47,8 @@ def test_no_business_module_imports_a_provider():
         if "communications" in path.parts and path.name in {"worker.py", "webhooks.py"}:   # worker and provider callback entry
             continue
         s = path.read_text(encoding="utf-8")
-        for needle in ("firebase_admin", "aiosmtplib", "api.orange.com", "sms_orange", "email_smtp", "push_fcm"):
+        for needle in ("firebase_admin", "aiosmtplib", "api.orange.com", "sms_orange", "api.actorhub.cloud", "sms_actorhub",
+                       "email_smtp", "push_fcm"):
             if needle in s:
                 offenders.append(f"{path.relative_to(ROOT)}:{needle}")
     assert not offenders, offenders

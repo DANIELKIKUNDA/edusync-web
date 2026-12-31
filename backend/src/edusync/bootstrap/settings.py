@@ -96,7 +96,7 @@ class Settings(BaseSettings):
     # for development and tests only and are refused in staging/production (assert_runtime_safe).
     public_app_url: str = "http://localhost:5180"            # base of invitation / recovery links sent by e-mail
     # SMS — Orange Developer SMS API (OAuth v3 client credentials). Secrets come from the environment, never from Git.
-    sms_provider: str = "disabled"                           # disabled | orange | fake
+    sms_provider: str = "disabled"                           # disabled | orange | actorhub | fake
     orange_sms_client_id: str = ""
     orange_sms_client_secret: str = ""
     orange_sms_sender_address: str = ""                      # e.g. tel:+2430000 (country sender number of the offer)
@@ -105,6 +105,13 @@ class Settings(BaseSettings):
     orange_sms_dr_secret: str = ""                           # unguessable path segment of the delivery-receipt callback
     orange_sms_dr_allowed_ips: str = ""                      # source IPs given by Orange for delivery receipts (comma list)
     orange_sms_max_tps: float = 5.0                          # documented sending limit: 5 SMS per second
+    # SMS — ACTOR Hub (Kinshasa) SMS API, fixed API key (SMS_ACTORHUB_INTEGRATION.md). The key stays with the
+    # communications worker; the API only needs the sender id and the webhook secret of the delivery receipts.
+    actorhub_sms_api_key: str = ""                           # ahk_live_... (ahk_test_... sandbox: development only)
+    actorhub_sms_sender_id: str = ""                         # approved alphanumeric sender id, e.g. EDUSYNC (Airtel refuses numeric senders)
+    actorhub_sms_api_base: str = "https://api.actorhub.cloud/v1"
+    actorhub_sms_webhook_secret: str = ""                    # whsec_... secret of the signed delivery-receipt webhook
+    actorhub_sms_max_tps: float = 5.0                        # no published quota: 429 + Retry-After are honoured anyway
     # E-mail — standard SMTP (any professional relay); SENT means "accepted by the SMTP server", never DELIVERED.
     email_provider: str = "disabled"                         # disabled | smtp | fake
     smtp_host: str = ""
@@ -197,6 +204,8 @@ class Settings(BaseSettings):
             raise RuntimeError("Fournisseur push simulé interdit hors développement")
         if (self.sms_provider or "disabled").lower() in {"mock", "sandbox", "fake"}:
             raise RuntimeError("Fournisseur SMS simulé interdit hors développement")
+        if (self.sms_provider or "").lower() == "actorhub" and (self.actorhub_sms_api_key or "").strip().startswith("ahk_test_"):
+            raise RuntimeError("Clé ACTOR Hub de test (sandbox) interdite hors développement : elle n'envoie aucun SMS")
         if (self.email_provider or "disabled").lower() == "fake":
             raise RuntimeError("Fournisseur e-mail simulé interdit hors développement")
         if (self.mobile_money_mode or "disabled").lower() == "sandbox":

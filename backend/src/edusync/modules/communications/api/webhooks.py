@@ -5,16 +5,23 @@ documents is its source IP address (no signature). EduSync therefore requires BO
 (EDUSYNC_ORANGE_SMS_DR_SECRET, compared in constant time) and, when configured, the source IPs given by Orange
 (EDUSYNC_ORANGE_SMS_DR_ALLOWED_IPS). The receipt is stored idempotently and applied by the communications worker:
 replaying the same receipt changes nothing. Orange expects HTTP 200 to acknowledge.
+
+ACTOR Hub signs its webhooks (SMS_ACTORHUB_INTEGRATION.md): X-ActorHub-Signature "t=<unix>,v1=<hex>", HMAC-SHA256 of
+"<t>.<raw body>" with EDUSYNC_ACTORHUB_SMS_WEBHOOK_SECRET, checked on the raw body before any JSON parsing; a timestamp
+older than 5 minutes is refused. It expects any 2xx and retries otherwise; the stored receipt is idempotent.
 """
 from __future__ import annotations
 
 import hmac
+import json
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from edusync.adapters.postgres_communications_webhooks import PostgresCommunicationsWebhookDesk
 from edusync.bootstrap.dependencies import get_services
 from edusync.bootstrap.services import AppServices
+from edusync.bootstrap.settings import is_protected_env
+from edusync.shared.messaging import sms_actorhub
 from edusync.shared.messaging.sms_orange import parse_delivery_receipt
 
 router = APIRouter(tags=['provider-webhooks'])
@@ -35,6 +42,31 @@ async def orange_delivery_receipt(secret: str, request: Request, services: AppSe
     except ValueError as exc:
         raise HTTPException(400, 'Invalid JSON') from exc
     receipt = parse_delivery_receipt(payload if isinstance(payload, dict) else {})
+    if receipt is None:
+        raise HTTPException(400, 'Invalid delivery receipt')
+    with services.platform_db.platform_transaction() as c:
+        PostgresCommunicationsWebhookDesk(c).insert_provider_receipts({'m': receipt.provider_message_id, 'ps': receipt.provider_status[:64], 'st': receipt.status})
+    return {'status': 'accepted'}
+
+
+@router.post('/actorhub/sms-dr')
+async def actorhub_delivery_receipt(request: Request, services: AppServices = Depends(get_services)):
+    cfg = services.settings
+    secret = getattr(cfg, 'actorhub_sms_webhook_secret', '') or ''
+    if len(secret) < 16:
+        raise HTTPException(404, 'Not Found')
+    raw = await request.body()
+    if not sms_actorhub.verify_signature(request.headers.get('X-ActorHub-Signature'), raw, secret):
+        raise HTTPException(401, 'Invalid signature')
+    try:
+        payload = json.loads(raw)
+    except ValueError as exc:
+        raise HTTPException(400, 'Invalid JSON') from exc
+    if not isinstance(payload, dict):
+        raise HTTPException(400, 'Invalid delivery receipt')
+    if payload.get('simulated') is True and is_protected_env(cfg.env):
+        return {'status': 'ignored'}            # sandbox receipts never change a real delivery
+    receipt = sms_actorhub.parse_delivery_receipt(payload)
     if receipt is None:
         raise HTTPException(400, 'Invalid delivery receipt')
     with services.platform_db.platform_transaction() as c:

@@ -50,7 +50,7 @@ class FakeSmsProvider:
     def __init__(self, redis_url: str | None = None):
         self.redis_url = redis_url
 
-    async def send_sms(self, *, to_e164: str, body: str) -> SendResult:
+    async def send_sms(self, *, to_e164: str, body: str, idempotency_key: str | None = None) -> SendResult:
         digits = "".join(ch for ch in to_e164 if ch.isdigit())
         if digits.endswith("1111") or len(digits) < 9:
             return SendResult(INVALID_DESTINATION, error_code="INVALID_DESTINATION")
