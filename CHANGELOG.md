@@ -31,6 +31,9 @@ seulement comme « compilation » pour le support.
 - **La plateforme prête sans internet** : comme l'école, elle prépare en arrière-plan le premier écran de chaque module
   de son menu (écoles, organisations, utilisateurs, équipe, abonnements, notifications système, journal d'audit, état du
   service, messagerie) et leurs filtres habituels, aux adresses mêmes des écrans.
+- Les listes du personnel et du stock portent l'en-tête imprimé de l'école (nom, adresse, contacts, devise), pour que
+  les documents dessinés par l'appareil aient le même en-tête que ceux du serveur. Après la déconnexion d'un parent,
+  une préparation encore en cours ne garde plus rien sur son téléphone.
 - **Le logo de l'école sans internet** (Documents › Logo et impression, École & identité) : gardé sur l'appareil avec
   les autres copies, effacé avec elles.
 

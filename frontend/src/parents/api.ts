@@ -23,6 +23,8 @@ export type News = {kind: 'LATE'; amounts: Amount[]; labels: string[]} | {kind: 
 const API = '/api/v1/parent', COPY = 'edusync.parents.', FILES = 'parents-files';      // FILES: the name is also in public/sw.js
 let token = '';
 let refreshing: Promise<boolean> | null = null;
+/** Bumped when the parent signs out: an answer that comes back after it is never kept on the phone. */
+let epoch = 0;
 
 export class Refused extends Error { constructor(public status: number, message: string, public code = '') { super(message); } }
 export class NoNetwork extends Error { constructor() { super('Pas d’Internet pour le moment. Vérifiez vos données mobiles, puis réessayez.'); } }
@@ -67,7 +69,8 @@ export async function changePassword(current: string, next: string): Promise<voi
   token = (await answer<{access_token: string}>(r)).access_token;
 }
 export async function signOut(): Promise<void> {
-  await answer(await send('/logout', {method: 'POST'}));        // refused without network: the session would stay open on the server
+  await answer(await send('/logout', {method: 'POST'}));
+  preparedAt = 0;        // refused without network: the session would stay open on the server
   token = ''; forget(); quiet();
 }
 
@@ -76,16 +79,18 @@ export function kept<T>(path: string): Read<T> | null {
   try { const raw = localStorage.getItem(COPY + path); return raw ? {...JSON.parse(raw), old: true} : null; } catch { return null; }
 }
 export function forget(): void {
+  epoch++;
   try { Object.keys(localStorage).filter(k => k.startsWith(COPY)).forEach(k => localStorage.removeItem(k)); } catch { /* private mode */ }
   if (typeof caches !== 'undefined') void caches.delete(FILES).catch(() => undefined);
 }
 export async function read<T>(path: string): Promise<Read<T>> {
   try {
+    const mine = epoch;
     if (!token && !await reopen()) throw new Refused(401, 'Reconnectez-vous');
     let r = await send(path);
     if (r.status === 401) { if (!await reopen()) throw new Refused(401, 'Reconnectez-vous'); r = await send(path); }
     const out = {data: await answer<T>(r), at: Date.now()};
-    try { localStorage.setItem(COPY + path, JSON.stringify(out)); } catch { /* full or private: the screen still works online */ }
+    if (mine === epoch) try { localStorage.setItem(COPY + path, JSON.stringify(out)); } catch { /* full or private: the screen still works online */ }
     return {...out, old: false};
   } catch (e) {
     const copy = e instanceof NoNetwork || (e instanceof Refused && e.status >= 500) ? kept<T>(path) : null;
@@ -98,13 +103,14 @@ export async function read<T>(path: string): Promise<Read<T>> {
 /** A paper of the school (bulletin, receipt): the school's own at each opening, the last one read when there is no Internet. */
 export async function paper(path: string): Promise<{file: Blob; old: boolean}> {
   const files = typeof caches === 'undefined' ? null : await caches.open(FILES).catch(() => null);
+  const mine = epoch;
   try {
     if (!token && !await reopen()) throw new Refused(401, 'Reconnectez-vous');
     let r = await send(path);
     if (r.status === 401) { if (!await reopen()) throw new Refused(401, 'Reconnectez-vous'); r = await send(path); }
     if (!r.ok) await answer<void>(r);
     const file = await r.blob();
-    await files?.put(path, new Response(file)).catch(() => undefined);              // full or private: it still opens online
+    if (mine === epoch) await files?.put(path, new Response(file)).catch(() => undefined);              // full or private: it still opens online
     return {file, old: false};
   } catch (e) {
     const copy = e instanceof NoNetwork || (e instanceof Refused && e.status >= 500) ? await files?.match(path) : undefined;
@@ -163,7 +169,11 @@ export async function prepare(home: Home, now = Date.now()): Promise<number> {
   if (now - preparedAt < 10 * 60_000 || (typeof navigator !== 'undefined' && navigator.onLine === false)) return 0;
   preparedAt = now;
   let done = 0;
-  const quietly = async (work: () => Promise<unknown>) => { try { await work(); done++; } catch { /* the screen will say it, if it is opened */ } };
+  const mine = epoch;
+  const quietly = async (work: () => Promise<unknown>) => {
+    if (mine !== epoch) return;                                   // signed out meanwhile: nothing more is read or kept
+    try { await work(); done++; } catch { /* the screen will say it, if it is opened */ }
+  };
   await quietly(() => read('/letters'));
   for (const child of home.children) {
     for (const part of partsOf(child)) {

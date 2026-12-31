@@ -37,3 +37,20 @@ test('en ligne, tout ce que le parent ouvrira est gardé : chaque enfant, le bul
   expect(done).toBeGreaterThan(8);
   expect(await prepare(home, 1_000_000_000 + 60_000)).toBe(0);          // not again within ten minutes
 });
+
+test('le parent se déconnecte pendant la préparation : rien de plus n’est gardé sur le téléphone', async () => {
+  const {forget} = await import('../src/parents/api');
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>(res => { release = res; });
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    const path = String(url).replace('/api/v1/parent', '');
+    if (path === '/refresh') return new Response(JSON.stringify({access_token: 't'}), {status: 200});
+    if (path === '/letters') await gate;                                         // the first read is slow
+    return new Response(JSON.stringify({items: []}), {status: 200});
+  }));
+  vi.stubGlobal('caches', {open: async () => ({put: async () => undefined, match: async () => undefined, delete: async () => true}), delete: async () => true});
+  const running = prepare({parent: {full_name: 'P', phone: '+243'}, children: [child('z')]}, 9_000_000_000);
+  await new Promise(res => setTimeout(res, 20));
+  forget(); release(); await running;
+  expect([...store.keys()].filter(k => k.startsWith('edusync.parents./'))).toEqual([]);
+});
