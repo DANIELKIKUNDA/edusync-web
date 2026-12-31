@@ -16,6 +16,28 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.59.0] — 2026-12-31
+
+### Ajouté
+
+- **Synchronisation : ce que gardent les appareils.** Chaque téléphone ou ordinateur dit à l'école, dès qu'il a du réseau,
+  combien d'opérations il garde sans internet, depuis quand, et lesquelles le serveur a refusées avec leur raison.
+  L'onglet montre « Ce que gardent les appareils » (membre, appareil, état : à jour, en attente, sans nouvelles, refus à régler)
+  et les **opérations refusées** de toute l'école : un refus ne reste plus caché sur le téléphone du caissier.
+  Un refus réglé sur l'appareil (réessayé ou retiré) quitte la liste tout seul.
+
+### Corrigé
+
+- Sans internet, l'en-tête ne dit plus « Tout est synchronisé » : il dit l'heure des dernières nouvelles du serveur.
+- « En attente d'envoi » compte les opérations des appareils ; les envois internes du serveur ont leur propre liste.
+- « Caisse hors connexion » lit le vrai réglage de l'école (qui a le droit d'encaisser en espèces sans internet).
+- « Autoriser cet appareil » n'ajoute plus un appareil à chaque clic ; le texte ne promet plus un blocage que le serveur ne fait pas.
+
+### Technique
+
+- Migration `0165_sync_device_reports` (deux tables, isolation par école, rollback fourni) ; command `report_device`,
+  queries `installations` et `refusals` ; aucune écriture dans `api`. Test PostgreSQL réel `sync_devices_postgres_integration.py`.
+
 ## [1.58.1] — 2026-12-31
 
 ### Corrigé

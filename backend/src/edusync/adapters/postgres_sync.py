@@ -44,3 +44,64 @@ class PostgresSyncDesk:
 
     def update_sync_conflicts(self, params):
         return self.connection.execute(text("UPDATE sync_conflicts SET status=:st,resolved_at=now(),resolved_by=:uid,resolution_note=:note WHERE id=:id AND school_id=:sid AND status='OPEN'"), params)
+
+    # ----------------------------------------------------- what each installation keeps without network (31/12/2026)
+    def active_device(self, params):
+        return self.connection.execute(text("SELECT id FROM devices WHERE id=:id AND school_id=:sid AND revoked_at IS NULL"), params).first()
+
+    def touch_device(self, params):
+        return self.connection.execute(text("UPDATE devices SET last_seen_at=now() WHERE id=:id AND school_id=:sid AND revoked_at IS NULL"), params)
+
+    def save_device_report(self, params):
+        return self.connection.execute(text(
+            "INSERT INTO sync_device_reports(school_id,installation_id,user_id,device_id,label,pending,oldest_pending_at,last_sync_at,reported_at)"
+            " VALUES(:sid,:inst,:uid,:dev,:label,:pending,:oldest,:last_sync,now())"
+            " ON CONFLICT (school_id,installation_id,user_id) DO UPDATE SET device_id=EXCLUDED.device_id,label=EXCLUDED.label,"
+            " pending=EXCLUDED.pending,oldest_pending_at=EXCLUDED.oldest_pending_at,last_sync_at=EXCLUDED.last_sync_at,reported_at=now()"), params)
+
+    def keep_refusal(self, params):
+        return self.connection.execute(text(
+            "INSERT INTO sync_device_refusals(school_id,installation_id,user_id,operation_key,label,reason,made_at)"
+            " VALUES(:sid,:inst,:uid,:key,:label,:reason,:made_at)"
+            " ON CONFLICT (school_id,installation_id,user_id,operation_key) DO UPDATE SET label=EXCLUDED.label,reason=EXCLUDED.reason,"
+            " made_at=EXCLUDED.made_at,settled_at=NULL"), params)
+
+    def settle_other_refusals(self, params):
+        return self.connection.execute(text(
+            "UPDATE sync_device_refusals SET settled_at=now() WHERE school_id=:sid AND installation_id=:inst AND user_id=:uid"
+            " AND settled_at IS NULL AND NOT (operation_key = ANY(:keys))"), params)
+
+    def device_reports(self, params):
+        return self.connection.execute(text(
+            "SELECT r.installation_id,r.user_id,r.device_id,r.label,r.pending,r.oldest_pending_at,r.last_sync_at,r.reported_at,"
+            " (SELECT count(*) FROM sync_device_refusals f WHERE f.school_id=r.school_id AND f.installation_id=r.installation_id"
+            "  AND f.user_id=r.user_id AND f.settled_at IS NULL) AS open_refusals"
+            " FROM sync_device_reports r WHERE r.school_id=:sid"
+            " ORDER BY r.pending DESC, r.reported_at DESC LIMIT :lim"), params).all()
+
+    def open_refusals(self, params):
+        return self.connection.execute(text(
+            "SELECT f.installation_id,f.user_id,f.operation_key,f.label,f.reason,f.made_at,f.first_seen_at,r.label AS device"
+            " FROM sync_device_refusals f JOIN sync_device_reports r ON r.school_id=f.school_id AND r.installation_id=f.installation_id"
+            "  AND r.user_id=f.user_id"
+            " WHERE f.school_id=:sid AND f.settled_at IS NULL ORDER BY f.first_seen_at DESC LIMIT :lim"), params).all()
+
+    def device_totals(self, params):
+        return self.connection.execute(text(
+            "SELECT coalesce(sum(pending),0) AS pending, min(oldest_pending_at) AS oldest,"
+            " (SELECT count(*) FROM sync_device_refusals f WHERE f.school_id=:sid AND f.settled_at IS NULL) AS refused"
+            " FROM sync_device_reports WHERE school_id=:sid"), params).one()
+
+
+class PlatformMemberNames:
+    """Names of THIS school's members: the tenant role reads only its own users row (RLS users_tenant_self), so they come
+    from the platform connection, through the journal's reader, for the ids asked only."""
+    def __init__(self, platform_db):
+        self.platform_db = platform_db
+
+    def names(self, school_id, user_ids):
+        if not user_ids:
+            return {}
+        from edusync.adapters.postgres_audit_reads import PostgresJournalReader
+        with self.platform_db.platform_transaction() as connection:
+            return PostgresJournalReader(connection).names(school_id, sorted({str(u) for u in user_ids}))
