@@ -16,6 +16,22 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.58.1] — 2026-12-31
+
+### Corrigé
+
+- **Sans internet, les filtres ne demandent plus le réseau** (robot hors connexion, école fictive, 1 284 essais en mode avion) :
+  - Finance : la **devise** FC ↔ USD dans tous les onglets (suivi mensuel, registres, synthèses, « Qui n'a pas payé ? », suivi des frais) ;
+    le **type de frais** des synthèses par section et école ; « Classe » et « Situation » du suivi des frais ; les onglets
+    « Plans détectés », « Prises en charge prévues », « Crédits & trop-perçus » et « Analyses de gestion ».
+  - Surveillance : chaque **état** et chaque **domaine**.
+  - Paramètres : Inscriptions, Avantages, Encaissement, Plans anticipés, Documents & signature, Qui voit quoi, Sauvegardes,
+    toutes les pages des tarifs ; Documents : « Mes documents » et « Logo et impression ».
+  - Pédagogie : le **Palmarès**, les changements de modèle de bulletin, « Voir » d'un programme ; le portail parents côté école.
+  - Plateforme : les écrans déjà ouverts restent lisibles (400 copies au lieu de 40 ; écoles, organisations, abonnements).
+- Mesuré avant/après sur le compte gestionnaire : Finance 18 manques → 0 ; administrateur (Paramètres, Documents,
+  Surveillance) 13 → 3. Les données restent filtrées par le serveur selon les droits de chacun.
+
 ## [1.58.0] — 2026-12-31
 
 - « Posez votre question » guide une école de l’année scolaire jusqu’au premier paiement : quatorze leçons de mise en service, avec ce qu’il faut avant et pourquoi. La suite est proposée après chaque leçon.
