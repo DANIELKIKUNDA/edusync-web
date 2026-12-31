@@ -112,7 +112,7 @@ let activity:WriteActivity={pending:0,retrying:false,last:'none',at:0};
 const activityListeners=new Set<(a:WriteActivity)=>void>();
 function setActivity(patch:Partial<WriteActivity>){activity={...activity,...patch};activityListeners.forEach(fn=>fn({...activity}))}
 export function subscribeActivity(fn:(a:WriteActivity)=>void){activityListeners.add(fn);fn({...activity});return()=>{activityListeners.delete(fn)}}
-function isWrite(input:RequestInfo|URL,init?:RequestInit){const method=(init?.method||((input as Request)?.method)||'GET').toUpperCase();const url=typeof input==='string'?input:input instanceof URL?input.toString():input.url;return !['GET','HEAD','OPTIONS'].includes(method)&&url.includes('/api/')&&!url.includes('/auth/')}
+function isWrite(input:RequestInfo|URL,init?:RequestInit){const method=(init?.method||((input as Request)?.method)||'GET').toUpperCase();const url=typeof input==='string'?input:input instanceof URL?input.toString():input.url;return !['GET','HEAD','OPTIONS'].includes(method)&&url.includes('/api/')&&!url.includes('/auth/')&&!/\/api\/v1\/questions$/.test(url)/* a question writes nothing */}
 /* Unknown outcome protection: when a write ended without any response (connection cut), the server may
    have committed it. Re-sending the exact same request within 10 minutes reuses the same Idempotency-Key,
    so the server answers with the recorded result instead of creating a duplicate (payment, enrolment...). */

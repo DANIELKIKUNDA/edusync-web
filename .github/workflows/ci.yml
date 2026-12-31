@@ -266,6 +266,11 @@ jobs:
         env:
           CI: "true"
         run: python ../tools/ci/finance_agent_postgres_integration.py
+      - name: Moteur de questions — le même chiffre que l'écran, selon les droits de chacun (PostgreSQL réel)
+        working-directory: backend
+        env:
+          CI: "true"
+        run: python ../tools/ci/questions_postgres_integration.py
       - name: Présences — l'appel, les corrections, les jours d'école, les moyennes (PostgreSQL réel)
         working-directory: backend
         env:

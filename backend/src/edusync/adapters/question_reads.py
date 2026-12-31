@@ -1,0 +1,86 @@
+"""The figures of the question engine: the queries of the screens, called as the screens call them."""
+from __future__ import annotations
+
+from datetime import date, timedelta
+from functools import cache
+from uuid import UUID
+
+from edusync.adapters.postgres_attendance import PostgresRegister
+from edusync.adapters.postgres_effectifs import PostgresEffectifsRepository
+from edusync.adapters.postgres_finance_recovery import PostgresFinanceRecoveryRepository
+from edusync.adapters.postgres_periodic_reports import PostgresPeriodicReportsRepository
+from edusync.adapters.postgres_recovery_cash import PostgresCashMovements
+from edusync.adapters.postgres_schooling import PostgresSchoolingRepository
+from edusync.modules.attendance.application.queries import AttendanceQueries
+from edusync.modules.attendance.domain.rights import READ, TAKE, WRITE, Member
+from edusync.modules.finance_recovery.application.queries import RecoveryQueries
+from edusync.modules.questions.domain.question import Fee, SchoolClass
+from edusync.modules.questions.domain.rights import ACCOUNT, BY_CLASS, PUPILS, RECOVERY
+from edusync.shared.infrastructure.school_time import school_now
+
+
+class SchoolQuestionReads:
+    def __init__(self, conn, actor, platform_db) -> None:
+        self.actor, self.school_id, self.platform_db, self.conn = actor, actor.school_id, platform_db, conn
+        self.counts = PostgresEffectifsRepository(conn)
+        self.recovery = RecoveryQueries(PostgresFinanceRecoveryRepository(conn), actor.school_id, actor.scopes_for(RECOVERY))
+        self.cash = PostgresCashMovements(conn, actor.school_id)
+        self.classes = cache(self.classes)
+        self._year = self.counts.year(self.school_id, None)
+
+    def today(self) -> date:
+        return school_now().date()
+
+    def year(self):
+        return (self._year["start_date"], self._year["end_date"]) if self._year else None
+
+    def classes(self, right):
+        if not self._year:
+            return ()
+        rows = self.counts.classes(self.school_id, self._year["id"], scopes=self.actor.scopes_for(right), scope="ALL")
+        return tuple(SchoolClass(str(r["id"]), r["label"], r["section_code"], r["section_label"]) for r in rows)
+
+    def whole_school(self, right):
+        return any(kind == "SCHOOL" for kind, _ in self.actor.scopes_for(right))
+
+    def fees(self):
+        if not self._year:
+            return ()
+        return tuple(Fee(str(f["id"]), f["label"], tuple((p["order"], p["label"] or "") for p in f["periods"])) for f in self.recovery.fees(self._year["id"], None))
+
+    def due(self, currency, fee_id, period_order):
+        return self.recovery.direction_report(self._year["id"], currency, UUID(fee_id) if fee_id else None, period_order, self.today())[2]
+
+    def received(self, start, end, fee):
+        if fee is None:
+            return {c: r["year"] for c, r in self.cash.received(self._year["id"], end, start).items()} or {"CDF": 0}
+        out = {"CDF": 0}
+        for r in self.cash.received_by_fee(self._year["id"], end, start):
+            if r["fee"] == fee:
+                out[r["currency"]] = r["year"]
+        return out
+
+    def spent(self, start, end):
+        out: dict = {}
+        for n in range((end - start).days + 1):
+            for currency, amount in self.cash.expenses(start + timedelta(days=n)).items():
+                out[currency] = out.get(currency, 0) + amount
+        return out
+
+    def headcounts(self):
+        return self.counts.counts(self.school_id, self._year["id"], scopes=self.actor.scopes_for(BY_CLASS), scope="ALL", group_by="class")
+
+    def absences(self, start, end):
+        a = self.actor
+        member = Member(a.permissions, a.scopes_for(TAKE), a.scopes_for(READ), a.scopes_for(WRITE))
+        return AttendanceQueries(PostgresRegister(self.conn, a, self.platform_db), member, self.today()).report(start, end)
+
+    def charges(self, student_id):
+        try:
+            return PostgresPeriodicReportsRepository(self.conn).student_account(self.school_id, UUID(student_id), scopes=self.actor.scopes_for(ACCOUNT))["charges"]
+        except LookupError:
+            return None
+
+    def pupils(self, word):
+        rows = PostgresSchoolingRepository(self.conn).list_students(self.school_id, scopes=self.actor.scopes_for(PUPILS), q=word, academic_year_id=self._year["id"], limit=500, offset=0)
+        return [{"student_id": str(r["id"]), "enrollment_id": r["enrollment_id"], "class_label": r["class_label"], "name": " ".join(filter(None, (r["last_name"], r["middle_name"], r["first_name"])))} for r in rows]

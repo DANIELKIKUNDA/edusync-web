@@ -1,7 +1,7 @@
 {
   "name": "edusync-web-frontend",
   "private": true,
-  "version": "1.55.1",
+  "version": "1.56.0",
   "type": "module",
   "scripts": {
     "test": "vitest run tests",

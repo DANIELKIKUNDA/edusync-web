@@ -28,6 +28,7 @@ RULES: tuple[tuple[str, re.Pattern, str, int, int], ...] = tuple((m, re.compile(
     ("POST", r"^/api/v1/auth/password/forgot$", "account_recovery", 5, 3600),
     ("POST", r"^/api/v1/auth/(password/reset|invitations/accept)$", "account_link_use", 20, 3600),
     ("GET", r"^/api/v1/auth/invitations/[^/]+$", "account_link_check", 60, 3600),
+    ("POST", r"^/api/v1/questions$", "questions", 300, 600),
     # External messaging: sending and previews per account, wallet movements and provider tests per Manager.
     ("POST", r"^/api/v1/communications/send$", "comm_send", 60, 3600),
     ("POST", r"^/api/v1/communications/preview$", "comm_preview", 300, 3600),

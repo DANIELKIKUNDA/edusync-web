@@ -1193,6 +1193,8 @@ export async function unpaidSummary(token:string,currency:'CDF'|'USD'='CDF'):Pro
 export async function switchActiveRole(token:string,roleId:string|null,previousRoleId:string|null):Promise<{active_role_id:string|null;role:string}>{const r=await fetch(`${API}/access/me/active-role`,{method:'POST',headers:auth(token),body:JSON.stringify({role_id:roleId,previous_role_id:previousRoleId})});if(!r.ok)throw new Error(await errorDetail(r,'Bascule de rôle impossible'));return r.json();}
 
 // Agent finance (owner, 2026-12-23)
+export async function askQuestion(token:string,question:string):Promise<import('./questions').Answer>{return json(await fetch(`${API}/questions`,{method:'POST',headers:{...auth(token),'Content-Type':'application/json'},body:JSON.stringify({question})}),'Réponse indisponible')}
+export async function questionExamples(token:string):Promise<{items:string[]}>{return json(await fetch(`${API}/questions/examples`,{headers:auth(token)}),'Exemples indisponibles')}
 export async function agentToday(token:string):Promise<{as_of:string;tasks:AgentTask[]}>{return json(await fetch(`${API}/finance/agent/today`,{headers:auth(token)}),'Liste du jour indisponible')}
 export async function agentFamilies(token:string):Promise<AgentFamilies>{return json(await fetch(`${API}/finance/agent/families`,{headers:auth(token)}),'Familles à contacter indisponibles')}
 export async function recordFamilyAnswer(token:string,input:AnswerInput,key:string):Promise<{offline_queued?:boolean}>{return json(await fetch(`${API}/finance/agent/contacts`,{method:'POST',headers:{...mutationHeaders(token),'Idempotency-Key':key},body:JSON.stringify(input)}),'Réponse non enregistrée')}
