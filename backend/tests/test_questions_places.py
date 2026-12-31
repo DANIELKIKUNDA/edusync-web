@@ -57,6 +57,9 @@ def test_a_word_nobody_explains_gets_no_screen(text):
 
 class Reads:
     """A school with two pupils called Kasongo."""
+    def sayings(self):
+        return ()
+
     def today(self): return date(2026, 12, 30)
     def year(self): return date(2026, 9, 1), date(2027, 6, 30)
     def classes(self, right): return SCHOOL.classes

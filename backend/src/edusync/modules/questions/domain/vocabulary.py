@@ -93,15 +93,16 @@ CURRENCIES = {"dollar": "USD", "dollars": "USD", "usd": "USD", "franc": "CDF", "
 # Words that change the question in a way the engine does not follow: never corrected, never taken for a name.
 STOPPING = frozenset("""jamais aucun aucune sans sauf depuis avant apres jusqu jusque pendant durant entre plus moins mieux pire dernier derniere
     derniers dernieres passe passee prochain prochaine autre autres seulement presque environ rien personne pourquoi quand moyenne meilleur
-    meilleurs premier premiers ancien anciens nouveau nouveaux nouvelle nouvelles par chaque hors excepte
+    meilleurs premier premiers ancien anciens nouveau nouveaux nouvelle nouvelles par chaque hors excepte net nette nettes benefice benefices
     perdu perdue perdus perdre annule annulee annules annulees annulation annulations""".split()) - {"entre"}
 
 # Words that carry nothing by themselves: read, and left aside. A word that would change the answer (« depuis », « sauf »,
-# « jamais », « plus de ») is NOT here: the engine says it does not know it.
+# « jamais », « plus de ») is NOT here: the engine says it does not know it. Neither is a word somebody may be called by (« Petit »,
+# « Général », « Chef »): left aside, it would give the debt of the whole school for the pupil's. Such words are read in phrasing.py.
 SILENT = frozenset("""c d l m n ne nont s t a ai ait au aux avec avoir avons ce cela ces cet cette chez dans de des deja du elle elles en encore
     ecole est et etait ete etre eu eux faire fait faut il ils j je la le les leur leurs lui ma me mes moi mon
     notre nos nous on ont ou parmi pour que quoi sa se ses si son sont sur svp stp ta te tes ton toi
     tous tout toute toutes tu un une va vas veux voudrais vos votre vous y argent frais section niveau scolaire savoir dire dis
     bonjour bonsoir merci edusync sais peux peut peuvent actuellement maintenant financiere financier fais dois puis alors ensuite
     etaient etions etiez etais avait avaient avions aviez sera seront aura aurons ceux celles celui celle ci ici chacun etudie etudient frequente frequentent existe existent
-    actif actifs travaille travaillent ouvert ouverts ouverte ouvertes connaitre aimerais souhaite souhaiterais besoin toujours etablissement global globale possede heberge trouvent suivent fonctionnent font faites beaucoup bien donc aussi stp exact exactement""".split())
+    actif actifs travaille travaillent ouvert ouverts ouverte ouvertes connaitre aimerais souhaite souhaiterais besoin toujours etablissement global globale possede heberge trouvent suivent fonctionnent font faites beaucoup bien actuel actuelle ca veut ayant membres scolaires donc aussi stp exact exactement""".split())

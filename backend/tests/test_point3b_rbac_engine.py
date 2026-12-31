@@ -33,8 +33,8 @@ def registry() -> CapabilityRegistry:
 def test_registry_has_current_unique_capabilities():
     r = registry()
     # 2026-10-23: reconciled with the real database (+6) and 10 canonical *.export capabilities (format variants -> ALIAS)
-    assert len(r.capabilities) == 335  # +2 organisations (26/12/2026) ; +3 présences (24/12/2026) ; +1 réponse d’une famille, agent finance (23/12/2026) ; +5 onglets du recouvrement (15/12/2026) ; +1 corriger l’élève d’un paiement (12/12/2026) ; +7 commerciaux, compte école, paiement d’abonnement ; +2 modules des écoles (V2 lot 0) ; +2 pédagogie (lot 1) ; +2 calendrier et programmes (lot 2) ; +3 enseignants et conduite (lot 3a) ; +4 cotes et conduite (lot 3b)
-    assert len(r.by_code()) == 335
+    assert len(r.capabilities) == 336  # +2 organisations (26/12/2026) ; +3 présences (24/12/2026) ; +1 réponse d’une famille, agent finance (23/12/2026) ; +5 onglets du recouvrement (15/12/2026) ; +1 corriger l’élève d’un paiement (12/12/2026) ; +7 commerciaux, compte école, paiement d’abonnement ; +2 modules des écoles (V2 lot 0) ; +2 pédagogie (lot 1) ; +2 calendrier et programmes (lot 2) ; +3 enseignants et conduite (lot 3a) ; +4 cotes et conduite (lot 3b)
+    assert len(r.by_code()) == 336
     assert "platform.notifications.system.send" in r.by_code()
 
 
@@ -66,7 +66,7 @@ def test_manager_system_owner_decision_is_locked_and_all_atelier_pro():
     canonical = json.loads(REGISTRY.read_text(encoding="utf-8"))["standard_roles"]["MANAGER_SYSTEME"]["capabilities"]
     assert set(canonical) == expected
     assert "platform.notifications.system.send" in expected
-    assert len(expected) == 27  # +2 organisations (26/12/2026) ; +7 droits commerciaux d’abonnement ; +2 modules des écoles (V2 lot 0), tous Atelier Pro
+    assert len(expected) == 28  # +2 organisations (26/12/2026) ; +7 droits commerciaux d’abonnement ; +2 modules des écoles (V2 lot 0), tous Atelier Pro
 
 
 def test_standard_role_decisions_are_finalized_and_owner_approved():
