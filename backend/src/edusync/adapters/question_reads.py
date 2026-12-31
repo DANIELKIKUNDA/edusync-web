@@ -91,6 +91,9 @@ class SchoolQuestionReads:
     def headcounts(self):
         return self.counts.counts(self.school_id, self._year["id"], scopes=self.actor.scopes_for(BY_CLASS), scope="ALL", group_by="class")
 
+    def headcounts_then(self, start, end):
+        return self.counts.between(self.school_id, self._year["id"], start, end, scopes=self.actor.scopes_for(BY_CLASS), scope="ALL")
+
     def absences(self, start, end):
         a = self.actor
         member = Member(a.permissions, a.scopes_for(TAKE), a.scopes_for(READ), a.scopes_for(WRITE))

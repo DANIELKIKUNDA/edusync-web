@@ -110,7 +110,7 @@ def test_what_cannot_go_on_is_refused(text, first):
 def test_every_question_proposed_is_understood():
     for topic, text in EXAMPLES:
         assert isinstance(q := ask(text), Question) and q.topic is topic, (text, q)
-    first = {t: x for t, x in EXAMPLES} | {Topic.UNPAID: "qui n'a pas payé", Topic.SPENT: "combien avons-nous dépensé ce mois"}
+    first = {t: x for t, x in EXAMPLES} | {Topic.UNPAID: "qui n'a pas payé", Topic.SPENT: "combien avons-nous dépensé ce mois", Topic.ENROLLED: "combien d'élèves inscrits ce mois"}
     for before_, nexts in NEXT.items():
         for topic, text in nexts:
             q, _ = in_conversation(text, [first[before_]], SCHOOL)
