@@ -92,6 +92,21 @@ class PostgresSyncDesk:
             " (SELECT count(*) FROM sync_device_refusals f WHERE f.school_id=:sid AND f.settled_at IS NULL) AS refused"
             " FROM sync_device_reports WHERE school_id=:sid"), params).one()
 
+    def linked_device(self, params):
+        return self.connection.execute(text("SELECT device_id FROM sync_device_reports WHERE school_id=:sid AND installation_id=:inst AND user_id=:uid"), params).first()
+
+    def installation_report(self, params):
+        return self.connection.execute(text(
+            "SELECT r.installation_id,r.user_id,r.label,r.device_id,(d.id IS NOT NULL AND d.revoked_at IS NULL) AS authorized"
+            " FROM sync_device_reports r LEFT JOIN devices d ON d.id=r.device_id"
+            " WHERE r.school_id=:sid AND r.installation_id=:inst AND r.user_id=:uid FOR UPDATE OF r"), params).first()
+
+    def link_device(self, params):
+        return self.connection.execute(text("UPDATE sync_device_reports SET device_id=:dev WHERE school_id=:sid AND installation_id=:inst AND user_id=:uid"), params)
+
+    def unlink_device(self, params):
+        return self.connection.execute(text("UPDATE sync_device_reports SET device_id=NULL WHERE school_id=:sid AND device_id=:id"), params)
+
 
 class PlatformMemberNames:
     """Names of THIS school's members: the tenant role reads only its own users row (RLS users_tenant_self), so they come
@@ -105,3 +120,16 @@ class PlatformMemberNames:
         from edusync.adapters.postgres_audit_reads import PostgresJournalReader
         with self.platform_db.platform_transaction() as connection:
             return PostgresJournalReader(connection).names(school_id, sorted({str(u) for u in user_ids}))
+
+
+class SchoolDeviceAlerts:
+    """The school's alerts for devices to authorize, inside the caller's transaction (member name from the platform side)."""
+    def __init__(self, connection, services):
+        self.connection, self.services = connection, services
+
+    def device_to_authorize(self, school_id, *, installation_id, user_id, label, by):
+        from edusync.adapters.postgres_school_alerts import school_alerts
+        from edusync.modules.alerts.domain.alerts import device_to_authorize
+        member = PlatformMemberNames(self.services.platform_db).names(school_id, [user_id]).get(str(user_id))
+        return school_alerts(self.connection, self.services).tell(school_id, device_to_authorize(
+            installation_id=installation_id, user_id=user_id, label=label, member=member, by=by))

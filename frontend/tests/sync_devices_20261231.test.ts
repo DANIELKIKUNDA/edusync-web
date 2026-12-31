@@ -56,3 +56,17 @@ describe('les appareils et la caisse hors connexion', () => {
     expect(cacheableSchoolPath('/api/v1/sync/installations/x/report')).toBe(false);
   });
 });
+
+describe('le lien de l’appareil suit le serveur', () => {
+  it('autorisé depuis le bureau : la copie l’apprend ; révoqué : elle l’oublie', async () => {
+    const {authorizedDevice, sendSnapshot} = await import('../src/offline/device_report');
+    const store: Record<string, string> = {};
+    Object.defineProperty(globalThis, 'localStorage', {configurable: true, value: {getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v; }, removeItem: (k: string) => { delete store[k]; }}});
+    (globalThis as any).window = globalThis;
+    const answers = [{device_id: 'dev-9', device_authorized: true}, {device_id: null, device_authorized: false}];
+    (globalThis as any).fetch = async () => new Response(JSON.stringify(answers.shift()), {status: 200, headers: {'Content-Type': 'application/json'}});
+    const body = {label: 'x', pending: 0, oldest_pending_at: null, last_sync_at: null, device_id: null, refusals: []};
+    await sendSnapshot('t', body, 's:u'); expect(authorizedDevice('s:u')).toBe('dev-9');
+    await sendSnapshot('t', body, 's:u'); expect(authorizedDevice('s:u')).toBeNull();
+  });
+});
