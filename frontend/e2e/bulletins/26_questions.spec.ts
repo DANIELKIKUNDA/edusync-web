@@ -130,7 +130,7 @@ test('mise en service — l’école se règle en posant des questions', async (
 
 test('l’équipe entraîne le moteur : le mot appris sert à l’école tout de suite', async ({browser, phone}, info) => {
   const school = await phone('prefet', 'questions-eleve'), team = await (await browser.newContext({...info.project.use})).newPage(), platform = new PlatformPage(team);
-  await platform.signIn(robot.accounts.pf_gestion);
+  await platform.signIn(robot.accounts.pf_moteur);
   await test.step('l’école pose une question avec un mot inconnu', async () => {
     const a = await ask(school, 'combien de bambins en septembre ?'); await expect(a).toContainText('« bambins »'); await expect(a.locator('dd')).toHaveCount(0);
   });
@@ -140,7 +140,8 @@ test('l’équipe entraîne le moteur : le mot appris sert à l’école tout de
     const card = team.getByRole('listitem').filter({hasText: 'bambins'}); await expect(card).toBeVisible({timeout: 30_000}); await phoneQuality(team, 'Questions à apprendre'); await team.screenshot({path: `${OUT}/50-a-apprendre.png`});
     await card.getByRole('button', {name: 'Lui apprendre'}).click();
     const box = team.getByRole('dialog'); await box.getByRole('button', {name: 'élèves', exact: true}).click(); await box.getByRole('button', {name: 'Essayer'}).click();
-    await expect(box).toContainText('Combien d’élèves en septembre ?', {timeout: 30_000}); await phoneQuality(team, 'Lui apprendre'); await team.screenshot({path: `${OUT}/51-verifier.png`});
+    await expect(box).toContainText('Combien d’élèves en septembre ?', {timeout: 30_000}); await expect(box.getByRole('button', {name: /garder pour toutes les écoles/})).toBeInViewport({ratio: 1});
+    await phoneQuality(team, 'Lui apprendre'); await team.screenshot({path: `${OUT}/51-verifier.png`});
     await platform.confirmed(() => box.getByRole('button', {name: /garder pour toutes les écoles/}).click(), team.getByRole('button', {name: 'Déjà appris (1)'})); await expect(card).toHaveCount(0);
   });
   await test.step('l’école repose la même question : elle a son chiffre, et peut dire s’il est juste', async () => {
