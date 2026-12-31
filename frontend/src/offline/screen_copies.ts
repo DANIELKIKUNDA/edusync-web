@@ -5,6 +5,7 @@
 // screens really make, per role (crawl of 6 roles); the server keeps applying the role and section scope to each answer.
 import {isClosedSchoolMonth} from '../recovery_due';
 import {schoolCurrency, type Currency} from '../school_currency';
+import {absencePath, absencePeriods, LOW_STOCK_SHOWN, staffPath, STAFF_CATEGORIES} from './school_reads';
 
 /** Every currency a school of the RDC bills in, its own first (robot hors connexion, 31/12/2026: the money screens were kept
  *  in ONE currency only, so « Devise » USD ↔ FC asked for the network on every Finance tab). The school's own currency
@@ -142,6 +143,12 @@ export function dailyScreens(perms: string[], yearId: string, now = new Date()):
   if (perms.some(p => p.startsWith('settings.'))) u.push(...['admission-conditions', 'benefit-policies', 'anticipation-plans',
     'annual-exigibility', 'fee-schedules'].map(k => `/api/v1/settings/${k}${q({year_id: yearId})}`));
   if (has(perms, 'personnel.summary.read')) u.push('/api/v1/personnel/summary');
+  // What the assistant reads without network (31/12/2026): every pupil's months, the staff totals, the low stock, the
+  // absences of today, this week and this month — at the address of the device's reads (offline/school_reads.ts).
+  if (has(perms, 'students.account.read')) u.push(`/api/v1/finance/reports/students/accounts${q({year_id: yearId})}`);
+  if (has(perms, 'personnel.read')) u.push(...STAFF_CATEGORIES.map(staffPath));
+  if (has(perms, 'inventory.stock.low_alerts.read')) u.push(`/api/v1/stewardship/stock/low-alerts${q({limit: LOW_STOCK_SHOWN, offset: 0})}`);
+  if (has(perms, 'pedagogy.attendance.read', 'pedagogy.attendance.take')) u.push(...absencePeriods(now).map(absencePath));
   if (has(perms, 'personnel.staff_children.read') && has(perms, 'personnel.payroll_deduction.confirm')) u.push('/api/v1/personnel/payroll-deductions/sheet');
   if (has(perms, 'personnel.functions.read')) u.push('/api/v1/personnel/catalog/functions');
   if (has(perms, 'personnel.history.read')) u.push('/api/v1/personnel/history/events?limit=100&offset=0');

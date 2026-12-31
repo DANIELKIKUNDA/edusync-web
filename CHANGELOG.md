@@ -28,6 +28,11 @@ seulement comme « compilation » pour le support.
   additionne lui-même les jours de n'importe quelle période. Construit avec le texte même des mouvements des cartes du
   pilotage : une somme de jours égale la carte au franc près (test PostgreSQL réel `cash_days_postgres_integration.py`).
   Additions au centime exact (aucun calcul en virgule flottante sur l'argent).
+- **Le compte de chaque élève sans internet** (`GET /finance/reports/students/accounts`, droit du compte de l'élève) :
+  les mois de tous les élèves visibles de l'année, avec leurs règlements, par le texte SQL même de la fiche
+  « Compte de l'élève » (test PostgreSQL réel : la copie dit exactement ce que dit la fiche ; le périmètre s'applique).
+- Aussi gardés pour l'assistant : le personnel actif par catégorie, les stocks faibles, les absences d'aujourd'hui, de la
+  semaine et du mois.
 
 ## [1.60.0] — 2026-12-31
 

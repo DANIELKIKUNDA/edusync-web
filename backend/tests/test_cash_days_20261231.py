@@ -28,3 +28,15 @@ def test_la_query_rend_des_jours_et_des_montants_en_texte():
     out = RecoveryQueries(reads, uuid4(), None).cash_days(None, Cash())
     assert out["received"] == [{"day": "2026-12-30", "currency": "CDF", "amount": "15000.00"}]
     assert out["received_by_fee"][0]["fee"] == "Minerval" and out["to"] == "2026-12-31"
+
+
+def test_les_comptes_de_l_annee_rendent_du_texte_et_suivent_le_perimetre():
+    from edusync.modules.finance_reports.application.accounts import year_accounts
+
+    class Book:
+        def year_accounts(self, school_id, year_id, scopes=None):
+            assert scopes == (("SECTION", "PRIMAIRE"),)
+            return [{"student_id": uuid4(), "enrollment_id": uuid4(), "class_label": "1re A",
+                     "charges": [{"id": "c1", "fee_name": "Septembre", "balance": "0.00", "due_date": date(2026, 9, 28), "settlements": []}]}]
+    out = year_accounts(Book(), school_id=uuid4(), year_id=uuid4(), scopes=(("SECTION", "PRIMAIRE"),))
+    assert out["items"][0]["charges"][0]["due_date"] == "2026-09-28" and "enrollment_id" not in out["items"][0]

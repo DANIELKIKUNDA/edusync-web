@@ -172,7 +172,7 @@ export function cacheableSchoolPath(path:string){
 // The pupil directory too: a page of 200 pupils measured 283 KB and was dropped (2026-12-02).
 // 11/12/2026 (étape 3, partie 3): the ready copy of a Pédagogie document (the bulletins of a whole class can weigh MB).
 const DOCUMENT_COPIES=/\/pedagogy\/documents\/offline-copy$/;
-const LARGE_READS=/\/(cash-days|reprise|referential|programmes|preview|class-offline-pack|direction-report|report-preview|journal|offline-copy|offline-details|contribution-register|schooling\/students|offline-export-rows)$/;
+const LARGE_READS=/\/(cash-days|accounts|reprise|referential|programmes|preview|class-offline-pack|direction-report|report-preview|journal|offline-copy|offline-details|contribution-register|schooling\/students|offline-export-rows)$/;
 /** Every reading of the space of an organisation; never a PDF, the notifications of the phone, nor the account. */
 export function cacheableOrganisationPath(path:string){
   return /^\/api\/v1\/organisation\/(me|schools|figures|money|results|attendance|work|evolution|alerts)(?:\/|$)/.test(path) && !/\.pdf$|\/seen$/.test(path);

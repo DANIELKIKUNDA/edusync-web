@@ -51,3 +51,26 @@ describe('la porte de l’appareil', () => {
     expect(dailyScreens(['finance.recovery.monthly.read'], 'y1').some(u => u.includes('cash-days'))).toBe(false);
   });
 });
+
+describe('le compte d’un élève, le personnel, les stocks, les absences', () => {
+  it('les mois d’un élève viennent de la copie de l’année ; un élève non visible : null', async () => {
+    const reads = new DeviceSchoolReads('t', 'y1', fakeFetch({'/api/v1/finance/reports/students/accounts': {items: [{student_id: 's1', charges: [{fee_name: 'Septembre', balance: '0.00'}]}]}}));
+    expect((await reads.charges('s1')).value).toEqual([{fee_name: 'Septembre', balance: '0.00'}]);
+    expect((await reads.charges('s9')).value).toBeNull();
+  });
+  it('le personnel actif : le total même de l’annuaire, par catégorie', async () => {
+    const reads = new DeviceSchoolReads('t', 'y1', fakeFetch({'/api/v1/personnel': {total: 7}}));
+    expect((await reads.staff()).value).toEqual({ALL: 7, ENSEIGNANT: 7, ADMINISTRATIF: 7, OUVRIER: 7});
+  });
+  it('l’appareil garde ce que l’assistant lit, pour qui en a le droit', async () => {
+    const {absencePeriods} = await import('../src/offline/school_reads');
+    const now = new Date(2026, 11, 31, 10);                         // jeudi 31 décembre
+    expect(absencePeriods(now)).toEqual([['2026-12-31', '2026-12-31'], ['2026-12-28', '2026-12-31'], ['2026-12-01', '2026-12-31']]);
+    const u = dailyScreens(['students.account.read', 'personnel.read', 'inventory.stock.low_alerts.read', 'pedagogy.attendance.read'], 'y1', now);
+    expect(u).toContain('/api/v1/finance/reports/students/accounts?year_id=y1');
+    expect(u).toContain('/api/v1/personnel?status=ACTIVE&category=ENSEIGNANT&limit=1&offset=0');
+    expect(u).toContain('/api/v1/stewardship/stock/low-alerts?limit=30&offset=0');
+    expect(u).toContain('/api/v1/pedagogy/attendance/report?since=2026-12-28&until=2026-12-31');
+    expect(dailyScreens(['students.read'], 'y1', now).some(x => x.includes('students/accounts'))).toBe(false);
+  });
+});

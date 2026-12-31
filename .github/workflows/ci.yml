@@ -171,6 +171,11 @@ jobs:
         env:
           CI: "true"
         run: python ../tools/ci/cash_days_postgres_integration.py
+      - name: Les comptes de l'année = la fiche « Compte de l'élève » (PostgreSQL réel)
+        working-directory: backend
+        env:
+          CI: "true"
+        run: python ../tools/ci/year_accounts_postgres_integration.py
       - name: Synchronisation — ce que chaque appareil garde sans réseau (PostgreSQL réel)
         working-directory: backend
         env:

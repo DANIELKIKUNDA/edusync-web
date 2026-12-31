@@ -8,8 +8,8 @@
 // movements of the « pilotage » cards; tools/ci/cash_days_postgres_integration.py proves the sums equal the cards).
 // Every answer says how old it is (`at`, from the copy), so a screen or the assistant can say « Chiffres de 14 h 05 ».
 //
-// Covered here: received, received by fee, spent, due (« Qui n'a pas payé ? »), fees, headcounts, pupils, setup.
-// Not yet: a pupil's account for roles without the cash desk's pack, absences, staff, low stock (next step).
+// Covered: received, received by fee, spent, due (« Qui n'a pas payé ? »), fees, headcounts, pupils, setup, a pupil's
+// months (the year's accounts, same SQL as « Compte de l'élève »), staff, low stock, absences (today, this week, this month).
 import {schoolCurrency} from '../school_currency';
 
 export type Money = Record<string, string>;              // currency → amount, as the server writes it (decimal string)
@@ -53,6 +53,17 @@ export function covers(days: Pick<CashDays, 'from' | 'to'>, start: string, end: 
 
 export class OfflinePeriodError extends Error {}
 
+export const STAFF_CATEGORIES: (string | null)[] = [null, 'ENSEIGNANT', 'ADMINISTRATIF', 'OUVRIER'];
+export const staffPath = (category: string | null) => `/api/v1/personnel${q({status: 'ACTIVE', category, limit: 1, offset: 0})}`;
+export const LOW_STOCK_SHOWN = 30;                      // questions/domain/answer.py SHOWN
+/** The periods of absences the device keeps: today, since Monday, since the 1st of the month. */
+export function absencePeriods(today = new Date()): [string, string][] {
+  const day = localDay(today), monday = new Date(today); monday.setDate(today.getDate() - ((today.getDay() + 6) % 7));
+  const first = new Date(today.getFullYear(), today.getMonth(), 1);
+  return [[day, day], [localDay(monday), day], [localDay(first), day]];
+}
+export const absencePath = ([since, until]: [string, string]) => `/api/v1/pedagogy/attendance/report${q({since, until})}`;
+
 export class DeviceSchoolReads {
   constructor(private token: string, private yearId: string, private fetcher: typeof fetch = (...a) => fetch(...a)) {}
 
@@ -87,5 +98,26 @@ export class DeviceSchoolReads {
   headcounts() { return this.get<unknown>(`/api/v1/effectifs/counts${q({group_by: 'class', scope: 'ALL', year_id: this.yearId})}`); }
   pupils(word: string) { return this.get<{items: unknown[]}>(`/api/v1/schooling/students${q({q: word, academic_year_id: this.yearId, limit: 500, offset: 0})}`); }
   setup() { return this.get<{readiness: unknown}>('/api/v1/settings/overview'); }
+
+  /** The months of one pupil's account — from the year's copy (same SQL as « Compte de l'élève »); null: not visible. */
+  async charges(studentId: string) {
+    const r = await this.get<{items: {student_id: string; charges: unknown[]}[]}>(`/api/v1/finance/reports/students/accounts${q({year_id: this.yearId})}`);
+    return {value: r.value.items.find(i => i.student_id === studentId)?.charges ?? null, at: r.at};
+  }
+
+  /** Active staff, all and per category — the directory's own total (the server's `staff()`). */
+  async staff() {
+    const out: Record<string, number> = {}; let at: number | null = null;
+    for (const category of STAFF_CATEGORIES) {
+      const r = await this.get<{total: number}>(staffPath(category));
+      out[category ?? 'ALL'] = r.value.total; at = at === null ? r.at : Math.min(at, r.at ?? at);
+    }
+    return {value: out, at};
+  }
+
+  lowStock() { return this.get<{items: unknown[]; total: number}>(`/api/v1/stewardship/stock/low-alerts${q({limit: LOW_STOCK_SHOWN, offset: 0})}`); }
+
+  /** Absences of a period the device keeps (today, this week, this month); another period is said, not guessed. */
+  absences(start: string, end: string) { return this.get<unknown>(`/api/v1/pedagogy/attendance/report${q({since: start, until: end})}`); }
   currency() { return schoolCurrency(); }
 }
