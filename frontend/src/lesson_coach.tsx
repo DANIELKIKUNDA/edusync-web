@@ -8,7 +8,7 @@ import './questions.css';
    person touches it, the next step comes. Nothing is ever touched in their place. */
 const EVENT = 'edusync:lesson', LOOK_MS = 300, AFTER_TOUCH_MS = 250, SETTLE_MS = 2000;
 /** The step that writes for good: the person is told it is their real school. */
-const WRITES = /confirmez|enregistrez|envoyez|« (Préparer l’année|Créer l|Enregistrer|Valider|Importer définitivement)/;
+const WRITES = /confirmez|enregistrez|envoyez|«\s(Préparer l’année|Créer l|Enregistrer|Valider|Importer définitivement)/;
 export const startLesson = (lesson: Lesson) => window.dispatchEvent(new CustomEvent<Lesson>(EVENT, {detail: lesson}));
 
 const plain = (s: string) => s.replace(/\s+/g, ' ').trim();
