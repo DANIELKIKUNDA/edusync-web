@@ -118,6 +118,8 @@ export function dailyScreens(perms: string[], yearId: string, now = new Date()):
   if (has(perms, 'finance.receipts.read')) u.push(receiptQueuePage('PENDING'), receiptQueuePage('ALL'));
   if (has(perms, 'finance.cash.other.read')) u.push(`/api/v1/finance/cash/day${q({day})}`,
     `/api/v1/finance/cash/day-summary${q({day})}`);
+  // The cash desks' money day by day (31/12/2026): any period answered on the device, by screens and by the assistant.
+  if (has(perms, 'finance.recovery.monthly.read') && has(perms, 'finance.cash.other.read')) u.push(`/api/v1/finance/recovery/cash-days${q({year_id: yearId})}`);
   if (has(perms, 'finance.cash.read')) u.push('/api/v1/finance/cash/current',
     `/api/v1/finance/cash/sessions${q({start: monthStart, end: day, limit: 20, offset: 0})}`);
   // 2026-12-05 (audit Élèves sur téléphone sans réseau) : l'onglet « Familles & responsables » lit aussi le diagnostic des

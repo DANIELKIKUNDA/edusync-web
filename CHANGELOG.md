@@ -16,6 +16,19 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.61.0] — 2026-12-31
+
+### Ajouté
+
+- **Les chiffres de l'école lisibles sans internet** (propriétaire, 31/12/2026 : « l'assistant doit trouver les données hors
+  connexion ») : la porte des chiffres côté appareil (`frontend/src/offline/school_reads.ts`), même sens que celle du
+  moteur de questions sur le serveur (`SchoolReads`) : argent reçu, reçu par frais, dépensé, « Qui n'a pas payé ? »,
+  frais, effectifs, élèves, mise en service. Chaque réponse dit l'heure de ses chiffres.
+- **L'argent des caisses jour par jour** (`GET /finance/recovery/cash-days`, droit des caisses) : l'appareil le garde et
+  additionne lui-même les jours de n'importe quelle période. Construit avec le texte même des mouvements des cartes du
+  pilotage : une somme de jours égale la carte au franc près (test PostgreSQL réel `cash_days_postgres_integration.py`).
+  Additions au centime exact (aucun calcul en virgule flottante sur l'argent).
+
 ## [1.60.0] — 2026-12-31
 
 ### Ajouté
