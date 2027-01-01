@@ -1,4 +1,4 @@
-import {cachedPlatformRead, cacheablePath, getPlatformAuthState, knownContext, OFFLINE_PLATFORM_TOKEN, rememberPlatformRead, setPlatformAuthState} from './offline_session';
+import {cachedPlatformRead, cacheablePath, getPlatformAuthState, isSchoolFile, keptSchoolFile, knownContext, OFFLINE_PLATFORM_TOKEN, rememberNoSchoolFile, rememberPlatformRead, rememberSchoolFile, setPlatformAuthState} from './offline_session';
 import {UserFacingError} from './errors';
 import {applyLocalPayment, enqueueWrite, loadPack, offlineWriteKind, searchPack} from '../offline/outbox';
 export type ConnectivityState='ONLINE'|'DEGRADED'|'SUSPECTED_OFFLINE'|'OFFLINE'|'RECOVERING';
@@ -151,6 +151,7 @@ export async function resilientFetch(input:RequestInfo|URL,init?:RequestInit):Pr
     throw new UserFacingError(school?'Hors connexion : cette action demande le réseau (comptes et accès, rôles, mots de passe, imports). Le reste de votre travail continue sans connexion.':'Hors connexion — lecture seule. Cette action nécessite une connexion au serveur.','OFFLINE_READ_ONLY');
   if((offline||provisional) && read && !/\/auth\//.test(url.pathname)){
     const local=school?await packRead(url):null;if(local)return local;
+    const file=school&&isSchoolFile(url.pathname)?await keptSchoolFile(url.pathname):null;if(file)return file;
     const cached=await cachedPlatformRead(url,scope);if(cached)return cached;
     // 2026-12-02: never « session » here — the screen boundary turned that word into « Votre session a expiré » while
     // the session was fine and only the server was silent.
@@ -176,12 +177,14 @@ export async function resilientFetch(input:RequestInfo|URL,init?:RequestInit):Pr
     // 10/12/2026 (robot bulletins: pages « loading » forever while the server had answered in milliseconds): the copy kept
     // on the device for offline work never holds the answer back — it has 1.5 s, then the screen shows the answer and the
     // copy finishes in the background.
+    if(read&&school&&isSchoolFile(url.pathname)){if(response.ok)void response.clone().blob().then(b=>rememberSchoolFile(url.pathname,b)).catch(()=>undefined);else if(response.status===404)void rememberNoSchoolFile(url.pathname);}
     if(read)await Promise.race([rememberPlatformRead(url,response,scope).catch(()=>undefined),sleep(REMEMBER_BUDGET_MS)]);return response;}
   catch(error){
     // Connection lost during the write: the server may or may not have it — replaying the SAME key later is safe.
     // One failed request is not a lost network: the operation is kept / the read is answered from the device, but the whole
     // session switches to offline mode only when the probes confirm it (failure() → OFFLINE → publish).
     if(queueable && !(error instanceof UserFacingError))return queueWrite(url,method,init);
+    if(read&&school&&isSchoolFile(url.pathname)){const file=await keptSchoolFile(url.pathname);if(file)return file;}
     if(read && scope && knownContext()?.scope===scope && cacheablePath(url.pathname)){
     const local=school?await packRead(url):null;if(local)return local;
     const cached=await cachedPlatformRead(url,scope);if(cached)return cached;

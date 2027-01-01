@@ -3,6 +3,7 @@ import {isWithdrawn,readRefusal,refusalSentence,type RefusalCode} from './platfo
 import {clearAllCashierBaskets} from './platform/cashier_basket';
 import {lazyPage} from './platform/lazy_page';
 import {OutboxCenter,useEnrollmentReference,useSchoolOffline,useClassFinancePack,useScreenCopies} from './offline/school_sync';
+import {usePlatformCopies} from './offline/platform_copies';
 import {usePedagogyCopies} from './offline/pedagogy_sync';
 import {setFinanceTarget} from './finance_nav';
 import {startLive,useLive} from './platform/live';
@@ -113,6 +114,8 @@ function AtelierPro({token,user,onLogout,onSwitchSpace}:{token:string;user:Platf
   // Lists load when their screen opens (the dashboard has its own single request): no request burst at start-up.
   async function refresh(){setDashKey(k=>k+1)}
   useEffect(()=>{let alive=true;platformMe(token).then(m=>{if(!alive)return;if(getPlatformAuthState()!=='OFFLINE_AUTHENTICATED_CACHED')rememberPlatformContext(m);setMe(m);setTab(t=>m.menu.some(x=>x.key===t)?t:(m.menu[0]?.key||'dashboard') as typeof tab)}).catch(e=>alive&&setError(friendlyError(e)));return()=>{alive=false}},[token]);
+  // robot hors connexion (nuit du 31/12): the first screen of every module of the menu, prepared in the background
+  usePlatformCopies(token,me?me.menu.map(x=>x.key):null,token!==OFFLINE_PLATFORM_TOKEN&&getPlatformAuthState()!=='OFFLINE_AUTHENTICATED_CACHED');
   useEffect(()=>{if(!me)return;if(tab==='schools')setSchoolsVisited(true);if(tab==='access')setAccessVisited(true)},[tab,me]);
   // Dashboard -> filtered view -> back: the dashboard stays mounted (data and scroll position kept).
   function openTarget(t:DashboardTarget){

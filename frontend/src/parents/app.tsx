@@ -1,7 +1,7 @@
 import React, {useCallback, useEffect, useState} from 'react';
 import {dismissBoot} from '../platform/boot';
 import {NavGlyph} from '../platform/nav_icons';
-import {act, type Child, day, forget, type Home, kept, read, type Read, Refused, said, takeWish, type Wish, wishOf} from './api';
+import {act, type Child, day, forget, type Home, kept, prepare, read, type Read, Refused, said, takeWish, type Wish, wishOf} from './api';
 import {type BellConfig, isOld, ring} from './bell';
 import {Gate} from './gate';
 import {HomeTab, MeTab, PaymentsTab, PresenceTab, ResultsTab} from './screens';
@@ -26,7 +26,7 @@ export function ParentApp({paper}: {paper: {phone: string; code: string} | null}
   const leave = useCallback(() => { forget(); setHome(null); setTab('home'); setOut(true); }, []);
   const load = useCallback(async () => {
     setError('');
-    try { setHome(await read<Home>('/home')); setOut(false); }
+    try { const got = await read<Home>('/home'); setHome(got); setOut(false); if (!got.old) void prepare(got.data); }
     catch (e) { if (e instanceof Refused && e.status === 401) leave(); else setError(said(e)); }
   }, [leave]);
   useEffect(() => { if (!paper) void load(); }, [load, paper]);

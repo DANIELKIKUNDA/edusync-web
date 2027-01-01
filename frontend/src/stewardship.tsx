@@ -5,6 +5,7 @@ import {stewardshipAssets,stewardshipCountDetail,stewardshipCounts,stewardshipDa
 import './stewardship.css';
 import {useLive} from './platform/live';
 import {shownMessage} from './platform/errors';
+import {knownSchool} from './platform/offline_session';
 
 /* Intendance — consumables, durable assets, premises, physical inventories.
    Stock only ever moves through traced movements (receipt / issue / justified correction / count variance). */
@@ -20,11 +21,20 @@ async function send(token:string,method:'POST'|'PUT',path:string,body:unknown):P
   if(!r.ok)throw new Error(await readError(r));return r.json()}
 // Exports and printable sheets (inventory.stock.export_xlsx / inventory.stock.sheet.print / inventory.counts.export):
 // the PDF opens in a new tab for printing, the workbook is saved under the name proposed by the server.
+/* robot hors connexion (nuit du 31/12): without network the stock sheet is drawn by the device from the stock list it keeps */
+async function stockFromCopy(token:string,path:string):Promise<Blob|null>{
+  const format=path==='stock/print.pdf'?'pdf':path==='stock/export.xlsx'?'xlsx':null;if(!format)return null;
+  const {stockSheetDocument}=await import('./offline/stock_exports');
+  return stockSheetDocument(format,await stewardshipStock(token),knownSchool()?.session.school?.name||'EduSync');
+}
 async function fetchFile(token:string,path:string,fallbackName:string,open:boolean){
-  try{const r=await fetch(`${API}/stewardship/${path}`,{headers:{'Authorization':`Bearer ${token}`}});if(!r.ok)throw new Error(await readError(r));
-    const url=URL.createObjectURL(await r.blob());
+  try{let r:Response|null=null;let blob:Blob|null=null;
+    try{r=await fetch(`${API}/stewardship/${path}`,{headers:{'Authorization':`Bearer ${token}`}})}catch(e){blob=await stockFromCopy(token,path);if(!blob)throw e}
+    if(r&&r.status>=500)blob=await stockFromCopy(token,path);
+    if(r&&!r.ok&&!blob)throw new Error(await readError(r));
+    const url=URL.createObjectURL(blob??await r!.blob());
     if(open)window.open(url,'_blank','noopener');
-    else{const name=/filename="?([^";]+)"?/.exec(r.headers.get('Content-Disposition')??'')?.[1]??fallbackName;const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove()}
+    else{const name=(r&&!blob?/filename="?([^";]+)"?/.exec(r.headers.get('Content-Disposition')??'')?.[1]:undefined)??fallbackName;const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove()}
     setTimeout(()=>URL.revokeObjectURL(url),60000);toast.success(open?'Document prêt à imprimer':'Fichier Excel téléchargé')}
   catch(e){toast.error(shownMessage(e))}}
 

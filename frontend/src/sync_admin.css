@@ -52,3 +52,6 @@ button.syncKpi:focus-visible{outline:3px solid #93b4ff;outline-offset:2px}
 .deviceGrid{grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr))}
 .syncCard{grid-template-columns:minmax(0,1fr)}.syncCard>*,.syncCardHead>*{min-width:0}
 @media (max-width:600px){.syncCardHead .primaryBtn{white-space:normal}}
+
+/* 31/12/2026: a device that collects cash offline and is not yet authorized says whom to ask. */
+.syncNotice{display:flex;gap:8px;align-items:center;margin:0 0 12px;padding:10px 14px;border-radius:12px;background:#fffaeb;color:#93370d;font-size:14px}

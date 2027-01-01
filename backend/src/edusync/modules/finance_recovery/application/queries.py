@@ -139,6 +139,17 @@ class RecoveryQueries:
             total = {}
         return {"currency": currency, "not_in_order": int(total.get("not_in_order") or 0), "remaining": str(total.get("remaining") or 0)}
 
+    def cash_days(self, year_id: UUID | None, cash: CashMovements) -> dict[str, Any]:
+        """The cash desks' money day by day since the start of the year's money (owner, 31/12/2026): kept on the device,
+        any period is answered there by adding days, with the very movements of the « pilotage » cards."""
+        year, today = self.year(year_id), cash.business_day()
+        start = year_money_start(year, today)
+        days = cash.daily(year["id"], today, start)
+        money = lambda rows, *keys: [{**{k: (str(r[k]) if k == "day" else r[k]) for k in keys}, "amount": str(r["amount"])} for r in rows]
+        return {"academic_year": {"id": str(year["id"]), "label": year["label"]}, "from": str(start), "to": str(today),
+                "received": money(days["received"], "day", "currency"), "received_by_fee": money(days["received_by_fee"], "day", "currency", "fee"),
+                "expenses": money(days["expenses"], "day", "currency")}
+
     def pilotage(self, year_id: UUID | None, cash: CashMovements, *, sees_cash: bool) -> dict[str, Any]:
         """Cash desks are school-wide: their money only for whoever supervises them. A section leader (préfet, direction de
         section) given the finances follows the recovery of HIS section only (scoped like the tables)."""

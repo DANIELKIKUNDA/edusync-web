@@ -16,6 +16,112 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.65.0] — 2026-12-31
+
+### Ajouté
+
+- **Portail parents prêt sans internet** (propriétaire, 31/12/2026 : « nous sommes en brousse ») : dès que le téléphone du
+  parent a internet, il garde, sans attendre que le parent les ouvre, chaque enfant, chaque partie que l'école a ouverte
+  (nouvelles, devoirs, paiements, résultats, présences, conduite), les lettres, le bulletin et les cinq derniers reçus.
+  Une fois toutes les dix minutes au plus, l'une après l'autre.
+- **Documents dessinés par l'appareil sans internet**, avec les colonnes et les mots du document du serveur :
+  « Excel (sans numéro) » des rapports périodiques, la fiche de stock (PDF et Excel), le registre du personnel (PDF et
+  Excel). Chacun n'est dessiné que si la liste gardée est complète ; sinon l'écran le dit. Les montants sont recopiés tels
+  que le serveur les a écrits (FC et USD jamais additionnés).
+- **La plateforme prête sans internet** : comme l'école, elle prépare en arrière-plan le premier écran de chaque module
+  de son menu (écoles, organisations, utilisateurs, équipe, abonnements, notifications système, journal d'audit, état du
+  service, messagerie) et leurs filtres habituels, aux adresses mêmes des écrans.
+- Les listes du personnel et du stock portent l'en-tête imprimé de l'école (nom, adresse, contacts, devise), pour que
+  les documents dessinés par l'appareil aient le même en-tête que ceux du serveur. Après la déconnexion d'un parent,
+  une préparation encore en cours ne garde plus rien sur son téléphone.
+- **Le logo de l'école sans internet** (Documents › Logo et impression, École & identité) : gardé sur l'appareil avec
+  les autres copies, effacé avec elles.
+
+### Corrigé (robot hors connexion, nuit du 31/12)
+
+- Pédagogie › Palmarès : chaque période du filtre « Résultats de » répond sans internet, pas seulement l'année.
+- Bulletins du titulaire : les changements de bulletin de ses classes sont gardés.
+- Rapports périodiques : les périodes « Hebdomadaire » et « Mensuel » sont gardées, en plus du jour.
+- Communication : le centre s'ouvre sans internet (état et historique gardés). Paramètres : le référentiel est gardé.
+- « Qui voit quoi » : un choix fait sans internet est dit « gardé sur l'appareil », plus « enregistré, s'applique dès
+  maintenant », et l'écran ne se ferme plus.
+- Argent : quand la lecture d'un filtre échoue (Recouvrement, Suivi des frais), le tableau se vide au lieu de garder les
+  chiffres d'un autre filtre ou d'une autre devise sous le nouveau titre.
+
+## [1.64.0] — 2026-12-31
+
+### Ajouté
+
+- **Les chiffres de l'école lisibles sans internet** (propriétaire, 31/12/2026 : « l'assistant doit trouver les données hors
+  connexion ») : la porte des chiffres côté appareil (`frontend/src/offline/school_reads.ts`), même sens que celle du
+  moteur de questions sur le serveur (`SchoolReads`) : argent reçu, reçu par frais, dépensé, « Qui n'a pas payé ? »,
+  frais, effectifs, élèves, mise en service. Chaque réponse dit l'heure de ses chiffres.
+- **L'argent des caisses jour par jour** (`GET /finance/recovery/cash-days`, droit des caisses) : l'appareil le garde et
+  additionne lui-même les jours de n'importe quelle période. Construit avec le texte même des mouvements des cartes du
+  pilotage : une somme de jours égale la carte au franc près (test PostgreSQL réel `cash_days_postgres_integration.py`).
+  Additions au centime exact (aucun calcul en virgule flottante sur l'argent).
+- **Le compte de chaque élève sans internet** (`GET /finance/reports/students/accounts`, droit du compte de l'élève) :
+  les mois de tous les élèves visibles de l'année, avec leurs règlements, par le texte SQL même de la fiche
+  « Compte de l'élève » (test PostgreSQL réel : la copie dit exactement ce que dit la fiche ; le périmètre s'applique).
+- Aussi gardés pour l'assistant : le personnel actif par catégorie, les stocks faibles, les absences d'aujourd'hui, de la
+  semaine et du mois.
+
+## [1.63.0] — 2026-12-31
+
+### Ajouté
+
+- **Autoriser un appareil depuis le bureau** (décision du propriétaire, 31/12/2026 ; modèle de la gestion à distance des
+  grands systèmes de caisse) : dans Synchronisation, chaque appareil qui a donné de ses nouvelles porte un bouton
+  « Autoriser ». L'administrateur système ou le gestionnaire autorise le téléphone du caissier sans le prendre en main ;
+  le téléphone l'apprend à son rapport suivant. Autoriser deux fois ne crée pas deux appareils. Autorisation et
+  révocation sont inscrites au journal ; révoquer retire le lien de l'appareil.
+- **Nouvel appareil à autoriser** : qui encaisse en espèces sans internet sur un appareil non autorisé déclenche une
+  alerte, une seule fois, pour ceux qui peuvent autoriser. Sur l'appareil, le caissier lit à qui le demander.
+- Le **gestionnaire** voit Synchronisation, les opérations refusées, et autorise ou révoque les appareils
+  (migration `0166`, registre des capacités mis à jour ; une école qui a ajusté ses rôles garde ses choix).
+
+### Inchangé
+
+- Le serveur ne refuse toujours pas les opérations d'un appareil non autorisé : ce sera la dernière étape, école par école,
+  après l'enregistrement des appareils.
+
+## [1.62.0] — 2026-12-31
+
+### Ajouté
+
+- **Synchronisation : ce que gardent les appareils.** Chaque téléphone ou ordinateur dit à l'école, dès qu'il a du réseau,
+  combien d'opérations il garde sans internet, depuis quand, et lesquelles le serveur a refusées avec leur raison.
+  L'onglet montre « Ce que gardent les appareils » (membre, appareil, état : à jour, en attente, sans nouvelles, refus à régler)
+  et les **opérations refusées** de toute l'école : un refus ne reste plus caché sur le téléphone du caissier.
+  Un refus réglé sur l'appareil (réessayé ou retiré) quitte la liste tout seul.
+
+### Corrigé
+
+- Sans internet, l'en-tête ne dit plus « Tout est synchronisé » : il dit l'heure des dernières nouvelles du serveur.
+- « En attente d'envoi » compte les opérations des appareils ; les envois internes du serveur ont leur propre liste.
+- « Caisse hors connexion » lit le vrai réglage de l'école (qui a le droit d'encaisser en espèces sans internet).
+- « Autoriser cet appareil » n'ajoute plus un appareil à chaque clic ; le texte ne promet plus un blocage que le serveur ne fait pas.
+
+### Technique
+
+- Migration `0166_sync_device_reports` (deux tables, isolation par école, rollback fourni) ; command `report_device`,
+  queries `installations` et `refusals` ; aucune écriture dans `api`. Test PostgreSQL réel `sync_devices_postgres_integration.py`.
+
+## [1.61.0] — 2026-12-31
+
+### Corrigé
+
+- **Sans internet, les filtres ne demandent plus le réseau** (robot hors connexion, école fictive, 1 284 essais en mode avion) :
+  - Finance : la **devise** FC ↔ USD dans tous les onglets (suivi mensuel, registres, synthèses, « Qui n'a pas payé ? », suivi des frais) ;
+    le **type de frais** des synthèses par section et école ; « Classe » et « Situation » du suivi des frais ; les onglets
+    « Plans détectés », « Prises en charge prévues », « Crédits & trop-perçus » et « Analyses de gestion ».
+  - Surveillance : chaque **état** et chaque **domaine**.
+  - Paramètres : Inscriptions, Avantages, Encaissement, Plans anticipés, Documents & signature, Qui voit quoi, Sauvegardes,
+    toutes les pages des tarifs ; Documents : « Mes documents » et « Logo et impression ».
+  - Pédagogie : le **Palmarès**, les changements de modèle de bulletin, « Voir » d'un programme ; le portail parents côté école.
+  - Plateforme : les écrans déjà ouverts restent lisibles (400 copies au lieu de 40 ; écoles, organisations, abonnements).
+- Mesuré avant/après sur le compte gestionnaire : Finance 18 manques → 0 ; administrateur (Paramètres, Documents,
+  Surveillance) 13 → 3. Les données restent filtrées par le serveur selon les droits de chacun.
 ## [1.60.0] — 2026-12-31
 
 - Plateforme, « Moteur de questions » : l’équipe reçoit les questions non comprises, sans nom d’école, de personne ni d’élève, et apprend au moteur ce qu’elles veulent dire. Toutes les écoles en profitent aussitôt ; chaque leçon peut être essayée avant, puis retirée.

@@ -3,7 +3,8 @@
 // refused by the server (with its reason). The status chip shows what is waiting.
 import React, {useEffect, useRef, useState} from 'react';
 import {toast} from 'sonner';
-import {configureOutbox, savePack, subscribeOutbox, type OutboxState} from './outbox';
+import {configureOutbox, listOutbox, savePack, subscribeOutbox, type OutboxState} from './outbox';
+import {authorizedDevice, deviceLabel, sendSnapshot, snapshot} from './device_report';
 import {listClassSelector, receiptOfflinePath} from '../api';
 import {receiptWorkstationFormat} from '../platform/receipt_print';
 import {DeviceOutbox} from './device_outbox';
@@ -176,7 +177,7 @@ export function useScreenCopies(token: string, yearId: string, permissions: stri
           }
           const classes = await (await get(`/api/v1/finance/recovery/classes?year_id=${yearId}`))?.json().catch(() => null);
           const sections = await (await get(`/api/v1/finance/recovery/sections?year_id=${yearId}`))?.json().catch(() => null);
-          for (const url of recoveryDetailScreens(classes?.items ?? [], sections?.items ?? [], yearId)) {
+          for (const url of recoveryDetailScreens(classes?.items ?? [], sections?.items ?? [], yearId, (Array.isArray(fees?.items) ? fees.items : []).map((f: {id: string}) => f.id))) {
             const r = await get(url); void r?.body?.cancel().catch(() => undefined); if (!active) return;
           }
           if (start && Array.isArray(fees?.items)) lastUnpaid = Date.now();
@@ -230,6 +231,24 @@ export function useSchoolOffline(session: {token: string; school: {id: string}; 
     const queued = (e: Event) => { const d = (e as CustomEvent).detail; if (!SPEAKING_KINDS.has(d?.kind)) toast.info(`Hors connexion : « ${d?.label ?? 'opération'} » enregistrée sur cet appareil`, {description: 'Elle sera envoyée automatiquement au retour du réseau.'}); };
     window.addEventListener('edusync:outbox-sent', sent); window.addEventListener('edusync:outbox-synced', synced); window.addEventListener('edusync:outbox-queued', queued);
     return () => { window.removeEventListener('edusync:outbox-sent', sent); window.removeEventListener('edusync:outbox-synced', synced); window.removeEventListener('edusync:outbox-queued', queued); };
+  }, [session.school.id, session.user.id]);
+  // 31/12/2026 (robot hors connexion): the school sees what THIS copy keeps — after each change of the queue (grouped),
+  // when the network returns, and every 10 minutes. Only the caller's own queue; nothing is kept when offline.
+  useEffect(() => {
+    const scope = `${session.school.id}:${session.user.id}`;
+    let timer: ReturnType<typeof setTimeout> | undefined, last: OutboxState | undefined, sentFor = '';
+    const send = async () => {
+      const rows = await listOutbox().catch(() => []);
+      const body = snapshot(rows, last?.lastSync, authorizedDevice(scope), deviceLabel());
+      const fingerprint = JSON.stringify(body);
+      if (fingerprint === sentFor && navigator.onLine !== false) return;          // nothing new to tell
+      await sendSnapshot(tokenRef.current, body, scope); sentFor = navigator.onLine === false ? '' : fingerprint;
+    };
+    const soon = () => { clearTimeout(timer); timer = setTimeout(() => void send(), 3000); };
+    const off = subscribeOutbox(x => { last = x; soon(); });
+    const every = setInterval(() => { sentFor = ''; void send(); }, PACK_EVERY_MS);
+    window.addEventListener('online', soon);
+    return () => { off(); clearTimeout(timer); clearInterval(every); window.removeEventListener('online', soon); };
   }, [session.school.id, session.user.id]);
   // Offline pack: downloaded in the background when online, refreshed every 10 minutes and after each synchronisation.
   useEffect(() => {

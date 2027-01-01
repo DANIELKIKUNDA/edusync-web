@@ -214,6 +214,16 @@ def pilotage(year_id:UUID|None=None,actor:ActorContext=Depends(require_school_ac
         return q.pilotage(year_id,PostgresCashMovements(conn,actor.school_id),sees_cash='finance.cash.other.read' in actor.permissions)
 
 
+# The cash desks' money day by day (owner, 31/12/2026): the device adds the days of any period without network — the
+# question engine and the cards give the same figures. Cash desks are school-wide: only for whoever supervises them.
+@router.get('/cash-days')
+def cash_days(year_id:UUID|None=None,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
+    need(actor,READ);need(actor,'finance.cash.other.read')
+    with _conn(services,actor) as conn:
+        q=RecoveryQueries(PostgresFinanceRecoveryRepository(conn),actor.school_id,scopes=actor.scopes_for('finance.recovery.monthly.read'))
+        return q.cash_days(year_id,PostgresCashMovements(conn,actor.school_id))
+
+
 # ------------------------------------------------------------------ rapport de recouvrement de direction (owner, 2026-11-14)
 # « Le rapport d'octobre, mais produit par le système, par type de frais » : one fee and one period, one fee up to the
 # situation date, or every fee already due at that date. Same rights as the other recovery exports.

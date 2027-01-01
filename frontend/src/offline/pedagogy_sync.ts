@@ -59,12 +59,30 @@ export function usePedagogyCopies(token: string, permissions: string[]) {
           for (const t of mine?.titular_of ?? []) { classes.set(t.class_id, t); titular.add(t.class_id); }
           void (await get('/api/v1/pedagogy/homework/mine')).body?.cancel().catch(() => undefined);
           void (await get('/api/v1/pedagogy/deliberations/repechage/mine')).body?.cancel().catch(() => undefined);
+          // robot hors connexion (nuit du 31/12): a titular's « Bulletins » tab shows the bulletin changes of his classes too
+          if (!direction) void (await get('/api/v1/pedagogy/model-changes')).body?.cancel().catch(() => undefined);
         }
         if (direction) {
           const progress = await json('/api/v1/pedagogy/grades/progress');
           for (const c of progress?.items ?? []) classes.set(c.class_id, c);
-          for (const url of ['/api/v1/pedagogy/class-links', '/api/v1/pedagogy/programmes', '/api/v1/pedagogy/teaching', '/api/v1/pedagogy/grades/missing'])
+          for (const url of ['/api/v1/pedagogy/class-links', '/api/v1/pedagogy/teaching', '/api/v1/pedagogy/grades/missing', '/api/v1/pedagogy/model-changes'])
             void (await get(url)).body?.cancel().catch(() => undefined);
+          // robot hors connexion (31/12/2026): « Voir » of a programme, and the « Palmarès » of each section, asked for the network
+          const list = (v: any): any[] => Array.isArray(v) ? v : Array.isArray(v?.items) ? v.items : [];
+          for (const p of list(await json('/api/v1/pedagogy/programmes'))) {
+            if (!active) return;
+            for (const id of [p?.id, p?.in_use?.id, p?.draft?.id]) if (typeof id === 'string') void (await get(`/api/v1/pedagogy/programmes/${id}`)).body?.cancel().catch(() => undefined);
+          }
+          for (const s of list(await json('/api/v1/pedagogy/honours/sections'))) {
+            if (!active) return;
+            const code = s?.section_code ?? s?.code;
+            // every column the « Résultats de » filter offers (1re période… année), not only the year
+            const cols = [...new Set(['TG', ...(Array.isArray(s?.columns) ? s.columns.map((c: {code?: unknown}) => c?.code).filter((c: unknown): c is string => typeof c === 'string') : [])])];
+            for (const col of cols) {
+              if (!active) return;
+              if (typeof code === 'string') void (await get(`/api/v1/pedagogy/honours/section?section_code=${encodeURIComponent(code)}&column=${encodeURIComponent(col)}`)).body?.cancel().catch(() => undefined);
+            }
+          }
         }
         // the classes opened lately first (what the person is working on), then the others
         const recent = readMap(RECENT_KEY), docsAt = readMap(DOCS_KEY), now = Date.now();

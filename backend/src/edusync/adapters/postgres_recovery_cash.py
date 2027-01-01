@@ -89,6 +89,25 @@ SELECT mv.currency, mv.fee,
   FROM mv, b GROUP BY mv.currency, mv.fee"""
 
 
+# The money of the cash desks DAY BY DAY (owner, 31/12/2026, « l'assistant doit trouver les données hors connexion »):
+# the device keeps these rows and adds the days of any period itself. They are built from the VERY movements of
+# PILOTAGE_SQL / PILOTAGE_BY_FEE_SQL (the text is taken from them, not rewritten), so a sum of days is, to the franc,
+# the figure of the card and of the question engine for the same period.
+_MOVEMENTS = PILOTAGE_SQL[PILOTAGE_SQL.index("mv AS ("):PILOTAGE_SQL.index("\nSELECT mv.currency,")]
+_MOVEMENTS_BY_FEE = PILOTAGE_BY_FEE_SQL[PILOTAGE_BY_FEE_SQL.index("p AS ("):PILOTAGE_BY_FEE_SQL.index("\nSELECT mv.currency, mv.fee,")]
+_DAYS = """WITH b AS (SELECT CAST(%(today)s AS date) d, CAST(%(start)s AS date) w, CAST(%(start)s AS date) m, CAST(%(start)s AS date) y),
+"""
+DAILY_RECEIVED_SQL = _DAYS + _MOVEMENTS + """
+SELECT mv.bday AS day, mv.currency, sum(amount) AS amount FROM mv, b WHERE bday >= b.y AND bday <= b.d
+ GROUP BY mv.bday, mv.currency ORDER BY mv.bday, mv.currency"""
+DAILY_RECEIVED_BY_FEE_SQL = _DAYS + _MOVEMENTS_BY_FEE + """
+SELECT mv.bday AS day, mv.currency, mv.fee, sum(amount) AS amount FROM mv, b WHERE bday >= b.y AND bday <= b.d
+ GROUP BY mv.bday, mv.currency, mv.fee ORDER BY mv.bday, mv.currency, mv.fee"""
+DAILY_EXPENSES_SQL = """SELECT s.business_date AS day, e.currency, COALESCE(sum(e.amount),0) AS amount
+  FROM finance_cash_expenses e JOIN finance_cash_sessions s ON s.id=e.cash_session_id
+ WHERE s.school_id=%(sid)s AND s.business_date >= %(start)s AND s.business_date <= %(today)s
+ GROUP BY s.business_date, e.currency ORDER BY s.business_date, e.currency"""
+
 class PostgresCashMovements:
     def __init__(self, conn, school_id):
         self.conn, self.school_id = conn.connection.driver_connection, school_id
@@ -112,3 +131,9 @@ class PostgresCashMovements:
 
     def received_by_fee(self, year_id, today, start):
         return self._rows(PILOTAGE_BY_FEE_SQL, yid=year_id, today=today, start=start)
+
+    def daily(self, year_id, today, start):
+        """Received (and by fee) and expenses of each business day from `start` to `today`: same movements as above."""
+        p = {"yid": year_id, "today": today, "start": start}
+        return {"received": self._rows(DAILY_RECEIVED_SQL, **p), "received_by_fee": self._rows(DAILY_RECEIVED_BY_FEE_SQL, **p),
+                "expenses": self._rows(DAILY_EXPENSES_SQL, today=today, start=start)}
