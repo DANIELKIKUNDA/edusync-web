@@ -1,6 +1,7 @@
 import {cachedPlatformRead, cacheablePath, getPlatformAuthState, isSchoolFile, keptSchoolFile, knownContext, OFFLINE_PLATFORM_TOKEN, rememberNoSchoolFile, rememberPlatformRead, rememberSchoolFile, setPlatformAuthState} from './offline_session';
 import {UserFacingError} from './errors';
 import {applyLocalPayment, enqueueWrite, loadPack, offlineWriteKind, searchPack} from '../offline/outbox';
+import {searchKept} from '../offline/platform_copies';
 export type ConnectivityState='ONLINE'|'DEGRADED'|'SUSPECTED_OFFLINE'|'OFFLINE'|'RECOVERING';
 type Snapshot={state:ConnectivityState;failures:number;successes:number;since:number;lastSuccess?:number;lastFailure?:number;failingSince?:number};
 export const nativeFetch=globalThis.fetch.bind(globalThis);let snap:Snapshot={state:'ONLINE',failures:0,successes:0,since:Date.now(),lastSuccess:Date.now()};
@@ -153,11 +154,20 @@ export async function resilientFetch(input:RequestInfo|URL,init?:RequestInit):Pr
     const local=school?await packRead(url):null;if(local)return local;
     const file=school&&isSchoolFile(url.pathname)?await keptSchoolFile(url.pathname):null;if(file)return file;
     const cached=await cachedPlatformRead(url,scope);if(cached)return cached;
+    // a platform search without network: looked for in the complete list kept for the same filters (platform_copies.ts)
+    if(!school&&url.pathname.startsWith('/api/v1/platform/')&&url.searchParams.get('q')){
+      const plain=new URL(url.href);const term=plain.searchParams.get('q')||'';plain.searchParams.delete('q');
+      const kept=await cachedPlatformRead(plain,scope);const body=kept?await kept.json().catch(()=>null):null;
+      const found=body?searchKept(body,term,plain.searchParams.has('limit')):null;
+      if(found)return new Response(JSON.stringify(found),{status:200,headers:{'Content-Type':'application/json','X-EduSync-Cached-At':kept!.headers.get('X-EduSync-Cached-At')||''}});
+    }
     // 2026-12-02: never « session » here — the screen boundary turned that word into « Votre session a expiré » while
     // the session was fine and only the server was silent.
     if(provisional&&!offline)throw new UserFacingError('Le serveur ne répond pas et cette donnée n’est pas encore copiée sur cet appareil. Elle s’affichera dès le retour du réseau.','OFFLINE_NOT_CACHED');
     // 2026-12-08: accounts and rights are never kept on a device (security) — say so instead of a vague « not available ».
     if(school&&/^\/api\/v1\/access\/(?!me$|dashboard$)/.test(url.pathname))throw new UserFacingError('Accès & rôles demande la connexion : pour la sécurité, les comptes et les droits ne sont jamais gardés sur l’appareil. Le reste de votre travail continue sans connexion.','OFFLINE_NOT_CACHED');
+    // robot des deux caissiers (01/01/2027): the plans of a pupil are followed with the network — say it where the cashier reads
+    if(school&&/^\/api\/v1\/finance\/checkout\/anticipation-plans\//.test(url.pathname))throw new UserFacingError('Plans anticipés : ils se suivent avec le réseau. L’encaissement des frais marche hors connexion, et le serveur revérifie tout au retour.','OFFLINE_NOT_CACHED');
     throw new UserFacingError('Cette donnée n’est pas disponible hors connexion. Réessayez au retour du réseau.','OFFLINE_NOT_CACHED');
   }
   if(provisional)throw new UserFacingError('Cette action demande la connexion au serveur. Réessayez dans un instant.','SESSION_RESTORING');
@@ -197,7 +207,9 @@ async function queueWrite(url:URL,method:string,init?:RequestInit):Promise<Respo
   const op=await enqueueWrite(url.pathname,method,body,key,new Headers(init?.headers).get('If-Match'));
   window.dispatchEvent(new CustomEvent('edusync:outbox-queued',{detail:{label:op.label,kind:op.kind}}));
   try{const b=JSON.parse(body);
-    if(/\/finance\/checkout\/collect$/.test(url.pathname))await applyLocalPayment(b.enrollment_id,b.charge_ids??[],b.amount);
+    // collect-with-fund (robot des deux caissiers, 01/01/2027): the same body — the fees are paid on the device too (the
+    // surplus never counts on a fee: applyLocalPayment stops at each remaining), so the month is not collected a second time
+    if(/\/finance\/checkout\/collect(-with-fund)?$/.test(url.pathname))await applyLocalPayment(b.enrollment_id,b.charge_ids??[],b.amount);
     if(/\/finance\/checkout\/family-collect$/.test(url.pathname))for(const l of b.lines??[])await applyLocalPayment(l.enrollment_id,l.charge_ids??[],l.amount);
   }catch{/* local copy only */}
   return new Response(JSON.stringify({offline_queued:true,operation_id:op.id,label:op.label,queued_at:op.createdAt,receipt_number:null,allocations:[]}),{status:202,headers:{'Content-Type':'application/json'}});

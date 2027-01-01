@@ -25,3 +25,19 @@ test('les filtres dont les choix viennent des données : rôles des utilisateurs
     .toEqual(['/api/v1/platform/audit-log?action=MFA_VERIFIED&sort=newest&limit=50']);
   expect(followUps('/api/v1/platform/organisations', {items: []})).toEqual([]);
 });
+
+test('recherche sans réseau : seulement dans une liste gardée complète, par nom, code ou e-mail', async () => {
+  const {searchKept, platformScreens} = await import('../src/offline/platform_copies');
+  const kept = {items: [{name: 'Collège Saint-Joseph', code: 'CSJ'}, {name: 'Institut Maendeleo', code: 'IMA'}], next_cursor: null};
+  expect(searchKept(kept, 'joseph')).toEqual({items: [kept.items[0]], next_cursor: null, device_search: true});
+  expect(searchKept({items: kept.items, next_cursor: 'x'}, 'joseph')).toBeNull();           // more pages exist: no answer
+  expect(searchKept({items: kept.items, total: 2}, 'ima')).toMatchObject({total: 1});
+  expect(platformScreens(['schools', 'access', 'team'])).toEqual(expect.arrayContaining(['/api/v1/platform/schools-page?status=ACTIVE&sort=name&limit=25',
+    '/api/v1/platform/identities?scope=PLATFORM&limit=25', '/api/v1/platform/team/users?status=PENDING&limit=25']));
+});
+
+test('une liste sans pages (Organisations) se cherche aussi sur l’appareil', async () => {
+  const {searchKept} = await import('../src/offline/platform_copies');
+  expect(searchKept({items: [{name: 'Réseau Saint-Paul'}, {name: 'Groupe Amani'}]}, 'amani', false)).toMatchObject({items: [{name: 'Groupe Amani'}]});
+  expect(searchKept({items: [{name: 'Groupe Amani'}]}, 'amani', true)).toBeNull();           // paged, no marker: no answer
+});

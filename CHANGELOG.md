@@ -16,13 +16,56 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
-## [1.67.0] — 2027-01-01
+## [1.69.0] — 2027-01-01
 
 - « Demandez à EduSync » donne aussi les **chiffres sans internet** : impayés, élèves en ordre, compte et mois d’un élève, argent entré et dépensé, effectifs, classes, départs, absences, personnel, stocks, « Fais le point », étapes de mise en service. Il lit les copies des écrans gardées sur l’appareil, avec les droits de la personne, et dit toujours leur heure ou leur jour.
 - La même question est comprise pareil avec et sans internet : les mots viennent du serveur, et chaque phrase du cahier d’entraînement est vérifiée des deux côtés. Les réponses sont vérifiées mot pour mot sur les mêmes chiffres.
 - Ce que l’appareil ne garde pas n’est jamais deviné : « Il faut Internet pour cette question » (inscrits d’un mois passé, autres périodes d’absences…).
 - L’appareil garde aussi la liste des impayés par mois dans l’autre monnaie.
 - Corrigé : « combien est entré en dollars » dans un mois sans aucun dollar arrêtait le serveur ; la réponse est maintenant 0 USD.
+
+## [1.68.0] — 2027-01-01
+
+### Ajouté
+
+- **« Demander l'autorisation » depuis l'appareil** (propriétaire, 01/01/2027 : « il n'y a pas une action qu'on peut
+  effectuer pour demander »). Une caissière dont l'appareil n'est pas encore autorisé touche le bouton dans
+  Synchronisation : l'administrateur et le gestionnaire (qui autorisent les appareils) reçoivent l'alerte « Demande
+  d'autorisation d'un appareil », avec son nom et l'appareil ; l'alerte ouvre Synchronisation. Une demande par jour et par
+  appareil ; l'avis dit ensuite « Demande envoyée aujourd'hui à … » et rappelle que les encaissements continuent.
+  Commande `ask_device_authorization` (utilisateur et école pris de la session), route
+  `POST /sync/installations/{id}/ask-authorization`.
+
+## [1.67.0] — 2027-01-01
+
+Robot hors connexion sur **28 comptes** (finance, pédagogie, administration, intendance, discipline, portail parents,
+plateforme, quatre écoles fictives), avec des détails plus fins : recherche tapée sans réseau, puces de filtre, fiche de
+la première carte d'une liste, dix filtres et huit choix par liste. Puis les deux caissiers rejoués.
+
+### Corrigé — argent
+
+- **Encaissement avec excédent sans internet** : le paiement et son excédent étaient bien gardés sur l'appareil, mais
+  l'écran lisait un reçu qui n'existe pas encore, affichait « Connexion interrompue : l'opération n'a pas pu être
+  confirmée. Réessayez » et laissait la même sélection, avec le risque d'encaisser deux fois. Il dit maintenant
+  « paiement gardé, dont l'excédent en fonds anticipé », vide la sélection et propose le reçu provisoire ; le mois payé
+  est aussi soldé sur l'appareil. Vérifié au retour du réseau : un seul paiement et le fonds anticipé exact au serveur.
+- Deux caissiers hors connexion sur le même frais : un seul paiement au serveur, le second refusé « Déjà soldé » et gardé
+  « à vérifier » (robot 8/8).
+- Plans anticipés d'un élève sans internet : message clair (« ils se suivent avec le réseau ; l'encaissement marche »)
+  au lieu de « donnée pas disponible ».
+
+### Ajouté — gardé sur l'appareil
+
+- Pédagogie : les fiches de cotes de chaque cours de l'enseignant ; la conduite pour la discipline et les titulaires ;
+  Présences (élèves à suivre, jours d'école, registre du mois et du mois précédent).
+- Palmarès et tableau d'honneur imprimables sans internet (copie faite par le serveur, identique).
+- Suivi des frais : une recherche tapée sans internet cherche dans la liste gardée (si elle est complète ; les totaux
+  d'une recherche restent ceux du serveur).
+- Plateforme : puces (écoles actives, suspendues… ; utilisateurs plateforme ou écoles ; équipe active, en attente…) et
+  recherches dans les listes gardées complètes.
+- Portail parents côté école : Rappels, « Ce qu'ils voient », la page de chaque classe. « Mon abonnement ».
+- Surveillance : les dix domaines. Journal de l'établissement : chaque domaine.
+- L'appareil ne demande plus ce que le rôle n'a pas le droit de lire (moins de refus 403 sur la connexion de l'école).
 
 ## [1.66.0] — 2027-01-01
 

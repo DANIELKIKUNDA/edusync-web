@@ -3,6 +3,7 @@
 // addresses than the screens — « classes of the recovery » without the year, the cash day without the date — so offline
 // the screen found nothing and showed « pas disponible hors connexion ». The list below was taken from the requests the
 // screens really make, per role (crawl of 6 roles); the server keeps applying the role and section scope to each answer.
+import {DOMAINS} from '../journal_domains';
 import {isClosedSchoolMonth} from '../recovery_due';
 import {schoolCurrency, type Currency} from '../school_currency';
 import {absencePath, absencePeriods, LOW_STOCK_SHOWN, staffPath, STAFF_CATEGORIES} from './school_reads';
@@ -71,18 +72,22 @@ export function journalSince(days: number, now = new Date()): string {
  *  never kept on the device: identities). */
 export const FIXED_SCREENS: [string, string][] = [
   ['/api/v1/settings/overview', ''], ['/api/v1/settings/academic-years', ''], ['/api/v1/settings/sections', ''],
-  ['/api/v1/settings/classes', ''], ['/api/v1/settings/classes/selector', ''], ['/api/v1/settings/fee-types', 'finance.'],
-  ['/api/v1/settings/tariffs', 'finance.'], ['/api/v1/settings/contributions', ''], ['/api/v1/settings/products', 'finance.'],
+  // 01/01/2027: each read by its own right (the secretariat reads the fee types without any finance right)
+  ['/api/v1/settings/classes', ''], ['/api/v1/settings/classes/selector', ''], ['/api/v1/settings/fee-types', 'settings.fee_types.read'],
+  ['/api/v1/settings/tariffs', 'settings.tariffs.read'], ['/api/v1/settings/contributions', ''], ['/api/v1/settings/products', 'settings.products.read'],
   // Robot hors connexion (31/12/2026): every « État » × « Domaine » of the Surveillance, and the settings sections the
   // administrator opens (exact addresses measured online) — they asked for the network.
-  ...['active', 'resolved', 'all'].flatMap(state => ['', 'FINANCE', 'CASH', 'SCHOOLING', 'ACADEMIC', 'DISCIPLINE'].map(domain =>
+  ...['active', 'resolved', 'all'].flatMap(state => ['', 'FINANCE', 'CASH', 'SCHOOLING', 'ACADEMIC', 'DISCIPLINE', 'PERSONNEL', 'STEWARDSHIP', 'CONFIGURATION', 'TECHNICAL'].map(domain =>
     [`/api/v1/supervision/incidents?state=${state}&domain=${domain}`, ''] as [string, string])),
   ['/api/v1/settings/organisation', 'settings.'], ['/api/v1/settings/numbering', 'settings.'], ['/api/v1/settings/options', 'settings.'],
   ['/api/v1/settings/policies/ENROLLMENT', 'settings.'], ['/api/v1/settings/payment-policy', 'settings.'],
   ['/api/v1/settings/billing-policy', 'settings.'], ['/api/v1/settings/document-settings', 'settings.'],
-  ['/api/v1/settings/backups/status', 'settings.'], ['/api/v1/settings/diagnostics', 'settings.'],
-  ['/api/v1/settings/visibility-policy', 'settings.'], ['/api/v1/documents/history?offset=0&limit=50&scope=mine', 'documents.'], ['/api/v1/sync/status', ''], ['/api/v1/sync/devices', 'sync.'],
-  ['/api/v1/sync/outbox/pending?limit=50', 'sync.'], ['/api/v1/sync/conflicts?limit=50', 'sync.'], ['/api/v1/sync/review-conflicts', 'sync.'], ['/api/v1/sync/installations', 'sync.status.'], ['/api/v1/sync/refusals', 'sync.conflicts.'], ['/api/v1/communications/templates', 'communications.'],
+  ['/api/v1/settings/backups/status', 'settings.backups.read'], ['/api/v1/settings/diagnostics', 'settings.diagnostics.read'],
+  ['/api/v1/settings/visibility-policy', 'access.roles.manage'], ['/api/v1/documents/history?offset=0&limit=50&scope=mine', 'documents.'], ['/api/v1/sync/status', ''], ['/api/v1/sync/devices', 'sync.'],
+  ['/api/v1/sync/outbox/pending?limit=50', 'sync.'], ['/api/v1/sync/conflicts?limit=50', 'sync.conflicts.read'], ['/api/v1/sync/review-conflicts', 'sync.conflicts.read'], ['/api/v1/sync/installations', 'sync.status.'], ['/api/v1/sync/refusals', 'sync.conflicts.'], ['/api/v1/communications/templates', 'communications.'],
+  // robot de tous les rôles (01/01/2027): the school side of « Portail parents » — « Rappels » and « Ce qu’ils voient »
+  ['/api/v1/parents/reminders', 'parents.'], ['/api/v1/parents/settings', 'parents.'],
+  ['/api/v1/subscription/account', 'subscription.account.read'],
   // robot hors connexion (nuit du 31/12): the « Centre de communication » opens on its readiness and its history
   ['/api/v1/communications/readiness', 'communications.|notifications.'], ['/api/v1/communications/history', 'communications.'],
   ['/api/v1/communications/wallet/ledger', 'communications.'], ['/api/v1/notifications/push-subscriptions', ''],
@@ -127,7 +132,8 @@ export function dailyScreens(perms: string[], yearId: string, now = new Date()):
     u.push('/api/v1/finance/controls/payment-rhythm-suggestions', '/api/v1/finance/controls/responsibilities',
       ...['OPEN', 'CONSUMED', 'REFUNDED', 'CANCELLED', 'ALL'].map(status => `/api/v1/finance/controls/credits${q({status})}`));
   }
-  if (perms.some(p => p.startsWith('finance.reports.'))) u.push('/api/v1/finance/reports/analysis/fees');
+  // only with its own right (robot des deux caissiers, 01/01/2027: a cashier asked it and got 403, on the school's bandwidth)
+  if (has(perms, 'finance.analysis.by_fee.read')) u.push('/api/v1/finance/reports/analysis/fees');
   if (perms.some(p => p.startsWith('parents.'))) u.push('/api/v1/parents/classes');
   if (has(perms, 'finance.receipts.read')) u.push(receiptQueuePage('PENDING'), receiptQueuePage('ALL'));
   if (has(perms, 'finance.cash.other.read')) u.push(`/api/v1/finance/cash/day${q({day})}`,
@@ -153,8 +159,10 @@ export function dailyScreens(perms: string[], yearId: string, now = new Date()):
     ...registerCopies(perms, deposits, 'ALL', yearId));
   // Settings sections of the selected year (robot hors connexion, 31/12/2026: Inscriptions, Avantages, Plans anticipés,
   // Tarifs & barèmes asked for the network).
-  if (perms.some(p => p.startsWith('settings.'))) u.push(...['admission-conditions', 'benefit-policies', 'anticipation-plans',
-    'annual-exigibility', 'fee-schedules'].map(k => `/api/v1/settings/${k}${q({year_id: yearId})}`));
+  if (perms.some(p => p.startsWith('settings.'))) u.push(...['admission-conditions', 'benefit-policies', 'anticipation-plans']
+    .map(k => `/api/v1/settings/${k}${q({year_id: yearId})}`));
+  // their own right (01/01/2027: the secretariat has settings rights but not the tariffs — the server said 403)
+  if (has(perms, 'settings.tariffs.read')) u.push(...['annual-exigibility', 'fee-schedules'].map(k => `/api/v1/settings/${k}${q({year_id: yearId})}`));
   if (has(perms, 'personnel.summary.read')) u.push('/api/v1/personnel/summary');
   // What the assistant reads without network (31/12/2026): every pupil's months, the staff totals, the low stock, the
   // absences of today, this week and this month — at the address of the device's reads (offline/school_reads.ts).
@@ -177,7 +185,14 @@ export function dailyScreens(perms: string[], yearId: string, now = new Date()):
   if (has(perms, 'settings.structure.read') && !u.includes('/api/v1/settings/reference-catalog')) u.push('/api/v1/settings/reference-catalog');
   if (has(perms, 'enrollments.create')) u.push('/api/v1/schooling/enrollment-dossiers');
   // Journal de l'établissement, default view (30 days)
-  if (perms.some(p => p.startsWith('audit.'))) u.push(`/api/v1/audit/events?limit=50&date_from=${encodeURIComponent(journalSince(30, now))}`);
+  if (perms.some(p => p.startsWith('audit.'))) {
+    u.push(`/api/v1/audit/events?limit=50&date_from=${encodeURIComponent(journalSince(30, now))}`);
+    // each domain of the journal (its filters need audit.school.filter), the same address as the screen (30 days)
+    if (has(perms, 'audit.school.filter')) for (const d of DOMAINS) {
+      const q = new URLSearchParams({limit: '50'}); d.types.forEach(t => q.append('entity_types', t)); q.set('date_from', journalSince(30, now));
+      u.push(`/api/v1/audit/events?${q}`);
+    }
+  }
   for (const [url, family] of FIXED_SCREENS) if (family.split('|').some(f => perms.some(p => p.startsWith(f))) && !u.includes(url)) u.push(url);
   return u;
 }

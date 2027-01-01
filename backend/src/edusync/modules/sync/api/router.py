@@ -12,6 +12,7 @@ from edusync.adapters.postgres_repositories import PostgresAuditRepository
 from edusync.adapters.postgres_access_policies import PostgresRolePolicyBook
 from edusync.modules.sync.domain.device_reports import InvalidDeviceReport,build_report
 from edusync.modules.sync.application import commands,queries
+from edusync.shared.infrastructure.school_time import school_now
 router=APIRouter(tags=['Synchronisation'])
 def need(a,c):
     try:a.require(c)
@@ -87,6 +88,18 @@ def report_installation(installation_id:UUID,b:InstallationReportInput,actor:Act
     except InvalidDeviceReport as e:raise HTTPException(422,str(e)) from e
     with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as c:
         return commands.report_device(PostgresSyncDesk(c),actor=actor,report=report,alerts=SchoolDeviceAlerts(c,services))
+
+class AskAuthorizationInput(BaseModel):
+    label:str=Field(default='',max_length=80)
+
+@router.post('/installations/{installation_id}/ask-authorization')
+def ask_authorization(installation_id:UUID,b:AskAuthorizationInput,actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
+    """From the member's own device (01/01/2027): « demander l'autorisation » to whoever may authorize devices. No capability
+    beyond collecting cash offline (checked by the command); the user and the school come from the session."""
+    with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as c:
+        try:return commands.ask_device_authorization(PostgresSyncDesk(c),SchoolDeviceAlerts(c,services),actor=actor,installation_id=installation_id,
+                                                     label=b.label,day=school_now().date().isoformat())
+        except (NotFound,Refused) as e:raise refused(e) from e
 
 @router.get('/installations')
 def installations(actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):

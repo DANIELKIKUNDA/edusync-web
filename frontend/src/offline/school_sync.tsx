@@ -188,6 +188,14 @@ export function useScreenCopies(token: string, yearId: string, permissions: stri
             const r = await get(url); void r?.body?.cancel().catch(() => undefined); if (!active) return;
           }
         }
+        // robot de tous les rôles (01/01/2027): « Portail parents » — the page of each class (codes, parents who entered)
+        if (p.some(x => x.startsWith('parents.'))) {
+          const list = await (await get('/api/v1/parents/classes'))?.json().catch(() => null);
+          for (const c of (Array.isArray(list?.items) ? list.items : []) as {id?: string}[]) {
+            if (typeof c.id !== 'string') continue;
+            const r = await get(`/api/v1/parents/classes/${c.id}`); void r?.body?.cancel().catch(() => undefined); if (!active) return;
+          }
+        }
         if (p.includes('students.profile.print_pdf') && Date.now() - lastStudentDocuments > 60 * 60_000) {
           for (let offset = 0; offset < 320 * STUDENT_DOCUMENT_PAGE; offset += STUDENT_DOCUMENT_PAGE) {
             const response = await get(studentDocumentPageUrl(offset));

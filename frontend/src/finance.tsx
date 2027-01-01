@@ -177,6 +177,22 @@ function QuickCheckout({token,can,onOpenCash,schoolName=''}:{token:string;can:(p
    const sig=JSON.stringify(body);if(collectAttempt.current?.sig!==sig)collectAttempt.current={sig,key:crypto.randomUUID()};const attemptKey=collectAttempt.current.key;
    if(excess>0){
     const r=await checkoutCollectWithFund(token,body,attemptKey);
+    // robot des deux caissiers (01/01/2027): without network the payment AND its surplus are kept on the device (one queued
+    // operation) — the answer has no receipt yet. Reading r.payment crashed and the cashier read « Connexion interrompue :
+    // l’opération n’a pas pu être confirmée. Réessayez », with the same selection still on the screen.
+    const kept=r as typeof r & {offline_queued?: boolean; operation_id: string; queued_at: string};
+    if(kept.offline_queued){
+     setProvisional({operationId:kept.operation_id, queuedAt:kept.queued_at, lines:[{
+       child:[active.last_name,active.middle_name,active.first_name].filter(Boolean).join(' '),
+       classLabel:active.class_label, labels:charges.filter(c=>payIds.includes(c.id)).map(c=>c.label),
+       amount:body.amount, currency:body.currency,
+     }]});
+     setMsg(`Hors connexion : paiement de ${money(entered,currencies[0])} enregistré sur cet appareil, dont ${money(excess,currencies[0])} d’excédent gardé comme fonds anticipé. Tout sera envoyé automatiquement au retour de la connexion ; les reçus définitifs (paiement et fonds anticipé) seront alors disponibles.`);
+     toast.success('Paiement et excédent gardés sur cet appareil : synchronisation automatique');
+     collectAttempt.current=null;setLastPay(null);setLastFund(null);setSelected([]);setAmount('');setPayRef('');if(isDesk())searchRef.current?.focus();
+     void checkoutBalance(token,active.enrollment_id).then(x=>setCharges(x.items)).catch(()=>{});
+     return;
+    }
     setMsg(`Paiement enregistré · reçu ${r.payment.receipt_number}. Excédent ${money(r.fund_amount,currencies[0])} reçu comme fonds anticipé · reçu ${r.fund.receipt_number}. Reçus en attente d’impression. L’impression reste séparée.`);
     toast.success('Paiement et fonds anticipé enregistrés');
     setLastPay({id:r.payment.id,receipt:r.payment.receipt_number});
