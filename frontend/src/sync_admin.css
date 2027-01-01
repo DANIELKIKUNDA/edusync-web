@@ -55,3 +55,5 @@ button.syncKpi:focus-visible{outline:3px solid #93b4ff;outline-offset:2px}
 
 /* 31/12/2026: a device that collects cash offline and is not yet authorized says whom to ask. */
 .syncNotice{display:flex;gap:8px;align-items:center;margin:0 0 12px;padding:10px 14px;border-radius:12px;background:#fffaeb;color:#93370d;font-size:14px}
+
+.syncAsk{flex-wrap:wrap}.syncAsk span{flex:1 1 240px}.syncAsk button{flex:0 0 auto}

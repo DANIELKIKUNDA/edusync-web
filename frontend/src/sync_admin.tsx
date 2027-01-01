@@ -8,8 +8,8 @@ import {auditActionLabel} from './platform/labels';
 import {confirmAction} from './platform/dialogs';
 import {friendlyError} from './platform/errors';
 import {NavGlyph} from './platform/nav_icons';
-import {syncConflicts, syncDeviceRegister, syncDeviceRevoke, syncDevices, syncAuthorizeInstallation, syncInstallations, syncPendingOutbox, syncRefusals, syncResolveConflict, syncReviewConflicts, syncStatus, type SyncCursor, type SyncInstallation, type SyncRefusal} from './api';
-import {authorizedDevice, rememberAuthorizedDevice} from './offline/device_report';
+import {syncConflicts, syncDeviceRegister, syncDeviceRevoke, syncDevices, syncAskAuthorization, syncAuthorizeInstallation, syncInstallations, syncPendingOutbox, syncRefusals, syncResolveConflict, syncReviewConflicts, syncStatus, type SyncCursor, type SyncInstallation, type SyncRefusal} from './api';
+import {authorizedDevice, deviceLabel, installationId, rememberAuthorizedDevice} from './offline/device_report';
 import {subscribeOutbox, type OutboxState} from './offline/outbox';
 import {knownContext} from './platform/offline_session';
 import {headline, installationState, offlineCash} from './sync_view';
@@ -88,7 +88,7 @@ export default function SyncAdminPage({token, permissions}: Props) {
         <span>{head.text}</span>
       </div>
     </header>
-    {permissions.includes('finance.checkout.offline_cash') && !mine && <div className="syncNotice" role="note"><NavGlyph g="shield" size={16}/> Cet appareil n’est pas encore autorisé par l’école. Demandez à l’administrateur ou au gestionnaire de l’autoriser dans Synchronisation.</div>}
+    {permissions.includes('finance.checkout.offline_cash') && !mine && <AskAuthorization token={token} online={online} onAuthorized={() => void load()}/>}
     {error && <div className="error" role="alert">{error}</div>}
     <div className="syncKpis">
       <Kpi icon="cloudUp" value={data.status?.devices_pending ?? '—'} label="En attente d’envoi sur les appareils" hint={data.status?.devices_oldest_pending_at ? `La plus ancienne : ${ago(data.status.devices_oldest_pending_at)}` : 'Opérations gardées sans réseau'} onClick={has(permissions, 'sync.status.read') ? () => go('installations') : undefined}/>
@@ -153,4 +153,33 @@ function Kpi({icon, value, label, hint, tone, onClick}: {icon: string; value: Re
 }
 function Empty({icon, title, text, ok}: {icon: string; title: string; text: string; ok?: boolean}) {
   return <div className={`syncEmpty ${ok ? 'ok' : ''}`}><NavGlyph g={icon} size={22}/><b>{title}</b><small>{text}</small></div>;
+}
+
+/* « Cet appareil n’est pas encore autorisé » — with the action to ask for it (owner, 01/01/2027: « il n’y a pas une action
+   qu’on peut effectuer pour demander »). The request alerts whoever may authorize devices (administrator, manager), at most
+   once a day; the answer of the server is said as it is. */
+function AskAuthorization({token, online, onAuthorized}: {token: string; online: boolean; onAuthorized: () => void}) {
+  const key = 'edusync.sync.asked-at';
+  const [askedAt, setAskedAt] = useState<string | null>(() => { try { return localStorage.getItem(key); } catch { return null; } });
+  const [busy, setBusy] = useState(false);
+  const today = new Date().toDateString();
+  const askedToday = !!askedAt && new Date(askedAt).toDateString() === today;
+  async function ask() {
+    setBusy(true);
+    try {
+      const r = await syncAskAuthorization(token, installationId(), deviceLabel());
+      if (r.authorized) { toast.success('Cet appareil est déjà autorisé par l’école.'); onAuthorized(); return; }
+      const at = new Date().toISOString(); try { localStorage.setItem(key, at); } catch { /* private mode */ } setAskedAt(at);
+      toast.success(r.told > 0 ? `Demande envoyée à ${r.told} personne${r.told > 1 ? 's' : ''} qui peu${r.told > 1 ? 'vent' : 't'} autoriser les appareils.` : 'Déjà demandé aujourd’hui : la demande attend dans leurs alertes.');
+    } catch (e) { toast.error(friendlyError(e)); } finally { setBusy(false); }
+  }
+  const time = askedAt ? new Date(askedAt).toLocaleTimeString('fr-FR', {hour: '2-digit', minute: '2-digit'}) : '';
+  return <div className="syncNotice syncAsk" role="note">
+    <NavGlyph g="shield" size={16}/>
+    <span>{askedToday ? `Demande envoyée aujourd’hui à ${time}. L’administrateur ou le gestionnaire l’autorise dans Synchronisation ; vos encaissements continuent en attendant.`
+      : 'Cet appareil n’est pas encore autorisé par l’école. Vos encaissements continuent ; demandez à l’administrateur ou au gestionnaire de l’autoriser.'}</span>
+    {/* once a day: the server keeps one request per device and day, a second tap would tell nobody */}
+    {!askedToday && <button type="button" className="es-btn es-btn-primary" disabled={busy || !online} onClick={() => void ask()} title={online ? undefined : 'La demande part avec le réseau'}>
+      {busy ? 'Envoi…' : online ? 'Demander l’autorisation' : 'Demander (avec le réseau)'}</button>}
+  </div>;
 }

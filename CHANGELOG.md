@@ -16,6 +16,18 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.68.0] — 2027-01-01
+
+### Ajouté
+
+- **« Demander l'autorisation » depuis l'appareil** (propriétaire, 01/01/2027 : « il n'y a pas une action qu'on peut
+  effectuer pour demander »). Une caissière dont l'appareil n'est pas encore autorisé touche le bouton dans
+  Synchronisation : l'administrateur et le gestionnaire (qui autorisent les appareils) reçoivent l'alerte « Demande
+  d'autorisation d'un appareil », avec son nom et l'appareil ; l'alerte ouvre Synchronisation. Une demande par jour et par
+  appareil ; l'avis dit ensuite « Demande envoyée aujourd'hui à … » et rappelle que les encaissements continuent.
+  Commande `ask_device_authorization` (utilisateur et école pris de la session), route
+  `POST /sync/installations/{id}/ask-authorization`.
+
 ## [1.67.0] — 2027-01-01
 
 Robot hors connexion sur **28 comptes** (finance, pédagogie, administration, intendance, discipline, portail parents,
