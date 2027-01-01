@@ -5,7 +5,7 @@ from collections.abc import Sequence, Set
 
 from edusync.modules.questions.domain.answer import Screen
 from edusync.modules.questions.domain.guide import Guide
-from edusync.modules.questions.domain.setup_guides import SETUP
+from edusync.modules.questions.domain.setup_guides import SETUP, after
 from edusync.modules.questions.domain.words import nearest, without_elision
 
 
@@ -57,10 +57,11 @@ _DAILY: tuple[Guide, ...] = (
           "enregistrer noter faire ajouter entrer", "stock stocks article articles"),
 )
 GUIDES = SETUP + _DAILY
+OFFERED = 5                                      # more is a wall on a phone: « que peux-tu faire ? » shows them all
 
 
 def find(words: Sequence[str], permissions: Set[str]) -> tuple[Guide | None, tuple[Guide, ...]]:
-    """(the guide asked for, the guides this person may be offered). No guide when two fit: they are offered instead."""
+    """(the guide asked for, the guides to offer). No guide when two fit: they are offered instead; when none fits, the nearest ones, a few."""
     offered = tuple(g for g in GUIDES if g.right in permissions)
     known = tuple(dict.fromkeys(w for g in GUIDES for w in (g.actions + " " + g.objects).split()))
     read = {w if w in known else nearest(w, known) or nearest(without_elision(w) or "", known) for w in words}
@@ -68,7 +69,14 @@ def find(words: Sequence[str], permissions: Set[str]) -> tuple[Guide | None, tup
     mine = [g for g in fit if g in offered]
     if mine:
         return (mine[0], ()) if len(mine) == 1 else (None, tuple(mine))
-    return (fit[0] if fit else None), offered
+    near = tuple(g for g in offered if read & set((g.actions + " " + g.objects).split()))
+    return (fit[0] if fit else None), (near or offered)[:OFFERED]
+
+
+def following(guide: Guide, permissions: Set[str]) -> tuple[Guide, ...]:
+    """The next lesson on the way that this person may follow: one, or none."""
+    mine = {g.title: g for g in held(permissions)}
+    return tuple(mine[t] for t in after(guide.title) if t in mine)[:1]
 
 
 def held(permissions: Set[str]) -> tuple[Guide, ...]:

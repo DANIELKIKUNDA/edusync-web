@@ -134,7 +134,8 @@ def test_enrollment_rules_screen_matches_what_the_schooling_module_enforces():
 
 def test_readiness_is_a_guided_path_to_the_sections_that_settle_each_item():
     app = (ROOT / "frontend/src/App.tsx").read_text(encoding="utf-8") + (ROOT / "frontend/src/settings_page.tsx").read_text(encoding="utf-8")
-    assert "const READINESS_TARGET:Record<string,TabKey>={IDENTITY:'identity',ACADEMIC_YEAR:'years',STRUCTURE:'structure',FEE_TYPES:'fees',TARIFFS:'tariffs'}" in app
+    assert "const READINESS_TARGET:Record<string,TabKey>={IDENTITY:'identity',ACADEMIC_YEAR:'years',STRUCTURE:'structure',FEE_TYPES:'fees',TARIFFS:'tariffs'," \
+        "LATE_ARRIVALS:'tariffs',ENROLLMENT_POLICY:'enrollment',PAYMENT_POLICY:'payment'}" in app
     assert "Prochaine étape" in app and "onOpen(READINESS_TARGET[next.code])" in app
 
 

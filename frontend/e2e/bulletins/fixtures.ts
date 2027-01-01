@@ -88,7 +88,9 @@ export async function phoneQuality(page: Page, screen: string) {
     const wide = [...scope.querySelectorAll('*')].filter(e => vis(e) && e.getBoundingClientRect().right > W + 1 && !scroller(e))
       .map(e => `${e.tagName.toLowerCase()}.${String((e as HTMLElement).className || '').split(' ')[0]} « ${((e as HTMLElement).innerText || '').trim().slice(0, 30)} »`);
     const piled = [...document.querySelectorAll('[class*="kpis" i]')].filter(vis).filter(g => {        // figure cards: blocks of 2 × 2, never one under the other
-      const tops = [...g.children].filter(vis).map(c => Math.round(c.getBoundingClientRect().top));
+      // offsetTop = the place given by the layout. getBoundingClientRect() would add the entry animation (kpiRise,
+      // translateY, one delay per card): measured during it, two cards of the same row never have the same top.
+      const tops = [...g.children].filter(vis).map(c => (c as HTMLElement).offsetTop);
       return tops.length >= 4 && new Set(tops).size === tops.length;
     }).map(g => String((g as HTMLElement).className));
     return {piled, overflow: document.documentElement.scrollWidth - W, small: [...new Set(small)].slice(0, 6), wide: [...new Set(wide)].slice(-4)};

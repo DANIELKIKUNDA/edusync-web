@@ -33,3 +33,17 @@ def test_readiness_is_progressive_not_global_lock():
     assert by_code['ACADEMIC_YEAR'].blocking_only_for == ('ENROLL_STUDENT','GENERATE_FEES')
     assert by_code['EXTERNAL_SMS'].state == 'NOT_APPLICABLE'
     assert by_code['IDENTITY'].state == 'READY'
+
+
+def test_a_hundred_per_cent_means_that_the_first_pupil_is_billed_right():
+    """Owner's document, 31/12/2026: what only the school can decide counts, as « À vérifier », and blocks nothing."""
+    ready = dict(school_id=uuid4(), has_identity=True, active_years=1, enabled_sections=1, enabled_classes=1, active_fee_types=1, active_tariffs=3,
+                 internal_notifications_enabled=True, external_sms_enabled=False)
+    said = dict(monthly_tariffs=2, admission_reviewed=True, payment_rules_set=True, cashiers=1)
+    state = lambda **k: {i.code: i.state for i in compute_readiness(**{**ready, **k}).items}  # noqa: E731
+    assert compute_readiness(**ready, **said).percent == 100
+    for missing, code in (({"arrivals_missing": True}, "LATE_ARRIVALS"), ({"admission_reviewed": False}, "ENROLLMENT_POLICY"), ({"payment_rules_set": False}, "PAYMENT_POLICY"), ({"cashiers": 0}, "CASHIER")):
+        snap = compute_readiness(**{**ready, **said, **missing})
+        assert snap.percent < 100 and [(i.code, i.state, i.blocking_only_for) for i in snap.items if i.state == "TO_CONFIRM"] == [(code, "TO_CONFIRM", ())]
+    assert state(**{**said, "monthly_tariffs": 0})["LATE_ARRIVALS"] == "NOT_APPLICABLE"            # no monthly fee: nothing to decide
+    assert state(**{**said, "monthly_tariffs": 0, "active_tariffs": 0})["LATE_ARRIVALS"] == "TO_CONFIRM"

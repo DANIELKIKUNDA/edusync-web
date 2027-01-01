@@ -139,10 +139,14 @@ test('présences — jours d\'école, appel avec et sans internet, correction, a
     await phoneQuality(office, 'Absents et retards'); await shot(office, '8-semaine');
     await view(office, 'Registre du mois');
     await office.getByLabel('Classe').selectOption({label: '4e CG'});
-    await expect(office.getByLabel('Moyennes')).toContainText(/\d+ sur 50[\s\S]*ce mois[\s\S]*depuis la rentrée/, {timeout: 30_000});
+    // 1st January 2027: the only day of the month was a public holiday. No roll, so no average (never a zero), and the last month is read.
+    const averages = office.getByLabel('Moyennes'); await expect(averages).toBeVisible({timeout: 30_000});
+    const nothingYet = await office.getByText('Aucun appel ce mois').isVisible();
+    if (nothingYet) { await expect(averages).toContainText(/^—élèves présents/); await office.getByRole('button', {name: 'Mois précédent'}).click(); }
+    await expect(averages).toContainText(/\d+ sur 50[\s\S]*ce mois[\s\S]*depuis la rentrée/, {timeout: 30_000});
     await expect(office.locator('.at-how')).toContainText(/présences possibles − \d+ absences? = [\s\S]+ ÷ \d+ jours? = \d+/);
     await expect(office.getByRole('region', {name: 'Moyenne de chaque mois'})).toContainText('Moyenne générale', {timeout: 30_000});
-    const dayOfMonth = new Date().getDate();
+    const now = new Date(), dayOfMonth = now.getDate() + (nothingYet ? new Date(now.getFullYear(), now.getMonth(), 0).getDate() : 0);
     if (dayOfMonth > 9) await expect(office.locator('.at-table')).toContainText(/AMANI[\s\S]*Abandon le/);        // left this month: his line says so
     else await expect(office.locator('.at-table')).not.toContainText('AMANI');                                    // left last month: gone from the register
     if (dayOfMonth > 14) await expect(office.locator('.at-table')).toContainText(/BANGISHA ROBOT Alice\s*arrivée :/);
