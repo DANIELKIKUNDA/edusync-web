@@ -133,3 +133,10 @@ class SchoolDeviceAlerts:
         member = PlatformMemberNames(self.services.platform_db).names(school_id, [user_id]).get(str(user_id))
         return school_alerts(self.connection, self.services).tell(school_id, device_to_authorize(
             installation_id=installation_id, user_id=user_id, label=label, member=member, by=by))
+
+    def authorization_asked(self, school_id, *, installation_id, user_id, label, day, by):
+        from edusync.adapters.postgres_school_alerts import school_alerts
+        from edusync.modules.alerts.domain.alerts import device_authorization_asked
+        member = PlatformMemberNames(self.services.platform_db).names(school_id, [user_id]).get(str(user_id))
+        return school_alerts(self.connection, self.services).tell(school_id, device_authorization_asked(
+            installation_id=installation_id, user_id=user_id, label=label, member=member, day=day, by=by))

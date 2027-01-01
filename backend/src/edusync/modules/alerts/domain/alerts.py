@@ -120,6 +120,15 @@ def waiver_requested(*, dossier_id, dossier_label: str, child_names: Sequence[st
                  f"waiver-request:{dossier_id}", "/students", "WARNING", caused_by=by)
 
 
+def device_authorization_asked(*, installation_id, user_id, label: str, member: str | None, day: str, by: UUID) -> Alert:
+    """The member asks, from his own device, that the school authorize it (owner, 01/01/2027: « il n’y a pas une action qu’on
+    peut effectuer pour demander »). At most once a day per device and member: a reminder, never a flood."""
+    who = member or "Un membre de l’école"
+    return Alert(holders_of("sync.device.register"), "Demande d’autorisation d’un appareil",
+                 f"{who} demande que l’appareil « {label} » soit autorisé : il encaisse sans internet. "
+                 "Ouvrez Synchronisation pour l’autoriser.", f"device-asked:{installation_id}:{user_id}:{day}", "/sync", "WARNING", caused_by=by)
+
+
 def device_to_authorize(*, installation_id, user_id, label: str, member: str | None, by: UUID) -> Alert:
     """A phone or computer that collects cash without network and that the school has not authorized yet (owner, 2026-12-31).
     Told once per device and member, to whoever may authorize devices."""
