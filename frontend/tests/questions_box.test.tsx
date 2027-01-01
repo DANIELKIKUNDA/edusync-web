@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import {readFileSync} from 'node:fs';
 import React from 'react';
 import {cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import {afterEach, beforeEach, expect, it, vi} from 'vitest';
@@ -95,4 +96,19 @@ it('a lesson lights the real button, waits for the person to touch it, and is re
   fireEvent.click(screen.getByRole('button', {name: 'Caisse'})); await waitFor(() => expect(teacher.textContent).toContain('Étape 2 sur 2'));
   fireEvent.click(screen.getByRole('button', {name: 'J’ai compris'})); expect(JSON.parse(localStorage.getItem('edusync.lessons.m1')!)).toEqual(['Ouvrir la caisse']);
   rects.mockRestore();
+});
+
+it('without network: « comment » is explained from the device, a figure is not given, and what can be asked is proposed', async () => {
+  const {people} = JSON.parse(readFileSync('../contracts/QUESTION_POCKET.json', 'utf8'));
+  lessons.mockResolvedValue(people.caisse.pocket); ask.mockRejectedValue(new UserFacingError('Connexion impossible.'));
+  const off = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  try {
+    render(<QuestionBox token="t" person="m1" menu={menu('finance')} onOpen={vi.fn()}/>);
+    expect(await screen.findByRole('button', {name: 'Comment ouvrir la caisse ?'})).toBeTruthy(); expect(screen.queryByRole('button', {name: /absent/})).toBeNull();
+    type('coment ouvrir la caise');
+    expect(await screen.findByText('Ouvrir la caisse', {selector: '.qa-sentence'})).toBeTruthy(); expect(screen.getByRole('button', {name: /Montrez-moi/})).toBeTruthy();
+    type('combien d’élèves avons-nous');
+    expect(await screen.findByText(/Il faut Internet pour répondre/)).toBeTruthy(); expect(screen.queryByText('Ouvrir la caisse', {selector: '.qa-sentence'})).toBeNull();
+    expect(screen.getByRole('button', {name: 'Comment ouvrir la caisse ?'})).toBeTruthy();
+  } finally { off.mockRestore(); }
 });

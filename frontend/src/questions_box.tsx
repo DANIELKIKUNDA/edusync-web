@@ -3,18 +3,19 @@ import {createPortal} from 'react-dom';
 import {answerNotRight, askQuestion, myLessons, questionExamples, recoveryDirectionReportPdf} from './api';
 import {previewPdf} from './document_io';
 import {LessonCoach, startLesson} from './lesson_coach';
-import {getConnectivity} from './platform/connectivity';
+import {getConnectivity, subscribeConnectivity} from './platform/connectivity';
 import {friendlyError, UserFacingError} from './platform/errors';
 import {Modal} from './platform/account';
 import {NavGlyph} from './platform/nav_icons';
 import {canOpenAnswerScreen, inMyWords, learned, openAnswerScreen, type Answer, type AnswerDocument, type Lesson, type MenuItem} from './questions';
+import {explain} from './questions_pocket';
 import './questions.css';
 
 const RESTORING_TRIES = 20, RESTORING_WAIT_MS = 500, REMEMBERED = 12;     // the server takes as many questions before
 const restoring = (e: unknown) => e instanceof UserFacingError && e.code === 'SESSION_RESTORING';
 
-/* « Posez votre question » (owner, 2026-12-30): the figure comes from the query of the screen, on the server. Without network
-   there is no answer rather than an old one. */
+/* « Posez votre question » (owner, 2026-12-30): the figure comes from the query of the screen, on the server. Without network there is
+   no figure rather than an old one; « Comment… ? » is explained all the same, from the lessons kept on the device. */
 type Props = {token: string; person: string; menu: MenuItem[]; onOpen: (module: string) => void; onLesson?: () => void};
 export function QuestionBox({token, person, menu, onOpen, onLesson}: Props) {
   const modules = menu.map(m => m.key);
@@ -24,7 +25,14 @@ export function QuestionBox({token, person, menu, onOpen, onLesson}: Props) {
   const [before, setBefore] = useState<string[]>([]), [lessons, setLessons] = useState<Lesson[] | null>(null), [file, setFile] = useState(''), [judged, setJudged] = useState('');
   const session = useRef(token); session.current = token;
   const turn = useRef(0), result = useRef<HTMLDivElement>(null);
-  useEffect(() => { questionExamples(token).then(r => setExamples(r.items)).catch(() => {/* the box works without them */}); }, [token]);
+  const [offline, setOffline] = useState(getConnectivity().state === 'OFFLINE');
+  useEffect(() => subscribeConnectivity(s => setOffline(s.state === 'OFFLINE')), []);
+  useEffect(() => {
+    // Without network: what can still be answered, never a question that would be refused.
+    const proposals = offline ? myLessons(token).then(p => p.examples) : questionExamples(token).then(r => r.items);
+    let here = true; proposals.then(r => { if (here) setExamples(r); }).catch(() => { if (here && offline) setExamples([]); /* the box works without them */ });
+    return () => { here = false; };
+  }, [token, offline]);
 
   async function ask(question: string) {
     const q = question.trim();
@@ -44,7 +52,11 @@ export function QuestionBox({token, person, menu, onOpen, onLesson}: Props) {
       // « Et en 7e ? » needs what it goes on from. A question not understood changes nothing to it.
       if (got.understood) setBefore(old => got!.goes_on && old.length < REMEMBERED ? [...old, q] : [q]);
     } catch (e) {
-      if (mine === turn.current) setError(getConnectivity().state === 'OFFLINE' ? 'Il faut Internet pour répondre : le chiffre est calculé à l’instant.' : friendlyError(e));
+      if (getConnectivity().state !== 'OFFLINE') { if (mine === turn.current) setError(friendlyError(e)); return; }
+      const kept = await myLessons(session.current).catch(() => null), got = kept && explain(kept, q);
+      if (mine !== turn.current) return;
+      if (kept && got) { setAnswer({...got, proposed: got.proposed ?? []}); setLessons(got.screen?.key === 'LESSONS' ? kept.items : null); setText(''); }
+      else setError(kept ? 'Il faut Internet pour répondre : le chiffre est calculé à l’instant. Sans Internet, je peux vous expliquer comment faire : commencez par « Comment… »' : 'Il faut Internet pour répondre : le chiffre est calculé à l’instant.');
     } finally {
       if (mine === turn.current) setBusy(false);
     }
@@ -63,7 +75,7 @@ export function QuestionBox({token, person, menu, onOpen, onLesson}: Props) {
   const known = lessons ? learned(person) : [];
   useEffect(() => { if (answer || error) result.current?.scrollIntoView?.({block: 'nearest', behavior: 'smooth'}); }, [answer, error]);
 
-  const proposed = answer ? answer.proposed : asked ? [] : examples;
+  const proposed = answer ? answer.proposed : asked && !(offline && error) ? [] : examples;
   const guide = !!answer?.lesson;
   const hidden = answer ? answer.total_rows - answer.rows.length : 0;
   return <section className="qa-box" aria-label="Posez votre question">
@@ -73,7 +85,7 @@ export function QuestionBox({token, person, menu, onOpen, onLesson}: Props) {
         <button type="submit" className="es-btn es-btn-primary" disabled={busy || !text.trim()}>{busy ? 'Je cherche…' : 'Demander'}</button></div>
     </form>
     <div ref={result} className="qa-result" aria-live="polite">
-      {error && <p className="qa-error">{error}</p>}
+      {error && <p className={offline ? 'qa-note qa-offline' : 'qa-error'}>{error}</p>}
       {answer && <article className={`qa-answer${answer.understood ? '' : ' qa-unsure'}`}>
         <p className="qa-asked">{asked}{answer.goes_on && <small> · suite de votre question</small>}</p>
         <p className="qa-sentence">{answer.sentence}</p>

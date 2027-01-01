@@ -17,7 +17,6 @@ from edusync.bootstrap.services import AppServices
 from edusync.modules.questions.application.listening import HearHandler, NoteHandler
 from edusync.modules.questions.application.queries import AskHandler
 from edusync.modules.questions.domain.follow_up import KEPT
-from edusync.modules.questions.domain.guides import held
 from edusync.modules.questions.domain.rights import examples
 from edusync.modules.questions.domain.training import Heard
 from edusync.modules.school_modules.api.guard import school_has_module
@@ -84,4 +83,6 @@ def proposed_questions(actor: ActorContext = Depends(require_school_actor), serv
 
 @router.get("/lessons")
 def my_lessons(actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services)):
-    return {"items": [{"title": g.title, "steps": g.steps, "why": g.why, "first": g.first, "screen": asdict(g.screen)} for g in held(_rights(actor, services))]}
+    """The lessons of the person; the device keeps them, with the words that recognise them, to explain without network."""
+    with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as conn:
+        return AskHandler(SchoolQuestionReads(conn, actor, services.platform_db), _rights(actor, services)).pocket()

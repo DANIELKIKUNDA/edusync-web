@@ -101,6 +101,7 @@ test('mise en service — l’école se règle en posant des questions', async (
   const admin = await phone('admin', 'questions-admin'); await expect(floating(admin)).toBeVisible({timeout: 60_000});
   await test.step('ce qui reste à faire, puis la leçon proposée', async () => {
     const a = await ask(admin, 'Qu’est-ce qui reste à faire pour mon école ?'); await expect(a).toContainText(/étape|prêt/); await phoneQuality(admin, 'Ce qui reste à faire');
+    expect(await a.locator('.qa-rows li').evaluateAll(l => l.filter(e => e.scrollHeight > e.clientHeight + 1).length), 'aucune ligne ne déborde sur la suivante').toBe(0);
     await box(admin).screenshot({path: `${OUT}/20-reste.png`});
   });
   await test.step('la leçon dit pourquoi, puis conduit jusqu’au bouton', async () => {
@@ -152,4 +153,14 @@ test('l’équipe entraîne le moteur : le mot appris sert à l’école tout de
     await team.getByRole('button', {name: /Déjà appris/}).click(); await team.getByRole('listitem').filter({hasText: 'bambins'}).getByRole('button', {name: 'Retirer'}).click();
     await expect(team.getByRole('listitem').filter({hasText: 'bambins'})).toHaveCount(0, {timeout: 30_000});
   });
+});
+
+test('sans internet : il explique comment faire, et ne donne jamais un ancien chiffre', async ({phone}) => {
+  const cashier = await phone('ag_caissier', 'questions-hors-ligne'); await expect(floating(cashier)).toBeVisible({timeout: 60_000});
+  await cashier.context().setOffline(true);
+  const a = await ask(cashier, 'coment ouvrir la caise'); await expect(a).toContainText('Ouvrir la caisse'); await expect(a.getByRole('button', {name: 'Montrez-moi sur l’écran'})).toBeVisible();
+  await phoneQuality(cashier, 'Un guide sans internet'); await box(cashier).screenshot({path: `${OUT}/60-guide-hors-ligne.png`});
+  await box(cashier).getByLabel('Posez votre question', {exact: true}).fill('combien d’élèves n’ont pas payé'); await box(cashier).getByRole('button', {name: 'Demander'}).click();
+  await expect(box(cashier).getByText(/Il faut Internet pour répondre/)).toBeVisible({timeout: 30_000}); await expect(box(cashier).getByRole('button', {name: /^Comment/}).first()).toBeVisible();
+  await box(cashier).screenshot({path: `${OUT}/61-chiffre-hors-ligne.png`}); await cashier.context().setOffline(false);
 });

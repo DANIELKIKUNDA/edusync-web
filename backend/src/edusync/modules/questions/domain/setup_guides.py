@@ -14,7 +14,8 @@ def _in(section: str) -> Screen:
 
 # The state of each setting comes from the server (« Mise en service »): the lesson that completes it.
 LESSON_OF = {"IDENTITY": "Compléter l’identité de l’école", "ACADEMIC_YEAR": "Activer l’année scolaire", "STRUCTURE": "Créer les classes", "FEE_TYPES": "Créer les types de frais", "TARIFFS": "Fixer les tarifs",
-             "PEDAGOGY_LEADER": "Donner un compte à un membre"}
+             "LATE_ARRIVALS": "Régler l’arrivée en cours d’année", "ENROLLMENT_POLICY": "Fixer les conditions d’inscription", "PAYMENT_POLICY": "Régler l’encaissement",
+             "PEDAGOGY_LEADER": "Donner un compte à un membre", "CASHIER": "Donner un compte à un membre"}
 SETUP: tuple[Guide, ...] = (
     Guide("Compléter l’identité de l’école", "settings.school_identity.update", (_OPEN, "Touchez « École & identité ».", "Vérifiez le nom, l’adresse, le téléphone et le logo, puis enregistrez."), _in("identity"),
           "completer modifier changer mettre", "identite logo nom adresse telephone", "Le nom, l’adresse et le logo apparaissent sur chaque reçu et chaque document."),

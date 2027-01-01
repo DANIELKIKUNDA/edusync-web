@@ -38,6 +38,13 @@ def _benefit_out(row: dict) -> dict:
     return row
 
 
+# The monthly fees that have a price this year, and those for which the school has not said what a pupil arriving late pays.
+MONTHLY_PRICES = """tariffs t JOIN fee_types f ON f.id=t.fee_type_id AND f.school_id=t.school_id JOIN academic_years y ON y.id=t.academic_year_id AND y.status='ACTIVE'
+    WHERE t.school_id=:sid AND t.enabled AND f.enabled AND f.periodicity='MONTHLY'"""
+NO_ARRIVAL_RULE = """NOT EXISTS(SELECT 1 FROM finance_exigibility_rules r JOIN finance_exigibility_policies p ON p.id=r.policy_id AND p.school_id=r.school_id
+    WHERE p.school_id=t.school_id AND p.academic_year_id=t.academic_year_id AND p.status='ACTIVE' AND r.fee_type_id=f.id)"""
+
+
 @dataclass(slots=True)
 class PostgresSettingsRepository:
     connection: Connection
@@ -77,6 +84,11 @@ class PostgresSettingsRepository:
             finance=bool(self.connection.execute(text("SELECT school_finance_active(:sid)"),{"sid":school_id}).scalar()),
             pedagogy=pedagogy,
             pedagogy_leaders=self._holders(school_id,"pedagogy.calendar.manage") if pedagogy else 0,
+            monthly_tariffs=count(f"SELECT count(*) FROM {MONTHLY_PRICES}"),
+            arrivals_missing=count(f"SELECT count(*) FROM {MONTHLY_PRICES} AND {NO_ARRIVAL_RULE}")>0,
+            admission_reviewed=self.admission_review(school_id)["reviewed_at"] is not None,
+            payment_rules_set=count("SELECT count(*) FROM school_payment_policy WHERE school_id=:sid")>0,
+            cashiers=self._holders(school_id,"finance.checkout.collect"),
         )
         return snap, None if bootstrap is None else dict(_m(bootstrap))
 

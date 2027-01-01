@@ -176,6 +176,9 @@ def run(A: dict, B: dict) -> None:
     a, o = ask("Qu'est-ce qui reste à faire pour mon école ?", admin), as_(admin).get("/api/v1/settings/overview").json()["readiness"]["items"]
     left = [i["label"] for i in o if i["state"] in ("TO_COMPLETE", "TO_CONFIRM")]
     check("ce qui reste à faire : les mêmes étapes que l’écran", a["understood"] and [r["title"] for r in a["rows"]] == left, (a, o))
+    p = as_(cashier).get(URL + "/lessons").json()
+    check("les leçons gardées sur l’appareil : celles de la personne, sans chiffre", "Encaisser un paiement" in {i["title"] for i in p["items"]} and "Préparer l’année scolaire" in {o["title"] for o in p["others"]}
+          and not any(i["answer"]["figures"] for i in p["items"]), list(p))
     a = ask("Comment préparer l'année scolaire ?", admin)
     check("la leçon dit pourquoi, ouvre la bonne partie, et propose la suite", a["lesson"] and a["screen"]["section"] == "years" and any(n.startswith("Pourquoi") for n in a["notes"]) and a["proposed"] == ["Comment activer l’année scolaire ?"], a)
     check("un caissier n’a pas les réglages de l’école", ask("Comment préparer l'année scolaire ?", cashier)["understood"] is False)
@@ -190,9 +193,29 @@ def run(A: dict, B: dict) -> None:
     check("un mot inconnu : la question la plus proche est proposée, sans chiffre", a["understood"] is False and "Combien d’élèves en septembre ?" in a["proposed"] and not a["figures"], a)
 
     check("poser des questions n’écrit rien", counts() == before, (before, counts()))
+    print("\n-- le pourcentage de mise en service : ce que seule l’école peut décider")
+    seen = lambda: {i["code"]: i["state"] for i in as_(admin).get("/api/v1/settings/overview").json()["readiness"]["items"]}                         # noqa: E731
+    sql("UPDATE settings_bootstrap_state SET admission_reviewed_at=NULL WHERE school_id=:s", s=A["id"])
+    was, r = seen()["ENROLLMENT_POLICY"], as_(admin).post("/api/v1/settings/admission-conditions/review", headers={"Idempotency-Key": uuid.uuid4().hex})
+    check("conditions d’inscription : à vérifier, puis prêtes dès que l’école les valide", (was, r.status_code, seen()["ENROLLMENT_POLICY"]) == ("TO_CONFIRM", 200, "READY"), (was, r.text))
+    year, fee = one("SELECT id FROM academic_years WHERE school_id=:s AND status='ACTIVE'", s=A["id"])[0], uuid.uuid4()
+    sql("INSERT INTO fee_types(id,school_id,code,label,periodicity,default_currency,regulatory,enabled) VALUES(:i,:s,'MOISPRET','Frais du mois','MONTHLY','CDF',false,true)", i=fee, s=A["id"])
+    sql("INSERT INTO tariffs(school_id,academic_year_id,fee_type_id,scope_type,scope_ref,effective_from,status,currency,amount) VALUES(:s,:y,:f,'SCHOOL','*','2026-09-01','ACTIVE','CDF',45000)", s=A["id"], y=year, f=fee)
+    check("un tarif mensuel sans règle d’arrivée : à vérifier", (seen()["TARIFFS"], seen()["LATE_ARRIVALS"]) == ("READY", "TO_CONFIRM"), seen())
+    sql("UPDATE fee_types SET periodicity='ONE_TIME' WHERE id=:i", i=fee)
+    check("aucun frais mensuel : rien à demander", seen()["LATE_ARRIVALS"] == "NOT_APPLICABLE", seen())
+    rules = one("SELECT count(*) FROM school_payment_policy WHERE school_id=:s", s=A["id"])[0]
+    check("règles d’encaissement : prêtes seulement si l’école les a enregistrées", seen()["PAYMENT_POLICY"] == ("READY" if rules else "TO_CONFIRM"), (rules, seen()))
+    holders = one("""SELECT count(*) FROM rbac_assignments a JOIN rbac_roles r ON r.id=a.role_id JOIN school_memberships m ON m.id=a.membership_id AND m.active
+                     WHERE a.school_id=:s AND a.active AND r.code='CAISSIER'""", s=A["id"])[0]
+    check("compte du caissier : l’état vient des comptes", seen()["CASHIER"] == ("READY" if holders else "TO_CONFIRM"), (holders, seen()))
+    sql("DELETE FROM tariffs WHERE fee_type_id=:i", i=fee)
+    sql("DELETE FROM fee_types WHERE id=:i", i=fee)
+
     print("\n-- l’équipe de la plateforme entraîne le moteur")
     sql("DELETE FROM question_heard WHERE words LIKE '%bambins%'")
-    child = one("SELECT last_name,first_name FROM students WHERE school_id=:s ORDER BY id LIMIT 1", s=A["id"])
+    child = ("KASHALA",)                                     # a real name: the pupils of this bench are called « ELEVE » or « PAYE », which are words
+    sql("INSERT INTO students(id,school_id,family_id,matricule,last_name,first_name) VALUES(:i,:s,:f,:m,'KASHALA','Divine')", i=uuid.uuid4(), s=A["id"], f=A["families"]["SECONDAIRE"], m=f"K-{uuid.uuid4().hex[:8]}")
     ask(f"{child[0].lower()} zigzague combien", boss)
     check("aucun nom d’élève dans le cahier", not any(w in child[0].lower().split() for words, _ in told() for w in words.split()) and any("•••" in words for words, _ in told()), told())
     ask("Combien de bambins en septembre ?", boss)

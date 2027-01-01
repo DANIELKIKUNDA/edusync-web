@@ -31,12 +31,13 @@ const frDate=(v?:string|null)=>{if(!v)return '—';const [y,m,d]=String(v).slice
 
 /** Settings section opened by a readiness step (read once by the settings page). */
 export const SETTINGS_TARGET_KEY='edusync.settings.open';
-const READINESS_SECTION:Record<string,string>={IDENTITY:'identity',ACADEMIC_YEAR:'years',STRUCTURE:'structure',FEE_TYPES:'fees',TARIFFS:'tariffs',PAYMENT_POLICY:'payment',DOCUMENTS:'identity',ENROLLMENT_POLICY:'enrollment'};
+const READINESS_SECTION:Record<string,string>={IDENTITY:'identity',ACADEMIC_YEAR:'years',STRUCTURE:'structure',FEE_TYPES:'fees',TARIFFS:'tariffs',PAYMENT_POLICY:'payment',DOCUMENTS:'identity',ENROLLMENT_POLICY:'enrollment',LATE_ARRIVALS:'tariffs'};
+const ACCOUNTS:Record<string,string>={PEDAGOGY_LEADER:'Créer les comptes',CASHIER:'Créer le compte'};
 export function readinessSteps(o:SettingsOverview,open:(section:string)=>void,members?:()=>void):JourneyStep[]{
   return o.readiness.items.filter(i=>i.state!=='NOT_APPLICABLE').map(i=>({key:i.code,label:i.label,detail:i.detail,
     status:i.state==='READY'?'done':i.state==='TO_COMPLETE'?'todo':'check',priority:i.state==='TO_COMPLETE'&&i.blocking_only_for.length>0,
-    onClick:i.code==='PEDAGOGY_LEADER'?members:READINESS_SECTION[i.code]?()=>open(READINESS_SECTION[i.code]):undefined,
-    actionLabel:i.state==='READY'?'Voir':i.code==='PEDAGOGY_LEADER'?'Créer les comptes':'Compléter'}));
+    onClick:ACCOUNTS[i.code]?members:READINESS_SECTION[i.code]?()=>open(READINESS_SECTION[i.code]):undefined,
+    actionLabel:i.state==='READY'?'Voir':ACCOUNTS[i.code]??(i.state==='TO_CONFIRM'?'Vérifier':'Compléter')}));
 }
 
 // Live (2026-11-01): a home card re-reads its figures when something changes elsewhere in the school, silently — the
