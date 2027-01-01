@@ -73,6 +73,10 @@ def _expected(value:str|None)->int:
     if n<1: raise HTTPException(status_code=400,detail="Version invalide")
     return n
 
+def _letterhead(identity:dict)->dict:
+    """What a printed page shows of the school: never its storage keys."""
+    return {k:identity.get(k) for k in ('name','address','city','province','phone','email','motto')}
+
 def _jsonable(v:Any)->Any:
     if isinstance(v,(UUID,date,datetime)): return str(v)
     if isinstance(v,dict): return {str(k):_jsonable(x) for k,x in v.items()}
@@ -209,7 +213,8 @@ def directory(q:str|None=None,status:str|None=None,category:str|None=None,limit:
     _need(actor,'personnel.read');scopes=_scopes(actor,'personnel.read')
     with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as conn:
         repo=PostgresPersonnelRepository(conn);items=repo.list_staff(actor.school_id,query=q,status=status,category=category,scopes=scopes,limit=limit,offset=offset);total=repo.count_staff(actor.school_id,query=q,status=status,category=category,scopes=scopes)
-        return {"items":_jsonable(items),"total":total,"limit":limit,"offset":offset}
+        # the letterhead of the register the device draws without network (robot PDF, 31/12/2026: address and contacts)
+        return {"items":_jsonable(items),"total":total,"limit":limit,"offset":offset,"school":_letterhead(load_school_identity(conn,actor.school_id))}
 
 @router.get('/scope-options')
 def scope_options(actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):

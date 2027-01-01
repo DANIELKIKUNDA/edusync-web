@@ -38,11 +38,17 @@ def dashboard(actor:ActorContext=Depends(require_school_actor),services:AppServi
  except (NotFound, Refused) as e:
   raise HTTPException(404 if isinstance(e, NotFound) else e.status, str(e)) from e
 
+def _letterhead(conn,school_id):
+ """What a printed page shows of the school (name, address, contacts, motto): never its storage keys."""
+ identity=load_school_identity(conn,school_id)
+ return {k:identity.get(k) for k in ('name','address','city','province','phone','email','motto')}
 @router.get('/stock')
 def stock(limit:int=Query(100,ge=1,le=500),offset:int=Query(0,ge=0),actor:ActorContext=Depends(require_school_actor),services:AppServices=Depends(get_services)):
  try:
   need(actor,'inventory.stock.read')
-  with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as c:return _reads(c,actor).stock(limit,offset)
+  with services.tenant_db.tenant_transaction(school_id=actor.school_id,user_id=actor.user_id) as c:
+   # the letterhead of the stock sheet the device draws without network (31/12/2026)
+   return {**_reads(c,actor).stock(limit,offset),'school':_letterhead(c,actor.school_id)}
  except (NotFound, Refused) as e:
   raise HTTPException(404 if isinstance(e, NotFound) else e.status, str(e)) from e
 class Movement(BaseModel):item_id:UUID;movement_type:Literal['RECEIPT','ISSUE','ADJUSTMENT'];quantity:Decimal=Field(gt=0);adjustment_direction:Literal['INCREASE','DECREASE']|None=None;reason:str=Field(min_length=3,max_length=700);destination:str|None=Field(None,max_length=180);reference:str|None=Field(None,max_length=96)

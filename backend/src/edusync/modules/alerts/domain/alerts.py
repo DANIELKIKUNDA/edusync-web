@@ -118,3 +118,12 @@ def waiver_requested(*, dossier_id, dossier_label: str, child_names: Sequence[st
     return Alert(audience("DECISIONS"), "Dérogation demandée",
                  f"Dérogation aux conditions d’inscription demandée pour {', '.join(child_names)} ({dossier_label}). À accorder ou refuser dans Élèves → dossiers en attente.",
                  f"waiver-request:{dossier_id}", "/students", "WARNING", caused_by=by)
+
+
+def device_to_authorize(*, installation_id, user_id, label: str, member: str | None, by: UUID) -> Alert:
+    """A phone or computer that collects cash without network and that the school has not authorized yet (owner, 2026-12-31).
+    Told once per device and member, to whoever may authorize devices."""
+    who = f" de {member}" if member else ""
+    return Alert(holders_of("sync.device.register"), "Nouvel appareil à autoriser",
+                 f"L’appareil « {label} »{who} encaisse sans internet et n’est pas encore autorisé. "
+                 "Ouvrez Synchronisation pour l’autoriser.", f"device-to-authorize:{installation_id}:{user_id}", "/sync", "WARNING", caused_by=by)

@@ -52,3 +52,8 @@ class ReportHistory(Protocol):
 
     def archived(self, capabilities: Iterable[str]) -> list[dict[str, Any]]:
         """Financial PDFs archived in Documents without an official number."""
+
+
+class YearAccounts(Protocol):
+    """Every pupil of a year the reader may see, with the months of his account (« Compte de l'élève »)."""
+    def year_accounts(self, school_id: UUID, year_id: UUID, scopes: Any = None) -> list[dict[str, Any]]: ...
