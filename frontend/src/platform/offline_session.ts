@@ -160,11 +160,14 @@ export function cacheableSchoolPath(path:string){
     || /^\/api\/v1\/pedagogy\/reprise$/.test(path)
     // 11/12/2026 (étape 3, « tout le module 100 % hors ligne »): every Pédagogie screen to READ opens from the device —
     // never a PDF (documents come with part 3) nor an action. offline/pedagogy_sync.ts prepares them in the background.
-    || /^\/api\/v1\/pedagogy\/(referential(\/classes\/[^/]+)?|calendars|class-links|programmes(\/[0-9a-f-]{36})?|courses|teachers|teaching|my-teaching|conduct\/(classes|scale|class\/[0-9a-f-]{36})|attendance\/(day|settings|report|watch|class\/[0-9a-f-]{36}|register\/[0-9a-f-]{36})|grades\/(sheet|progress|missing)|results\/(class|missing)|proclamations\/state|bulletins\/availability|deliberations\/(criteria|preview|repechage|repechage\/mine|second)|e13|model-changes(\/[0-9a-f-]{36})?|honours\/(sections|section)|documents\/offline-copy)$/.test(path)
+    || /^\/api\/v1\/pedagogy\/(referential(\/classes\/[^/]+)?|calendars|class-links|programmes(\/[0-9a-f-]{36})?|courses|teachers|teaching|my-teaching|conduct\/(classes|scale|week|class\/[0-9a-f-]{36})|attendance\/(day|settings|report|watch|callers|class\/[0-9a-f-]{36}|register\/[0-9a-f-]{36})|grades\/(sheet|progress|missing)|results\/(class|missing)|proclamations\/state|bulletins\/availability|deliberations\/(criteria|preview|repechage|repechage\/mine|second)|e13|model-changes(\/[0-9a-f-]{36})?|honours\/(sections|section)|documents\/offline-copy)$/.test(path)
     // 2026-12-08 (audit hors ligne des 13 rôles): screens to READ without network that the allow-list refused —
     // Surveillance (every role), Synchronisation, the school logo. Accès & rôles stays out (identities: tests/offline.test.ts). Changing them still needs the network.
     // 31/12/2026 (robot hors connexion): the school side of « Portail parents » (its list of classes).
-    || /^\/api\/v1\/parents\/classes$/.test(path)
+    // 01/01/2027 (robot de tous les rôles): its « Rappels », « Ce qu’ils voient » and the page of each class too
+    || /^\/api\/v1\/parents\/(classes|classes\/[0-9a-f-]{36}|reminders|settings)$/.test(path)
+    // « Mon abonnement » of the school (what it owes, its invoices) — to read; paying still needs the network
+    || /^\/api\/v1\/subscription\/account$/.test(path)
     || /^\/api\/v1\/(supervision\/incidents|sync\/(devices|outbox\/pending|conflicts|review-conflicts|installations|refusals)|documents\/branding\/logo)$/.test(path)
     // 01/01/2027: the lessons of « Demandez à EduSync » explain without network. Never a question nor its answer.
     || path==='/api/v1/questions/lessons';

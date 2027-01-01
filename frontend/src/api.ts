@@ -553,7 +553,17 @@ export async function financeCredits(token:string,status='OPEN'):Promise<{items:
 export type FeeTrackingRow={student_id:string;matricule:string;student_name:string;class_label:string;fee_type_id:string;fee_label:string;category_label:string;net_expected:string;regularized:string;remaining:string;decisions:string};
 export async function feeTrackingTaxonomy(token:string,input:{yearId?:string;currency?:string;classId?:string;sectionId?:string}={}):Promise<any>{const r=await fetch(`${API}/finance/fees/taxonomy${qp({year_id:input.yearId,currency:input.currency??schoolCurrency(),class_id:input.classId,section_id:input.sectionId})}`,{headers:auth(token)});if(!r.ok)throw new Error(await errorDetail(r,'Types de frais indisponibles'));return r.json()}
 export async function feeTrackingOverview(token:string,input:{yearId?:string;currency?:string;feeTypeId?:string;categoryId?:string;classId?:string;sectionId?:string}={}):Promise<any>{const r=await fetch(`${API}/finance/fees/overview${qp({year_id:input.yearId,currency:input.currency??schoolCurrency(),fee_type_id:input.feeTypeId,category_id:input.categoryId,class_id:input.classId,section_id:input.sectionId})}`,{headers:auth(token)});if(!r.ok)throw new Error(await errorDetail(r,'Suivi des frais indisponible'));return r.json()}
-export async function feeTrackingStudents(token:string,input:{yearId?:string;currency?:string;feeTypeId?:string;categoryId?:string;classId?:string;sectionId?:string;status?:string;q?:string;limit?:number;offset?:number}={}):Promise<{items:FeeTrackingRow[];total:number;totals?:{net_expected:string;regularized:string;remaining:string}}>{const r=await fetch(`${API}/finance/fees/students${qp({year_id:input.yearId,currency:input.currency??schoolCurrency(),fee_type_id:input.feeTypeId,category_id:input.categoryId,class_id:input.classId,section_id:input.sectionId,status:input.status,q:input.q,limit:input.limit?String(input.limit):undefined,offset:input.offset?String(input.offset):undefined})}`,{headers:auth(token)});if(!r.ok)throw new Error(await errorDetail(r,'Détail des frais indisponible'));return r.json()}
+export async function feeTrackingStudents(token:string,input:{yearId?:string;currency?:string;feeTypeId?:string;categoryId?:string;classId?:string;sectionId?:string;status?:string;q?:string;limit?:number;offset?:number}={}):Promise<{items:FeeTrackingRow[];total:number;totals?:{net_expected:string;regularized:string;remaining:string}}>{
+  const url=(q?:string)=>`${API}/finance/fees/students${qp({year_id:input.yearId,currency:input.currency??schoolCurrency(),fee_type_id:input.feeTypeId,category_id:input.categoryId,class_id:input.classId,section_id:input.sectionId,status:input.status,q,limit:input.limit?String(input.limit):undefined,offset:input.offset?String(input.offset):undefined})}`;
+  let r:Response;
+  try{r=await fetch(url(input.q),{headers:auth(token)})}
+  catch(e){
+    // without network, a search is made on the device in the list kept for the same filters (robot hors connexion, 01/01/2027)
+    if(!input.q?.trim()||input.offset)throw e;
+    const kept=await fetch(url(undefined),{headers:auth(token)}).then(x=>x.ok?x.json() as Promise<{items:FeeTrackingRow[];total:number}>:null).catch(()=>null);
+    const found=kept?(await import('./offline/fee_search')).searchOnDevice(kept,input.q):null;
+    if(!found)throw e;return found}
+  if(!r.ok)throw new Error(await errorDetail(r,'Détail des frais indisponible'));return r.json()}
 export async function studentFeeSummary(token:string,id:string,currency:string=schoolCurrency()):Promise<any>{const r=await fetch(`${API}/finance/fees/student/${id}${qp({currency})}`,{headers:auth(token)});if(!r.ok)throw new Error(await errorDetail(r,'Situation financière élève indisponible'));return r.json()}
 export async function familyFeeSummary(token:string,id:string,currency:string=schoolCurrency()):Promise<any>{const r=await fetch(`${API}/finance/fees/family/${id}${qp({currency})}`,{headers:auth(token)});if(!r.ok)throw new Error(await errorDetail(r,'Situation financière famille indisponible'));return r.json()}
 export async function getFamily(token:string,id:string):Promise<any>{const r=await fetch(`${API}/schooling/families/${id}`,{headers:auth(token)});if(!r.ok)throw new Error(await errorDetail(r,'Fiche famille indisponible'));return r.json()}
@@ -1150,7 +1160,8 @@ export async function getHonoursSections(token:string){
 export async function getHonours(token:string,sectionCode:string,column:string,signal?:AbortSignal){
   return json<Honours>(await fetch(`${API}/pedagogy/honours/section?${new URLSearchParams({section_code:sectionCode,column})}`,{headers:auth(token),signal}),'Palmarès indisponible')}
 export function downloadHonours(token:string,paper:'palmares'|'best',sectionCode:string,column:string,fileName:string){
-  return downloadPdf(token,`/pedagogy/honours/${paper}.pdf`,{section_code:sectionCode,column},fileName,'Document indisponible')}
+  // without network: the copy of the same document the server made while the network was there (identical to the pixel)
+  return pedagogyPdf(token,`/pedagogy/honours/${paper}.pdf?${new URLSearchParams({section_code:sectionCode,column})}`,{kind:paper,section_code:sectionCode,column},fileName,'Document indisponible')}
 export async function downloadBulletins(token:string,classId:string,fileName:string,studentId?:string){
   const q=new URLSearchParams({class_id:classId});if(studentId)q.set('student_id',studentId);
   // without network one pupil's bulletin comes with the copy of the whole class (the pupil's page is in it)

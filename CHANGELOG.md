@@ -16,7 +16,7 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
-## [1.67.0] — 2027-01-01
+## [1.68.0] — 2027-01-01
 
 ### Ajouté
 
@@ -28,6 +28,37 @@ seulement comme « compilation » pour le support.
 - Les accusés de réception d'ACTOR Hub arrivent par un webhook signé (HMAC-SHA256, horodatage de moins de 5 minutes).
 - Une clé de test (`ahk_test_…`) est refusée en démonstration et en production : elle n'envoie aucun SMS et ne doit jamais
   consommer les crédits d'une école.
+
+## [1.67.0] — 2027-01-01
+
+Robot hors connexion sur **28 comptes** (finance, pédagogie, administration, intendance, discipline, portail parents,
+plateforme, quatre écoles fictives), avec des détails plus fins : recherche tapée sans réseau, puces de filtre, fiche de
+la première carte d'une liste, dix filtres et huit choix par liste. Puis les deux caissiers rejoués.
+
+### Corrigé — argent
+
+- **Encaissement avec excédent sans internet** : le paiement et son excédent étaient bien gardés sur l'appareil, mais
+  l'écran lisait un reçu qui n'existe pas encore, affichait « Connexion interrompue : l'opération n'a pas pu être
+  confirmée. Réessayez » et laissait la même sélection, avec le risque d'encaisser deux fois. Il dit maintenant
+  « paiement gardé, dont l'excédent en fonds anticipé », vide la sélection et propose le reçu provisoire ; le mois payé
+  est aussi soldé sur l'appareil. Vérifié au retour du réseau : un seul paiement et le fonds anticipé exact au serveur.
+- Deux caissiers hors connexion sur le même frais : un seul paiement au serveur, le second refusé « Déjà soldé » et gardé
+  « à vérifier » (robot 8/8).
+- Plans anticipés d'un élève sans internet : message clair (« ils se suivent avec le réseau ; l'encaissement marche »)
+  au lieu de « donnée pas disponible ».
+
+### Ajouté — gardé sur l'appareil
+
+- Pédagogie : les fiches de cotes de chaque cours de l'enseignant ; la conduite pour la discipline et les titulaires ;
+  Présences (élèves à suivre, jours d'école, registre du mois et du mois précédent).
+- Palmarès et tableau d'honneur imprimables sans internet (copie faite par le serveur, identique).
+- Suivi des frais : une recherche tapée sans internet cherche dans la liste gardée (si elle est complète ; les totaux
+  d'une recherche restent ceux du serveur).
+- Plateforme : puces (écoles actives, suspendues… ; utilisateurs plateforme ou écoles ; équipe active, en attente…) et
+  recherches dans les listes gardées complètes.
+- Portail parents côté école : Rappels, « Ce qu'ils voient », la page de chaque classe. « Mon abonnement ».
+- Surveillance : les dix domaines. Journal de l'établissement : chaque domaine.
+- L'appareil ne demande plus ce que le rôle n'a pas le droit de lire (moins de refus 403 sur la connexion de l'école).
 
 ## [1.66.0] — 2027-01-01
 
