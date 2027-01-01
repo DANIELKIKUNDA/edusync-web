@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence, Set
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 
 from edusync.modules.questions.domain import answer as say
 from edusync.modules.questions.domain.answer import Answer, Document
@@ -16,6 +16,7 @@ from edusync.modules.questions.domain.refusals import (as_question, beyond_scope
                                                         which_pupil)
 from edusync.modules.questions.domain.rights import (ACCOUNT, BY_CLASS, CALLS, EXPORT, IN_BRIEFING, OWN_CALLS, RECOVERY, SCOPE, STAFF, examples, may_ask,
                                                       next_questions)
+from edusync.modules.questions.domain.saying import meant
 from edusync.modules.questions.domain.setup_guides import LESSON_OF, after
 from edusync.modules.questions.domain.words import tokens
 from edusync.modules.questions.ports.reads import SchoolReads
@@ -27,12 +28,14 @@ CURRENCIES = ("CDF", "USD")
 class AskHandler:
     reads: SchoolReads
     permissions: Set[str]
+    unclear: Unclear | None = field(default=None, init=False)      # why the last question got no answer
 
     def ask(self, text: str, before: Sequence[str] = ()) -> tuple[Answer, tuple[str, ...], bool]:
         """The answer, the questions to propose, and whether this one went on from the questions asked `before`."""
         school = self._words()
         q, goes_on = in_conversation(text, before, school)
-        answer, proposed = self._ask(q, school)
+        answer, proposed = self._ask(q, school, text)
+        self.unclear = q if isinstance(q, Unclear) and not answer.understood else None
         if answer.understood and isinstance(q, Question) and not proposed:
             proposed = next_questions(q.topic, self.permissions, text)
         return say.typeset(answer), proposed, goes_on
@@ -40,9 +43,11 @@ class AskHandler:
     def lessons(self) -> tuple[Guide, ...]:
         return held(self.permissions)
 
-    def _ask(self, q: Question | Unclear, school: SchoolWords) -> tuple[Answer, tuple[str, ...]]:
+    def _ask(self, q: Question | Unclear, school: SchoolWords, text: str) -> tuple[Answer, tuple[str, ...]]:
         if isinstance(q, Unclear):
-            return self._place(q.words) or not_clear(q), examples(self.permissions)
+            offered = meant(text, q, school, self.permissions)
+            place = self._place(q.words)
+            return place or not_clear(q, offered=bool(offered)), offered if offered and not place else examples(self.permissions)
         if q.topic is Topic.GUIDE:
             guide, offered = find(q.guide, self.permissions)
             if guide and guide.right in self.permissions:
@@ -75,7 +80,7 @@ class AskHandler:
     def _words(self) -> SchoolWords:
         rights = [r for r in (BY_CLASS, RECOVERY, CALLS, OWN_CALLS) if r in self.permissions]
         seen = {c.id: c for r in rights for c in self.reads.classes(r)}
-        return SchoolWords(tuple(seen.values()), self.reads.fees() if RECOVERY in self.permissions else ())
+        return SchoolWords(tuple(seen.values()), self.reads.fees() if RECOVERY in self.permissions else (), self.reads.sayings())
 
     def _briefing(self, school: SchoolWords) -> Answer:
         asked = {Topic.RECEIVED: Question(Topic.RECEIVED, span=Span.MONTH), Topic.UNPAID: Question(Topic.UNPAID, Wanted.AMOUNT), Topic.ABSENCES: Question(Topic.ABSENCES, events=("ABSENT", "LATE")),
@@ -97,6 +102,9 @@ class AskHandler:
                 return beyond_scope(q)                       # known through another right: no figure rather than a zero
         if q.topic in (Topic.UNPAID, Topic.IN_ORDER, Topic.PUPIL_ACCOUNT):
             return self._money_due(q, school, whole)
+        if q.topic is Topic.ENROLLED or (q.topic is Topic.HEADCOUNT and (q.month or q.span is Span.LAST_MONTH)):
+            period = period_of(q, self.reads.today(), *self.reads.year())
+            return no_period(q) if period is None else say.headcount_then(q, self.reads.headcounts_then(period.start, period.end), period, whole_school=whole)
         if q.topic in (Topic.HEADCOUNT, Topic.DEPARTURES):
             return (say.headcount if q.topic is Topic.HEADCOUNT else say.departures)(q, self.reads.headcounts(), whole_school=whole)
         if q.topic is Topic.CLASSES:

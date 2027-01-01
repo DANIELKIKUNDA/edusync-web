@@ -4,6 +4,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from enum import StrEnum
 
+from edusync.modules.questions.domain.phrasing import Saying
+
 
 class Topic(StrEnum):
     UNPAID = "UNPAID"            # who has not paid, how much is left
@@ -11,6 +13,7 @@ class Topic(StrEnum):
     RECEIVED = "RECEIVED"        # what came into the cash desks
     SPENT = "SPENT"
     HEADCOUNT = "HEADCOUNT"
+    ENROLLED = "ENROLLED"        # enrolled between two days
     CLASSES = "CLASSES"
     DEPARTURES = "DEPARTURES"
     ABSENCES = "ABSENCES"
@@ -59,6 +62,7 @@ class SchoolWords:
     """What this school calls its own classes and fees: only what the person who asks may see."""
     classes: tuple[SchoolClass, ...] = ()
     fees: tuple[Fee, ...] = ()
+    taught: tuple[Saying, ...] = ()              # what the platform taught, the same for every school
 
 
 @dataclass(frozen=True, slots=True)

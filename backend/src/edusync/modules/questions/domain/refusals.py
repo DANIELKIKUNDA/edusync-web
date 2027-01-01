@@ -11,12 +11,13 @@ from edusync.modules.questions.domain.question import Question, Topic, Unclear
 from edusync.modules.questions.domain.vocabulary import MONTH_LABEL
 
 
-def not_clear(u: Unclear) -> Answer:
+def not_clear(u: Unclear, *, offered: bool = False) -> Answer:
     words = ", ".join(f"« {w} »" for w in u.unknown)
-    text = {"WORDS": f"Je ne connais pas encore {words}. Pour ne pas vous donner un faux chiffre, je préfère ne pas répondre.",
+    text = {"WORDS": f"Je ne connais pas encore {words}. Je ne veux pas vous donner un faux chiffre.",
             "CLASS": f"Je ne trouve pas {words} parmi les classes que vous suivez.",
             "FILTER": f"Je ne sais pas encore répondre à cette question en tenant compte de ceci : {', '.join(u.unknown)}."}
-    return Answer(text.get(u.reason, "Je n’ai pas compris la question."), understood=False)
+    said = text.get(u.reason, "Je n’ai pas compris la question.")
+    return Answer(said, notes=("Vouliez-vous demander ceci ? Touchez la bonne question.",) if offered else (), understood=False)
 
 
 def not_allowed(topic: Topic) -> Answer:

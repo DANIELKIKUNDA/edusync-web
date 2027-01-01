@@ -32,7 +32,7 @@ function target(step: string, first: boolean): Target | null {
   return menu && {element: menu, last: false, menu: true};
 }
 
-export function LessonCoach({person, modules, onOpen}: {person: string; modules: string[]; onOpen: (module: string) => void}) {
+export function LessonCoach({person, modules, onOpen, onRunning}: {person: string; modules: string[]; onOpen: (module: string) => void; onRunning?: (running: boolean) => void}) {
   const [lesson, setLesson] = useState<Lesson | null>(null), [at, setAt] = useState(0), [done, setDone] = useState(false);
   const [box, setBox] = useState<{top: number; left: number; width: number; height: number; menu: boolean} | null>(null);
   const found = useRef<Target | null>(null);
@@ -40,6 +40,8 @@ export function LessonCoach({person, modules, onOpen}: {person: string; modules:
     const start = (e: Event) => { setLesson((e as CustomEvent<Lesson>).detail); setAt(0); setDone(false); };
     window.addEventListener(EVENT, start); return () => window.removeEventListener(EVENT, start);
   }, []);
+  const running = !!lesson, tell = useRef(onRunning); tell.current = onRunning;
+  useEffect(() => { tell.current?.(running); }, [running]);
   const steps = lesson?.steps ?? [], step = steps[at] ?? '';
   useEffect(() => {
     if (!lesson || done) { found.current = null; setBox(null); return; }

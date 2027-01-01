@@ -26,6 +26,7 @@ const ACTIONS: Record<string, string> = {
   PLATFORM_SCHOOL_ADMIN_BOOTSTRAPPED: 'Administrateur initial créé',
   SCHOOL_MODULES_CHOSEN: 'Modules choisis à la création', SCHOOL_MODULE_ACTIVATED: 'Module activé',
   SCHOOL_MODULE_WITHDRAWN: 'Module retiré',
+  QUESTION_LESSON_TAUGHT: 'Moteur de questions : leçon apprise', QUESTION_LESSON_WITHDRAWN: 'Moteur de questions : leçon retirée', QUESTION_SET_ASIDE: 'Moteur de questions : question mise de côté',
   ORGANISATION_CREATED: 'Organisation créée', ORGANISATION_UPDATED: 'Organisation modifiée', ORGANISATION_POLICY_CHANGED: 'Réglages de l’organisation modifiés',
   ORGANISATION_SUSPENDED: 'Organisation suspendue', ORGANISATION_REOPENED: 'Organisation remise en service', ORGANISATION_SCHOOL_ATTACHED: 'École rattachée',
   ORGANISATION_SCHOOL_DETACHED: 'École détachée', ORGANISATION_MEMBER_ADDED: 'Personne ajoutée à l’organisation', ORGANISATION_MEMBER_ROLE_CHANGED: 'Rôle changé dans l’organisation',

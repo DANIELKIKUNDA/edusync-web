@@ -16,7 +16,7 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
-## [1.62.0] — 2026-12-31
+## [1.65.0] — 2026-12-31
 
 ### Ajouté
 
@@ -48,7 +48,7 @@ seulement comme « compilation » pour le support.
 - Argent : quand la lecture d'un filtre échoue (Recouvrement, Suivi des frais), le tableau se vide au lieu de garder les
   chiffres d'un autre filtre ou d'une autre devise sous le nouveau titre.
 
-## [1.61.0] — 2026-12-31
+## [1.64.0] — 2026-12-31
 
 ### Ajouté
 
@@ -66,7 +66,7 @@ seulement comme « compilation » pour le support.
 - Aussi gardés pour l'assistant : le personnel actif par catégorie, les stocks faibles, les absences d'aujourd'hui, de la
   semaine et du mois.
 
-## [1.60.0] — 2026-12-31
+## [1.63.0] — 2026-12-31
 
 ### Ajouté
 
@@ -85,7 +85,7 @@ seulement comme « compilation » pour le support.
 - Le serveur ne refuse toujours pas les opérations d'un appareil non autorisé : ce sera la dernière étape, école par école,
   après l'enregistrement des appareils.
 
-## [1.59.0] — 2026-12-31
+## [1.62.0] — 2026-12-31
 
 ### Ajouté
 
@@ -104,10 +104,10 @@ seulement comme « compilation » pour le support.
 
 ### Technique
 
-- Migration `0165_sync_device_reports` (deux tables, isolation par école, rollback fourni) ; command `report_device`,
+- Migration `0166_sync_device_reports` (deux tables, isolation par école, rollback fourni) ; command `report_device`,
   queries `installations` et `refusals` ; aucune écriture dans `api`. Test PostgreSQL réel `sync_devices_postgres_integration.py`.
 
-## [1.58.1] — 2026-12-31
+## [1.61.0] — 2026-12-31
 
 ### Corrigé
 
@@ -122,6 +122,21 @@ seulement comme « compilation » pour le support.
   - Plateforme : les écrans déjà ouverts restent lisibles (400 copies au lieu de 40 ; écoles, organisations, abonnements).
 - Mesuré avant/après sur le compte gestionnaire : Finance 18 manques → 0 ; administrateur (Paramètres, Documents,
   Surveillance) 13 → 3. Les données restent filtrées par le serveur selon les droits de chacun.
+## [1.60.0] — 2026-12-31
+
+- Plateforme, « Moteur de questions » : l’équipe reçoit les questions non comprises, sans nom d’école, de personne ni d’élève, et apprend au moteur ce qu’elles veulent dire. Toutes les écoles en profitent aussitôt ; chaque leçon peut être essayée avant, puis retirée.
+- Une leçon qui changerait une réponse déjà juste est refusée.
+- Sous chaque réponse : « Cette réponse est-elle juste ? ». Un « Non » prévient l’équipe.
+- Le cahier d’entraînement passe à plus de 1 000 phrases, avec les abréviations du téléphone (« cb », « nbr », « 7 eme »).
+- Corrigé : « total à recouvrer » donnait les élèves en ordre ; « les frais scolaires » était pris pour un nom d’élève.
+
+## [1.59.0] — 2026-12-31
+
+- « Posez votre question » s’ouvre avec un bouton flottant « Demander », le même sur tous les écrans. L’accueil est libéré. Sur téléphone, quand l’écran a sa barre d’action (« Encaisser »), le bouton se range en haut pour ne cacher aucun montant.
+- Le moteur comprend beaucoup plus de façons de parler : 480 phrases dans son cahier d’entraînement, vérifiées à chaque version.
+- Quand un mot l’arrête, il propose les questions les plus proches (« Vouliez-vous demander ceci ? ») au lieu de seulement refuser.
+- Nouvelles réponses : les élèves inscrits pendant un mois, une semaine ou un jour, et l’effectif à la fin d’un mois.
+- Corrigé : « la 7e a combien d’élèves » donnait seulement la 7e A.
 
 ## [1.58.0] — 2026-12-31
 

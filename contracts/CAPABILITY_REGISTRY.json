@@ -11,7 +11,7 @@
  },
  "owner_decides_roles_and_assignments": true,
  "role_assignments_finalized": true,
- "capability_count": 335,
+ "capability_count": 336,
  "capabilities": [
   {
    "code": "access.grants.exception",
@@ -5189,6 +5189,7 @@
    "school_adjustable": false
   },
   {"code":"platform.organisations.manage","domain":"Atelier Pro","group":"Organisations","label":"Créer une organisation, y rattacher des écoles et régler ce qu’elle voit","action":"manage","risk":"CRITICAL","offline_policy":"SERVER_ONLY","audit_required":true,"scope_types":["PLATFORM"],"source_status":"OWNER_APPROVED","prerequisites":[],"outputs":[],"sensitive":true,"notes":"Organisations (26/12/2026) : code de confirmation obligatoire ; la direction de l’école est prévenue.","role_assignment":"MANAGER_SYSTEME_OWNER_APPROVED","lifecycle":"ACTIVE","alias_of":null,"replaced_by":null,"school_adjustable":false},
+  {"code":"platform.questions.train","domain":"Atelier Pro","group":"Moteur de questions","label":"Entraîner le moteur de questions","action":"train","risk":"HIGH","offline_policy":"SERVER_ONLY","audit_required":true,"scope_types":["PLATFORM"],"source_status":"OWNER_APPROVED","prerequisites":[],"outputs":[],"sensitive":false,"notes":"Mots et phrases appris pour toutes les écoles ; code de confirmation obligatoire","role_assignment":"MANAGER_SYSTEME_OWNER_APPROVED","lifecycle":"ACTIVE","alias_of":null,"replaced_by":null,"school_adjustable":false},
   {"code":"platform.organisations.read","domain":"Atelier Pro","group":"Organisations","label":"Voir les organisations et leurs écoles","action":"read","risk":"MEDIUM","offline_policy":"SERVER_ONLY","audit_required":false,"scope_types":["PLATFORM"],"source_status":"OWNER_APPROVED","prerequisites":[],"outputs":[],"sensitive":false,"notes":"Organisations (26/12/2026) : organisations, écoles rattachées, réglages et membres.","role_assignment":"MANAGER_SYSTEME_OWNER_APPROVED","lifecycle":"ACTIVE","alias_of":null,"replaced_by":null,"school_adjustable":false},
   {"code":"platform.school_modules.manage","domain":"Atelier Pro","group":"Écoles","label":"Activer ou retirer un module d’une école","action":"manage","risk":"CRITICAL","offline_policy":"SERVER_ONLY","audit_required":true,"scope_types":["PLATFORM"],"source_status":"OWNER_APPROVED","prerequisites":[],"outputs":[],"sensitive":true,"notes":"V2 lot 0 (22/11/2026) : motif et code de confirmation obligatoires.","role_assignment":"MANAGER_SYSTEME_OWNER_APPROVED","lifecycle":"ACTIVE","alias_of":null,"replaced_by":null,"school_adjustable":false},
   {"code":"platform.school_modules.read","domain":"Atelier Pro","group":"Écoles","label":"Voir les modules d’une école","action":"read","risk":"MEDIUM","offline_policy":"SERVER_ONLY","audit_required":false,"scope_types":["PLATFORM"],"source_status":"OWNER_APPROVED","prerequisites":[],"outputs":[],"sensitive":false,"notes":"V2 lot 0 (22/11/2026) : modules en service et historique.","role_assignment":"MANAGER_SYSTEME_OWNER_APPROVED","lifecycle":"ACTIVE","alias_of":null,"replaced_by":null,"school_adjustable":false},
@@ -8375,6 +8376,7 @@
     "platform.notifications.system.send",
     "platform.organisations.manage",
     "platform.organisations.read",
+    "platform.questions.train",
     "platform.school_admin.bootstrap",
     "platform.school_modules.manage",
     "platform.school_modules.read",

@@ -10,6 +10,7 @@ from edusync.adapters.postgres_effectifs import PostgresEffectifsRepository
 from edusync.adapters.postgres_finance_recovery import PostgresFinanceRecoveryRepository
 from edusync.adapters.postgres_periodic_reports import PostgresPeriodicReportsRepository
 from edusync.adapters.postgres_personnel import PostgresPersonnelRepository
+from edusync.adapters.postgres_question_training import PostgresNotebookReads
 from edusync.adapters.postgres_recovery_cash import PostgresCashMovements
 from edusync.adapters.postgres_schooling import PostgresSchoolingRepository
 from edusync.adapters.postgres_school_modules import PostgresSchoolModules
@@ -36,6 +37,10 @@ class SchoolQuestionReads:
 
     def today(self) -> date:
         return school_now().date()
+
+    def sayings(self):
+        with self.platform_db.platform_transaction() as conn:
+            return PostgresNotebookReads(conn).sayings()
 
     def year(self):
         return (self._year["start_date"], self._year["end_date"]) if self._year else None
@@ -90,6 +95,9 @@ class SchoolQuestionReads:
 
     def headcounts(self):
         return self.counts.counts(self.school_id, self._year["id"], scopes=self.actor.scopes_for(BY_CLASS), scope="ALL", group_by="class")
+
+    def headcounts_then(self, start, end):
+        return self.counts.between(self.school_id, self._year["id"], start, end, scopes=self.actor.scopes_for(BY_CLASS), scope="ALL")
 
     def absences(self, start, end):
         a = self.actor

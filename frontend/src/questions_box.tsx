@@ -1,6 +1,6 @@
 import React, {useEffect, useId, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
-import {askQuestion, myLessons, questionExamples, recoveryDirectionReportPdf} from './api';
+import {answerNotRight, askQuestion, myLessons, questionExamples, recoveryDirectionReportPdf} from './api';
 import {previewPdf} from './document_io';
 import {LessonCoach, startLesson} from './lesson_coach';
 import {getConnectivity} from './platform/connectivity';
@@ -21,7 +21,7 @@ export function QuestionBox({token, person, menu, onOpen, onLesson}: Props) {
   const field = useId();
   const [text, setText] = useState(''), [asked, setAsked] = useState(''), [busy, setBusy] = useState(false);
   const [answer, setAnswer] = useState<Answer | null>(null), [error, setError] = useState(''), [examples, setExamples] = useState<string[]>([]);
-  const [before, setBefore] = useState<string[]>([]), [lessons, setLessons] = useState<Lesson[] | null>(null), [file, setFile] = useState('');
+  const [before, setBefore] = useState<string[]>([]), [lessons, setLessons] = useState<Lesson[] | null>(null), [file, setFile] = useState(''), [judged, setJudged] = useState('');
   const session = useRef(token); session.current = token;
   const turn = useRef(0), result = useRef<HTMLDivElement>(null);
   useEffect(() => { questionExamples(token).then(r => setExamples(r.items)).catch(() => {/* the box works without them */}); }, [token]);
@@ -30,7 +30,7 @@ export function QuestionBox({token, person, menu, onOpen, onLesson}: Props) {
     const q = question.trim();
     if (!q) return;
     const mine = ++turn.current;
-    setText(q); setAsked(q); setBusy(true); setError(''); setAnswer(null); setLessons(null); setFile('');
+    setText(q); setAsked(q); setBusy(true); setError(''); setAnswer(null); setLessons(null); setFile(''); setJudged('');
     try {
       let got: Answer | null = null;
       // Asked while the session is still being taken back (the application has just been opened): it leaves as soon as it is ready.
@@ -54,6 +54,10 @@ export function QuestionBox({token, person, menu, onOpen, onLesson}: Props) {
     setFile(d.currency); setError('');
     try { previewPdf(await recoveryDirectionReportPdf(session.current, {currency: d.currency, feeTypeId: d.fee_id ?? undefined, periodOrder: d.period_order ?? undefined}), 'Qui n’a pas payé'); }
     catch (e) { setError(friendlyError(e)); } finally { setFile(''); }
+  }
+  async function notRight() {
+    setJudged('Envoi…');
+    try { await answerNotRight(session.current, asked); setJudged('Merci. L’équipe EduSync va regarder cette question, sans voir de nom.'); } catch (e) { setJudged(friendlyError(e)); }
   }
   const teach = (lesson: Lesson) => { onLesson?.(); startLesson({...lesson, steps: inMyWords(lesson.steps, lesson.screen, menu)}); };
   const known = lessons ? learned(person) : [];
@@ -85,17 +89,44 @@ export function QuestionBox({token, person, menu, onOpen, onLesson}: Props) {
           {answer.screen && canOpenAnswerScreen(answer.screen, modules) && <button type="button" className={`es-btn ${guide ? '' : 'es-btn-primary'}`} onClick={() => openAnswerScreen(answer.screen!, onOpen)}>
           <NavGlyph g="chevronRight" size={16}/>{answer.screen.label}</button>}
           <button type="button" className="es-btn es-btn-ghost" onClick={clear}>Nouvelle question</button></div>
+        {answer.understood && !guide && !lessons && (judged ? <p className="qa-note" role="status">{judged}</p> : <div className="qa-judge" role="group" aria-label="Cette réponse est-elle juste ?"><span>Cette réponse est-elle juste ?</span>
+          <button type="button" className="es-btn" onClick={() => setJudged('Merci.')}>Oui</button><button type="button" className="es-btn" onClick={() => void notRight()}>Non</button></div>)}
       </article>}
     </div>
-    {proposed.length > 0 && <div className="qa-proposed" role="group" aria-label={answer?.understood ? 'Pour continuer' : 'Exemples de questions'}>{proposed.map(p => <button type="button" key={p} onClick={() => void ask(p)}>{p}</button>)}</div>}
+    {proposed.length > 0 && <div className={`qa-proposed${answer && !answer.understood ? ' qa-choice' : ''}`} role="group" aria-label={answer?.understood ? 'Pour continuer' : answer ? 'Questions proposées' : 'Exemples de questions'}>{proposed.map(p => <button type="button" key={p} onClick={() => void ask(p)}>{p}</button>)}</div>}
   </section>;
 }
 
-/* The same box on every screen: one tap on the star of the top bar (owner, 2026-12-30). */
+/* One way in, on every screen (owner, 2027-01-01): a floating button, like the assistants people already know. It covers nothing one
+   needs: it sits above the menu; on a phone, a screen with its own action bar (« Encaisser 45 000 FC ») sends it to the top bar, where it
+   hides no amount; it leaves while one writes or learns. */
+const LOOK_MS = 700, GAP = 12, TYPING = 'input:not([type=checkbox]):not([type=radio]):not([type=button]), textarea, select';
+/** What the screen keeps at its bottom: how high it goes, and whether it is more than the menu (« Encaisser », « Enregistrer »…). */
+function bottomTaken(): {up: number; acting: boolean} {
+  const tall = window.innerHeight, x = window.innerWidth - 44;
+  let top = tall, acting = false;
+  for (let y = tall - 6; y > Math.max(tall / 2, top - 40); y -= 16) {
+    for (const e of document.elementsFromPoint?.(x, y) ?? []) {
+      const style = getComputedStyle(e);
+      if ((style.position !== 'fixed' && style.position !== 'sticky') || style.bottom === 'auto' || e.closest('.qa-window')) continue;
+      const r = e.getBoundingClientRect();
+      if (r.height < tall / 2) { top = Math.min(top, r.top); acting ||= !e.closest('.es-bottom'); }
+    }
+  }
+  return {up: tall - top, acting};
+}
 export function QuestionButton(props: Props) {
-  const [open, setOpen] = useState(false);
-  return <><button type="button" className="es-icon-btn qa-open" aria-label="Poser une question" title="Poser une question" aria-haspopup="dialog" onClick={() => setOpen(true)}><NavGlyph g="sparkles" size={20}/></button>
-    {/* out of the top bar: its blur would hold a full-screen window inside it */}
-    {open && createPortal(<div className="qa-window"><Modal title="Demandez à EduSync" subtitle="Un chiffre, un élève, un écran, ou comment faire" onClose={() => setOpen(false)} wide><QuestionBox {...props} onLesson={() => setOpen(false)} onOpen={m => { setOpen(false); props.onOpen(m); }}/></Modal></div>, document.body)}
-    <LessonCoach person={props.person} modules={props.menu.map(m => m.key)} onOpen={props.onOpen}/></>;
+  const [open, setOpen] = useState(false), [learning, setLearning] = useState(false), [typing, setTyping] = useState(false), [up, setUp] = useState(0), [aside, setAside] = useState(false), [small, setSmall] = useState(false);
+  useEffect(() => {
+    const look = () => { if (document.hidden) return; const phone = window.innerWidth < 768, taken = bottomTaken(); setUp(taken.up); setAside(phone && taken.acting); setSmall(window.scrollY > 40); setTyping(phone && !!document.activeElement?.matches(TYPING)); };
+    look();
+    const every = window.setInterval(look, LOOK_MS);
+    window.addEventListener('scroll', look, {passive: true}); document.addEventListener('focusin', look); document.addEventListener('focusout', look);
+    return () => { window.clearInterval(every); window.removeEventListener('scroll', look); document.removeEventListener('focusin', look); document.removeEventListener('focusout', look); };
+  }, []);
+  const shown = !open && !learning && !typing;
+  return <>{shown && aside && <button type="button" className="es-icon-btn qa-open" aria-label="Poser une question" title="Poser une question" aria-haspopup="dialog" onClick={() => setOpen(true)}><NavGlyph g="sparkles" size={20}/></button>}{createPortal(<div className="qa-window">
+    {shown && !aside && <button type="button" className={`qa-fab${small ? ' qa-small' : ''}`} style={{bottom: up + GAP}} aria-label="Poser une question" title="Poser une question" aria-haspopup="dialog" onClick={() => setOpen(true)}><NavGlyph g="sparkles" size={24}/><span aria-hidden="true">Demander</span></button>}
+    {open && <Modal title="Demandez à EduSync" subtitle="Un chiffre, un élève, un écran, ou comment faire" onClose={() => setOpen(false)} wide><QuestionBox {...props} onLesson={() => setOpen(false)} onOpen={m => { setOpen(false); props.onOpen(m); }}/></Modal>}
+    <LessonCoach person={props.person} modules={props.menu.map(m => m.key)} onOpen={props.onOpen} onRunning={setLearning}/></div>, document.body)}</>;
 }
