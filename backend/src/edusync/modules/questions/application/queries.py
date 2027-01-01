@@ -47,7 +47,7 @@ class AskHandler:
 
     def pocket(self) -> dict[str, Any]:
         """What the device keeps to explain without network."""
-        return pocket(self.permissions, self.reads.sayings())
+        return pocket(self.permissions, self._words())
 
     def _ask(self, q: Question | Unclear, school: SchoolWords, text: str) -> tuple[Answer, tuple[str, ...]]:
         if isinstance(q, Unclear):

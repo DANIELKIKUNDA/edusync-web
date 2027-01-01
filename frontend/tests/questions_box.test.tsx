@@ -99,8 +99,8 @@ it('a lesson lights the real button, waits for the person to touch it, and is re
 });
 
 it('without network: « comment » is explained from the device, a figure is not given, and what can be asked is proposed', async () => {
-  const {people} = JSON.parse(readFileSync('../contracts/QUESTION_POCKET.json', 'utf8'));
-  lessons.mockResolvedValue(people.caisse.pocket); ask.mockRejectedValue(new UserFacingError('Connexion impossible.'));
+  const {shared, people} = JSON.parse(readFileSync('../contracts/QUESTION_POCKET.json', 'utf8'));
+  lessons.mockResolvedValue({...people.caisse.pocket, ...shared}); ask.mockRejectedValue(new UserFacingError('Connexion impossible.'));
   const off = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
   try {
     render(<QuestionBox token="t" person="m1" menu={menu('finance')} onOpen={vi.fn()}/>);
