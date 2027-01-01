@@ -215,7 +215,7 @@ def run(A: dict, B: dict) -> None:
     print("\n-- l’équipe de la plateforme entraîne le moteur")
     sql("DELETE FROM question_heard WHERE words LIKE '%bambins%'")
     child = ("KASHALA",)                                     # a real name: the pupils of this bench are called « ELEVE » or « PAYE », which are words
-    sql("INSERT INTO students(id,school_id,family_id,matricule,last_name,first_name) VALUES(:i,:s,:f,:m,'KASHALA','Divine')", i=uuid.uuid4(), s=A["id"], f=A["families"]["SECONDAIRE"], m=f"K-{uuid.uuid4().hex[:8]}")
+    sql("INSERT INTO students(id,school_id,family_id,matricule,last_name,middle_name,first_name) VALUES(:i,:s,:f,:m,'KASHALA','Mwamba','Divine')", i=uuid.uuid4(), s=A["id"], f=A["families"]["SECONDAIRE"], m=f"K-{uuid.uuid4().hex[:8]}")
     ask(f"{child[0].lower()} zigzague combien", boss)
     check("aucun nom d’élève dans le cahier", not any(w in child[0].lower().split() for words, _ in told() for w in words.split()) and any("•••" in words for words, _ in told()), told())
     ask("Combien de bambins en septembre ?", boss)
