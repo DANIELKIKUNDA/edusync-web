@@ -90,3 +90,17 @@ def report_device(desk: SyncDesk, *, actor: ActorContext, report: DeviceReport, 
                                    label=report.label, by=actor.user_id)
     return {"installation_id": str(report.installation_id), "pending": report.pending, "refused": len(report.refusals),
             "device_authorized": device_id is not None, "device_id": str(device_id) if device_id else None}
+
+
+def ask_device_authorization(desk: SyncDesk, alerts: DeviceAlerts, *, actor: ActorContext, installation_id: UUID, label: str, day: str) -> dict:
+    """A member who collects cash without network asks, from this device, that the school authorize it (01/01/2027). The
+    user and the school come from the session; the request goes to whoever may authorize devices, at most once a day."""
+    if OFFLINE_CASH not in actor.permissions:
+        raise Refused("Seul un membre qui encaisse sans internet demande l’autorisation de son appareil.")
+    label = (label or "").strip()[:80] or "Appareil"
+    params = {"sid": actor.school_id, "inst": installation_id, "uid": actor.user_id}
+    linked = desk.linked_device(params)
+    if linked and desk.active_device({"id": linked.device_id, "sid": actor.school_id}):
+        return {"authorized": True, "told": 0}
+    told = alerts.authorization_asked(actor.school_id, installation_id=installation_id, user_id=actor.user_id, label=label, day=day, by=actor.user_id)
+    return {"authorized": False, "told": told}
