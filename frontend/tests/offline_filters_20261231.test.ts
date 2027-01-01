@@ -49,14 +49,18 @@ describe('Surveillance, Documents et Paramètres', () => {
     const u = dailyScreens(['students.read'], Y, now);
     expect(u).toContain('/api/v1/supervision/incidents?state=resolved&domain=');
     expect(u).toContain('/api/v1/supervision/incidents?state=active&domain=DISCIPLINE');
-    expect(u.filter(x => x.startsWith('/api/v1/supervision/incidents')).length).toBe(18);
+    expect(u.filter(x => x.startsWith('/api/v1/supervision/incidents')).length).toBe(30);             // 3 states × 10 domains (01/01/2027)
   });
   it('les sections des Paramètres, seulement pour qui a un droit des Paramètres', () => {
     const admin = dailyScreens(['settings.school_identity.read'], Y, now);
-    for (const k of ['payment-policy', 'visibility-policy', 'document-settings', 'policies/ENROLLMENT'])
+    // « Qui voit quoi » only for who manages the accesses (01/01/2027: no copy asked without its right, no 403 on the school's bandwidth)
+    expect(admin).not.toContain('/api/v1/settings/visibility-policy');
+    expect(dailyScreens(['access.roles.manage'], Y, now)).toContain('/api/v1/settings/visibility-policy');
+    for (const k of ['payment-policy', 'document-settings', 'policies/ENROLLMENT'])
       expect(admin).toContain(`/api/v1/settings/${k}`);
     expect(admin).toContain('/api/v1/settings/admission-conditions?year_id=year-1');
-    expect(admin).toContain('/api/v1/settings/fee-schedules?year_id=year-1');
+    expect(admin).not.toContain('/api/v1/settings/fee-schedules?year_id=year-1');                  // needs settings.tariffs.read
+    expect(dailyScreens(['settings.tariffs.read'], Y, now)).toContain('/api/v1/settings/fee-schedules?year_id=year-1');
     expect(admin).toContain('/api/v1/finance/checkout/print-settings');
     expect(dailyScreens(['students.read'], Y, now).some(x => x.startsWith('/api/v1/settings/payment-policy'))).toBe(false);
   });
@@ -76,7 +80,8 @@ describe('Suivi des frais, Décisions financières, Rapports', () => {
     const u = dailyScreens(['finance.decisions.read', 'finance.reports.periodic.generate'], Y, now);
     expect(u).toContain('/api/v1/finance/controls/credits?status=REFUNDED');
     expect(u).toContain('/api/v1/finance/controls/payment-rhythm-suggestions');
-    expect(u).toContain('/api/v1/finance/reports/analysis/fees');
+    expect(u).not.toContain('/api/v1/finance/reports/analysis/fees');                         // its own right, below
+    expect(dailyScreens(['finance.analysis.by_fee.read'], Y, now)).toContain('/api/v1/finance/reports/analysis/fees');
   });
 });
 

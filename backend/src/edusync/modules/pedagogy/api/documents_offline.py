@@ -7,6 +7,8 @@ as the normal printing (identical to the pixel):
   kind=proclamation  the proclamation list of a column              (class_id, column)
   kind=e13           the fiche E13 of a 4e                          (class_id)
   kind=points        the fiche des points of a course and period    (class_id, course_code, period, with_marks)
+  kind=palmares      the palmarès of a section (robot de tous les rôles, 01/01/2027)   (section_code, column)
+  kind=best          the best pupils of a section                                        (section_code, column)
 The answer is JSON ({data: base64, filename, made_at}) so the device keeps it like any other read
 (platform/offline_session.ts); a refusal of the underlying document is returned as is.
 """
@@ -28,12 +30,20 @@ router = APIRouter(tags=["Pédagogie (V2) — documents hors ligne"])
 
 
 @router.get("/documents/offline-copy")
-def offline_copy(kind: str = Query(pattern="^(bulletins|proclamation|e13|points)$"), class_id: UUID = Query(),
+def offline_copy(kind: str = Query(pattern="^(bulletins|proclamation|e13|points|palmares|best)$"), class_id: UUID | None = Query(default=None),
+                 section_code: str | None = Query(default=None, max_length=32),
                  column: str = Query(default="P1", max_length=8), course_code: str | None = Query(default=None, max_length=96),
                  period: str | None = Query(default=None, max_length=4), with_marks: bool = True,
                  actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services),
                  _module: ActorContext = Depends(require_pedagogy)):
-    if kind == "bulletins":
+    if kind in ("palmares", "best"):
+        if not section_code:
+            raise HTTPException(422, "La section du palmarès manque.")
+        from edusync.modules.pedagogy.api import honours
+        response = (honours.palmares if kind == "palmares" else honours.best)(section_code=section_code, column=column, actor=actor, services=services)
+    elif class_id is None:
+        raise HTTPException(422, "La classe du document manque.")
+    elif kind == "bulletins":
         from edusync.modules.pedagogy.api.bulletins import class_bulletins
         response = class_bulletins(class_id=class_id, student_id=None, actor=actor, services=services, _module=_module)
     elif kind == "proclamation":
