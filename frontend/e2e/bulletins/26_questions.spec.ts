@@ -157,6 +157,9 @@ test('l’équipe entraîne le moteur : le mot appris sert à l’école tout de
 
 test('sans internet : il explique comment faire, et ne donne jamais un ancien chiffre', async ({phone}) => {
   const cashier = await phone('ag_caissier', 'questions-hors-ligne'); await expect(floating(cashier)).toBeVisible({timeout: 60_000});
+  // « Opened once with Internet »: the lessons arrive with the button, then the network is cut at once.
+  const kept = cashier.waitForResponse(r => r.url().includes('/questions/lessons') && r.ok(), {timeout: 60_000}); await cashier.reload(); await (await kept).finished();
+  await expect(floating(cashier)).toBeVisible({timeout: 60_000}); await cashier.waitForTimeout(500);
   await cashier.context().setOffline(true);
   const a = await ask(cashier, 'coment ouvrir la caise'); await expect(a).toContainText('Ouvrir la caisse'); await expect(a.getByRole('button', {name: 'Montrez-moi sur l’écran'})).toBeVisible();
   await phoneQuality(cashier, 'Un guide sans internet'); await box(cashier).screenshot({path: `${OUT}/60-guide-hors-ligne.png`});

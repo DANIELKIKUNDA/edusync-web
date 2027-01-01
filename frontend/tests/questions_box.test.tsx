@@ -4,15 +4,15 @@ import React from 'react';
 import {cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import {afterEach, beforeEach, expect, it, vi} from 'vitest';
 
-const ask = vi.fn(), examples = vi.fn(), lessons = vi.fn(), pdf = vi.fn();
-vi.mock('../src/api', () => ({askQuestion: (...a: unknown[]) => ask(...a), myLessons: (...a: unknown[]) => lessons(...a), recoveryDirectionReportPdf: (...a: unknown[]) => pdf(...a), questionExamples: (...a: unknown[]) => examples(...a)}));
+const ask = vi.fn(), examples = vi.fn(), lessons = vi.fn(), keep = vi.fn(), pdf = vi.fn();
+vi.mock('../src/api', () => ({askQuestion: (...a: unknown[]) => ask(...a), myLessons: (...a: unknown[]) => lessons(...a), keepLessons: (...a: unknown[]) => keep(...a), recoveryDirectionReportPdf: (...a: unknown[]) => pdf(...a), questionExamples: (...a: unknown[]) => examples(...a)}));
 import {QuestionBox, QuestionButton} from '../src/questions_box';
 import {UserFacingError} from '../src/platform/errors';
 import {takeUnpaid} from '../src/unpaid_nav';
 
 const ANSWER = {sentence: '2 élèves ne sont pas en ordre pour septembre.', figures: [{title: 'Pas en ordre', detail: '', value: '2'}], rows: [{title: 'KABONGO Amani', detail: '7e A', value: '20 000 FC'}],
   total_rows: 2, notes: ['J’ai lu : « septembre » pour « septanbre ».'], screen: {key: 'UNPAID', label: 'Voir « Qui n’a pas payé ? »', period_order: 1}, understood: true, proposed: []};
-beforeEach(() => { sessionStorage.clear(); localStorage.clear(); lessons.mockReset(); pdf.mockReset(); ask.mockReset(); examples.mockReset(); examples.mockResolvedValue({items: ['Qui est absent aujourd’hui ?']}); });
+beforeEach(() => { sessionStorage.clear(); localStorage.clear(); lessons.mockReset(); keep.mockReset(); keep.mockResolvedValue(true); pdf.mockReset(); ask.mockReset(); examples.mockReset(); examples.mockResolvedValue({items: ['Qui est absent aujourd’hui ?']}); });
 afterEach(cleanup);
 const menu = (...keys: string[]) => keys.map(key => ({key, label: key === 'finance' ? 'Centre financier' : key}));
 const type = (text: string) => { fireEvent.change(screen.getByLabelText('Posez votre question', {selector: 'input'}), {target: {value: text}}); fireEvent.click(screen.getByRole('button', {name: 'Demander'})); };
@@ -111,4 +111,11 @@ it('without network: « comment » is explained from the device, a figure is not
     expect(await screen.findByText(/Il faut Internet pour répondre/)).toBeTruthy(); expect(screen.queryByText('Ouvrir la caisse', {selector: '.qa-sentence'})).toBeNull();
     expect(screen.getByRole('button', {name: 'Comment ouvrir la caisse ?'})).toBeTruthy();
   } finally { off.mockRestore(); }
+});
+
+it('the lessons are kept as soon as the button is there, before any question — asked again until the session is ready, then never more', async () => {
+  keep.mockRejectedValueOnce(new Error('session')).mockResolvedValueOnce(false /* the device's own copy */).mockResolvedValue(true);
+  const at = (token: string) => <QuestionButton token={token} person="m1" menu={menu('students')} onOpen={vi.fn()}/>;
+  const {rerender} = render(at('t')); await waitFor(() => expect(keep).toHaveBeenCalledTimes(3), {timeout: 4000});      // the same session, without touching anything
+  rerender(at('newer')); await new Promise(r => setTimeout(r, 30)); expect(keep).toHaveBeenCalledTimes(3);
 });

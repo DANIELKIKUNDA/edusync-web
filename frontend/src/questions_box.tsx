@@ -1,6 +1,6 @@
 import React, {useEffect, useId, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
-import {answerNotRight, askQuestion, myLessons, questionExamples, recoveryDirectionReportPdf} from './api';
+import {answerNotRight, askQuestion, keepLessons, myLessons, questionExamples, recoveryDirectionReportPdf} from './api';
 import {previewPdf} from './document_io';
 import {LessonCoach, startLesson} from './lesson_coach';
 import {getConnectivity, subscribeConnectivity} from './platform/connectivity';
@@ -127,7 +127,26 @@ function bottomTaken(): {up: number; acting: boolean} {
   }
   return {up: tall - top, acting};
 }
+/** The lessons are kept as soon as the button is there, and again each time the network comes back: a cashier cut off a moment later
+ *  is still shown how to work, and so is a school that has no school year yet. */
+function useKeptLessons(token: string) {
+  const kept = useRef(false);
+  const [offline, setOffline] = useState(getConnectivity().state === 'OFFLINE');
+  useEffect(() => subscribeConnectivity(s => { if (s.state === 'OFFLINE') kept.current = false; setOffline(s.state === 'OFFLINE'); }), []);
+  useEffect(() => {
+    if (offline || kept.current) return;
+    let here = true, tries = 0, later: number | undefined;
+    // The application has just been opened: the session is still being taken back, so it is asked again until it is ready.
+    const keep = () => void keepLessons(token).catch(() => false).then(fresh => {
+      if (fresh) kept.current = true;
+      else if (here && ++tries < RESTORING_TRIES) later = window.setTimeout(keep, RESTORING_WAIT_MS * tries);
+    });
+    keep();
+    return () => { here = false; window.clearTimeout(later); };
+  }, [token, offline]);
+}
 export function QuestionButton(props: Props) {
+  useKeptLessons(props.token);
   const [open, setOpen] = useState(false), [learning, setLearning] = useState(false), [typing, setTyping] = useState(false), [up, setUp] = useState(0), [aside, setAside] = useState(false), [small, setSmall] = useState(false);
   useEffect(() => {
     const look = () => { if (document.hidden) return; const phone = window.innerWidth < 768, taken = bottomTaken(); setUp(taken.up); setAside(phone && taken.acting); setSmall(window.scrollY > 40); setTyping(phone && !!document.activeElement?.matches(TYPING)); };

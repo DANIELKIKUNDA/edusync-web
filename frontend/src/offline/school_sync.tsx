@@ -52,8 +52,6 @@ export function useScreenCopies(token: string, yearId: string, permissions: stri
       busy = true;
       try {
         const p = perms.split(',');
-        // The lessons of « Demandez à EduSync »: one small answer, and a person cut off the network can still be shown how to work.
-        void (await get('/api/v1/questions/lessons')).body?.cancel().catch(() => undefined);
         // FIRST, the directories (owner 2026-12-06, measured with a cut after 25 s): search, « Historique », the pupil and
         // agent records all answer from them, and they used to come after dozens of heavier copies — a real phone on a weak
         // network lost the connection before. Three or four small requests, done before anything else.
