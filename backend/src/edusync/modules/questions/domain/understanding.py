@@ -10,11 +10,11 @@ from edusync.modules.questions.domain.vocabulary import CURRENCIES, IDEA_OF, LEA
 from edusync.modules.questions.domain.words import nearest, tokens, without_elision
 
 SECTIONS = {"maternelle": "MATERNELLE", "primaire": "PRIMAIRE", "secondaire": "SECONDAIRE"}
-_SPANS = {"aujourd": Span.TODAY, "aujourdhui": Span.TODAY, "hui": Span.TODAY, "hier": Span.YESTERDAY, "rentree": Span.YEAR,
+SPANS = {"aujourd": Span.TODAY, "aujourdhui": Span.TODAY, "hui": Span.TODAY, "hier": Span.YESTERDAY, "rentree": Span.YEAR,
           "semaine": Span.WEEK, "annee": Span.YEAR, "jour": Span.TODAY}
-_KNOWN = tuple(dict.fromkeys((*IDEA_OF, *MONTHS, *SECTIONS, *CURRENCIES, *_SPANS)))
+_KNOWN = tuple(dict.fromkeys((*IDEA_OF, *MONTHS, *SECTIONS, *CURRENCIES, *SPANS)))
 # What each topic can be limited to. A limit it cannot honour is refused aloud, never dropped.
-_CAN: dict[Topic, frozenset[str]] = {
+CAN: dict[Topic, frozenset[str]] = {
     Topic.UNPAID: frozenset({"classes", "month", "fee", "currency", "MONTH", "YEAR"}),
     Topic.IN_ORDER: frozenset({"classes", "month", "fee", "currency", "MONTH", "YEAR"}),
     Topic.PUPIL_ACCOUNT: frozenset({"month", "fee", "currency", "TODAY", "MONTH", "YEAR"}),
@@ -29,7 +29,7 @@ _CAN: dict[Topic, frozenset[str]] = {
     Topic.STOCK: frozenset({"TODAY"}),
     Topic.BRIEFING: frozenset({"TODAY"}),
 }
-_LIMIT_SAID = {"gender": "filles / garçons", "classes": "une classe", "month": "un mois", "fee": "un frais", "currency": "une monnaie", "TODAY": "aujourd’hui",
+LIMIT_SAID = {"gender": "filles / garçons", "classes": "une classe", "month": "un mois", "fee": "un frais", "currency": "une monnaie", "TODAY": "aujourd’hui",
                "YESTERDAY": "hier", "WEEK": "la semaine", "MONTH": "le mois", "YEAR": "l’année",
                "LAST_WEEK": "la semaine passée", "LAST_MONTH": "le mois passé"}
 _LAST = {"mois": Span.LAST_MONTH, "semaine": Span.LAST_WEEK}
@@ -124,18 +124,18 @@ def _beyond(q: Question, r: _Reading) -> tuple[str, ...]:
         return ("la comparaison, que je fais seulement pour l’argent encaissé et dépensé",)
     asked = {"classes": q.classes, "month": q.month, "fee": q.fee, "currency": q.currency, "gender": q.gender}
     limits = [k for k, v in asked.items() if v] + ([q.span.value] if q.span else [])
-    can = _CAN[q.topic]
+    can = CAN[q.topic]
     if q.months and q.topic is not Topic.PUPIL_ACCOUNT:
         return ("le nombre de mois, que je compte seulement pour un élève nommé",)
     if q.topic in (Topic.UNPAID, Topic.IN_ORDER) and (Idea.IN_ORDER in r.ideas or Idea.OWE in r.ideas):
         can |= {"TODAY"}                    # « en ordre aujourd’hui » is clear; « ont payé aujourd’hui » is another question
-    return tuple(_LIMIT_SAID[k] for k in limits if k not in can)
+    return tuple(LIMIT_SAID[k] for k in limits if k not in can)
 
 
 # ---------------------------------------------------------------------------------------------------- reading the words
 def _read(words: list[str], school: SchoolWords) -> _Reading:
     r = _Reading(one_pupil="eleve" in words or "enfant" in words)
-    r.money_first = next((w in _SUMS for w in words if w in _SUMS or IDEA_OF.get(w) in _PEOPLE), False)
+    r.money_first = next((w in SUMS for w in words if w in SUMS or IDEA_OF.get(w) in _PEOPLE), False)
     words, i, a_month = _fees_out(words, school, r), 0, False
     while i < len(words):
         w, following = words[i], words[i + 1] if i + 1 < len(words) else ""
@@ -161,10 +161,10 @@ def _read(words: list[str], school: SchoolWords) -> _Reading:
         if w == "depuis" and words[i + 1:i + 3] == ["la", "rentree"]:
             i += 1
             continue
-        if (w in _COUNTED and before_it(words, i) not in _OF) or (w in SILENT and w not in _KNOWN):
+        if (w in COUNTED and before_it(words, i) not in OF) or (w in SILENT and w not in _KNOWN):
             i += 1
             continue
-        if w in ("recu", "recus") and before_it(words, i) in _OF:
+        if w in ("recu", "recus") and before_it(words, i) in OF:
             r.unknown.append("reçu")            # « combien de reçus »: the papers, not the money
             r.stopped = True
             i += 1
@@ -193,10 +193,10 @@ def _read(words: list[str], school: SchoolWords) -> _Reading:
     return r
 
 
-_SUMS = frozenset({"montant", "somme", "argent"})
+SUMS = frozenset({"montant", "somme", "argent"})
 _PEOPLE = frozenset({Idea.PUPIL, Idea.GIRL, Idea.BOY})
-_COUNTED = frozenset("compte comptes comptee comptees compter comptent comptons".split())       # « sont comptés », never « un compte »
-_OF = frozenset({"de", "des", "un", "une", "le", "les", "leur", "leurs", "mon", "son", "du", "d"})
+COUNTED = frozenset("compte comptes comptee comptees compter comptent comptons".split())       # « sont comptés », never « un compte »
+OF = frozenset({"de", "des", "un", "une", "le", "les", "leur", "leurs", "mon", "son", "du", "d"})
 
 
 def before_it(words: list[str], i: int) -> str:
@@ -236,8 +236,8 @@ def _known(w: str, r: _Reading) -> bool:
         return _once(r, "month", MONTHS[w])
     elif w in CURRENCIES:
         return _once(r, "currency", CURRENCIES[w])
-    elif w in _SPANS:
-        return _once(r, "span", _SPANS[w])
+    elif w in SPANS:
+        return _once(r, "span", SPANS[w])
     else:
         return False
     return True
@@ -265,7 +265,7 @@ def _fees_out(words: list[str], school: SchoolWords, r: _Reading) -> list[str]:
     return left
 
 
-_HAS = frozenset("combien le la les un une des deja encore t eu plus quel quelle paye recu verse solde regle beaucoup".split())
+HAS = frozenset("combien le la les un une des deja encore t eu plus quel quelle paye recu verse solde regle beaucoup".split())
 
 
 def _class(words: list[str], i: int, school: SchoolWords, r: _Reading) -> int:
@@ -274,7 +274,7 @@ def _class(words: list[str], i: int, school: SchoolWords, r: _Reading) -> int:
     j = i + 1
     while found and j < len(words):
         section = SECTIONS.get(words[j])
-        if words[j] == "a" and j + 1 < len(words) and words[j + 1] in _HAS:
+        if words[j] == "a" and j + 1 < len(words) and words[j + 1] in HAS:
             break                                # « la 7e a combien d’élèves »: the verb, not the class A
         narrower = [c for c in found if words[j] in tokens(c.label)[1:] or (section and c.section_code.upper() == section)]
         if not narrower:

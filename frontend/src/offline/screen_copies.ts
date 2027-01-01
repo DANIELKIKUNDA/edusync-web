@@ -290,8 +290,9 @@ export function unpaidScreens(fees: Fee[], yearId: string, yearStart: string, no
   const url = (currency: Currency, fee?: string, period?: number) => `/api/v1/finance/recovery/direction-report${q({year_id: yearId, currency, fee_type_id: fee, period_order: period, as_of: asOf})}`;
   const periods = [...new Map(fees.flatMap(f => f.periods ?? []).map(p => [p.order, p])).values()];
   const due = (p: {label: string}) => isClosedSchoolMonth(p.label, yearStart, now);
-  // The school's own currency in full; the other one (« Devise » changed) for the whole year and per fee, to spare data.
+  // The school's own currency in full; the other one (« Devise » changed) for the whole year,
+  // per month and per fee, to spare data: a school with no fee in it has an empty list, and the assistant must know it.
   return [url(own), ...periods.map(p => url(own, undefined, p.order)), ...fees.map(f => url(own, f.id)),
     ...fees.flatMap(f => (f.periods ?? []).filter(due).map(p => url(own, f.id, p.order))),
-    url(other), ...fees.map(f => url(other, f.id))];
+    url(other), ...periods.map(p => url(other, undefined, p.order)), ...fees.map(f => url(other, f.id))];
 }

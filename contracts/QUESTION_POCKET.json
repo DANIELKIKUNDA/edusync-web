@@ -738,6 +738,14 @@
      "refused": null
     },
     {
+     "network": true,
+     "question": "comment va mon école"
+    },
+    {
+     "network": true,
+     "question": "comment ça va à l’école"
+    },
+    {
      "offered": [
       "Comment encaisser un paiement ?",
       "Comment ouvrir la caisse ?",
@@ -1553,331 +1561,6 @@
      "sentence": "Je n’ai pas encore d’explication pour cela. Voici ce que je peux vous expliquer.",
      "total_rows": 0,
      "understood": false
-    },
-    "words": {
-     "about_us": [
-      "application",
-      "aujourd",
-      "comment",
-      "donne",
-      "ecole",
-      "edusync",
-      "hui",
-      "interface",
-      "logiciel",
-      "montre",
-      "montrer",
-      "qui",
-      "systeme",
-      "voir"
-     ],
-     "learning": [
-      "apprend",
-      "apprendre",
-      "apprends",
-      "apprenez",
-      "formation",
-      "forme",
-      "former",
-      "lecon",
-      "lecons",
-      "maitriser",
-      "utiliser"
-     ],
-     "offered": 5,
-     "phrases": [
-      {
-       "learn": false,
-       "words": [
-        "faire",
-        "reste"
-       ]
-      },
-      {
-       "learn": false,
-       "words": [
-        "mise",
-        "service"
-       ]
-      },
-      {
-       "learn": false,
-       "words": [
-        "ecole",
-        "prete"
-       ]
-      },
-      {
-       "learn": false,
-       "words": [
-        "ecole",
-        "parametrer"
-       ]
-      },
-      {
-       "learn": false,
-       "words": [
-        "configurer",
-        "ecole"
-       ]
-      },
-      {
-       "learn": false,
-       "words": [
-        "dois",
-        "faire"
-       ]
-      },
-      {
-       "learn": false,
-       "words": [
-        "ecole",
-        "va"
-       ]
-      },
-      {
-       "learn": true,
-       "words": [
-        "faire",
-        "puis"
-       ]
-      },
-      {
-       "learn": true,
-       "words": [
-        "faire",
-        "peux"
-       ]
-      },
-      {
-       "learn": true,
-       "words": [
-        "faire",
-        "sais"
-       ]
-      },
-      {
-       "learn": true,
-       "words": [
-        "aide"
-       ]
-      },
-      {
-       "learn": true,
-       "words": [
-        "aider"
-       ]
-      }
-     ],
-     "silent": [
-      "a",
-      "actif",
-      "actifs",
-      "actuel",
-      "actuelle",
-      "actuellement",
-      "ai",
-      "aimerais",
-      "ait",
-      "alors",
-      "argent",
-      "au",
-      "aura",
-      "aurons",
-      "aussi",
-      "aux",
-      "avaient",
-      "avait",
-      "avec",
-      "aviez",
-      "avions",
-      "avoir",
-      "avons",
-      "ayant",
-      "beaucoup",
-      "besoin",
-      "bien",
-      "bonjour",
-      "bonsoir",
-      "c",
-      "ca",
-      "ce",
-      "cela",
-      "celle",
-      "celles",
-      "celui",
-      "ces",
-      "cet",
-      "cette",
-      "ceux",
-      "chacun",
-      "chez",
-      "ci",
-      "connaitre",
-      "d",
-      "dans",
-      "de",
-      "deja",
-      "des",
-      "dire",
-      "dis",
-      "dois",
-      "donc",
-      "du",
-      "ecole",
-      "edusync",
-      "elle",
-      "elles",
-      "en",
-      "encore",
-      "ensuite",
-      "est",
-      "et",
-      "etablissement",
-      "etaient",
-      "etais",
-      "etait",
-      "ete",
-      "etiez",
-      "etions",
-      "etre",
-      "etudie",
-      "etudient",
-      "eu",
-      "eux",
-      "exact",
-      "exactement",
-      "existe",
-      "existent",
-      "faire",
-      "fais",
-      "fait",
-      "faites",
-      "faut",
-      "financier",
-      "financiere",
-      "fonctionnent",
-      "font",
-      "frais",
-      "frequente",
-      "frequentent",
-      "global",
-      "globale",
-      "heberge",
-      "ici",
-      "il",
-      "ils",
-      "j",
-      "je",
-      "l",
-      "la",
-      "le",
-      "les",
-      "leur",
-      "leurs",
-      "lui",
-      "m",
-      "ma",
-      "maintenant",
-      "me",
-      "membres",
-      "merci",
-      "mes",
-      "moi",
-      "mon",
-      "n",
-      "ne",
-      "niveau",
-      "nont",
-      "nos",
-      "notre",
-      "nous",
-      "on",
-      "ont",
-      "ou",
-      "ouvert",
-      "ouverte",
-      "ouvertes",
-      "ouverts",
-      "parmi",
-      "peut",
-      "peuvent",
-      "peux",
-      "possede",
-      "pour",
-      "puis",
-      "que",
-      "quoi",
-      "s",
-      "sa",
-      "sais",
-      "savoir",
-      "scolaire",
-      "scolaires",
-      "se",
-      "section",
-      "sera",
-      "seront",
-      "ses",
-      "si",
-      "son",
-      "sont",
-      "souhaite",
-      "souhaiterais",
-      "stp",
-      "suivent",
-      "sur",
-      "svp",
-      "t",
-      "ta",
-      "te",
-      "tes",
-      "toi",
-      "ton",
-      "toujours",
-      "tous",
-      "tout",
-      "toute",
-      "toutes",
-      "travaille",
-      "travaillent",
-      "trouvent",
-      "tu",
-      "un",
-      "une",
-      "va",
-      "vas",
-      "veut",
-      "veux",
-      "vos",
-      "votre",
-      "voudrais",
-      "vous",
-      "y"
-     ],
-     "taught": [
-      {
-       "means": [
-        "argent"
-       ],
-       "said": [
-        "sous"
-       ],
-       "whole": false
-      },
-      {
-       "means": [
-        "comment",
-        "ecrire",
-        "cotes"
-       ],
-       "said": [
-        "bic",
-        "rouge"
-       ],
-       "whole": true
-      }
-     ]
     }
    }
   },
@@ -2334,6 +2017,14 @@
      "offered": [],
      "question": "comment encaisser les sous",
      "refused": null
+    },
+    {
+     "network": true,
+     "question": "comment va mon école"
+    },
+    {
+     "network": true,
+     "question": "comment ça va à l’école"
     },
     {
      "offered": [],
@@ -2952,331 +2643,6 @@
      "sentence": "Je n’ai pas encore d’explication pour cela. Voici ce que je peux vous expliquer.",
      "total_rows": 0,
      "understood": false
-    },
-    "words": {
-     "about_us": [
-      "application",
-      "aujourd",
-      "comment",
-      "donne",
-      "ecole",
-      "edusync",
-      "hui",
-      "interface",
-      "logiciel",
-      "montre",
-      "montrer",
-      "qui",
-      "systeme",
-      "voir"
-     ],
-     "learning": [
-      "apprend",
-      "apprendre",
-      "apprends",
-      "apprenez",
-      "formation",
-      "forme",
-      "former",
-      "lecon",
-      "lecons",
-      "maitriser",
-      "utiliser"
-     ],
-     "offered": 5,
-     "phrases": [
-      {
-       "learn": false,
-       "words": [
-        "faire",
-        "reste"
-       ]
-      },
-      {
-       "learn": false,
-       "words": [
-        "mise",
-        "service"
-       ]
-      },
-      {
-       "learn": false,
-       "words": [
-        "ecole",
-        "prete"
-       ]
-      },
-      {
-       "learn": false,
-       "words": [
-        "ecole",
-        "parametrer"
-       ]
-      },
-      {
-       "learn": false,
-       "words": [
-        "configurer",
-        "ecole"
-       ]
-      },
-      {
-       "learn": false,
-       "words": [
-        "dois",
-        "faire"
-       ]
-      },
-      {
-       "learn": false,
-       "words": [
-        "ecole",
-        "va"
-       ]
-      },
-      {
-       "learn": true,
-       "words": [
-        "faire",
-        "puis"
-       ]
-      },
-      {
-       "learn": true,
-       "words": [
-        "faire",
-        "peux"
-       ]
-      },
-      {
-       "learn": true,
-       "words": [
-        "faire",
-        "sais"
-       ]
-      },
-      {
-       "learn": true,
-       "words": [
-        "aide"
-       ]
-      },
-      {
-       "learn": true,
-       "words": [
-        "aider"
-       ]
-      }
-     ],
-     "silent": [
-      "a",
-      "actif",
-      "actifs",
-      "actuel",
-      "actuelle",
-      "actuellement",
-      "ai",
-      "aimerais",
-      "ait",
-      "alors",
-      "argent",
-      "au",
-      "aura",
-      "aurons",
-      "aussi",
-      "aux",
-      "avaient",
-      "avait",
-      "avec",
-      "aviez",
-      "avions",
-      "avoir",
-      "avons",
-      "ayant",
-      "beaucoup",
-      "besoin",
-      "bien",
-      "bonjour",
-      "bonsoir",
-      "c",
-      "ca",
-      "ce",
-      "cela",
-      "celle",
-      "celles",
-      "celui",
-      "ces",
-      "cet",
-      "cette",
-      "ceux",
-      "chacun",
-      "chez",
-      "ci",
-      "connaitre",
-      "d",
-      "dans",
-      "de",
-      "deja",
-      "des",
-      "dire",
-      "dis",
-      "dois",
-      "donc",
-      "du",
-      "ecole",
-      "edusync",
-      "elle",
-      "elles",
-      "en",
-      "encore",
-      "ensuite",
-      "est",
-      "et",
-      "etablissement",
-      "etaient",
-      "etais",
-      "etait",
-      "ete",
-      "etiez",
-      "etions",
-      "etre",
-      "etudie",
-      "etudient",
-      "eu",
-      "eux",
-      "exact",
-      "exactement",
-      "existe",
-      "existent",
-      "faire",
-      "fais",
-      "fait",
-      "faites",
-      "faut",
-      "financier",
-      "financiere",
-      "fonctionnent",
-      "font",
-      "frais",
-      "frequente",
-      "frequentent",
-      "global",
-      "globale",
-      "heberge",
-      "ici",
-      "il",
-      "ils",
-      "j",
-      "je",
-      "l",
-      "la",
-      "le",
-      "les",
-      "leur",
-      "leurs",
-      "lui",
-      "m",
-      "ma",
-      "maintenant",
-      "me",
-      "membres",
-      "merci",
-      "mes",
-      "moi",
-      "mon",
-      "n",
-      "ne",
-      "niveau",
-      "nont",
-      "nos",
-      "notre",
-      "nous",
-      "on",
-      "ont",
-      "ou",
-      "ouvert",
-      "ouverte",
-      "ouvertes",
-      "ouverts",
-      "parmi",
-      "peut",
-      "peuvent",
-      "peux",
-      "possede",
-      "pour",
-      "puis",
-      "que",
-      "quoi",
-      "s",
-      "sa",
-      "sais",
-      "savoir",
-      "scolaire",
-      "scolaires",
-      "se",
-      "section",
-      "sera",
-      "seront",
-      "ses",
-      "si",
-      "son",
-      "sont",
-      "souhaite",
-      "souhaiterais",
-      "stp",
-      "suivent",
-      "sur",
-      "svp",
-      "t",
-      "ta",
-      "te",
-      "tes",
-      "toi",
-      "ton",
-      "toujours",
-      "tous",
-      "tout",
-      "toute",
-      "toutes",
-      "travaille",
-      "travaillent",
-      "trouvent",
-      "tu",
-      "un",
-      "une",
-      "va",
-      "vas",
-      "veut",
-      "veux",
-      "vos",
-      "votre",
-      "voudrais",
-      "vous",
-      "y"
-     ],
-     "taught": [
-      {
-       "means": [
-        "argent"
-       ],
-       "said": [
-        "sous"
-       ],
-       "whole": false
-      },
-      {
-       "means": [
-        "comment",
-        "ecrire",
-        "cotes"
-       ],
-       "said": [
-        "bic",
-        "rouge"
-       ],
-       "whole": true
-      }
-     ]
     }
    }
   },
@@ -3699,6 +3065,14 @@
      ],
      "question": "comment encaisser les sous",
      "refused": null
+    },
+    {
+     "network": true,
+     "question": "comment va mon école"
+    },
+    {
+     "network": true,
+     "question": "comment ça va à l’école"
     },
     {
      "lesson": "Écrire les cotes",
@@ -5937,333 +5311,824 @@
      "sentence": "Je n’ai pas encore d’explication pour cela. Voici ce que je peux vous expliquer.",
      "total_rows": 0,
      "understood": false
-    },
-    "words": {
-     "about_us": [
-      "application",
-      "aujourd",
-      "comment",
-      "donne",
-      "ecole",
-      "edusync",
-      "hui",
-      "interface",
-      "logiciel",
-      "montre",
-      "montrer",
-      "qui",
-      "systeme",
-      "voir"
-     ],
-     "learning": [
-      "apprend",
-      "apprendre",
-      "apprends",
-      "apprenez",
-      "formation",
-      "forme",
-      "former",
-      "lecon",
-      "lecons",
-      "maitriser",
-      "utiliser"
-     ],
-     "offered": 5,
-     "phrases": [
-      {
-       "learn": false,
-       "words": [
-        "faire",
-        "reste"
-       ]
-      },
-      {
-       "learn": false,
-       "words": [
-        "mise",
-        "service"
-       ]
-      },
-      {
-       "learn": false,
-       "words": [
-        "ecole",
-        "prete"
-       ]
-      },
-      {
-       "learn": false,
-       "words": [
-        "ecole",
-        "parametrer"
-       ]
-      },
-      {
-       "learn": false,
-       "words": [
-        "configurer",
-        "ecole"
-       ]
-      },
-      {
-       "learn": false,
-       "words": [
-        "dois",
-        "faire"
-       ]
-      },
-      {
-       "learn": false,
-       "words": [
-        "ecole",
-        "va"
-       ]
-      },
-      {
-       "learn": true,
-       "words": [
-        "faire",
-        "puis"
-       ]
-      },
-      {
-       "learn": true,
-       "words": [
-        "faire",
-        "peux"
-       ]
-      },
-      {
-       "learn": true,
-       "words": [
-        "faire",
-        "sais"
-       ]
-      },
-      {
-       "learn": true,
-       "words": [
-        "aide"
-       ]
-      },
-      {
-       "learn": true,
-       "words": [
-        "aider"
-       ]
-      }
-     ],
-     "silent": [
-      "a",
-      "actif",
-      "actifs",
-      "actuel",
-      "actuelle",
-      "actuellement",
-      "ai",
-      "aimerais",
-      "ait",
-      "alors",
-      "argent",
-      "au",
-      "aura",
-      "aurons",
-      "aussi",
-      "aux",
-      "avaient",
-      "avait",
-      "avec",
-      "aviez",
-      "avions",
-      "avoir",
-      "avons",
-      "ayant",
-      "beaucoup",
-      "besoin",
-      "bien",
-      "bonjour",
-      "bonsoir",
-      "c",
-      "ca",
-      "ce",
-      "cela",
-      "celle",
-      "celles",
-      "celui",
-      "ces",
-      "cet",
-      "cette",
-      "ceux",
-      "chacun",
-      "chez",
-      "ci",
-      "connaitre",
-      "d",
-      "dans",
-      "de",
-      "deja",
-      "des",
-      "dire",
-      "dis",
-      "dois",
-      "donc",
-      "du",
-      "ecole",
-      "edusync",
-      "elle",
-      "elles",
-      "en",
-      "encore",
-      "ensuite",
-      "est",
-      "et",
-      "etablissement",
-      "etaient",
-      "etais",
-      "etait",
-      "ete",
-      "etiez",
-      "etions",
-      "etre",
-      "etudie",
-      "etudient",
-      "eu",
-      "eux",
-      "exact",
-      "exactement",
-      "existe",
-      "existent",
-      "faire",
-      "fais",
-      "fait",
-      "faites",
-      "faut",
-      "financier",
-      "financiere",
-      "fonctionnent",
-      "font",
-      "frais",
-      "frequente",
-      "frequentent",
-      "global",
-      "globale",
-      "heberge",
-      "ici",
-      "il",
-      "ils",
-      "j",
-      "je",
-      "l",
-      "la",
-      "le",
-      "les",
-      "leur",
-      "leurs",
-      "lui",
-      "m",
-      "ma",
-      "maintenant",
-      "me",
-      "membres",
-      "merci",
-      "mes",
-      "moi",
-      "mon",
-      "n",
-      "ne",
-      "niveau",
-      "nont",
-      "nos",
-      "notre",
-      "nous",
-      "on",
-      "ont",
-      "ou",
-      "ouvert",
-      "ouverte",
-      "ouvertes",
-      "ouverts",
-      "parmi",
-      "peut",
-      "peuvent",
-      "peux",
-      "possede",
-      "pour",
-      "puis",
-      "que",
-      "quoi",
-      "s",
-      "sa",
-      "sais",
-      "savoir",
-      "scolaire",
-      "scolaires",
-      "se",
-      "section",
-      "sera",
-      "seront",
-      "ses",
-      "si",
-      "son",
-      "sont",
-      "souhaite",
-      "souhaiterais",
-      "stp",
-      "suivent",
-      "sur",
-      "svp",
-      "t",
-      "ta",
-      "te",
-      "tes",
-      "toi",
-      "ton",
-      "toujours",
-      "tous",
-      "tout",
-      "toute",
-      "toutes",
-      "travaille",
-      "travaillent",
-      "trouvent",
-      "tu",
-      "un",
-      "une",
-      "va",
-      "vas",
-      "veut",
-      "veux",
-      "vos",
-      "votre",
-      "voudrais",
-      "vous",
-      "y"
-     ],
-     "taught": [
-      {
-       "means": [
-        "argent"
-       ],
-       "said": [
-        "sous"
-       ],
-       "whole": false
-      },
-      {
-       "means": [
-        "comment",
-        "ecrire",
-        "cotes"
-       ],
-       "said": [
-        "bic",
-        "rouge"
-       ],
-       "whole": true
-      }
-     ]
     }
    }
   }
+ },
+ "shared": {
+  "offered": 5,
+  "reading": {
+   "about_us": "application aujourd comment donne ecole edusync hui interface logiciel montre montrer qui systeme voir",
+   "can": {
+    "ABSENCES": [
+     "LAST_MONTH",
+     "LAST_WEEK",
+     "MONTH",
+     "TODAY",
+     "WEEK",
+     "YESTERDAY",
+     "classes",
+     "month"
+    ],
+    "BRIEFING": [
+     "TODAY"
+    ],
+    "CLASSES": [
+     "TODAY",
+     "YEAR",
+     "classes"
+    ],
+    "DEPARTURES": [
+     "YEAR",
+     "classes",
+     "gender"
+    ],
+    "ENROLLED": [
+     "LAST_MONTH",
+     "LAST_WEEK",
+     "MONTH",
+     "TODAY",
+     "WEEK",
+     "YESTERDAY",
+     "classes",
+     "gender",
+     "month"
+    ],
+    "HEADCOUNT": [
+     "LAST_MONTH",
+     "MONTH",
+     "TODAY",
+     "YEAR",
+     "classes",
+     "gender",
+     "month"
+    ],
+    "IN_ORDER": [
+     "MONTH",
+     "YEAR",
+     "classes",
+     "currency",
+     "fee",
+     "month"
+    ],
+    "PUPIL_ACCOUNT": [
+     "MONTH",
+     "TODAY",
+     "YEAR",
+     "currency",
+     "fee",
+     "month"
+    ],
+    "RECEIVED": [
+     "LAST_MONTH",
+     "LAST_WEEK",
+     "MONTH",
+     "TODAY",
+     "WEEK",
+     "YEAR",
+     "YESTERDAY",
+     "currency",
+     "fee",
+     "month"
+    ],
+    "SPENT": [
+     "LAST_MONTH",
+     "LAST_WEEK",
+     "MONTH",
+     "TODAY",
+     "WEEK",
+     "YESTERDAY",
+     "currency",
+     "month"
+    ],
+    "STAFF": [
+     "TODAY",
+     "YEAR"
+    ],
+    "STOCK": [
+     "TODAY"
+    ],
+    "UNPAID": [
+     "MONTH",
+     "YEAR",
+     "classes",
+     "currency",
+     "fee",
+     "month"
+    ]
+   },
+   "counted": "compte comptee comptees comptent compter comptes comptons",
+   "currencies": {
+    "cdf": "CDF",
+    "dollar": "USD",
+    "dollars": "USD",
+    "fc": "CDF",
+    "franc": "CDF",
+    "francs": "CDF",
+    "usd": "USD"
+   },
+   "has": "beaucoup combien deja des encore eu la le les paye plus quel quelle recu regle solde t un une verse",
+   "ideas": {
+    "ABSENT": "absent absents absente absentes absence absences manque manquent manquant manquants",
+    "ACCOUNT": "situation releve",
+    "BOY": "garcon garcons",
+    "BRIEF": "point bilan resume analyse analyser priorite priorites",
+    "CLASS": "classe classes",
+    "COMPARE": "compare comparer comparaison evolution",
+    "COUNT": "combien nombre total montant somme chiffre nbre denombre",
+    "DEATH": "deces decede decedes mort morts",
+    "DESK": "caisse caisses",
+    "DROPOUT": "abandon abandons abandonne abandonner quitte",
+    "ENROLLED": "inscrit inscrits inscrite inscrites inscription inscriptions inscrire enregistre enregistres enregistree enregistrees arrive arrives arrivee arrivees rejoint ajoute ajoutes",
+    "FINISHED": "fini finis finie finies termine termines terminee complete completes",
+    "GIRL": "fille filles",
+    "HOW": "comment",
+    "IN_ORDER": "ordre regle regles reglee",
+    "LATE": "retard retards retardataire retardataires",
+    "LOW": "faible faibles rupture epuise epuises reapprovisionner acheter commander insuffisant insuffisants",
+    "NOT": "pas non",
+    "OFFICE": "administratif administratifs",
+    "OWE": "dette dettes doit doivent devoir devons impaye impayes impayee arriere arrieres reste restent restant recouvrer debiteur debiteurs insolvable insolvables endette endettes endettee endettees redevable redevables creance creances relancer chasser traine trainent",
+    "PARENT": "parent parents famille familles",
+    "PAY": "paye payes payee payees payer paient paiement paiements verse verses verser solde soldes solder paieront payait payaient apporte honore acquitte acquittes",
+    "PRESENT": "present presents presente presentes presence presences",
+    "PUPIL": "eleve eleves enfant enfants ecolier ecoliers gosse gosses apprenant apprenants",
+    "RECEIVED": "entre entree entrees rentre encaisse encaisser encaissement encaissements recette recettes percu gagne entrer entres recu recus recue recues recolte collecte",
+    "SIZE": "effectif effectifs",
+    "SPENT": "depense depenses depenser sortie sorties sorti utilise debourse consomme",
+    "STAFF": "personnel agent agents employe employes travailleur travailleurs salarie salaries",
+    "STOCK": "stock stocks article articles fourniture fournitures",
+    "TEACHER": "enseignant enseignants enseignante enseignantes professeur professeurs prof profs maitre maitres maitresse maitresses instituteur instituteurs institutrice institutrices",
+    "TRANSFER": "transfert transferts transfere transferes",
+    "WHO": "qui quel quels quelle quelles lesquels liste montre montrer affiche afficher donne donner voir nom noms cite imprime lister enumere trouve trouver sors sortir cherche chercher",
+    "WORKER": "ouvrier ouvriers"
+   },
+   "learning": "apprend apprendre apprends apprenez formation forme former lecon lecons maitriser utiliser",
+   "limit_said": {
+    "LAST_MONTH": "le mois passé",
+    "LAST_WEEK": "la semaine passée",
+    "MONTH": "le mois",
+    "TODAY": "aujourd’hui",
+    "WEEK": "la semaine",
+    "YEAR": "l’année",
+    "YESTERDAY": "hier",
+    "classes": "une classe",
+    "currency": "une monnaie",
+    "fee": "un frais",
+    "gender": "filles / garçons",
+    "month": "un mois"
+   },
+   "links": "et alors ensuite",
+   "month_label": {
+    "1": "janvier",
+    "10": "octobre",
+    "11": "novembre",
+    "12": "décembre",
+    "2": "février",
+    "3": "mars",
+    "4": "avril",
+    "5": "mai",
+    "6": "juin",
+    "7": "juillet",
+    "8": "août",
+    "9": "septembre"
+   },
+   "months": {
+    "aout": 8,
+    "avril": 4,
+    "decembre": 12,
+    "fevrier": 2,
+    "janvier": 1,
+    "juillet": 7,
+    "juin": 6,
+    "mai": 5,
+    "mars": 3,
+    "novembre": 11,
+    "octobre": 10,
+    "septembre": 9
+   },
+   "of": "d de des du le les leur leurs mon son un une",
+   "ordinals": {
+    "cinquieme": "5e",
+    "deuxieme": "2e",
+    "huitieme": "8e",
+    "premiere": "1e",
+    "quatrieme": "4e",
+    "septieme": "7e",
+    "sixieme": "6e",
+    "troisieme": "3e"
+   },
+   "phrases": [
+    {
+     "topic": "SETUP",
+     "words": [
+      "faire",
+      "reste"
+     ]
+    },
+    {
+     "topic": "SETUP",
+     "words": [
+      "mise",
+      "service"
+     ]
+    },
+    {
+     "topic": "SETUP",
+     "words": [
+      "ecole",
+      "prete"
+     ]
+    },
+    {
+     "topic": "SETUP",
+     "words": [
+      "ecole",
+      "parametrer"
+     ]
+    },
+    {
+     "topic": "SETUP",
+     "words": [
+      "configurer",
+      "ecole"
+     ]
+    },
+    {
+     "topic": "BRIEFING",
+     "words": [
+      "dois",
+      "faire"
+     ]
+    },
+    {
+     "topic": "BRIEFING",
+     "words": [
+      "ecole",
+      "va"
+     ]
+    },
+    {
+     "topic": "LEARN",
+     "words": [
+      "faire",
+      "puis"
+     ]
+    },
+    {
+     "topic": "LEARN",
+     "words": [
+      "faire",
+      "peux"
+     ]
+    },
+    {
+     "topic": "LEARN",
+     "words": [
+      "faire",
+      "sais"
+     ]
+    },
+    {
+     "topic": "LEARN",
+     "words": [
+      "aide"
+     ]
+    },
+    {
+     "topic": "LEARN",
+     "words": [
+      "aider"
+     ]
+    }
+   ],
+   "said": [
+    [
+     "\\b(?:(?:en|de|la|classe) (premiere|deuxieme|troisieme|quatrieme|cinquieme|sixieme|septieme|huitieme)(?! (?:classe|classes|fois|periode|semaine|tranche|eleve|session|epreuve|de|des|du|place)\\b))\\b",
+     ""
+    ],
+    [
+     "\\b(?:^(?:mon|ma|cher|chere) (?:frere|soeur|ami|amie)|(?:le |mon )?chef veut savoir)\\b",
+     ""
+    ],
+    [
+     "\\b(?:(effectif|total|bilan|nombre|resume) generale?)\\b",
+     "\\1"
+    ],
+    [
+     "\\b(?:un petit (bilan|resume|point))\\b",
+     "\\1"
+    ],
+    [
+     "\\b(?:(?:le|la) petite? (?=[a-z]+ [a-z]+ (?:doit|a paye)))\\b",
+     ""
+    ],
+    [
+     "\\b(?:valeur (?=des |de |d |totale ))\\b",
+     "montant "
+    ],
+    [
+     "\\b(?:suivent (?:les )?cours)\\b",
+     "etudient"
+    ],
+    [
+     "\\b(?:cb|cmb|cbien|cbn)\\b",
+     "combien"
+    ],
+    [
+     "\\b(?:nbr)\\b",
+     "nombre"
+    ],
+    [
+     "\\b(?:ki)\\b",
+     "qui"
+    ],
+    [
+     "\\b(?:n ?a pas)\\b",
+     "pas"
+    ],
+    [
+     "\\b(?:avon)\\b",
+     "avons"
+    ],
+    [
+     "\\b(?:(\\d{1,2}) (?:eme|em|ieme|e))\\b",
+     "\\1e"
+    ],
+    [
+     "\\b(?:(de )sept|sept$)\\b",
+     "\\1septembre"
+    ],
+    [
+     "\\b(?:oct)\\b",
+     "octobre"
+    ],
+    [
+     "\\b(?:nov)\\b",
+     "novembre"
+    ],
+    [
+     "\\b(?:janv)\\b",
+     "janvier"
+    ],
+    [
+     "\\b(?:fevr)\\b",
+     "fevrier"
+    ],
+    [
+     "\\b(?:les gens (?=qui))\\b",
+     ""
+    ],
+    [
+     "\\b(?:(?:nombre )?(?:total|montant|somme|solde|argent|combien)(?: argent)? (?:a|qui reste a) (?:recouvrer|recuperer|percevoir|encaisser|payer))\\b",
+     "combien reste a payer"
+    ],
+    [
+     "\\b(?:(?:va|vont) (?:encore )?payer)\\b",
+     "payeraplustard"
+    ],
+    [
+     "\\b(?:combien eleves reste(?: t il)?$)\\b",
+     "combien eleves"
+    ],
+    [
+     "\\b(?:classe (?:doit|a) plus(?= de dettes|$)(?: de dettes)?)\\b",
+     "classe doit le plus"
+    ],
+    [
+     "\\b(?:(\\de) annee)\\b",
+     "\\1"
+    ],
+    [
+     "\\b(?:(pas|toujours) toujours|toujours (pas))\\b",
+     "\\1\\2"
+    ],
+    [
+     "\\b(?:payes? en retard)\\b",
+     "payerontard"
+    ],
+    [
+     "\\b(?:(?:venu|venus|venue|venues|arrive|arrives|arrivee|arrivees) en retard)\\b",
+     "en retard"
+    ],
+    [
+     "\\b(?:(?:sont |est )?(?:venus?|venues?) inscrire)\\b",
+     "inscrits"
+    ],
+    [
+     "\\b(?:nouvelles? inscriptions?)\\b",
+     "inscriptions"
+    ],
+    [
+     "\\b(?:eleves (avons nous|sont|on a|ont ete|a t on) (?:recus|entres|accueillis|admis))\\b",
+     "eleves \\1 inscrits"
+    ],
+    [
+     "\\b(?:rien (?:encore )?(paye|verse|regle|solde))\\b",
+     "pas \\1"
+    ],
+    [
+     "\\b(?:(?:eleves|enfants) non (payes|soldes))\\b",
+     "eleves pas \\1"
+    ],
+    [
+     "\\b(?:argent (?:est )?(?:dehors|a (?:recuperer|encaisser))|reste a recuperer)\\b",
+     "reste a payer"
+    ],
+    [
+     "\\b(?:a recuperer)\\b",
+     "a payer"
+    ],
+    [
+     "\\b(?:chiffre d? ?affaires?)\\b",
+     "recette"
+    ],
+    [
+     "\\b(?:mois en cours)\\b",
+     "ce mois"
+    ],
+    [
+     "\\b(?:(?:est|sont) rentrees?)\\b",
+     "encaisse"
+    ],
+    [
+     "\\b(?:on a (?:eu|touche)|avons nous (?:eu|touche)|avons (?:eu|touche))\\b",
+     "encaisse"
+    ],
+    [
+     "\\b(?:(?:combien d? ?argent|^argent|quel argent)(?= d? ?(?:aujourd|hier|ce mois|cette semaine)|$))\\b",
+     "combien encaisse"
+    ],
+    [
+     "\\b(?:(?:les )?parents (?:nous )?ont (?:paye|verse|donne))\\b",
+     "encaisse"
+    ],
+    [
+     "\\b(?:(?:sont |est )?(?:partis?|parties?) (?:l )?argent|argent (?:est )?parti)\\b",
+     "depenses"
+    ],
+    [
+     "\\b(?:(?:sont|est) (?:partis?|parties?)|(?:ne )?(?:viennent|vient) plus)\\b",
+     "abandons"
+    ],
+    [
+     "\\b(?:classe (?:paie|paye) (?:mal|moins|le moins)|classe a beaucoup de dettes)\\b",
+     "classe doit le plus"
+    ],
+    [
+     "\\b(?:(?:resume|point|bilan) (?:de |moi )*(?:la )?journee)\\b",
+     "resume"
+    ],
+    [
+     "\\b(?:chiffres de (?:notre |mon |la )?(?:ecole|journee)|chiffres$)\\b",
+     "bilan"
+    ],
+    [
+     "\\b(?:comment (?:ca |se )?(?:va|porte|marche)(?: t)?(?: elle)?(?: a)? (?:notre |mon )?ecole|(?:que se|ce qui se|qui se) passe(?: t il)?(?: a)? (?:notre |mon )?ecole)\\b",
+     "bilan"
+    ],
+    [
+     "\\b(?:population (?:scolaire|de (?:notre |mon )?ecole))\\b",
+     "effectif"
+    ],
+    [
+     "\\b(?:petits (?=en|au))\\b",
+     "eleves "
+    ],
+    [
+     "\\b(?:salles? de classes?)\\b",
+     "classes"
+    ],
+    [
+     "\\b(?:(?:ont|a) (?:rate|seche))\\b",
+     "absents"
+    ],
+    [
+     "\\b(?:est a combien(?: eleves)?$)\\b",
+     "combien eleves"
+    ],
+    [
+     "\\b(?:etat (?:de )?(?:notre |mon )?ecole)\\b",
+     "bilan"
+    ],
+    [
+     "\\b(?:nouvellement inscrits?)\\b",
+     "inscrits"
+    ],
+    [
+     "\\b(?:mis en ordre)\\b",
+     "en ordre"
+    ],
+    [
+     "\\b(?:en service)\\b",
+     ""
+    ],
+    [
+     "\\b(?:depuis (?:le )?debut (?:de )?(?:la )?annee)\\b",
+     "cette annee"
+    ],
+    [
+     "\\b(?:combien (?:de )?(?:petits|tetes)(?! [a-z]+ (?:doit|doivent)))\\b",
+     "combien eleves"
+    ],
+    [
+     "\\b(?:(?:combien (?:on )?en a|(?:ils|elles) sont combien|combien sont (?:ils|elles))(?= en| au))\\b",
+     "combien eleves"
+    ],
+    [
+     "\\b(?:combien (?:de )?(?:debiteurs?|insolvables?)|nombre (?:de )?(?:debiteurs?|insolvables?))\\b",
+     "combien eleves pas paye"
+    ],
+    [
+     "\\b(?:combien les eleves doivent)\\b",
+     "combien reste a payer"
+    ],
+    [
+     "\\b(?:(?:on )?nous doit beaucoup)\\b",
+     "doit le plus"
+    ],
+    [
+     "\\b(?:classe a beaucoup (?:de )?eleves)\\b",
+     "classe a le plus eleves"
+    ],
+    [
+     "\\b(?:(?:les |des )?plus (?:gros|grands) debiteurs)\\b",
+     "qui doit le plus"
+    ],
+    [
+     "\\b(?:la plus grande classe)\\b",
+     "quelle classe a le plus eleves"
+    ],
+    [
+     "\\b(?:classe il y a beaucoup de dettes)\\b",
+     "classe doit le plus"
+    ],
+    [
+     "\\b(?:classe a pas bien paye|classe (?:ou )?(?:les )?parents (?:ne )?paient pas bien)\\b",
+     "classe doit le plus"
+    ],
+    [
+     "\\b(?:presque (?:finis?|finies?|epuises?))\\b",
+     "epuises"
+    ],
+    [
+     "\\b(?:faut il (?:reapprovisionner|commander))\\b",
+     "articles commander"
+    ],
+    [
+     "\\b(?:resume(?: moi)? la situation|resume du jour|dis moi tout$|ou en est (?:notre |mon )?ecole|(?:un )?apercu(?: de)?(?: notre| mon)? ecole|vue ensemble(?: de)?(?: notre| mon)? ecole|raconte moi la journee|que je dois savoir(?: aujourd hui)?$)\\b",
+     "bilan"
+    ],
+    [
+     "\\b(?:(?:manque )?(?:pour )?(?:bien )?configurer (?:notre |mon )ecole|quelles etapes (?:me |nous )?restent|(?:mon|notre) ecole peut elle commencer(?: a travailler)?)\\b",
+     "reste faire pour mon ecole"
+    ],
+    [
+     "\\b(?:(?:de )?la journee$)\\b",
+     "aujourd hui"
+    ],
+    [
+     "\\b(?:pas (?:encore )?donne (?=(?:argent )?(?:de |d )?(?:janvier|fevrier|mars|avril|mai|juin|septembre|octobre|novembre|decembre)))\\b",
+     "pas paye "
+    ],
+    [
+     "\\b(?:argent est pas encore rentre)\\b",
+     "reste a payer"
+    ],
+    [
+     "\\b(?:(?:tout le monde paie )?(?:il )?(?:reste )?combien a recevoir)\\b",
+     "combien reste a payer"
+    ],
+    [
+     "\\b(?:(?:ca )?fait combien (?=eleves)|(eleves )(?:de (?:notre |mon )?ecole )?(?:ca )?fait combien$)\\b",
+     "\\1combien "
+    ],
+    [
+     "\\b(?:combien restent sans payer)\\b",
+     "combien eleves pas paye"
+    ],
+    [
+     "\\b(?:parents ont apporte)\\b",
+     "encaisse"
+    ],
+    [
+     "\\b(?:^argent du jour)\\b",
+     "combien encaisse aujourd hui"
+    ],
+    [
+     "\\b(?:la caissiere a)\\b",
+     "avons nous"
+    ],
+    [
+     "\\b(?:ont laisse (?:notre |la )?ecole)\\b",
+     "abandonne"
+    ],
+    [
+     "\\b(?:(?:quels|les) parents (?:faut il|dois je) appeler pour (?:la )?argent)\\b",
+     "qui doit"
+    ],
+    [
+     "\\b(?:(?:de )?(?:le|la) (?:parent|pere|mere|maman|papa) de (?=[a-z]+ [a-z]+ doit))\\b",
+     ""
+    ],
+    [
+     "\\b(?:pas (?:encore )?(?:(?:venu|venus|venue|venues|arrive|arrives|arrivee|arrivees)|presents?|presentes?))\\b",
+     "absents"
+    ],
+    [
+     "\\b(?:(est|sont|etait|etaient) pas la(?= aujourd| hier| cette|$))\\b",
+     "absents"
+    ],
+    [
+     "\\b(?:a jour)\\b",
+     "en ordre"
+    ],
+    [
+     "\\b(?:(?:doit|doivent) (?:plus )?rien)\\b",
+     "en ordre"
+    ],
+    [
+     "\\b(?:(?:la|les) plus (?:grande|grosse|grandes|grosses|forte|fortes) dettes?)\\b",
+     "doit le plus"
+    ],
+    [
+     "\\b(?:la plus (?:nombreuse|peuplee|chargee|remplie))\\b",
+     "a le plus eleves"
+    ],
+    [
+     "\\b(?:mauvais payeurs?)\\b",
+     "impayes"
+    ],
+    [
+     "\\b(?:le reste a (?:payer|percevoir|recouvrer|encaisser))\\b",
+     "combien reste a payer"
+    ],
+    [
+     "\\b(?:a (?:percevoir|recouvrer))\\b",
+     "a payer"
+    ],
+    [
+     "\\b(?:a combien (?:eleve|elevent))\\b",
+     "combien"
+    ],
+    [
+     "\\b(?:fait entrer)\\b",
+     "encaisse"
+    ],
+    [
+     "\\b(?:fait combien)\\b",
+     "encaisse combien"
+    ],
+    [
+     "\\b(?:combien (avons|a|on a) fait)\\b",
+     "combien \\1 encaisse"
+    ],
+    [
+     "\\b(?:arrete (?:les )?(?:ecole|etudes|cours|scolarite))\\b",
+     "abandonne"
+    ],
+    [
+     "\\b(?:personnes? (?:qui )?(?:travaille|travaillent))\\b",
+     "agents"
+    ],
+    [
+     "\\b(?:situation (?:generale|globale)(?: de (?:notre |mon )?ecole)?|situation de (?:notre |mon |cette )?ecole|quoi de neuf|les nouvelles$|nouvelles de (?:notre |mon )?ecole)\\b",
+     "bilan"
+    ],
+    [
+     "\\b(?:(?:dois|doit|faut il|faut) encore (?:configurer|parametrer|regler))\\b",
+     "reste faire"
+    ],
+    [
+     "\\b(?:bien (?:configuree?|parametree?))\\b",
+     "prete"
+    ]
+   ],
+   "sections": {
+    "maternelle": "MATERNELLE",
+    "primaire": "PRIMAIRE",
+    "secondaire": "SECONDAIRE"
+   },
+   "shown_as": {
+    "abandonne": "abandonné",
+    "annee": "année",
+    "aout": "août",
+    "arriere": "arriéré",
+    "arrieres": "arriérés",
+    "decembre": "décembre",
+    "deces": "décès",
+    "depense": "dépense",
+    "depenses": "dépenses",
+    "eleve": "élève",
+    "eleves": "élèves",
+    "encaisse": "encaissé",
+    "entre": "entré",
+    "fevrier": "février",
+    "garcon": "garçon",
+    "garcons": "garçons",
+    "impaye": "impayé",
+    "impayes": "impayés",
+    "paye": "payé",
+    "payee": "payée",
+    "payees": "payées",
+    "payes": "payés",
+    "presence": "présence",
+    "presences": "présences",
+    "regle": "règle",
+    "releve": "relevé",
+    "rentree": "rentrée",
+    "transfere": "transféré",
+    "transferes": "transférés",
+    "verse": "versé"
+   },
+   "silent": "a actif actifs actuel actuelle actuellement ai aimerais ait alors argent au aura aurons aussi aux avaient avait avec aviez avions avoir avons ayant beaucoup besoin bien bonjour bonsoir c ca ce cela celle celles celui ces cet cette ceux chacun chez ci connaitre d dans de deja des dire dis dois donc du ecole edusync elle elles en encore ensuite est et etablissement etaient etais etait ete etiez etions etre etudie etudient eu eux exact exactement existe existent faire fais fait faites faut financier financiere fonctionnent font frais frequente frequentent global globale heberge ici il ils j je l la le les leur leurs lui m ma maintenant me membres merci mes moi mon n ne niveau nont nos notre nous on ont ou ouvert ouverte ouvertes ouverts parmi peut peuvent peux possede pour puis que quoi s sa sais savoir scolaire scolaires se section sera seront ses si son sont souhaite souhaiterais stp suivent sur svp t ta te tes toi ton toujours tous tout toute toutes travaille travaillent trouvent tu un une va vas veut veux vos votre voudrais vous y",
+   "spans": {
+    "annee": "YEAR",
+    "aujourd": "TODAY",
+    "aujourdhui": "TODAY",
+    "hier": "YESTERDAY",
+    "hui": "TODAY",
+    "jour": "TODAY",
+    "rentree": "YEAR",
+    "semaine": "WEEK"
+   },
+   "stopping": "ancien anciens annulation annulations annule annulee annulees annules apres aucun aucune autre autres avant benefice benefices chaque depuis dernier derniere dernieres derniers durant environ excepte hors jamais jusqu jusque meilleur meilleurs mieux moins moyenne net nette nettes nouveau nouveaux nouvelle nouvelles par passe passee pendant perdre perdu perdue perdus personne pire plus pourquoi premier premiers presque prochain prochaine quand rien sans sauf seulement",
+   "sums": "argent montant somme"
+  },
+  "school": {
+   "classes": [
+    {
+     "id": "1re maternelle A",
+     "label": "1re maternelle A",
+     "section_code": "MATERNELLE",
+     "section_label": "Maternelle"
+    },
+    {
+     "id": "1re A",
+     "label": "1re A",
+     "section_code": "PRIMAIRE",
+     "section_label": "Primaire"
+    },
+    {
+     "id": "2e A",
+     "label": "2e A",
+     "section_code": "PRIMAIRE",
+     "section_label": "Primaire"
+    },
+    {
+     "id": "7e A",
+     "label": "7e A",
+     "section_code": "SECONDAIRE",
+     "section_label": "Secondaire"
+    },
+    {
+     "id": "7e B",
+     "label": "7e B",
+     "section_code": "SECONDAIRE",
+     "section_label": "Secondaire"
+    },
+    {
+     "id": "1re CG A",
+     "label": "1re CG A",
+     "section_code": "SECONDAIRE",
+     "section_label": "Secondaire"
+    }
+   ],
+   "fees": [
+    {
+     "id": "m",
+     "label": "Minerval",
+     "periods": []
+    },
+    {
+     "id": "i",
+     "label": "Inscription",
+     "periods": []
+    }
+   ]
+  },
+  "taught": [
+   {
+    "means": [
+     "argent"
+    ],
+    "said": [
+     "sous"
+    ],
+    "whole": false
+   },
+   {
+    "means": [
+     "comment",
+     "ecrire",
+     "cotes"
+    ],
+    "said": [
+     "bic",
+     "rouge"
+    ],
+    "whole": true
+   }
+  ]
  }
 }

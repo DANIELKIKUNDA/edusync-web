@@ -143,7 +143,7 @@ def school_with_late_families(c) -> dict:
     for month, label, order, due in months:
         sql(c, """INSERT INTO fee_schedules(id,school_id,academic_year_id,class_id,fee_type_id,period_code,period_label,period_order,due_date,amount,currency)
                   VALUES(:i,:s,:y,:c,:f,:p,:l,:o,:d,45000,'CDF')""", i=schedules[month], s=sid, y=yid, c=cls, f=fee, p=month, l=label, o=order, d=due)
-    accounts = accounts_of(c, sid, code, {"ag_caissier": "CAISSIER", "ag_promoteur": "PROMOTEUR"})
+    accounts = accounts_of(c, sid, code, {"ag_caissier": "CAISSIER", "ag_promoteur": "PROMOTEUR", "ag_questions": "PROMOTEUR"})
     member, cashier = sql(c, """SELECT m.id,u.id FROM school_memberships m JOIN users u ON u.id=m.user_id WHERE m.school_id=:s AND u.email='robot-ag-caissier@exemple.test'""", s=sid).one()
     desk = uuid.uuid4()
     sql(c, "INSERT INTO finance_cash_sessions(id,school_id,membership_id,business_date,opened_at) VALUES(:i,:s,:m,CURRENT_DATE-1,now()-interval '1 day')", i=desk, s=sid, m=member)

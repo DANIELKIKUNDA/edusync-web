@@ -247,7 +247,7 @@ def compared(now: Mapping[str, Decimal], then: Mapping[str, Any] | None, period:
 def received(q: Question, amounts: Mapping[str, Any], period: Period, *, then: Mapping[str, Any] | None = None, past: Period | None = None,
              by_fee: Iterable[Mapping[str, Any]] = ()) -> Answer:
     given = {c: Decimal(str(v or 0)) for c, v in amounts.items() if q.currency in (None, c)}
-    said = " et ".join(money(v, c) for c, v in given.items() if v) or money(0, next(iter(given)))
+    said = " et ".join(money(v, c) for c, v in given.items() if v) or money(0, next(iter(given), q.currency or "CDF"))
     fee = f" pour « {q.fee.label} »" if q.fee else ""
     lines = list(by_fee)
     rows = [Row(name, f"{share} %{f' des {CURRENCY_SAID[c]}' if len(given) > 1 else ''}", money(v, c), share) for c in given

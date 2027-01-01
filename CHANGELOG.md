@@ -16,7 +16,7 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
-## [1.69.0] — 2027-01-01
+## [1.70.0] — 2027-01-01
 
 ### Ajouté
 
@@ -28,6 +28,14 @@ seulement comme « compilation » pour le support.
 - Les accusés de réception d'ACTOR Hub arrivent par un webhook signé (HMAC-SHA256, horodatage de moins de 5 minutes).
 - Une clé de test (`ahk_test_…`) est refusée en démonstration et en production : elle n'envoie aucun SMS et ne doit jamais
   consommer les crédits d'une école.
+
+## [1.69.0] — 2027-01-01
+
+- « Demandez à EduSync » donne aussi les **chiffres sans internet** : impayés, élèves en ordre, compte et mois d’un élève, argent entré et dépensé, effectifs, classes, départs, absences, personnel, stocks, « Fais le point », étapes de mise en service. Il lit les copies des écrans gardées sur l’appareil, avec les droits de la personne, et dit toujours leur heure ou leur jour.
+- La même question est comprise pareil avec et sans internet : les mots viennent du serveur, et chaque phrase du cahier d’entraînement est vérifiée des deux côtés. Les réponses sont vérifiées mot pour mot sur les mêmes chiffres.
+- Ce que l’appareil ne garde pas n’est jamais deviné : « Il faut Internet pour cette question » (inscrits d’un mois passé, autres périodes d’absences…).
+- L’appareil garde aussi la liste des impayés par mois dans l’autre monnaie.
+- Corrigé : « combien est entré en dollars » dans un mois sans aucun dollar arrêtait le serveur ; la réponse est maintenant 0 USD.
 
 ## [1.68.0] — 2027-01-01
 

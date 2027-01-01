@@ -18,9 +18,10 @@ CONTRACT = Path(__file__).resolve().parents[2] / "contracts" / "QUESTION_POCKET.
 TAUGHT = (Saying(("sous",), ("argent",)), Saying(("bic", "rouge"), ("comment", "ecrire", "cotes"), whole=True))
 SCHOOL = replace(SAMPLE, taught=TAUGHT)
 PEOPLE = {"toute l’école": frozenset(g.right for g in GUIDES), "caisse": frozenset({"finance.checkout.collect", "finance.cash.open", "finance.cash.close", "finance.cash.expense.create"}), "personne": frozenset()}
+SHARED = ("reading", "school", "taught", "offered")          # the same for everybody in this contract
 SAID = ("coment ouvrir la quaisse", "coment ouvrir la caise", "commen encaisser un payement", "comment annuler un recu", "comment annuler le paiment", "comment faire l'appel", "apprends-moi à faire l’appel", "je veux apprendre à inscrire un élève",
         "comment inscrire un eleve", "comment fixer les prix", "comment regler larrivee en retard", "comment transférer un enfant", "comment faire du café", "comment", "que peux-tu faire", "aide-moi", "formation",
-        "apprends-moi à utiliser edusync", "qu'est-ce qui reste à faire pour mon école ?", "combien d'élèves avons-nous ?", "qui n'a pas payé ?", "fais le point", "comment encaisser les sous", "bic rouge",
+        "apprends-moi à utiliser edusync", "qu'est-ce qui reste à faire pour mon école ?", "combien d'élèves avons-nous ?", "qui n'a pas payé ?", "fais le point", "comment encaisser les sous", "comment va mon école", "comment ça va à l’école", "bic rouge",
         "Comment créer la 7ème année ?", "comment imprimer les bultins", "COMMENT CLÔTURER LA CAISSE ?", "comment ajouter un professeur", "comment écrire à mes parents un message")
 
 
@@ -39,7 +40,8 @@ def on_line(text: str, rights: frozenset[str]) -> dict:
 
 def contract() -> dict:
     questions = (*(as_question(g) for g in GUIDES), *(f"coment {g.actions.split()[0]} {g.objects.split()[-1]}" for g in GUIDES), *SAID)
-    return {"people": {who: {"pocket": pocket(rights, TAUGHT), "cases": [{"question": q, **on_line(q, rights)} for q in dict.fromkeys(questions)]} for who, rights in PEOPLE.items()}}
+    one = pocket(frozenset(), SCHOOL)
+    return {"shared": {k: one[k] for k in SHARED}, "people": {who: {"pocket": {k: v for k, v in pocket(rights, SCHOOL).items() if k not in SHARED}, "cases": [{"question": q, **on_line(q, rights)} for q in dict.fromkeys(questions)]} for who, rights in PEOPLE.items()}}
 
 
 def written() -> str:

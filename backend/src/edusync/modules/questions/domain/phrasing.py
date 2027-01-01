@@ -12,14 +12,14 @@ _ORDINALS = {"premiere": "1e", "deuxieme": "2e", "troisieme": "3e", "quatrieme":
 _NOT_A_CLASS = "classe|classes|fois|periode|semaine|tranche|eleve|session|epreuve|de|des|du|place"
 _COME = r"(?:venu|venus|venue|venues|arrive|arrives|arrivee|arrivees)"
 # (what is said, what is read), in this order, on the words without accents and separated by one space
-_SAID: tuple[tuple[re.Pattern[str], str], ...] = tuple((re.compile(rf"\b(?:{said})\b"), read) for said, read in (
+SAID: tuple[tuple[str, str], ...] = tuple((rf"\b(?:{said})\b", read) for said, read in (          # no look-behind: an old iPhone cannot read one
     (rf"(?:en|de|la|classe) ({'|'.join(_ORDINALS)})(?! (?:{_NOT_A_CLASS})\b)", ""),       # see _ordinal
     # words that may also be somebody's name: only in these turns of phrase
     (r"^(?:mon|ma|cher|chere) (?:frere|soeur|ami|amie)|(?:le |mon )?chef veut savoir", ""), (r"(effectif|total|bilan|nombre|resume) generale?", r"\1"), (r"un petit (bilan|resume|point)", r"\1"),
     (r"(?:le|la) petite? (?=[a-z]+ [a-z]+ (?:doit|a paye))", ""), (r"valeur (?=des |de |d |totale )", "montant "), (r"suivent (?:les )?cours", "etudient"),
     # as on a telephone
     (r"cb|cmb|cbien|cbn", "combien"), (r"nbr", "nombre"), (r"ki", "qui"), (r"n ?a pas", "pas"), (r"avon", "avons"), (r"(\d{1,2}) (?:eme|em|ieme|e)", r"\1e"),
-    (r"(?<=de )sept|sept$", "septembre"), (r"oct", "octobre"), (r"nov", "novembre"), (r"janv", "janvier"), (r"fevr", "fevrier"),
+    (r"(de )sept|sept$", r"\1septembre"), (r"oct", "octobre"), (r"nov", "novembre"), (r"janv", "janvier"), (r"fevr", "fevrier"),
     (r"les gens (?=qui)", ""), (r"(?:nombre )?(?:total|montant|somme|solde|argent|combien)(?: argent)? (?:a|qui reste a) (?:recouvrer|recuperer|percevoir|encaisser|payer)", "combien reste a payer"),
     (r"(?:va|vont) (?:encore )?payer", "payeraplustard"), (r"combien eleves reste(?: t il)?$", "combien eleves"),
     (r"classe (?:doit|a) plus(?= de dettes|$)(?: de dettes)?", "classe doit le plus"),
@@ -53,7 +53,7 @@ _SAID: tuple[tuple[re.Pattern[str], str], ...] = tuple((re.compile(rf"\b(?:{said
     (r"(?:manque )?(?:pour )?(?:bien )?configurer (?:notre |mon )ecole|quelles etapes (?:me |nous )?restent|(?:mon|notre) ecole peut elle commencer(?: a travailler)?", "reste faire pour mon ecole"),
     (r"(?:de )?la journee$", "aujourd hui"),
     (r"pas (?:encore )?donne (?=(?:argent )?(?:de |d )?(?:janvier|fevrier|mars|avril|mai|juin|septembre|octobre|novembre|decembre))", "pas paye "),
-    (r"argent est pas encore rentre", "reste a payer"), (r"(?:tout le monde paie )?(?:il )?(?:reste )?combien a recevoir", "combien reste a payer"), (r"(?:ca )?fait combien (?=eleves)|(?<=eleves )(?:de (?:notre |mon )?ecole )?(?:ca )?fait combien$", "combien "), (r"combien restent sans payer", "combien eleves pas paye"), (r"parents ont apporte", "encaisse"), (r"^argent du jour", "combien encaisse aujourd hui"),
+    (r"argent est pas encore rentre", "reste a payer"), (r"(?:tout le monde paie )?(?:il )?(?:reste )?combien a recevoir", "combien reste a payer"), (r"(?:ca )?fait combien (?=eleves)|(eleves )(?:de (?:notre |mon )?ecole )?(?:ca )?fait combien$", r"\1combien "), (r"combien restent sans payer", "combien eleves pas paye"), (r"parents ont apporte", "encaisse"), (r"^argent du jour", "combien encaisse aujourd hui"),
     (r"la caissiere a", "avons nous"), (r"ont laisse (?:notre |la )?ecole", "abandonne"),
     (r"(?:quels|les) parents (?:faut il|dois je) appeler pour (?:la )?argent", "qui doit"), (r"(?:de )?(?:le|la) (?:parent|pere|mere|maman|papa) de (?=[a-z]+ [a-z]+ doit)", ""),
     (rf"pas (?:encore )?(?:{_COME}|presents?|presentes?)", "absents"),
@@ -72,6 +72,10 @@ _SAID: tuple[tuple[re.Pattern[str], str], ...] = tuple((re.compile(rf"\b(?:{said
     (r"situation (?:generale|globale)(?: de (?:notre |mon )?ecole)?|situation de (?:notre |mon |cette )?ecole|quoi de neuf|les nouvelles$|nouvelles de (?:notre |mon )?ecole", "bilan"),
     (r"(?:dois|doit|faut il|faut) encore (?:configurer|parametrer|regler)", "reste faire"),
     (r"bien (?:configuree?|parametree?)", "prete")))
+
+
+_READ = tuple((re.compile(said), read) for said, read in SAID)
+ORDINALS = _ORDINALS
 
 
 def _ordinal(m: re.Match[str]) -> str:
@@ -107,6 +111,6 @@ def as_taught(words: list[str], sayings: Sequence[Saying]) -> list[str]:
 
 def reworded(words: list[str]) -> list[str]:
     said = " ".join(words)
-    for i, (pattern, read) in enumerate(_SAID):
+    for i, (pattern, read) in enumerate(_READ):
         said = pattern.sub(read if i else _ordinal, said)
     return said.split()

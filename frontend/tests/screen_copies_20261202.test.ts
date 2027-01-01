@@ -73,7 +73,9 @@ describe('« Qui n’a pas payé ? »', () => {
   it('par frais, seulement les mois échus (septembre à novembre au 2 décembre) — économie de données', () => {
     expect(u.filter(x => x.includes('fee_type_id=f1&period_order'))).toHaveLength(3);
     expect(u.some(x => x.includes('fee_type_id=f1&period_order=4'))).toBe(false);
-    expect(u.filter(x => !x.includes('fee_type_id') && x.includes('period_order'))).toHaveLength(5);
+    const whole = u.filter(x => !x.includes('fee_type_id') && x.includes('period_order'));
+    expect(whole.filter(x => x.includes('currency=CDF'))).toHaveLength(5);
+    expect(whole.filter(x => x.includes('currency=USD'))).toHaveLength(5);          // 01/01/2027: « qui n’a pas payé septembre ? » must know there is nothing in dollars
   });
 });
 

@@ -98,19 +98,26 @@ it('a lesson lights the real button, waits for the person to touch it, and is re
   rects.mockRestore();
 });
 
-it('without network: « comment » is explained from the device, a figure is not given, and what can be asked is proposed', async () => {
-  const {people} = JSON.parse(readFileSync('../contracts/QUESTION_POCKET.json', 'utf8'));
-  lessons.mockResolvedValue(people.caisse.pocket); ask.mockRejectedValue(new UserFacingError('Connexion impossible.'));
-  const off = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+it('without network: a figure comes from the copies with its hour, « comment » from the lessons, and what is not kept says so', async () => {
+  const read = (n: string) => JSON.parse(readFileSync(`../contracts/${n}.json`, 'utf8')), {shared, people} = read('QUESTION_POCKET'), {pocket, copies} = read('QUESTION_ANSWERS');
+  lessons.mockResolvedValue({...people.caisse.pocket, ...pocket, items: people.caisse.pocket.items, reading: shared.reading}); ask.mockRejectedValue(new UserFacingError('Connexion impossible.'));
+  const off = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false), net = vi.fn(async (path: string) => {
+    if (!copies[path]) throw new Error('Connexion impossible.');
+    return new Response(JSON.stringify(copies[path]), {headers: {'X-EduSync-Cached-At': String(Date.now())}});
+  });
+  vi.stubGlobal('fetch', net);
   try {
-    render(<QuestionBox token="t" person="m1" menu={menu('finance')} onOpen={vi.fn()}/>);
-    expect(await screen.findByRole('button', {name: 'Comment ouvrir la caisse ?'})).toBeTruthy(); expect(screen.queryByRole('button', {name: /absent/})).toBeNull();
+    render(<QuestionBox token="t" person="m1" menu={menu('finance', 'headcounts')} onOpen={vi.fn()}/>);
+    expect(await screen.findByRole('button', {name: 'Combien est entré aujourd’hui ?'})).toBeTruthy();
+    type('combien de filles avons-nous');
+    expect(await screen.findByText(/663 filles fréquentent l’école/)).toBeTruthy(); expect(screen.getByText(/chiffres de \d+ h \d\d/).className).toContain('qa-offline');
+    expect(screen.queryByText(/Cette réponse est-elle juste/)).toBeNull();                    // it could not be sent
+    type('et les garçons'); expect(await screen.findByText(/659 garçons/)).toBeTruthy(); expect(screen.getByText(/suite de votre question/)).toBeTruthy();
     type('coment ouvrir la caise');
     expect(await screen.findByText('Ouvrir la caisse', {selector: '.qa-sentence'})).toBeTruthy(); expect(screen.getByRole('button', {name: /Montrez-moi/})).toBeTruthy();
-    type('combien d’élèves avons-nous');
-    expect(await screen.findByText(/Il faut Internet pour répondre/)).toBeTruthy(); expect(screen.queryByText('Ouvrir la caisse', {selector: '.qa-sentence'})).toBeNull();
-    expect(screen.getByRole('button', {name: 'Comment ouvrir la caisse ?'})).toBeTruthy();
-  } finally { off.mockRestore(); }
+    type('combien d’élèves inscrits en septembre');
+    expect(await screen.findByText(/Il faut Internet pour cette question/)).toBeTruthy(); expect(screen.queryByText('Ouvrir la caisse', {selector: '.qa-sentence'})).toBeNull();
+  } finally { off.mockRestore(); vi.unstubAllGlobals(); }
 });
 
 it('the lessons are kept as soon as the button is there, before any question — asked again until the session is ready, then never more', async () => {

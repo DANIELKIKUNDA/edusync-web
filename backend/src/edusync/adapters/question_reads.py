@@ -45,6 +45,9 @@ class SchoolQuestionReads:
     def year(self):
         return (self._year["start_date"], self._year["end_date"]) if self._year else None
 
+    def year_id(self):
+        return str(self._year["id"]) if self._year else None
+
     def classes(self, right):
         if not self._year:
             return ()
