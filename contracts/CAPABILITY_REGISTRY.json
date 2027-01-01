@@ -7755,6 +7755,10 @@
    "level": "SCHOOL",
    "kind": "SCHOOL_STANDARD",
    "capabilities": [
+    "sync.status.read",
+    "sync.conflicts.read",
+    "sync.device.register",
+    "sync.device.revoke",
     "audit.entity.history.read",
     "subscription.account.read",
     "subscription.payment.create",

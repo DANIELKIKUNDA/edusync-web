@@ -20,6 +20,7 @@ from edusync.adapters.document_archive import archive_generated_tx
 from edusync.modules.documents.domain.files import school_wide_capabilities
 from edusync.adapters.documents.periodic_report import periodic_report_pdf, periodic_report_xlsx, student_account_pdf
 from edusync.modules.finance_reports.application.periodic import IssueReport, IssueReportHandler, PeriodicReportQuery, name_cashiers, report_history, whole_school
+from edusync.modules.finance_reports.application import accounts
 from edusync.modules.finance_reports.application.templates import CreateTemplateHandler, TemplateQueries
 from edusync.modules.finance_reports.domain.models import period_bounds
 from edusync.modules.finance_reports.domain.periodic import PERIOD_LABELS, REPORT_PROFILES
@@ -221,6 +222,15 @@ def historical_status(currency: str = Query('CDF', pattern='^(CDF|USD)$'), year_
     need(actor, 'finance.recovery.monthly.read')
     with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as c:
         return PostgresPeriodicReportsRepository(c).historical_recovery_status(actor.school_id, year_id=year_id, currency=currency)
+
+
+@router.get('/students/accounts')
+def year_accounts(year_id: UUID, actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services)):
+    """Every pupil's months for the year, as « Compte de l'élève » shows them, for the device's copy (31/12/2026)."""
+    _need_periodic_scope(actor, 'students.account.read')
+    with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as c:
+        return accounts.year_accounts(PostgresPeriodicReportsRepository(c), school_id=actor.school_id, year_id=year_id,
+                                      scopes=actor.scopes_for('students.account.read'))
 
 
 @router.get('/students/{student_id}/account')

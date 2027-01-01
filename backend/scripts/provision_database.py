@@ -310,6 +310,8 @@ def main() -> None:
             ("0164_pedagogy_for_pedagogic_roles", "0164_pedagogy_for_pedagogic_roles.sql"),
             # 2026-12-31: the platform trains the question engine.
             ("0165_question_training", "0165_question_training.sql"),
+            ("0166_sync_device_reports", "0166_sync_device_reports.sql"),
+            ("0167_gestionnaire_authorizes_devices", "0167_gestionnaire_authorizes_devices.sql"),
         ]
         # CI only (rbac-contract job): stop after a given migration to snapshot the state BEFORE a later one.
         until = os.environ.get("EDUSYNC_MIGRATE_UNTIL", "").strip()
