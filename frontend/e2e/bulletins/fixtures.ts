@@ -10,7 +10,7 @@ type Role = 'prefet' | 'titulaire' | 'discipline' | 'admin' | 'sf_promoteur' | '
   | 'pf_gestion' | 'pf_secours' | 'pf_ecoles' | 'pf_moteur'                                                                        // pf_: the platform, which creates the organisations
   | 'pa_admin' | 'pa_discipline' | 'pa_prof'                                                        // pa_: the school whose parents have the portal
   | 'pl_admin' | 'pl_prefet'                                                             // pl_: the school at the end of its year, for the palmarès
-  | 'ag_caissier' | 'ag_promoteur';                                    // ag_: the school whose families are late
+  | 'ag_caissier' | 'ag_promoteur' | 'ag_questions';                                    // ag_: the school whose families are late
 export type School = {
   accounts: Record<Role, {email: string; password: string}>;
   classes: Record<string, {id: string; ref: string; pupils: string[]; course_labels: string[]}>;

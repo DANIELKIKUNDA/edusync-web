@@ -133,6 +133,11 @@ def run(A: dict, B: dict) -> None:
     check("et aucune question d’argent ne lui est proposée", not any("pay" in q or "entré" in q for q in as_(teacher).get(URL + "/examples").json()["items"]))
     a = ask("fais le point", teacher)
     check("le point d’un enseignant : pas d’argent", "FC" not in str(a), a)
+    wide, narrow, none = (as_(x).get(URL + "/lessons").json() for x in (boss, secondary, teacher))
+    check("ce que l’appareil garde : les classes de la personne seulement", wide["figures"]["scope"]["UNPAID"]["whole"] and not narrow["figures"]["scope"]["UNPAID"]["whole"]
+          and {c["section_code"] for c in narrow["school"]["classes"]} == {"SECONDAIRE"} and {"PRIMAIRE", "SECONDAIRE"} <= {c["section_code"] for c in wide["school"]["classes"]}, narrow["school"])
+    check("et jamais le droit de demander l’argent pour un enseignant", "RECEIVED" in wide["figures"]["may"] and not {"RECEIVED", "UNPAID", "SPENT"} & set(none["figures"]["may"]) and none["school"]["fees"] == [], none["figures"])
+    check("l’année gardée est celle des écrans", wide["figures"]["year"]["id"] == screen()["academic_year"]["id"], wide["figures"]["year"])
     mine, his = (as_(x).get(URL + "/lessons").json()["items"] for x in (cashier, teacher))
     check("les leçons du caissier, pas celles des autres", "Encaisser un paiement" in [x["title"] for x in mine] and "Encaisser un paiement" not in [x["title"] for x in his], (len(mine), len(his)))
     other = actor_for("PROMOTEUR", B["id"])

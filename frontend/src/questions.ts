@@ -8,7 +8,7 @@ export type AnswerScreen = {key: string; label: string; period_order: number | n
 export type AnswerDocument = {key: string; label: string; currency: string; fee_id: string | null; period_order: number | null};
 export type Lesson = {title: string; steps: string[]; screen: AnswerScreen};
 export type Answer = {sentence: string; figures: AnswerRow[]; rows: AnswerRow[]; total_rows: number; notes: string[];
-  screen: AnswerScreen | null; understood: boolean; proposed: string[]; lesson?: boolean; documents?: AnswerDocument[]; goes_on?: boolean};
+  screen: AnswerScreen | null; understood: boolean; proposed: string[]; lesson?: boolean; documents?: AnswerDocument[]; goes_on?: boolean; kept?: boolean /* from the copies of the device */};
 
 /** The names of buttons written « … » in a step. */
 export const quoted = (step: string) => Array.from(step.matchAll(/«\s*([^»]+?)\s*»/g), m => m[1].replace(/\s+/g, ' '));

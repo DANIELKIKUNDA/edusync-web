@@ -11,7 +11,7 @@ from edusync.modules.questions.domain.words import tokens
 from edusync.modules.questions.domain.phrasing import as_taught, reworded
 
 KEPT = 12                                        # questions remembered at most
-_LINKS = ("et", "alors", "ensuite")
+LINKS = ("et", "alors", "ensuite")
 _LIMITS = {Idea.GIRL, Idea.BOY, Idea.PUPIL, Idea.CLASS, Idea.COUNT, Idea.WHO}
 _ALONE = (Topic.GUIDE, Topic.LEARN, Topic.BRIEFING)       # nothing of these can be limited
 
@@ -22,7 +22,7 @@ def in_conversation(text: str, before: Sequence[str], school: SchoolWords) -> tu
     if not before:
         return q, False
     words = reworded(as_taught(tokens(text), school.taught))
-    linked = bool(words) and words[0] in _LINKS
+    linked = bool(words) and words[0] in LINKS
     if isinstance(q, Question) and not linked:
         return q, False
     previous, _ = in_conversation(before[-1], before[:-1], school)
