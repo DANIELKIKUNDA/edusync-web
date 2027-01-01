@@ -8,7 +8,7 @@ import {nearest, withoutElision, type Saying} from './questions_words';
 
 type Found = {title: string; actions: string; objects: string; answer: Answer};
 export type Pocket = {items: (Lesson & Found & {question: string; then: string[]})[]; others: Found[]; examples: string[]; list: Answer; unknown: Answer;
-  offered: number; taught: Saying[]; reading: ReadingTable; school: SchoolWords; figures: KeptFigures};
+  offered: number; taught: Saying[]; reading: ReadingTable; school: SchoolWords; figures: KeptFigures; at?: number | null /* when this copy was made */};
 
 /** The lesson that « Comment… ? » asks for (`asked`: its words). */
 export function lesson(pocket: Pocket, asked: string[]): Answer {

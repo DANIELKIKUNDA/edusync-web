@@ -37,6 +37,7 @@ it('the same figures give the same answer, word for word, as on the server', asy
 describe('what only the device says', () => {
   it('every figure comes with its hour, or its day when it is older', async () => {
     expect((await ask('Combien d’élèves avons-nous ?'))!.notes[0]).toContain('chiffres de 14 h 05');
+    expect((await ask('combien de classes', [], device(), NOW, {...pocket, at: KEPT}))!.notes[0]).toContain('chiffres de 14 h 05');     // these come with the lessons
     expect(keptSince(KEPT, new Date(2026, 11, 31, 8))).toContain('chiffres du 30/12/2026 à 14 h 05');
   });
   it('the next day: the list of yesterday, with its date; the month up to yesterday; nothing for a today that is not kept', async () => {

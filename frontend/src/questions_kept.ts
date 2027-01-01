@@ -39,7 +39,7 @@ class Desk {
     if (scope && q.topic !== 'ABSENCES' && q.classes.some(c => !scope.classes.includes(c.id))) return say.beyondScope(q, f.label[q.topic]);
     if (['UNPAID', 'IN_ORDER', 'PUPIL_ACCOUNT'].includes(q.topic)) return this.due(q, whole);
     if (onlyOnline(q)) throw new NotKept();
-    if (q.topic === 'CLASSES') return say.classesSeen(q, seen, whole);
+    if (q.topic === 'CLASSES') { this.oldest = this.p.at ?? null; return say.classesSeen(q, seen, whole); }
     if (q.topic === 'HEADCOUNT' || q.topic === 'DEPARTURES') {
       const {items} = await this.take(this.reads.headcounts()) as {items: say.HeadcountRow[]};
       return q.topic === 'HEADCOUNT' ? say.headcount(q, items, whole) : say.departures(q, items, whole);
