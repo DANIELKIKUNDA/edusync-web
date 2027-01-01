@@ -34,10 +34,10 @@ _LIMIT_SAID = {"gender": "filles / garçons", "classes": "une classe", "month": 
                "LAST_WEEK": "la semaine passée", "LAST_MONTH": "le mois passé"}
 _LAST = {"mois": Span.LAST_MONTH, "semaine": Span.LAST_WEEK}
 # Whole sentences whose words say little one by one: the words that make them, and what they ask.
-_PHRASES = ((frozenset({"reste", "faire"}), Topic.SETUP), (frozenset({"mise", "service"}), Topic.SETUP), (frozenset({"ecole", "prete"}), Topic.SETUP), (frozenset({"parametrer", "ecole"}), Topic.SETUP),
+PHRASES = ((frozenset({"reste", "faire"}), Topic.SETUP), (frozenset({"mise", "service"}), Topic.SETUP), (frozenset({"ecole", "prete"}), Topic.SETUP), (frozenset({"parametrer", "ecole"}), Topic.SETUP),
             (frozenset({"configurer", "ecole"}), Topic.SETUP), (frozenset({"dois", "faire"}), Topic.BRIEFING), (frozenset({"va", "ecole"}), Topic.BRIEFING), (frozenset({"puis", "faire"}), Topic.LEARN), (frozenset({"peux", "faire"}), Topic.LEARN), (frozenset({"sais", "faire"}), Topic.LEARN),
             (frozenset({"aide"}), Topic.LEARN), (frozenset({"aider"}), Topic.LEARN))
-_ABOUT_US = frozenset({"comment", "edusync", "application", "logiciel", "systeme", "interface", "aujourd", "hui", "montre", "montrer", "voir", "donne", "ecole", "qui"})
+ABOUT_US = frozenset({"comment", "edusync", "application", "logiciel", "systeme", "interface", "aujourd", "hui", "montre", "montrer", "voir", "donne", "ecole", "qui"})
 
 
 @dataclass(slots=True)
@@ -63,17 +63,17 @@ def understand(text: str, school: SchoolWords) -> Question | Unclear:
     words = as_taught(tokens(text), school.taught)
     said = reworded(words)
     content = {w for w in words if w not in SILENT}
-    for phrase, topic in _PHRASES:
-        if phrase <= set(words) and content <= phrase | _ABOUT_US:
+    for phrase, topic in PHRASES:
+        if phrase <= set(words) and content <= phrase | ABOUT_US:
             return Question(topic, Wanted.LIST)
     if content & LEARNING:
         # « faire » says little alone, but « faire l’appel » is a lesson: the small words go with the others
-        rest = tuple(w for w in words if w not in LEARNING | _ABOUT_US)
-        return Question(Topic.GUIDE, Wanted.LIST, guide=rest) if content - LEARNING - _ABOUT_US else Question(Topic.LEARN, Wanted.LIST)
+        rest = tuple(w for w in words if w not in LEARNING | ABOUT_US)
+        return Question(Topic.GUIDE, Wanted.LIST, guide=rest) if content - LEARNING - ABOUT_US else Question(Topic.LEARN, Wanted.LIST)
     if ("comment" in words and "comment" in said) or (said and nearest(said[0], ("comment",))):
         return Question(Topic.GUIDE, Wanted.LIST, guide=tuple(w for w in words if w not in SILENT and w != "comment"))
-    for phrase, topic in _PHRASES:
-        if said != words and phrase <= set(said) and {w for w in said if w not in SILENT} <= phrase | _ABOUT_US:
+    for phrase, topic in PHRASES:
+        if said != words and phrase <= set(said) and {w for w in said if w not in SILENT} <= phrase | ABOUT_US:
             return Question(topic, Wanted.LIST)
     r = _read(said, school)
     q = _question(said, r, school)

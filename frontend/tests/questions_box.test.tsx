@@ -1,17 +1,18 @@
 // @vitest-environment jsdom
+import {readFileSync} from 'node:fs';
 import React from 'react';
 import {cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import {afterEach, beforeEach, expect, it, vi} from 'vitest';
 
-const ask = vi.fn(), examples = vi.fn(), lessons = vi.fn(), pdf = vi.fn();
-vi.mock('../src/api', () => ({askQuestion: (...a: unknown[]) => ask(...a), myLessons: (...a: unknown[]) => lessons(...a), recoveryDirectionReportPdf: (...a: unknown[]) => pdf(...a), questionExamples: (...a: unknown[]) => examples(...a)}));
+const ask = vi.fn(), examples = vi.fn(), lessons = vi.fn(), keep = vi.fn(), pdf = vi.fn();
+vi.mock('../src/api', () => ({askQuestion: (...a: unknown[]) => ask(...a), myLessons: (...a: unknown[]) => lessons(...a), keepLessons: (...a: unknown[]) => keep(...a), recoveryDirectionReportPdf: (...a: unknown[]) => pdf(...a), questionExamples: (...a: unknown[]) => examples(...a)}));
 import {QuestionBox, QuestionButton} from '../src/questions_box';
 import {UserFacingError} from '../src/platform/errors';
 import {takeUnpaid} from '../src/unpaid_nav';
 
 const ANSWER = {sentence: '2 élèves ne sont pas en ordre pour septembre.', figures: [{title: 'Pas en ordre', detail: '', value: '2'}], rows: [{title: 'KABONGO Amani', detail: '7e A', value: '20 000 FC'}],
   total_rows: 2, notes: ['J’ai lu : « septembre » pour « septanbre ».'], screen: {key: 'UNPAID', label: 'Voir « Qui n’a pas payé ? »', period_order: 1}, understood: true, proposed: []};
-beforeEach(() => { sessionStorage.clear(); localStorage.clear(); lessons.mockReset(); pdf.mockReset(); ask.mockReset(); examples.mockReset(); examples.mockResolvedValue({items: ['Qui est absent aujourd’hui ?']}); });
+beforeEach(() => { sessionStorage.clear(); localStorage.clear(); lessons.mockReset(); keep.mockReset(); keep.mockResolvedValue(true); pdf.mockReset(); ask.mockReset(); examples.mockReset(); examples.mockResolvedValue({items: ['Qui est absent aujourd’hui ?']}); });
 afterEach(cleanup);
 const menu = (...keys: string[]) => keys.map(key => ({key, label: key === 'finance' ? 'Centre financier' : key}));
 const type = (text: string) => { fireEvent.change(screen.getByLabelText('Posez votre question', {selector: 'input'}), {target: {value: text}}); fireEvent.click(screen.getByRole('button', {name: 'Demander'})); };
@@ -95,4 +96,26 @@ it('a lesson lights the real button, waits for the person to touch it, and is re
   fireEvent.click(screen.getByRole('button', {name: 'Caisse'})); await waitFor(() => expect(teacher.textContent).toContain('Étape 2 sur 2'));
   fireEvent.click(screen.getByRole('button', {name: 'J’ai compris'})); expect(JSON.parse(localStorage.getItem('edusync.lessons.m1')!)).toEqual(['Ouvrir la caisse']);
   rects.mockRestore();
+});
+
+it('without network: « comment » is explained from the device, a figure is not given, and what can be asked is proposed', async () => {
+  const {people} = JSON.parse(readFileSync('../contracts/QUESTION_POCKET.json', 'utf8'));
+  lessons.mockResolvedValue(people.caisse.pocket); ask.mockRejectedValue(new UserFacingError('Connexion impossible.'));
+  const off = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  try {
+    render(<QuestionBox token="t" person="m1" menu={menu('finance')} onOpen={vi.fn()}/>);
+    expect(await screen.findByRole('button', {name: 'Comment ouvrir la caisse ?'})).toBeTruthy(); expect(screen.queryByRole('button', {name: /absent/})).toBeNull();
+    type('coment ouvrir la caise');
+    expect(await screen.findByText('Ouvrir la caisse', {selector: '.qa-sentence'})).toBeTruthy(); expect(screen.getByRole('button', {name: /Montrez-moi/})).toBeTruthy();
+    type('combien d’élèves avons-nous');
+    expect(await screen.findByText(/Il faut Internet pour répondre/)).toBeTruthy(); expect(screen.queryByText('Ouvrir la caisse', {selector: '.qa-sentence'})).toBeNull();
+    expect(screen.getByRole('button', {name: 'Comment ouvrir la caisse ?'})).toBeTruthy();
+  } finally { off.mockRestore(); }
+});
+
+it('the lessons are kept as soon as the button is there, before any question — asked again until the session is ready, then never more', async () => {
+  keep.mockRejectedValueOnce(new Error('session')).mockResolvedValueOnce(false /* the device's own copy */).mockResolvedValue(true);
+  const at = (token: string) => <QuestionButton token={token} person="m1" menu={menu('students')} onOpen={vi.fn()}/>;
+  const {rerender} = render(at('t')); await waitFor(() => expect(keep).toHaveBeenCalledTimes(3), {timeout: 4000});      // the same session, without touching anything
+  rerender(at('newer')); await new Promise(r => setTimeout(r, 30)); expect(keep).toHaveBeenCalledTimes(3);
 });

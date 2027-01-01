@@ -1,0 +1,6269 @@
+{
+ "people": {
+  "caisse": {
+   "cases": [
+    {
+     "offered": [
+      "Comment encaisser un paiement ?",
+      "Comment ouvrir la caisse ?",
+      "Comment clôturer la caisse ?",
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "Comment compléter l’identité de l’école ?",
+     "refused": "Compléter l’identité de l’école"
+    },
+    {
+     "offered": [
+      "Comment encaisser un paiement ?",
+      "Comment ouvrir la caisse ?",
+      "Comment clôturer la caisse ?",
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "Comment préparer l’année scolaire ?",
+     "refused": "Préparer l’année scolaire"
+    },
+    {
+     "offered": [
+      "Comment encaisser un paiement ?",
+      "Comment ouvrir la caisse ?",
+      "Comment clôturer la caisse ?",
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "Comment activer l’année scolaire ?",
+     "refused": "Activer l’année scolaire"
+    },
+    {
+     "offered": [
+      "Comment encaisser un paiement ?",
+      "Comment ouvrir la caisse ?",
+      "Comment clôturer la caisse ?",
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "Comment choisir les sections et les options ?",
+     "refused": "Choisir les sections et les options"
+    },
+    {
+     "offered": [
+      "Comment encaisser un paiement ?",
+      "Comment ouvrir la caisse ?",
+      "Comment clôturer la caisse ?",
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "Comment créer les classes ?",
+     "refused": "Créer les classes"
+    },
+    {
+     "offered": [
+      "Comment encaisser un paiement ?",
+      "Comment ouvrir la caisse ?",
+      "Comment clôturer la caisse ?",
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "Comment créer les types de frais ?",
+     "refused": "Créer les types de frais"
+    },
+    {
+     "offered": [
+      "Comment encaisser un paiement ?",
+      "Comment ouvrir la caisse ?",
+      "Comment clôturer la caisse ?",
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "Comment fixer les tarifs ?",
+     "refused": "Fixer les tarifs"
+    },
+    {
+     "offered": [
+      "Comment encaisser un paiement ?"
+     ],
+     "question": "Comment choisir les mois à payer ?",
+     "refused": "Choisir les mois à payer"
+    },
+    {
+     "offered": [
+      "Comment encaisser un paiement ?",
+      "Comment ouvrir la caisse ?",
+      "Comment clôturer la caisse ?",
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "Comment régler l’arrivée en cours d’année ?",
+     "refused": "Régler l’arrivée en cours d’année"
+    },
+    {
+     "offered": [
+      "Comment encaisser un paiement ?",
+      "Comment ouvrir la caisse ?",
+      "Comment clôturer la caisse ?",
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "Comment fixer les conditions d’inscription ?",
+     "refused": "Fixer les conditions d’inscription"
+    },
+    {
+     "offered": [
+      "Comment encaisser un paiement ?",
+      "Comment ouvrir la caisse ?",
+      "Comment clôturer la caisse ?",
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "Comment régler l’encaissement ?",
+     "refused": "Régler l’encaissement"
+    },
+    {
+     "offered": [
+      "Comment encaisser un paiement ?",
+      "Comment ouvrir la caisse ?",
+      "Comment clôturer la caisse ?",
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "Comment créer un rôle pour mon école ?",
+     "refused": "Créer un rôle pour mon école"
+    },
+    {
+     "offered": [
+      "Comment encaisser un paiement ?",
+      "Comment ouvrir la caisse ?",
+      "Comment clôturer la caisse ?",
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "Comment importer les élèves ?",
+     "refused": "Importer les élèves"
+    },
+    {
+     "offered": [
+      "Comment encaisser un paiement ?"
+     ],
+     "question": "Comment importer les anciens paiements ?",
+     "refused": "Importer les anciens paiements"
+    },
+    {
+     "offered": [
+      "Comment encaisser un paiement ?"
+     ],
+     "question": "Comment annuler un paiement de l’école ?",
+     "refused": "Annuler un paiement de l’école"
+    },
+    {
+     "offered": [
+      "Comment encaisser un paiement ?",
+      "Comment ouvrir la caisse ?",
+      "Comment clôturer la caisse ?"
+     ],
+     "question": "Comment annuler un paiement de ma caisse ?",
+     "refused": "Annuler un paiement de l’école"
+    },
+    {
+     "offered": [
+      "Comment encaisser un paiement ?",
+      "Comment ouvrir la caisse ?",
+      "Comment clôturer la caisse ?",
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "Comment réimprimer un reçu ?",
+     "refused": "Réimprimer un reçu"
+    },
+    {
+     "lesson": "Encaisser un paiement",
+     "question": "Comment encaisser un paiement ?"
+    },
+    {
+     "lesson": "Ouvrir la caisse",
+     "question": "Comment ouvrir la caisse ?"
+    },
+    {
+     "lesson": "Clôturer la caisse",
+     "question": "Comment clôturer la caisse ?"
+    },
+    {
+     "lesson": "Enregistrer une dépense",
+     "question": "Comment enregistrer une dépense ?"
+    },
+    {
+     "offered": [
+      "Comment encaisser un paiement ?"
+     ],
+     "question": "Comment changer un élève de classe ?",
+     "refused": "Changer un élève de classe"
+    },
+    {
+     "offered": [
+      "Comment encaisser un paiement ?"
+     ],
+     "question": "Comment transférer un élève ?",
+     "refused": "Transférer un élève"
+    },
+    {
+     "offered": [
+      "Comment encaisser un paiement ?",
+      "Comment ouvrir la caisse ?",
+      "Comment clôturer la caisse ?",
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "Comment déclarer un abandon ?",
+     "refused": "Déclarer un abandon"
+    },
+    {
+     "offered": [
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "Comment noter un décès ?",
+     "refused": "Noter un décès"
+    },
+    {
+     "offered": [
+      "Comment encaisser un paiement ?"
+     ],
+     "question": "Comment réintégrer un élève ?",
+     "refused": "Réintégrer un élève"
+    },
+    {
+     "offered": [
+      "Comment encaisser un paiement ?"
+     ],
+     "question": "Comment inscrire un nouvel élève ?",
+     "refused": "Inscrire un nouvel élève"
+    },
+    {
+     "offered": [
+      "Comment encaisser un paiement ?",
+      "Comment ouvrir la caisse ?",
+      "Comment clôturer la caisse ?",
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "Comment faire l’appel ?",
+     "refused": null
+    },
+    {
+     "offered": [
+      "Comment encaisser un paiement ?",
+      "Comment ouvrir la caisse ?",
+      "Comment clôturer la caisse ?",
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "Comment voir qui n’a pas payé ?",
+     "refused": "Voir qui n’a pas payé"
+    },
+    {
+     "offered": [
+      "Comment encaisser un paiement ?",
+      "Comment ouvrir la caisse ?",
+      "Comment clôturer la caisse ?",
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "Comment imprimer les bulletins ?",
+     "refused": "Imprimer les bulletins"
+    },
+    {
+     "offered": [
+      "Comment encaisser un paiement ?",
+      "Comment ouvrir la caisse ?",
+      "Comment clôturer la caisse ?",
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "Comment écrire les cotes ?",
+     "refused": "Écrire les cotes"
+    },
+    {
+     "offered": [
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "Comment ajouter un agent ?",
+     "refused": "Ajouter un agent"
+    },
+    {
+     "offered": [
+      "Comment encaisser un paiement ?",
+      "Comment ouvrir la caisse ?",
+      "Comment clôturer la caisse ?",
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "Comment donner un compte à un membre ?",
+     "refused": "Donner un compte à un membre"
+    },
+    {
+     "offered": [
+      "Comment encaisser un paiement ?",
+      "Comment ouvrir la caisse ?",
+      "Comment clôturer la caisse ?",
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "Comment écrire un message ?",
+     "refused": "Écrire un message"
+    },
+    {
+     "offered": [
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "Comment noter une entrée de stock ?",
+     "refused": "Noter une entrée de stock"
+    },
+    {
+     "offered": [
+      "Comment encaisser un paiement ?",
+      "Comment ouvrir la caisse ?",
+      "Comment clôturer la caisse ?",
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "coment completer telephone",
+     "refused": "Compléter l’identité de l’école"
+    },
+    {
+     "offered": [
+      "Comment encaisser un paiement ?",
+      "Comment ouvrir la caisse ?",
+      "Comment clôturer la caisse ?",
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "coment preparer rentree",
+     "refused": "Préparer l’année scolaire"
+    },
+    {
+     "offered": [
+      "Comment encaisser un paiement ?",
+      "Comment ouvrir la caisse ?",
+      "Comment clôturer la caisse ?",
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "coment activer rentree",
+     "refused": "Activer l’année scolaire"
+    },
+    {
+     "offered": [
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "coment ajouter options",
+     "refused": "Choisir les sections et les options"
+    },
+    {
+     "offered": [
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "coment ajouter classes",
+     "refused": "Créer les classes"
+    },
+    {
+     "offered": [
+      "Comment encaisser un paiement ?",
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "coment ajouter minerval",
+     "refused": "Créer les types de frais"
+    },
+    {
+     "offered": [
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "coment ajouter baremes",
+     "refused": "Fixer les tarifs"
+    },
+    {
+     "offered": [
+      "Comment encaisser un paiement ?",
+      "Comment ouvrir la caisse ?",
+      "Comment clôturer la caisse ?",
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "coment choisir facturation",
+     "refused": "Choisir les mois à payer"
+    },
+    {
+     "offered": [
+      "Comment encaisser un paiement ?",
+      "Comment ouvrir la caisse ?",
+      "Comment clôturer la caisse ?",
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "coment regler arrive",
+     "refused": "Régler l’arrivée en cours d’année"
+    },
+    {
+     "offered": [
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "coment ajouter inscriptions",
+     "refused": "Fixer les conditions d’inscription"
+    },
+    {
+     "offered": [
+      "Comment encaisser un paiement ?",
+      "Comment ouvrir la caisse ?",
+      "Comment clôturer la caisse ?",
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "coment regler regles",
+     "refused": "Régler l’encaissement"
+    },
+    {
+     "offered": [
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "coment ajouter roles",
+     "refused": "Créer un rôle pour mon école"
+    },
+    {
+     "offered": [
+      "Comment encaisser un paiement ?",
+      "Comment ouvrir la caisse ?",
+      "Comment clôturer la caisse ?",
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "coment importer fichier",
+     "refused": "Importer les élèves"
+    },
+    {
+     "offered": [
+      "Comment encaisser un paiement ?",
+      "Comment ouvrir la caisse ?",
+      "Comment clôturer la caisse ?",
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "coment importer historique",
+     "refused": "Importer les anciens paiements"
+    },
+    {
+     "offered": [
+      "Comment encaisser un paiement ?",
+      "Comment ouvrir la caisse ?",
+      "Comment clôturer la caisse ?",
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "coment annuler encaissement",
+     "refused": "Annuler un paiement de l’école"
+    },
+    {
+     "offered": [
+      "Comment encaisser un paiement ?",
+      "Comment ouvrir la caisse ?",
+      "Comment clôturer la caisse ?",
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "coment reimprimer recus",
+     "refused": "Réimprimer un reçu"
+    },
+    {
+     "lesson": "Encaisser un paiement",
+     "question": "coment encaisser eleve"
+    },
+    {
+     "lesson": "Ouvrir la caisse",
+     "question": "coment ouvrir caisse"
+    },
+    {
+     "lesson": "Clôturer la caisse",
+     "question": "coment cloturer caisse"
+    },
+    {
+     "lesson": "Enregistrer une dépense",
+     "question": "coment enregistrer sortie"
+    },
+    {
+     "offered": [
+      "Comment encaisser un paiement ?",
+      "Comment ouvrir la caisse ?",
+      "Comment clôturer la caisse ?",
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "coment changer classe",
+     "refused": "Changer un élève de classe"
+    },
+    {
+     "offered": [
+      "Comment encaisser un paiement ?",
+      "Comment ouvrir la caisse ?",
+      "Comment clôturer la caisse ?",
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "coment transferer transferer",
+     "refused": "Transférer un élève"
+    },
+    {
+     "offered": [
+      "Comment encaisser un paiement ?",
+      "Comment ouvrir la caisse ?",
+      "Comment clôturer la caisse ?",
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "coment declarer abandons",
+     "refused": "Déclarer un abandon"
+    },
+    {
+     "offered": [
+      "Comment encaisser un paiement ?",
+      "Comment ouvrir la caisse ?",
+      "Comment clôturer la caisse ?",
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "coment declarer mort",
+     "refused": "Noter un décès"
+    },
+    {
+     "offered": [
+      "Comment encaisser un paiement ?",
+      "Comment ouvrir la caisse ?",
+      "Comment clôturer la caisse ?",
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "coment reintegrer reintegrer",
+     "refused": "Réintégrer un élève"
+    },
+    {
+     "offered": [
+      "Comment encaisser un paiement ?",
+      "Comment ouvrir la caisse ?",
+      "Comment clôturer la caisse ?",
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "coment inscrire inscrire",
+     "refused": "Inscrire un nouvel élève"
+    },
+    {
+     "offered": [
+      "Comment encaisser un paiement ?",
+      "Comment ouvrir la caisse ?",
+      "Comment clôturer la caisse ?",
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "coment faire absents",
+     "refused": null
+    },
+    {
+     "offered": [
+      "Comment encaisser un paiement ?",
+      "Comment ouvrir la caisse ?",
+      "Comment clôturer la caisse ?",
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "coment voir retard",
+     "refused": "Voir qui n’a pas payé"
+    },
+    {
+     "offered": [
+      "Comment encaisser un paiement ?",
+      "Comment ouvrir la caisse ?",
+      "Comment clôturer la caisse ?",
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "coment imprimer bulletins",
+     "refused": "Imprimer les bulletins"
+    },
+    {
+     "offered": [
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "coment saisir notes",
+     "refused": "Écrire les cotes"
+    },
+    {
+     "offered": [
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "coment ajouter personnel",
+     "refused": "Ajouter un agent"
+    },
+    {
+     "offered": [
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "coment ajouter comptes",
+     "refused": "Donner un compte à un membre"
+    },
+    {
+     "offered": [
+      "Comment encaisser un paiement ?",
+      "Comment ouvrir la caisse ?",
+      "Comment clôturer la caisse ?",
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "coment envoyer communiques",
+     "refused": "Écrire un message"
+    },
+    {
+     "offered": [
+      "Comment encaisser un paiement ?",
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "coment enregistrer articles",
+     "refused": "Noter une entrée de stock"
+    },
+    {
+     "offered": [
+      "Comment ouvrir la caisse ?"
+     ],
+     "question": "coment ouvrir la quaisse",
+     "refused": null
+    },
+    {
+     "lesson": "Ouvrir la caisse",
+     "question": "coment ouvrir la caise"
+    },
+    {
+     "lesson": "Encaisser un paiement",
+     "question": "commen encaisser un payement"
+    },
+    {
+     "offered": [
+      "Comment encaisser un paiement ?",
+      "Comment ouvrir la caisse ?",
+      "Comment clôturer la caisse ?",
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "comment annuler un recu",
+     "refused": "Annuler un paiement de l’école"
+    },
+    {
+     "offered": [
+      "Comment encaisser un paiement ?"
+     ],
+     "question": "comment annuler le paiment",
+     "refused": "Annuler un paiement de l’école"
+    },
+    {
+     "offered": [
+      "Comment encaisser un paiement ?",
+      "Comment ouvrir la caisse ?",
+      "Comment clôturer la caisse ?",
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "comment faire l'appel",
+     "refused": null
+    },
+    {
+     "offered": [
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "apprends-moi à faire l’appel",
+     "refused": "Faire l’appel"
+    },
+    {
+     "offered": [
+      "Comment encaisser un paiement ?"
+     ],
+     "question": "je veux apprendre à inscrire un élève",
+     "refused": "Inscrire un nouvel élève"
+    },
+    {
+     "offered": [
+      "Comment encaisser un paiement ?"
+     ],
+     "question": "comment inscrire un eleve",
+     "refused": "Inscrire un nouvel élève"
+    },
+    {
+     "offered": [
+      "Comment encaisser un paiement ?",
+      "Comment ouvrir la caisse ?",
+      "Comment clôturer la caisse ?",
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "comment fixer les prix",
+     "refused": "Fixer les tarifs"
+    },
+    {
+     "offered": [
+      "Comment encaisser un paiement ?",
+      "Comment ouvrir la caisse ?",
+      "Comment clôturer la caisse ?",
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "comment regler larrivee en retard",
+     "refused": "Régler l’arrivée en cours d’année"
+    },
+    {
+     "offered": [
+      "Comment encaisser un paiement ?",
+      "Comment ouvrir la caisse ?",
+      "Comment clôturer la caisse ?",
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "comment transférer un enfant",
+     "refused": "Transférer un élève"
+    },
+    {
+     "offered": [
+      "Comment encaisser un paiement ?",
+      "Comment ouvrir la caisse ?",
+      "Comment clôturer la caisse ?",
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "comment faire du café",
+     "refused": null
+    },
+    {
+     "offered": [
+      "Comment encaisser un paiement ?",
+      "Comment ouvrir la caisse ?",
+      "Comment clôturer la caisse ?",
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "comment",
+     "refused": null
+    },
+    {
+     "list": true,
+     "question": "que peux-tu faire"
+    },
+    {
+     "list": true,
+     "question": "aide-moi"
+    },
+    {
+     "list": true,
+     "question": "formation"
+    },
+    {
+     "list": true,
+     "question": "apprends-moi à utiliser edusync"
+    },
+    {
+     "network": true,
+     "question": "qu'est-ce qui reste à faire pour mon école ?"
+    },
+    {
+     "network": true,
+     "question": "combien d'élèves avons-nous ?"
+    },
+    {
+     "network": true,
+     "question": "qui n'a pas payé ?"
+    },
+    {
+     "network": true,
+     "question": "fais le point"
+    },
+    {
+     "offered": [
+      "Comment encaisser un paiement ?"
+     ],
+     "question": "comment encaisser les sous",
+     "refused": null
+    },
+    {
+     "offered": [
+      "Comment encaisser un paiement ?",
+      "Comment ouvrir la caisse ?",
+      "Comment clôturer la caisse ?",
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "bic rouge",
+     "refused": "Écrire les cotes"
+    },
+    {
+     "offered": [
+      "Comment encaisser un paiement ?",
+      "Comment ouvrir la caisse ?",
+      "Comment clôturer la caisse ?",
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "Comment créer la 7ème année ?",
+     "refused": "Préparer l’année scolaire"
+    },
+    {
+     "offered": [
+      "Comment encaisser un paiement ?",
+      "Comment ouvrir la caisse ?",
+      "Comment clôturer la caisse ?",
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "comment imprimer les bultins",
+     "refused": "Imprimer les bulletins"
+    },
+    {
+     "lesson": "Clôturer la caisse",
+     "question": "COMMENT CLÔTURER LA CAISSE ?"
+    },
+    {
+     "offered": [
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "comment ajouter un professeur",
+     "refused": "Ajouter un agent"
+    },
+    {
+     "offered": [
+      "Comment encaisser un paiement ?",
+      "Comment ouvrir la caisse ?",
+      "Comment clôturer la caisse ?",
+      "Comment enregistrer une dépense ?"
+     ],
+     "question": "comment écrire à mes parents un message",
+     "refused": "Écrire un message"
+    }
+   ],
+   "pocket": {
+    "examples": [
+     "Comment encaisser un paiement ?",
+     "Comment ouvrir la caisse ?",
+     "Comment clôturer la caisse ?",
+     "Comment enregistrer une dépense ?"
+    ],
+    "items": [
+     {
+      "actions": "encaisser payer enregistrer percevoir",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": true,
+       "notes": [],
+       "rows": [
+        {
+         "detail": "",
+         "share": null,
+         "title": "Ouvrez « Finances », puis « Encaissement ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Cherchez l’élève.",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Choisissez les frais à payer, puis confirmez.",
+         "value": ""
+        }
+       ],
+       "screen": {
+        "key": "CHECKOUT",
+        "label": "Ouvrir l’encaissement",
+        "period_order": null,
+        "section": null,
+        "student_id": null
+       },
+       "sentence": "Encaisser un paiement",
+       "total_rows": 3,
+       "understood": true
+      },
+      "first": "",
+      "objects": "paiement paiements frais minerval argent eleve",
+      "question": "Comment encaisser un paiement ?",
+      "screen": {
+       "key": "CHECKOUT",
+       "label": "Ouvrir l’encaissement",
+       "period_order": null,
+       "section": null,
+       "student_id": null
+      },
+      "steps": [
+       "Ouvrez « Finances », puis « Encaissement ».",
+       "Cherchez l’élève.",
+       "Choisissez les frais à payer, puis confirmez."
+      ],
+      "then": [],
+      "title": "Encaisser un paiement",
+      "why": ""
+     },
+     {
+      "actions": "ouvrir commencer",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": true,
+       "notes": [],
+       "rows": [
+        {
+         "detail": "",
+         "share": null,
+         "title": "Ouvrez « Finances », puis « Caisse ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Touchez « Ouvrir ma caisse ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Écrivez le fond initial en FC et en USD, puis confirmez.",
+         "value": ""
+        }
+       ],
+       "screen": {
+        "key": "CASH",
+        "label": "Ouvrir la caisse",
+        "period_order": null,
+        "section": null,
+        "student_id": null
+       },
+       "sentence": "Ouvrir la caisse",
+       "total_rows": 3,
+       "understood": true
+      },
+      "first": "",
+      "objects": "caisse",
+      "question": "Comment ouvrir la caisse ?",
+      "screen": {
+       "key": "CASH",
+       "label": "Ouvrir la caisse",
+       "period_order": null,
+       "section": null,
+       "student_id": null
+      },
+      "steps": [
+       "Ouvrez « Finances », puis « Caisse ».",
+       "Touchez « Ouvrir ma caisse ».",
+       "Écrivez le fond initial en FC et en USD, puis confirmez."
+      ],
+      "then": [
+       "Comment encaisser un paiement ?"
+      ],
+      "title": "Ouvrir la caisse",
+      "why": ""
+     },
+     {
+      "actions": "cloturer fermer terminer",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": true,
+       "notes": [],
+       "rows": [
+        {
+         "detail": "",
+         "share": null,
+         "title": "Ouvrez « Finances », puis « Caisse ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Touchez « Clôturer ma caisse ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Comptez l’argent et comparez-le au montant théorique, puis confirmez.",
+         "value": ""
+        }
+       ],
+       "screen": {
+        "key": "CASH",
+        "label": "Ouvrir la caisse",
+        "period_order": null,
+        "section": null,
+        "student_id": null
+       },
+       "sentence": "Clôturer la caisse",
+       "total_rows": 3,
+       "understood": true
+      },
+      "first": "",
+      "objects": "caisse",
+      "question": "Comment clôturer la caisse ?",
+      "screen": {
+       "key": "CASH",
+       "label": "Ouvrir la caisse",
+       "period_order": null,
+       "section": null,
+       "student_id": null
+      },
+      "steps": [
+       "Ouvrez « Finances », puis « Caisse ».",
+       "Touchez « Clôturer ma caisse ».",
+       "Comptez l’argent et comparez-le au montant théorique, puis confirmez."
+      ],
+      "then": [],
+      "title": "Clôturer la caisse",
+      "why": ""
+     },
+     {
+      "actions": "enregistrer faire noter ajouter saisir",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": true,
+       "notes": [],
+       "rows": [
+        {
+         "detail": "",
+         "share": null,
+         "title": "Ouvrez « Finances », puis « Caisse ». Votre caisse doit être ouverte.",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Touchez « Nouvelle dépense ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Écrivez la catégorie, le montant et le motif, puis confirmez.",
+         "value": ""
+        }
+       ],
+       "screen": {
+        "key": "CASH",
+        "label": "Ouvrir la caisse",
+        "period_order": null,
+        "section": null,
+        "student_id": null
+       },
+       "sentence": "Enregistrer une dépense",
+       "total_rows": 3,
+       "understood": true
+      },
+      "first": "",
+      "objects": "depense depenses sortie",
+      "question": "Comment enregistrer une dépense ?",
+      "screen": {
+       "key": "CASH",
+       "label": "Ouvrir la caisse",
+       "period_order": null,
+       "section": null,
+       "student_id": null
+      },
+      "steps": [
+       "Ouvrez « Finances », puis « Caisse ». Votre caisse doit être ouverte.",
+       "Touchez « Nouvelle dépense ».",
+       "Écrivez la catégorie, le montant et le motif, puis confirmez."
+      ],
+      "then": [],
+      "title": "Enregistrer une dépense",
+      "why": ""
+     }
+    ],
+    "list": {
+     "documents": [],
+     "figures": [],
+     "lesson": false,
+     "notes": [],
+     "rows": [],
+     "screen": {
+      "key": "LESSONS",
+      "label": "Voir mes leçons",
+      "period_order": null,
+      "section": null,
+      "student_id": null
+     },
+     "sentence": "Vous avez 4 leçons pour votre travail. Je vous montre chaque geste sur le vrai écran.",
+     "total_rows": 0,
+     "understood": true
+    },
+    "others": [
+     {
+      "actions": "completer modifier changer mettre",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Compléter l’identité de l’école : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "identite logo nom adresse telephone",
+      "title": "Compléter l’identité de l’école"
+     },
+     {
+      "actions": "preparer creer ajouter",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Préparer l’année scolaire : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "annee annees rentree",
+      "title": "Préparer l’année scolaire"
+     },
+     {
+      "actions": "activer demarrer lancer",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Activer l’année scolaire : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "annee annees rentree",
+      "title": "Activer l’année scolaire"
+     },
+     {
+      "actions": "ajouter creer configurer mettre definir choisir organiser",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Choisir les sections et les options : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "section sections option options",
+      "title": "Choisir les sections et les options"
+     },
+     {
+      "actions": "ajouter creer configurer mettre definir ouvrir",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Créer les classes : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "classe classes",
+      "title": "Créer les classes"
+     },
+     {
+      "actions": "ajouter creer configurer mettre definir",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Créer les types de frais : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "type types frais minerval",
+      "title": "Créer les types de frais"
+     },
+     {
+      "actions": "ajouter creer configurer mettre definir fixer",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Fixer les tarifs : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "tarif tarifs prix montant montants bareme baremes",
+      "title": "Fixer les tarifs"
+     },
+     {
+      "actions": "choisir regler configurer cocher",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Choisir les mois à payer : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "mois mensuel mensuelle facturation",
+      "title": "Choisir les mois à payer"
+     },
+     {
+      "actions": "regler configurer definir",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Régler l’arrivée en cours d’année : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "arrivee tard retard cours arrive",
+      "title": "Régler l’arrivée en cours d’année"
+     },
+     {
+      "actions": "ajouter creer configurer mettre definir fixer regler",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Fixer les conditions d’inscription : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "condition conditions inscription inscriptions",
+      "title": "Fixer les conditions d’inscription"
+     },
+     {
+      "actions": "regler configurer autoriser",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Régler l’encaissement : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "encaissement acompte acomptes mode modes regle regles",
+      "title": "Régler l’encaissement"
+     },
+     {
+      "actions": "ajouter creer configurer mettre definir",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Créer un rôle pour mon école : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "role roles",
+      "title": "Créer un rôle pour mon école"
+     },
+     {
+      "actions": "importer reprendre",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Importer les élèves : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "eleve eleves excel fichier",
+      "title": "Importer les élèves"
+     },
+     {
+      "actions": "importer reprendre",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Importer les anciens paiements : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "paiement paiements historique",
+      "title": "Importer les anciens paiements"
+     },
+     {
+      "actions": "annuler annulation supprimer effacer",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Annuler un paiement de l’école : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "recu recus paiement paiements encaissement",
+      "title": "Annuler un paiement de l’école"
+     },
+     {
+      "actions": "annuler annulation supprimer effacer",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Annuler un paiement de ma caisse : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "recu recus paiement paiements encaissement",
+      "title": "Annuler un paiement de ma caisse"
+     },
+     {
+      "actions": "reimprimer imprimer retrouver",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Réimprimer un reçu : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "recu recus",
+      "title": "Réimprimer un reçu"
+     },
+     {
+      "actions": "changer deplacer",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Changer un élève de classe : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "classe",
+      "title": "Changer un élève de classe"
+     },
+     {
+      "actions": "transferer transfert",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Transférer un élève : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "eleve eleves enfant ecole transfert transferer",
+      "title": "Transférer un élève"
+     },
+     {
+      "actions": "declarer noter signaler enregistrer",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Déclarer un abandon : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "abandon abandons",
+      "title": "Déclarer un abandon"
+     },
+     {
+      "actions": "declarer noter signaler enregistrer",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Noter un décès : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "deces mort",
+      "title": "Noter un décès"
+     },
+     {
+      "actions": "reintegrer",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Réintégrer un élève : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "eleve eleves enfant reintegrer",
+      "title": "Réintégrer un élève"
+     },
+     {
+      "actions": "inscrire ajouter enregistrer creer",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Inscrire un nouvel élève : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "eleve eleves enfant enfants nouveau nouvel inscription inscrire",
+      "title": "Inscrire un nouvel élève"
+     },
+     {
+      "actions": "faire prendre marquer noter",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Faire l’appel : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "appel presence presences absence absences absent absents",
+      "title": "Faire l’appel"
+     },
+     {
+      "actions": "voir trouver suivre connaitre",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Voir qui n’a pas payé : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "paye payes impaye impayes dette dettes retard",
+      "title": "Voir qui n’a pas payé"
+     },
+     {
+      "actions": "imprimer voir sortir preparer",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Imprimer les bulletins : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "bulletin bulletins",
+      "title": "Imprimer les bulletins"
+     },
+     {
+      "actions": "saisir entrer mettre encoder ecrire noter remplir",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Écrire les cotes : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "cote cotes points note notes",
+      "title": "Écrire les cotes"
+     },
+     {
+      "actions": "ajouter enregistrer creer",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Ajouter un agent : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "agent agents enseignant professeur personnel",
+      "title": "Ajouter un agent"
+     },
+     {
+      "actions": "ajouter creer donner",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Donner un compte à un membre : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "utilisateur utilisateurs membre membres compte comptes",
+      "title": "Donner un compte à un membre"
+     },
+     {
+      "actions": "envoyer ecrire rediger",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Écrire un message : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "message messages communique communiques",
+      "title": "Écrire un message"
+     },
+     {
+      "actions": "enregistrer noter faire ajouter entrer",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Noter une entrée de stock : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "stock stocks article articles",
+      "title": "Noter une entrée de stock"
+     }
+    ],
+    "unknown": {
+     "documents": [],
+     "figures": [],
+     "lesson": false,
+     "notes": [],
+     "rows": [],
+     "screen": null,
+     "sentence": "Je n’ai pas encore d’explication pour cela. Voici ce que je peux vous expliquer.",
+     "total_rows": 0,
+     "understood": false
+    },
+    "words": {
+     "about_us": [
+      "application",
+      "aujourd",
+      "comment",
+      "donne",
+      "ecole",
+      "edusync",
+      "hui",
+      "interface",
+      "logiciel",
+      "montre",
+      "montrer",
+      "qui",
+      "systeme",
+      "voir"
+     ],
+     "learning": [
+      "apprend",
+      "apprendre",
+      "apprends",
+      "apprenez",
+      "formation",
+      "forme",
+      "former",
+      "lecon",
+      "lecons",
+      "maitriser",
+      "utiliser"
+     ],
+     "offered": 5,
+     "phrases": [
+      {
+       "learn": false,
+       "words": [
+        "faire",
+        "reste"
+       ]
+      },
+      {
+       "learn": false,
+       "words": [
+        "mise",
+        "service"
+       ]
+      },
+      {
+       "learn": false,
+       "words": [
+        "ecole",
+        "prete"
+       ]
+      },
+      {
+       "learn": false,
+       "words": [
+        "ecole",
+        "parametrer"
+       ]
+      },
+      {
+       "learn": false,
+       "words": [
+        "configurer",
+        "ecole"
+       ]
+      },
+      {
+       "learn": false,
+       "words": [
+        "dois",
+        "faire"
+       ]
+      },
+      {
+       "learn": false,
+       "words": [
+        "ecole",
+        "va"
+       ]
+      },
+      {
+       "learn": true,
+       "words": [
+        "faire",
+        "puis"
+       ]
+      },
+      {
+       "learn": true,
+       "words": [
+        "faire",
+        "peux"
+       ]
+      },
+      {
+       "learn": true,
+       "words": [
+        "faire",
+        "sais"
+       ]
+      },
+      {
+       "learn": true,
+       "words": [
+        "aide"
+       ]
+      },
+      {
+       "learn": true,
+       "words": [
+        "aider"
+       ]
+      }
+     ],
+     "silent": [
+      "a",
+      "actif",
+      "actifs",
+      "actuel",
+      "actuelle",
+      "actuellement",
+      "ai",
+      "aimerais",
+      "ait",
+      "alors",
+      "argent",
+      "au",
+      "aura",
+      "aurons",
+      "aussi",
+      "aux",
+      "avaient",
+      "avait",
+      "avec",
+      "aviez",
+      "avions",
+      "avoir",
+      "avons",
+      "ayant",
+      "beaucoup",
+      "besoin",
+      "bien",
+      "bonjour",
+      "bonsoir",
+      "c",
+      "ca",
+      "ce",
+      "cela",
+      "celle",
+      "celles",
+      "celui",
+      "ces",
+      "cet",
+      "cette",
+      "ceux",
+      "chacun",
+      "chez",
+      "ci",
+      "connaitre",
+      "d",
+      "dans",
+      "de",
+      "deja",
+      "des",
+      "dire",
+      "dis",
+      "dois",
+      "donc",
+      "du",
+      "ecole",
+      "edusync",
+      "elle",
+      "elles",
+      "en",
+      "encore",
+      "ensuite",
+      "est",
+      "et",
+      "etablissement",
+      "etaient",
+      "etais",
+      "etait",
+      "ete",
+      "etiez",
+      "etions",
+      "etre",
+      "etudie",
+      "etudient",
+      "eu",
+      "eux",
+      "exact",
+      "exactement",
+      "existe",
+      "existent",
+      "faire",
+      "fais",
+      "fait",
+      "faites",
+      "faut",
+      "financier",
+      "financiere",
+      "fonctionnent",
+      "font",
+      "frais",
+      "frequente",
+      "frequentent",
+      "global",
+      "globale",
+      "heberge",
+      "ici",
+      "il",
+      "ils",
+      "j",
+      "je",
+      "l",
+      "la",
+      "le",
+      "les",
+      "leur",
+      "leurs",
+      "lui",
+      "m",
+      "ma",
+      "maintenant",
+      "me",
+      "membres",
+      "merci",
+      "mes",
+      "moi",
+      "mon",
+      "n",
+      "ne",
+      "niveau",
+      "nont",
+      "nos",
+      "notre",
+      "nous",
+      "on",
+      "ont",
+      "ou",
+      "ouvert",
+      "ouverte",
+      "ouvertes",
+      "ouverts",
+      "parmi",
+      "peut",
+      "peuvent",
+      "peux",
+      "possede",
+      "pour",
+      "puis",
+      "que",
+      "quoi",
+      "s",
+      "sa",
+      "sais",
+      "savoir",
+      "scolaire",
+      "scolaires",
+      "se",
+      "section",
+      "sera",
+      "seront",
+      "ses",
+      "si",
+      "son",
+      "sont",
+      "souhaite",
+      "souhaiterais",
+      "stp",
+      "suivent",
+      "sur",
+      "svp",
+      "t",
+      "ta",
+      "te",
+      "tes",
+      "toi",
+      "ton",
+      "toujours",
+      "tous",
+      "tout",
+      "toute",
+      "toutes",
+      "travaille",
+      "travaillent",
+      "trouvent",
+      "tu",
+      "un",
+      "une",
+      "va",
+      "vas",
+      "veut",
+      "veux",
+      "vos",
+      "votre",
+      "voudrais",
+      "vous",
+      "y"
+     ],
+     "taught": [
+      {
+       "means": [
+        "argent"
+       ],
+       "said": [
+        "sous"
+       ],
+       "whole": false
+      },
+      {
+       "means": [
+        "comment",
+        "ecrire",
+        "cotes"
+       ],
+       "said": [
+        "bic",
+        "rouge"
+       ],
+       "whole": true
+      }
+     ]
+    }
+   }
+  },
+  "personne": {
+   "cases": [
+    {
+     "offered": [],
+     "question": "Comment compléter l’identité de l’école ?",
+     "refused": "Compléter l’identité de l’école"
+    },
+    {
+     "offered": [],
+     "question": "Comment préparer l’année scolaire ?",
+     "refused": "Préparer l’année scolaire"
+    },
+    {
+     "offered": [],
+     "question": "Comment activer l’année scolaire ?",
+     "refused": "Activer l’année scolaire"
+    },
+    {
+     "offered": [],
+     "question": "Comment choisir les sections et les options ?",
+     "refused": "Choisir les sections et les options"
+    },
+    {
+     "offered": [],
+     "question": "Comment créer les classes ?",
+     "refused": "Créer les classes"
+    },
+    {
+     "offered": [],
+     "question": "Comment créer les types de frais ?",
+     "refused": "Créer les types de frais"
+    },
+    {
+     "offered": [],
+     "question": "Comment fixer les tarifs ?",
+     "refused": "Fixer les tarifs"
+    },
+    {
+     "offered": [],
+     "question": "Comment choisir les mois à payer ?",
+     "refused": "Choisir les mois à payer"
+    },
+    {
+     "offered": [],
+     "question": "Comment régler l’arrivée en cours d’année ?",
+     "refused": "Régler l’arrivée en cours d’année"
+    },
+    {
+     "offered": [],
+     "question": "Comment fixer les conditions d’inscription ?",
+     "refused": "Fixer les conditions d’inscription"
+    },
+    {
+     "offered": [],
+     "question": "Comment régler l’encaissement ?",
+     "refused": "Régler l’encaissement"
+    },
+    {
+     "offered": [],
+     "question": "Comment créer un rôle pour mon école ?",
+     "refused": "Créer un rôle pour mon école"
+    },
+    {
+     "offered": [],
+     "question": "Comment importer les élèves ?",
+     "refused": "Importer les élèves"
+    },
+    {
+     "offered": [],
+     "question": "Comment importer les anciens paiements ?",
+     "refused": "Importer les anciens paiements"
+    },
+    {
+     "offered": [],
+     "question": "Comment annuler un paiement de l’école ?",
+     "refused": "Annuler un paiement de l’école"
+    },
+    {
+     "offered": [],
+     "question": "Comment annuler un paiement de ma caisse ?",
+     "refused": "Annuler un paiement de l’école"
+    },
+    {
+     "offered": [],
+     "question": "Comment réimprimer un reçu ?",
+     "refused": "Réimprimer un reçu"
+    },
+    {
+     "offered": [],
+     "question": "Comment encaisser un paiement ?",
+     "refused": "Encaisser un paiement"
+    },
+    {
+     "offered": [],
+     "question": "Comment ouvrir la caisse ?",
+     "refused": "Ouvrir la caisse"
+    },
+    {
+     "offered": [],
+     "question": "Comment clôturer la caisse ?",
+     "refused": "Clôturer la caisse"
+    },
+    {
+     "offered": [],
+     "question": "Comment enregistrer une dépense ?",
+     "refused": "Enregistrer une dépense"
+    },
+    {
+     "offered": [],
+     "question": "Comment changer un élève de classe ?",
+     "refused": "Changer un élève de classe"
+    },
+    {
+     "offered": [],
+     "question": "Comment transférer un élève ?",
+     "refused": "Transférer un élève"
+    },
+    {
+     "offered": [],
+     "question": "Comment déclarer un abandon ?",
+     "refused": "Déclarer un abandon"
+    },
+    {
+     "offered": [],
+     "question": "Comment noter un décès ?",
+     "refused": "Noter un décès"
+    },
+    {
+     "offered": [],
+     "question": "Comment réintégrer un élève ?",
+     "refused": "Réintégrer un élève"
+    },
+    {
+     "offered": [],
+     "question": "Comment inscrire un nouvel élève ?",
+     "refused": "Inscrire un nouvel élève"
+    },
+    {
+     "offered": [],
+     "question": "Comment faire l’appel ?",
+     "refused": null
+    },
+    {
+     "offered": [],
+     "question": "Comment voir qui n’a pas payé ?",
+     "refused": "Voir qui n’a pas payé"
+    },
+    {
+     "offered": [],
+     "question": "Comment imprimer les bulletins ?",
+     "refused": "Imprimer les bulletins"
+    },
+    {
+     "offered": [],
+     "question": "Comment écrire les cotes ?",
+     "refused": "Écrire les cotes"
+    },
+    {
+     "offered": [],
+     "question": "Comment ajouter un agent ?",
+     "refused": "Ajouter un agent"
+    },
+    {
+     "offered": [],
+     "question": "Comment donner un compte à un membre ?",
+     "refused": "Donner un compte à un membre"
+    },
+    {
+     "offered": [],
+     "question": "Comment écrire un message ?",
+     "refused": "Écrire un message"
+    },
+    {
+     "offered": [],
+     "question": "Comment noter une entrée de stock ?",
+     "refused": "Noter une entrée de stock"
+    },
+    {
+     "offered": [],
+     "question": "coment completer telephone",
+     "refused": "Compléter l’identité de l’école"
+    },
+    {
+     "offered": [],
+     "question": "coment preparer rentree",
+     "refused": "Préparer l’année scolaire"
+    },
+    {
+     "offered": [],
+     "question": "coment activer rentree",
+     "refused": "Activer l’année scolaire"
+    },
+    {
+     "offered": [],
+     "question": "coment ajouter options",
+     "refused": "Choisir les sections et les options"
+    },
+    {
+     "offered": [],
+     "question": "coment ajouter classes",
+     "refused": "Créer les classes"
+    },
+    {
+     "offered": [],
+     "question": "coment ajouter minerval",
+     "refused": "Créer les types de frais"
+    },
+    {
+     "offered": [],
+     "question": "coment ajouter baremes",
+     "refused": "Fixer les tarifs"
+    },
+    {
+     "offered": [],
+     "question": "coment choisir facturation",
+     "refused": "Choisir les mois à payer"
+    },
+    {
+     "offered": [],
+     "question": "coment regler arrive",
+     "refused": "Régler l’arrivée en cours d’année"
+    },
+    {
+     "offered": [],
+     "question": "coment ajouter inscriptions",
+     "refused": "Fixer les conditions d’inscription"
+    },
+    {
+     "offered": [],
+     "question": "coment regler regles",
+     "refused": "Régler l’encaissement"
+    },
+    {
+     "offered": [],
+     "question": "coment ajouter roles",
+     "refused": "Créer un rôle pour mon école"
+    },
+    {
+     "offered": [],
+     "question": "coment importer fichier",
+     "refused": "Importer les élèves"
+    },
+    {
+     "offered": [],
+     "question": "coment importer historique",
+     "refused": "Importer les anciens paiements"
+    },
+    {
+     "offered": [],
+     "question": "coment annuler encaissement",
+     "refused": "Annuler un paiement de l’école"
+    },
+    {
+     "offered": [],
+     "question": "coment reimprimer recus",
+     "refused": "Réimprimer un reçu"
+    },
+    {
+     "offered": [],
+     "question": "coment encaisser eleve",
+     "refused": "Encaisser un paiement"
+    },
+    {
+     "offered": [],
+     "question": "coment ouvrir caisse",
+     "refused": "Ouvrir la caisse"
+    },
+    {
+     "offered": [],
+     "question": "coment cloturer caisse",
+     "refused": "Clôturer la caisse"
+    },
+    {
+     "offered": [],
+     "question": "coment enregistrer sortie",
+     "refused": "Enregistrer une dépense"
+    },
+    {
+     "offered": [],
+     "question": "coment changer classe",
+     "refused": "Changer un élève de classe"
+    },
+    {
+     "offered": [],
+     "question": "coment transferer transferer",
+     "refused": "Transférer un élève"
+    },
+    {
+     "offered": [],
+     "question": "coment declarer abandons",
+     "refused": "Déclarer un abandon"
+    },
+    {
+     "offered": [],
+     "question": "coment declarer mort",
+     "refused": "Noter un décès"
+    },
+    {
+     "offered": [],
+     "question": "coment reintegrer reintegrer",
+     "refused": "Réintégrer un élève"
+    },
+    {
+     "offered": [],
+     "question": "coment inscrire inscrire",
+     "refused": "Inscrire un nouvel élève"
+    },
+    {
+     "offered": [],
+     "question": "coment faire absents",
+     "refused": null
+    },
+    {
+     "offered": [],
+     "question": "coment voir retard",
+     "refused": "Voir qui n’a pas payé"
+    },
+    {
+     "offered": [],
+     "question": "coment imprimer bulletins",
+     "refused": "Imprimer les bulletins"
+    },
+    {
+     "offered": [],
+     "question": "coment saisir notes",
+     "refused": "Écrire les cotes"
+    },
+    {
+     "offered": [],
+     "question": "coment ajouter personnel",
+     "refused": "Ajouter un agent"
+    },
+    {
+     "offered": [],
+     "question": "coment ajouter comptes",
+     "refused": "Donner un compte à un membre"
+    },
+    {
+     "offered": [],
+     "question": "coment envoyer communiques",
+     "refused": "Écrire un message"
+    },
+    {
+     "offered": [],
+     "question": "coment enregistrer articles",
+     "refused": "Noter une entrée de stock"
+    },
+    {
+     "offered": [],
+     "question": "coment ouvrir la quaisse",
+     "refused": null
+    },
+    {
+     "offered": [],
+     "question": "coment ouvrir la caise",
+     "refused": "Ouvrir la caisse"
+    },
+    {
+     "offered": [],
+     "question": "commen encaisser un payement",
+     "refused": "Encaisser un paiement"
+    },
+    {
+     "offered": [],
+     "question": "comment annuler un recu",
+     "refused": "Annuler un paiement de l’école"
+    },
+    {
+     "offered": [],
+     "question": "comment annuler le paiment",
+     "refused": "Annuler un paiement de l’école"
+    },
+    {
+     "offered": [],
+     "question": "comment faire l'appel",
+     "refused": null
+    },
+    {
+     "offered": [],
+     "question": "apprends-moi à faire l’appel",
+     "refused": "Faire l’appel"
+    },
+    {
+     "offered": [],
+     "question": "je veux apprendre à inscrire un élève",
+     "refused": "Inscrire un nouvel élève"
+    },
+    {
+     "offered": [],
+     "question": "comment inscrire un eleve",
+     "refused": "Inscrire un nouvel élève"
+    },
+    {
+     "offered": [],
+     "question": "comment fixer les prix",
+     "refused": "Fixer les tarifs"
+    },
+    {
+     "offered": [],
+     "question": "comment regler larrivee en retard",
+     "refused": "Régler l’arrivée en cours d’année"
+    },
+    {
+     "offered": [],
+     "question": "comment transférer un enfant",
+     "refused": "Transférer un élève"
+    },
+    {
+     "offered": [],
+     "question": "comment faire du café",
+     "refused": null
+    },
+    {
+     "offered": [],
+     "question": "comment",
+     "refused": null
+    },
+    {
+     "list": true,
+     "question": "que peux-tu faire"
+    },
+    {
+     "list": true,
+     "question": "aide-moi"
+    },
+    {
+     "list": true,
+     "question": "formation"
+    },
+    {
+     "list": true,
+     "question": "apprends-moi à utiliser edusync"
+    },
+    {
+     "network": true,
+     "question": "qu'est-ce qui reste à faire pour mon école ?"
+    },
+    {
+     "network": true,
+     "question": "combien d'élèves avons-nous ?"
+    },
+    {
+     "network": true,
+     "question": "qui n'a pas payé ?"
+    },
+    {
+     "network": true,
+     "question": "fais le point"
+    },
+    {
+     "offered": [],
+     "question": "comment encaisser les sous",
+     "refused": null
+    },
+    {
+     "offered": [],
+     "question": "bic rouge",
+     "refused": "Écrire les cotes"
+    },
+    {
+     "offered": [],
+     "question": "Comment créer la 7ème année ?",
+     "refused": "Préparer l’année scolaire"
+    },
+    {
+     "offered": [],
+     "question": "comment imprimer les bultins",
+     "refused": "Imprimer les bulletins"
+    },
+    {
+     "offered": [],
+     "question": "COMMENT CLÔTURER LA CAISSE ?",
+     "refused": "Clôturer la caisse"
+    },
+    {
+     "offered": [],
+     "question": "comment ajouter un professeur",
+     "refused": "Ajouter un agent"
+    },
+    {
+     "offered": [],
+     "question": "comment écrire à mes parents un message",
+     "refused": "Écrire un message"
+    }
+   ],
+   "pocket": {
+    "examples": [],
+    "items": [],
+    "list": {
+     "documents": [],
+     "figures": [],
+     "lesson": false,
+     "notes": [],
+     "rows": [],
+     "screen": null,
+     "sentence": "Je n’ai pas encore de leçon pour votre travail.",
+     "total_rows": 0,
+     "understood": false
+    },
+    "others": [
+     {
+      "actions": "completer modifier changer mettre",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Compléter l’identité de l’école : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "identite logo nom adresse telephone",
+      "title": "Compléter l’identité de l’école"
+     },
+     {
+      "actions": "preparer creer ajouter",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Préparer l’année scolaire : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "annee annees rentree",
+      "title": "Préparer l’année scolaire"
+     },
+     {
+      "actions": "activer demarrer lancer",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Activer l’année scolaire : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "annee annees rentree",
+      "title": "Activer l’année scolaire"
+     },
+     {
+      "actions": "ajouter creer configurer mettre definir choisir organiser",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Choisir les sections et les options : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "section sections option options",
+      "title": "Choisir les sections et les options"
+     },
+     {
+      "actions": "ajouter creer configurer mettre definir ouvrir",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Créer les classes : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "classe classes",
+      "title": "Créer les classes"
+     },
+     {
+      "actions": "ajouter creer configurer mettre definir",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Créer les types de frais : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "type types frais minerval",
+      "title": "Créer les types de frais"
+     },
+     {
+      "actions": "ajouter creer configurer mettre definir fixer",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Fixer les tarifs : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "tarif tarifs prix montant montants bareme baremes",
+      "title": "Fixer les tarifs"
+     },
+     {
+      "actions": "choisir regler configurer cocher",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Choisir les mois à payer : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "mois mensuel mensuelle facturation",
+      "title": "Choisir les mois à payer"
+     },
+     {
+      "actions": "regler configurer definir",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Régler l’arrivée en cours d’année : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "arrivee tard retard cours arrive",
+      "title": "Régler l’arrivée en cours d’année"
+     },
+     {
+      "actions": "ajouter creer configurer mettre definir fixer regler",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Fixer les conditions d’inscription : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "condition conditions inscription inscriptions",
+      "title": "Fixer les conditions d’inscription"
+     },
+     {
+      "actions": "regler configurer autoriser",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Régler l’encaissement : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "encaissement acompte acomptes mode modes regle regles",
+      "title": "Régler l’encaissement"
+     },
+     {
+      "actions": "ajouter creer configurer mettre definir",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Créer un rôle pour mon école : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "role roles",
+      "title": "Créer un rôle pour mon école"
+     },
+     {
+      "actions": "importer reprendre",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Importer les élèves : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "eleve eleves excel fichier",
+      "title": "Importer les élèves"
+     },
+     {
+      "actions": "importer reprendre",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Importer les anciens paiements : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "paiement paiements historique",
+      "title": "Importer les anciens paiements"
+     },
+     {
+      "actions": "annuler annulation supprimer effacer",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Annuler un paiement de l’école : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "recu recus paiement paiements encaissement",
+      "title": "Annuler un paiement de l’école"
+     },
+     {
+      "actions": "annuler annulation supprimer effacer",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Annuler un paiement de ma caisse : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "recu recus paiement paiements encaissement",
+      "title": "Annuler un paiement de ma caisse"
+     },
+     {
+      "actions": "reimprimer imprimer retrouver",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Réimprimer un reçu : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "recu recus",
+      "title": "Réimprimer un reçu"
+     },
+     {
+      "actions": "encaisser payer enregistrer percevoir",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Encaisser un paiement : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "paiement paiements frais minerval argent eleve",
+      "title": "Encaisser un paiement"
+     },
+     {
+      "actions": "ouvrir commencer",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Ouvrir la caisse : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "caisse",
+      "title": "Ouvrir la caisse"
+     },
+     {
+      "actions": "cloturer fermer terminer",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Clôturer la caisse : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "caisse",
+      "title": "Clôturer la caisse"
+     },
+     {
+      "actions": "enregistrer faire noter ajouter saisir",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Enregistrer une dépense : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "depense depenses sortie",
+      "title": "Enregistrer une dépense"
+     },
+     {
+      "actions": "changer deplacer",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Changer un élève de classe : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "classe",
+      "title": "Changer un élève de classe"
+     },
+     {
+      "actions": "transferer transfert",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Transférer un élève : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "eleve eleves enfant ecole transfert transferer",
+      "title": "Transférer un élève"
+     },
+     {
+      "actions": "declarer noter signaler enregistrer",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Déclarer un abandon : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "abandon abandons",
+      "title": "Déclarer un abandon"
+     },
+     {
+      "actions": "declarer noter signaler enregistrer",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Noter un décès : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "deces mort",
+      "title": "Noter un décès"
+     },
+     {
+      "actions": "reintegrer",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Réintégrer un élève : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "eleve eleves enfant reintegrer",
+      "title": "Réintégrer un élève"
+     },
+     {
+      "actions": "inscrire ajouter enregistrer creer",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Inscrire un nouvel élève : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "eleve eleves enfant enfants nouveau nouvel inscription inscrire",
+      "title": "Inscrire un nouvel élève"
+     },
+     {
+      "actions": "faire prendre marquer noter",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Faire l’appel : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "appel presence presences absence absences absent absents",
+      "title": "Faire l’appel"
+     },
+     {
+      "actions": "voir trouver suivre connaitre",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Voir qui n’a pas payé : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "paye payes impaye impayes dette dettes retard",
+      "title": "Voir qui n’a pas payé"
+     },
+     {
+      "actions": "imprimer voir sortir preparer",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Imprimer les bulletins : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "bulletin bulletins",
+      "title": "Imprimer les bulletins"
+     },
+     {
+      "actions": "saisir entrer mettre encoder ecrire noter remplir",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Écrire les cotes : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "cote cotes points note notes",
+      "title": "Écrire les cotes"
+     },
+     {
+      "actions": "ajouter enregistrer creer",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Ajouter un agent : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "agent agents enseignant professeur personnel",
+      "title": "Ajouter un agent"
+     },
+     {
+      "actions": "ajouter creer donner",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Donner un compte à un membre : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "utilisateur utilisateurs membre membres compte comptes",
+      "title": "Donner un compte à un membre"
+     },
+     {
+      "actions": "envoyer ecrire rediger",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Écrire un message : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "message messages communique communiques",
+      "title": "Écrire un message"
+     },
+     {
+      "actions": "enregistrer noter faire ajouter entrer",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": false,
+       "notes": [],
+       "rows": [],
+       "screen": null,
+       "sentence": "Noter une entrée de stock : votre compte n’a pas ce droit. Demandez à l’administrateur de votre école.",
+       "total_rows": 0,
+       "understood": false
+      },
+      "objects": "stock stocks article articles",
+      "title": "Noter une entrée de stock"
+     }
+    ],
+    "unknown": {
+     "documents": [],
+     "figures": [],
+     "lesson": false,
+     "notes": [],
+     "rows": [],
+     "screen": null,
+     "sentence": "Je n’ai pas encore d’explication pour cela. Voici ce que je peux vous expliquer.",
+     "total_rows": 0,
+     "understood": false
+    },
+    "words": {
+     "about_us": [
+      "application",
+      "aujourd",
+      "comment",
+      "donne",
+      "ecole",
+      "edusync",
+      "hui",
+      "interface",
+      "logiciel",
+      "montre",
+      "montrer",
+      "qui",
+      "systeme",
+      "voir"
+     ],
+     "learning": [
+      "apprend",
+      "apprendre",
+      "apprends",
+      "apprenez",
+      "formation",
+      "forme",
+      "former",
+      "lecon",
+      "lecons",
+      "maitriser",
+      "utiliser"
+     ],
+     "offered": 5,
+     "phrases": [
+      {
+       "learn": false,
+       "words": [
+        "faire",
+        "reste"
+       ]
+      },
+      {
+       "learn": false,
+       "words": [
+        "mise",
+        "service"
+       ]
+      },
+      {
+       "learn": false,
+       "words": [
+        "ecole",
+        "prete"
+       ]
+      },
+      {
+       "learn": false,
+       "words": [
+        "ecole",
+        "parametrer"
+       ]
+      },
+      {
+       "learn": false,
+       "words": [
+        "configurer",
+        "ecole"
+       ]
+      },
+      {
+       "learn": false,
+       "words": [
+        "dois",
+        "faire"
+       ]
+      },
+      {
+       "learn": false,
+       "words": [
+        "ecole",
+        "va"
+       ]
+      },
+      {
+       "learn": true,
+       "words": [
+        "faire",
+        "puis"
+       ]
+      },
+      {
+       "learn": true,
+       "words": [
+        "faire",
+        "peux"
+       ]
+      },
+      {
+       "learn": true,
+       "words": [
+        "faire",
+        "sais"
+       ]
+      },
+      {
+       "learn": true,
+       "words": [
+        "aide"
+       ]
+      },
+      {
+       "learn": true,
+       "words": [
+        "aider"
+       ]
+      }
+     ],
+     "silent": [
+      "a",
+      "actif",
+      "actifs",
+      "actuel",
+      "actuelle",
+      "actuellement",
+      "ai",
+      "aimerais",
+      "ait",
+      "alors",
+      "argent",
+      "au",
+      "aura",
+      "aurons",
+      "aussi",
+      "aux",
+      "avaient",
+      "avait",
+      "avec",
+      "aviez",
+      "avions",
+      "avoir",
+      "avons",
+      "ayant",
+      "beaucoup",
+      "besoin",
+      "bien",
+      "bonjour",
+      "bonsoir",
+      "c",
+      "ca",
+      "ce",
+      "cela",
+      "celle",
+      "celles",
+      "celui",
+      "ces",
+      "cet",
+      "cette",
+      "ceux",
+      "chacun",
+      "chez",
+      "ci",
+      "connaitre",
+      "d",
+      "dans",
+      "de",
+      "deja",
+      "des",
+      "dire",
+      "dis",
+      "dois",
+      "donc",
+      "du",
+      "ecole",
+      "edusync",
+      "elle",
+      "elles",
+      "en",
+      "encore",
+      "ensuite",
+      "est",
+      "et",
+      "etablissement",
+      "etaient",
+      "etais",
+      "etait",
+      "ete",
+      "etiez",
+      "etions",
+      "etre",
+      "etudie",
+      "etudient",
+      "eu",
+      "eux",
+      "exact",
+      "exactement",
+      "existe",
+      "existent",
+      "faire",
+      "fais",
+      "fait",
+      "faites",
+      "faut",
+      "financier",
+      "financiere",
+      "fonctionnent",
+      "font",
+      "frais",
+      "frequente",
+      "frequentent",
+      "global",
+      "globale",
+      "heberge",
+      "ici",
+      "il",
+      "ils",
+      "j",
+      "je",
+      "l",
+      "la",
+      "le",
+      "les",
+      "leur",
+      "leurs",
+      "lui",
+      "m",
+      "ma",
+      "maintenant",
+      "me",
+      "membres",
+      "merci",
+      "mes",
+      "moi",
+      "mon",
+      "n",
+      "ne",
+      "niveau",
+      "nont",
+      "nos",
+      "notre",
+      "nous",
+      "on",
+      "ont",
+      "ou",
+      "ouvert",
+      "ouverte",
+      "ouvertes",
+      "ouverts",
+      "parmi",
+      "peut",
+      "peuvent",
+      "peux",
+      "possede",
+      "pour",
+      "puis",
+      "que",
+      "quoi",
+      "s",
+      "sa",
+      "sais",
+      "savoir",
+      "scolaire",
+      "scolaires",
+      "se",
+      "section",
+      "sera",
+      "seront",
+      "ses",
+      "si",
+      "son",
+      "sont",
+      "souhaite",
+      "souhaiterais",
+      "stp",
+      "suivent",
+      "sur",
+      "svp",
+      "t",
+      "ta",
+      "te",
+      "tes",
+      "toi",
+      "ton",
+      "toujours",
+      "tous",
+      "tout",
+      "toute",
+      "toutes",
+      "travaille",
+      "travaillent",
+      "trouvent",
+      "tu",
+      "un",
+      "une",
+      "va",
+      "vas",
+      "veut",
+      "veux",
+      "vos",
+      "votre",
+      "voudrais",
+      "vous",
+      "y"
+     ],
+     "taught": [
+      {
+       "means": [
+        "argent"
+       ],
+       "said": [
+        "sous"
+       ],
+       "whole": false
+      },
+      {
+       "means": [
+        "comment",
+        "ecrire",
+        "cotes"
+       ],
+       "said": [
+        "bic",
+        "rouge"
+       ],
+       "whole": true
+      }
+     ]
+    }
+   }
+  },
+  "toute l’école": {
+   "cases": [
+    {
+     "lesson": "Compléter l’identité de l’école",
+     "question": "Comment compléter l’identité de l’école ?"
+    },
+    {
+     "lesson": "Préparer l’année scolaire",
+     "question": "Comment préparer l’année scolaire ?"
+    },
+    {
+     "lesson": "Activer l’année scolaire",
+     "question": "Comment activer l’année scolaire ?"
+    },
+    {
+     "lesson": "Choisir les sections et les options",
+     "question": "Comment choisir les sections et les options ?"
+    },
+    {
+     "lesson": "Créer les classes",
+     "question": "Comment créer les classes ?"
+    },
+    {
+     "lesson": "Créer les types de frais",
+     "question": "Comment créer les types de frais ?"
+    },
+    {
+     "lesson": "Fixer les tarifs",
+     "question": "Comment fixer les tarifs ?"
+    },
+    {
+     "lesson": "Choisir les mois à payer",
+     "question": "Comment choisir les mois à payer ?"
+    },
+    {
+     "lesson": "Régler l’arrivée en cours d’année",
+     "question": "Comment régler l’arrivée en cours d’année ?"
+    },
+    {
+     "lesson": "Fixer les conditions d’inscription",
+     "question": "Comment fixer les conditions d’inscription ?"
+    },
+    {
+     "lesson": "Régler l’encaissement",
+     "question": "Comment régler l’encaissement ?"
+    },
+    {
+     "lesson": "Créer un rôle pour mon école",
+     "question": "Comment créer un rôle pour mon école ?"
+    },
+    {
+     "lesson": "Importer les élèves",
+     "question": "Comment importer les élèves ?"
+    },
+    {
+     "lesson": "Importer les anciens paiements",
+     "question": "Comment importer les anciens paiements ?"
+    },
+    {
+     "offered": [
+      "Comment annuler un paiement de l’école ?",
+      "Comment annuler un paiement de ma caisse ?"
+     ],
+     "question": "Comment annuler un paiement de l’école ?",
+     "refused": null
+    },
+    {
+     "offered": [
+      "Comment annuler un paiement de l’école ?",
+      "Comment annuler un paiement de ma caisse ?"
+     ],
+     "question": "Comment annuler un paiement de ma caisse ?",
+     "refused": null
+    },
+    {
+     "lesson": "Réimprimer un reçu",
+     "question": "Comment réimprimer un reçu ?"
+    },
+    {
+     "lesson": "Encaisser un paiement",
+     "question": "Comment encaisser un paiement ?"
+    },
+    {
+     "lesson": "Ouvrir la caisse",
+     "question": "Comment ouvrir la caisse ?"
+    },
+    {
+     "lesson": "Clôturer la caisse",
+     "question": "Comment clôturer la caisse ?"
+    },
+    {
+     "lesson": "Enregistrer une dépense",
+     "question": "Comment enregistrer une dépense ?"
+    },
+    {
+     "lesson": "Changer un élève de classe",
+     "question": "Comment changer un élève de classe ?"
+    },
+    {
+     "lesson": "Transférer un élève",
+     "question": "Comment transférer un élève ?"
+    },
+    {
+     "lesson": "Déclarer un abandon",
+     "question": "Comment déclarer un abandon ?"
+    },
+    {
+     "lesson": "Noter un décès",
+     "question": "Comment noter un décès ?"
+    },
+    {
+     "lesson": "Réintégrer un élève",
+     "question": "Comment réintégrer un élève ?"
+    },
+    {
+     "lesson": "Inscrire un nouvel élève",
+     "question": "Comment inscrire un nouvel élève ?"
+    },
+    {
+     "offered": [
+      "Comment faire l’appel ?"
+     ],
+     "question": "Comment faire l’appel ?",
+     "refused": null
+    },
+    {
+     "lesson": "Voir qui n’a pas payé",
+     "question": "Comment voir qui n’a pas payé ?"
+    },
+    {
+     "lesson": "Imprimer les bulletins",
+     "question": "Comment imprimer les bulletins ?"
+    },
+    {
+     "lesson": "Écrire les cotes",
+     "question": "Comment écrire les cotes ?"
+    },
+    {
+     "lesson": "Ajouter un agent",
+     "question": "Comment ajouter un agent ?"
+    },
+    {
+     "lesson": "Donner un compte à un membre",
+     "question": "Comment donner un compte à un membre ?"
+    },
+    {
+     "lesson": "Écrire un message",
+     "question": "Comment écrire un message ?"
+    },
+    {
+     "lesson": "Noter une entrée de stock",
+     "question": "Comment noter une entrée de stock ?"
+    },
+    {
+     "lesson": "Compléter l’identité de l’école",
+     "question": "coment completer telephone"
+    },
+    {
+     "lesson": "Préparer l’année scolaire",
+     "question": "coment preparer rentree"
+    },
+    {
+     "lesson": "Activer l’année scolaire",
+     "question": "coment activer rentree"
+    },
+    {
+     "lesson": "Choisir les sections et les options",
+     "question": "coment ajouter options"
+    },
+    {
+     "lesson": "Créer les classes",
+     "question": "coment ajouter classes"
+    },
+    {
+     "lesson": "Créer les types de frais",
+     "question": "coment ajouter minerval"
+    },
+    {
+     "lesson": "Fixer les tarifs",
+     "question": "coment ajouter baremes"
+    },
+    {
+     "lesson": "Choisir les mois à payer",
+     "question": "coment choisir facturation"
+    },
+    {
+     "lesson": "Régler l’arrivée en cours d’année",
+     "question": "coment regler arrive"
+    },
+    {
+     "lesson": "Fixer les conditions d’inscription",
+     "question": "coment ajouter inscriptions"
+    },
+    {
+     "lesson": "Régler l’encaissement",
+     "question": "coment regler regles"
+    },
+    {
+     "lesson": "Créer un rôle pour mon école",
+     "question": "coment ajouter roles"
+    },
+    {
+     "lesson": "Importer les élèves",
+     "question": "coment importer fichier"
+    },
+    {
+     "lesson": "Importer les anciens paiements",
+     "question": "coment importer historique"
+    },
+    {
+     "offered": [
+      "Comment annuler un paiement de l’école ?",
+      "Comment annuler un paiement de ma caisse ?"
+     ],
+     "question": "coment annuler encaissement",
+     "refused": null
+    },
+    {
+     "lesson": "Réimprimer un reçu",
+     "question": "coment reimprimer recus"
+    },
+    {
+     "lesson": "Encaisser un paiement",
+     "question": "coment encaisser eleve"
+    },
+    {
+     "lesson": "Ouvrir la caisse",
+     "question": "coment ouvrir caisse"
+    },
+    {
+     "lesson": "Clôturer la caisse",
+     "question": "coment cloturer caisse"
+    },
+    {
+     "lesson": "Enregistrer une dépense",
+     "question": "coment enregistrer sortie"
+    },
+    {
+     "lesson": "Changer un élève de classe",
+     "question": "coment changer classe"
+    },
+    {
+     "lesson": "Transférer un élève",
+     "question": "coment transferer transferer"
+    },
+    {
+     "lesson": "Déclarer un abandon",
+     "question": "coment declarer abandons"
+    },
+    {
+     "lesson": "Noter un décès",
+     "question": "coment declarer mort"
+    },
+    {
+     "lesson": "Réintégrer un élève",
+     "question": "coment reintegrer reintegrer"
+    },
+    {
+     "lesson": "Inscrire un nouvel élève",
+     "question": "coment inscrire inscrire"
+    },
+    {
+     "offered": [
+      "Comment faire l’appel ?"
+     ],
+     "question": "coment faire absents",
+     "refused": null
+    },
+    {
+     "lesson": "Voir qui n’a pas payé",
+     "question": "coment voir retard"
+    },
+    {
+     "lesson": "Imprimer les bulletins",
+     "question": "coment imprimer bulletins"
+    },
+    {
+     "lesson": "Écrire les cotes",
+     "question": "coment saisir notes"
+    },
+    {
+     "lesson": "Ajouter un agent",
+     "question": "coment ajouter personnel"
+    },
+    {
+     "lesson": "Donner un compte à un membre",
+     "question": "coment ajouter comptes"
+    },
+    {
+     "lesson": "Écrire un message",
+     "question": "coment envoyer communiques"
+    },
+    {
+     "lesson": "Noter une entrée de stock",
+     "question": "coment enregistrer articles"
+    },
+    {
+     "offered": [
+      "Comment créer les classes ?",
+      "Comment ouvrir la caisse ?"
+     ],
+     "question": "coment ouvrir la quaisse",
+     "refused": null
+    },
+    {
+     "lesson": "Ouvrir la caisse",
+     "question": "coment ouvrir la caise"
+    },
+    {
+     "lesson": "Encaisser un paiement",
+     "question": "commen encaisser un payement"
+    },
+    {
+     "offered": [
+      "Comment annuler un paiement de l’école ?",
+      "Comment annuler un paiement de ma caisse ?"
+     ],
+     "question": "comment annuler un recu",
+     "refused": null
+    },
+    {
+     "offered": [
+      "Comment annuler un paiement de l’école ?",
+      "Comment annuler un paiement de ma caisse ?"
+     ],
+     "question": "comment annuler le paiment",
+     "refused": null
+    },
+    {
+     "offered": [
+      "Comment faire l’appel ?"
+     ],
+     "question": "comment faire l'appel",
+     "refused": null
+    },
+    {
+     "lesson": "Faire l’appel",
+     "question": "apprends-moi à faire l’appel"
+    },
+    {
+     "lesson": "Inscrire un nouvel élève",
+     "question": "je veux apprendre à inscrire un élève"
+    },
+    {
+     "lesson": "Inscrire un nouvel élève",
+     "question": "comment inscrire un eleve"
+    },
+    {
+     "lesson": "Fixer les tarifs",
+     "question": "comment fixer les prix"
+    },
+    {
+     "lesson": "Régler l’arrivée en cours d’année",
+     "question": "comment regler larrivee en retard"
+    },
+    {
+     "lesson": "Transférer un élève",
+     "question": "comment transférer un enfant"
+    },
+    {
+     "offered": [
+      "Comment compléter l’identité de l’école ?",
+      "Comment préparer l’année scolaire ?",
+      "Comment activer l’année scolaire ?",
+      "Comment choisir les sections et les options ?",
+      "Comment créer les classes ?"
+     ],
+     "question": "comment faire du café",
+     "refused": null
+    },
+    {
+     "offered": [
+      "Comment compléter l’identité de l’école ?",
+      "Comment préparer l’année scolaire ?",
+      "Comment activer l’année scolaire ?",
+      "Comment choisir les sections et les options ?",
+      "Comment créer les classes ?"
+     ],
+     "question": "comment",
+     "refused": null
+    },
+    {
+     "list": true,
+     "question": "que peux-tu faire"
+    },
+    {
+     "list": true,
+     "question": "aide-moi"
+    },
+    {
+     "list": true,
+     "question": "formation"
+    },
+    {
+     "list": true,
+     "question": "apprends-moi à utiliser edusync"
+    },
+    {
+     "network": true,
+     "question": "qu'est-ce qui reste à faire pour mon école ?"
+    },
+    {
+     "network": true,
+     "question": "combien d'élèves avons-nous ?"
+    },
+    {
+     "network": true,
+     "question": "qui n'a pas payé ?"
+    },
+    {
+     "network": true,
+     "question": "fais le point"
+    },
+    {
+     "offered": [
+      "Comment encaisser un paiement ?"
+     ],
+     "question": "comment encaisser les sous",
+     "refused": null
+    },
+    {
+     "lesson": "Écrire les cotes",
+     "question": "bic rouge"
+    },
+    {
+     "lesson": "Préparer l’année scolaire",
+     "question": "Comment créer la 7ème année ?"
+    },
+    {
+     "lesson": "Imprimer les bulletins",
+     "question": "comment imprimer les bultins"
+    },
+    {
+     "lesson": "Clôturer la caisse",
+     "question": "COMMENT CLÔTURER LA CAISSE ?"
+    },
+    {
+     "lesson": "Ajouter un agent",
+     "question": "comment ajouter un professeur"
+    },
+    {
+     "lesson": "Écrire un message",
+     "question": "comment écrire à mes parents un message"
+    }
+   ],
+   "pocket": {
+    "examples": [
+     "Comment annuler un paiement de l’école ?",
+     "Comment annuler un paiement de ma caisse ?",
+     "Comment réimprimer un reçu ?",
+     "Comment encaisser un paiement ?"
+    ],
+    "items": [
+     {
+      "actions": "completer modifier changer mettre",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": true,
+       "notes": [
+        "Pourquoi : Le nom, l’adresse et le logo apparaissent sur chaque reçu et chaque document."
+       ],
+       "rows": [
+        {
+         "detail": "",
+         "share": null,
+         "title": "Ouvrez « Paramètres ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Touchez « École & identité ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Vérifiez le nom, l’adresse, le téléphone et le logo, puis enregistrez.",
+         "value": ""
+        }
+       ],
+       "screen": {
+        "key": "SETTINGS",
+        "label": "M’y emmener",
+        "period_order": null,
+        "section": "identity",
+        "student_id": null
+       },
+       "sentence": "Compléter l’identité de l’école",
+       "total_rows": 3,
+       "understood": true
+      },
+      "first": "",
+      "objects": "identite logo nom adresse telephone",
+      "question": "Comment compléter l’identité de l’école ?",
+      "screen": {
+       "key": "SETTINGS",
+       "label": "M’y emmener",
+       "period_order": null,
+       "section": "identity",
+       "student_id": null
+      },
+      "steps": [
+       "Ouvrez « Paramètres ».",
+       "Touchez « École & identité ».",
+       "Vérifiez le nom, l’adresse, le téléphone et le logo, puis enregistrez."
+      ],
+      "then": [
+       "Comment préparer l’année scolaire ?"
+      ],
+      "title": "Compléter l’identité de l’école",
+      "why": "Le nom, l’adresse et le logo apparaissent sur chaque reçu et chaque document."
+     },
+     {
+      "actions": "preparer creer ajouter",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": true,
+       "notes": [
+        "Pourquoi : Les classes, les tarifs et les inscriptions se rattachent à une année."
+       ],
+       "rows": [
+        {
+         "detail": "",
+         "share": null,
+         "title": "Ouvrez « Paramètres ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Touchez « Années scolaires ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Touchez « Préparer une nouvelle année ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Écrivez la rentrée et la fin de l’année, puis touchez « Préparer l’année ».",
+         "value": ""
+        }
+       ],
+       "screen": {
+        "key": "SETTINGS",
+        "label": "M’y emmener",
+        "period_order": null,
+        "section": "years",
+        "student_id": null
+       },
+       "sentence": "Préparer l’année scolaire",
+       "total_rows": 4,
+       "understood": true
+      },
+      "first": "",
+      "objects": "annee annees rentree",
+      "question": "Comment préparer l’année scolaire ?",
+      "screen": {
+       "key": "SETTINGS",
+       "label": "M’y emmener",
+       "period_order": null,
+       "section": "years",
+       "student_id": null
+      },
+      "steps": [
+       "Ouvrez « Paramètres ».",
+       "Touchez « Années scolaires ».",
+       "Touchez « Préparer une nouvelle année ».",
+       "Écrivez la rentrée et la fin de l’année, puis touchez « Préparer l’année »."
+      ],
+      "then": [
+       "Comment activer l’année scolaire ?"
+      ],
+      "title": "Préparer l’année scolaire",
+      "why": "Les classes, les tarifs et les inscriptions se rattachent à une année."
+     },
+     {
+      "actions": "activer demarrer lancer",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": true,
+       "notes": [
+        "Avant : Une année doit être préparée.",
+        "Pourquoi : Sans année active, on ne peut ni inscrire ni facturer. Une seule année est active à la fois."
+       ],
+       "rows": [
+        {
+         "detail": "",
+         "share": null,
+         "title": "Ouvrez « Paramètres ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Touchez « Années scolaires ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "À côté de l’année préparée, touchez « Activer », puis confirmez.",
+         "value": ""
+        }
+       ],
+       "screen": {
+        "key": "SETTINGS",
+        "label": "M’y emmener",
+        "period_order": null,
+        "section": "years",
+        "student_id": null
+       },
+       "sentence": "Activer l’année scolaire",
+       "total_rows": 3,
+       "understood": true
+      },
+      "first": "Une année doit être préparée.",
+      "objects": "annee annees rentree",
+      "question": "Comment activer l’année scolaire ?",
+      "screen": {
+       "key": "SETTINGS",
+       "label": "M’y emmener",
+       "period_order": null,
+       "section": "years",
+       "student_id": null
+      },
+      "steps": [
+       "Ouvrez « Paramètres ».",
+       "Touchez « Années scolaires ».",
+       "À côté de l’année préparée, touchez « Activer », puis confirmez."
+      ],
+      "then": [
+       "Comment choisir les sections et les options ?"
+      ],
+      "title": "Activer l’année scolaire",
+      "why": "Sans année active, on ne peut ni inscrire ni facturer. Une seule année est active à la fois."
+     },
+     {
+      "actions": "ajouter creer configurer mettre definir choisir organiser",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": true,
+       "notes": [
+        "Pourquoi : Seules les sections de votre école apparaissent ensuite dans les listes."
+       ],
+       "rows": [
+        {
+         "detail": "",
+         "share": null,
+         "title": "Ouvrez « Paramètres ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Touchez « Structure & classes ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Touchez « Sections & options ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Ajoutez les sections de votre école, puis les options des humanités.",
+         "value": ""
+        }
+       ],
+       "screen": {
+        "key": "SETTINGS",
+        "label": "M’y emmener",
+        "period_order": null,
+        "section": "structure",
+        "student_id": null
+       },
+       "sentence": "Choisir les sections et les options",
+       "total_rows": 4,
+       "understood": true
+      },
+      "first": "",
+      "objects": "section sections option options",
+      "question": "Comment choisir les sections et les options ?",
+      "screen": {
+       "key": "SETTINGS",
+       "label": "M’y emmener",
+       "period_order": null,
+       "section": "structure",
+       "student_id": null
+      },
+      "steps": [
+       "Ouvrez « Paramètres ».",
+       "Touchez « Structure & classes ».",
+       "Touchez « Sections & options ».",
+       "Ajoutez les sections de votre école, puis les options des humanités."
+      ],
+      "then": [
+       "Comment créer les classes ?"
+      ],
+      "title": "Choisir les sections et les options",
+      "why": "Seules les sections de votre école apparaissent ensuite dans les listes."
+     },
+     {
+      "actions": "ajouter creer configurer mettre definir ouvrir",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": true,
+       "notes": [
+        "Avant : L’année et les sections doivent exister.",
+        "Pourquoi : Ouvrez seulement les classes qui existent vraiment : les autres encombrent les listes."
+       ],
+       "rows": [
+        {
+         "detail": "",
+         "share": null,
+         "title": "Ouvrez « Paramètres ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Touchez « Structure & classes ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Touchez « Ouvrir des classes ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Choisissez les niveaux et le nombre de classes, puis touchez « Créer les classes ».",
+         "value": ""
+        }
+       ],
+       "screen": {
+        "key": "SETTINGS",
+        "label": "M’y emmener",
+        "period_order": null,
+        "section": "structure",
+        "student_id": null
+       },
+       "sentence": "Créer les classes",
+       "total_rows": 4,
+       "understood": true
+      },
+      "first": "L’année et les sections doivent exister.",
+      "objects": "classe classes",
+      "question": "Comment créer les classes ?",
+      "screen": {
+       "key": "SETTINGS",
+       "label": "M’y emmener",
+       "period_order": null,
+       "section": "structure",
+       "student_id": null
+      },
+      "steps": [
+       "Ouvrez « Paramètres ».",
+       "Touchez « Structure & classes ».",
+       "Touchez « Ouvrir des classes ».",
+       "Choisissez les niveaux et le nombre de classes, puis touchez « Créer les classes »."
+      ],
+      "then": [
+       "Comment créer les types de frais ?"
+      ],
+      "title": "Créer les classes",
+      "why": "Ouvrez seulement les classes qui existent vraiment : les autres encombrent les listes."
+     },
+     {
+      "actions": "ajouter creer configurer mettre definir",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": true,
+       "notes": [
+        "Pourquoi : Sans type de frais, aucun tarif n’est possible."
+       ],
+       "rows": [
+        {
+         "detail": "",
+         "share": null,
+         "title": "Ouvrez « Paramètres ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Touchez « Types de frais ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Touchez « Ajouter un type de frais ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Choisissez le frais, dites s’il est mensuel, puis touchez « Créer le frais ».",
+         "value": ""
+        }
+       ],
+       "screen": {
+        "key": "SETTINGS",
+        "label": "M’y emmener",
+        "period_order": null,
+        "section": "fees",
+        "student_id": null
+       },
+       "sentence": "Créer les types de frais",
+       "total_rows": 4,
+       "understood": true
+      },
+      "first": "",
+      "objects": "type types frais minerval",
+      "question": "Comment créer les types de frais ?",
+      "screen": {
+       "key": "SETTINGS",
+       "label": "M’y emmener",
+       "period_order": null,
+       "section": "fees",
+       "student_id": null
+      },
+      "steps": [
+       "Ouvrez « Paramètres ».",
+       "Touchez « Types de frais ».",
+       "Touchez « Ajouter un type de frais ».",
+       "Choisissez le frais, dites s’il est mensuel, puis touchez « Créer le frais »."
+      ],
+      "then": [
+       "Comment fixer les tarifs ?"
+      ],
+      "title": "Créer les types de frais",
+      "why": "Sans type de frais, aucun tarif n’est possible."
+     },
+     {
+      "actions": "ajouter creer configurer mettre definir fixer",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": true,
+       "notes": [
+        "Avant : Les classes et les types de frais doivent exister.",
+        "Pourquoi : Ce que chaque élève doit est calculé à partir de ces montants."
+       ],
+       "rows": [
+        {
+         "detail": "",
+         "share": null,
+         "title": "Ouvrez « Paramètres ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Touchez « Tarifs & barèmes ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Touchez « Assistant tarifaire ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Choisissez le frais, écrivez le montant de chaque classe, puis enregistrez.",
+         "value": ""
+        }
+       ],
+       "screen": {
+        "key": "SETTINGS",
+        "label": "M’y emmener",
+        "period_order": null,
+        "section": "tariffs",
+        "student_id": null
+       },
+       "sentence": "Fixer les tarifs",
+       "total_rows": 4,
+       "understood": true
+      },
+      "first": "Les classes et les types de frais doivent exister.",
+      "objects": "tarif tarifs prix montant montants bareme baremes",
+      "question": "Comment fixer les tarifs ?",
+      "screen": {
+       "key": "SETTINGS",
+       "label": "M’y emmener",
+       "period_order": null,
+       "section": "tariffs",
+       "student_id": null
+      },
+      "steps": [
+       "Ouvrez « Paramètres ».",
+       "Touchez « Tarifs & barèmes ».",
+       "Touchez « Assistant tarifaire ».",
+       "Choisissez le frais, écrivez le montant de chaque classe, puis enregistrez."
+      ],
+      "then": [
+       "Comment choisir les mois à payer ?"
+      ],
+      "title": "Fixer les tarifs",
+      "why": "Ce que chaque élève doit est calculé à partir de ces montants."
+     },
+     {
+      "actions": "choisir regler configurer cocher",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": true,
+       "notes": [
+        "Pourquoi : Un mois qui n’est pas coché n’est jamais demandé aux familles."
+       ],
+       "rows": [
+        {
+         "detail": "",
+         "share": null,
+         "title": "Ouvrez « Paramètres ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Touchez « Tarifs & barèmes ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Touchez « Mois facturés ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Cochez les mois que l’école fait payer, puis touchez « Enregistrer les mois ».",
+         "value": ""
+        }
+       ],
+       "screen": {
+        "key": "SETTINGS",
+        "label": "M’y emmener",
+        "period_order": null,
+        "section": "tariffs",
+        "student_id": null
+       },
+       "sentence": "Choisir les mois à payer",
+       "total_rows": 4,
+       "understood": true
+      },
+      "first": "",
+      "objects": "mois mensuel mensuelle facturation",
+      "question": "Comment choisir les mois à payer ?",
+      "screen": {
+       "key": "SETTINGS",
+       "label": "M’y emmener",
+       "period_order": null,
+       "section": "tariffs",
+       "student_id": null
+      },
+      "steps": [
+       "Ouvrez « Paramètres ».",
+       "Touchez « Tarifs & barèmes ».",
+       "Touchez « Mois facturés ».",
+       "Cochez les mois que l’école fait payer, puis touchez « Enregistrer les mois »."
+      ],
+      "then": [
+       "Comment régler l’arrivée en cours d’année ?"
+      ],
+      "title": "Choisir les mois à payer",
+      "why": "Un mois qui n’est pas coché n’est jamais demandé aux familles."
+     },
+     {
+      "actions": "regler configurer definir",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": true,
+       "notes": [
+        "Avant : Les tarifs doivent être fixés.",
+        "Pourquoi : Un élève arrivé à la fin du mois paie-t-il ce mois ? Les mois d’avant ? Votre école décide, et la même règle vaut pour tous."
+       ],
+       "rows": [
+        {
+         "detail": "",
+         "share": null,
+         "title": "Ouvrez « Paramètres ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Touchez « Tarifs & barèmes ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Touchez « Arrivée en cours d’année ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Dites ce que paie l’élève selon son jour d’arrivée, puis touchez « Valider et activer ».",
+         "value": ""
+        }
+       ],
+       "screen": {
+        "key": "SETTINGS",
+        "label": "M’y emmener",
+        "period_order": null,
+        "section": "tariffs",
+        "student_id": null
+       },
+       "sentence": "Régler l’arrivée en cours d’année",
+       "total_rows": 4,
+       "understood": true
+      },
+      "first": "Les tarifs doivent être fixés.",
+      "objects": "arrivee tard retard cours arrive",
+      "question": "Comment régler l’arrivée en cours d’année ?",
+      "screen": {
+       "key": "SETTINGS",
+       "label": "M’y emmener",
+       "period_order": null,
+       "section": "tariffs",
+       "student_id": null
+      },
+      "steps": [
+       "Ouvrez « Paramètres ».",
+       "Touchez « Tarifs & barèmes ».",
+       "Touchez « Arrivée en cours d’année ».",
+       "Dites ce que paie l’élève selon son jour d’arrivée, puis touchez « Valider et activer »."
+      ],
+      "then": [
+       "Comment fixer les conditions d’inscription ?"
+      ],
+      "title": "Régler l’arrivée en cours d’année",
+      "why": "Un élève arrivé à la fin du mois paie-t-il ce mois ? Les mois d’avant ? Votre école décide, et la même règle vaut pour tous."
+     },
+     {
+      "actions": "ajouter creer configurer mettre definir fixer regler",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": true,
+       "notes": [
+        "Pourquoi : Un élève qui n’a pas payé ce qui est exigé n’est pas inscrit, sauf dérogation."
+       ],
+       "rows": [
+        {
+         "detail": "",
+         "share": null,
+         "title": "Ouvrez « Paramètres ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Touchez « Inscriptions ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Touchez « Nouvelle condition » et choisissez le frais exigé.",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Touchez « Valider les conditions d’inscription ».",
+         "value": ""
+        }
+       ],
+       "screen": {
+        "key": "SETTINGS",
+        "label": "M’y emmener",
+        "period_order": null,
+        "section": "enrollment",
+        "student_id": null
+       },
+       "sentence": "Fixer les conditions d’inscription",
+       "total_rows": 4,
+       "understood": true
+      },
+      "first": "",
+      "objects": "condition conditions inscription inscriptions",
+      "question": "Comment fixer les conditions d’inscription ?",
+      "screen": {
+       "key": "SETTINGS",
+       "label": "M’y emmener",
+       "period_order": null,
+       "section": "enrollment",
+       "student_id": null
+      },
+      "steps": [
+       "Ouvrez « Paramètres ».",
+       "Touchez « Inscriptions ».",
+       "Touchez « Nouvelle condition » et choisissez le frais exigé.",
+       "Touchez « Valider les conditions d’inscription »."
+      ],
+      "then": [
+       "Comment régler l’encaissement ?"
+      ],
+      "title": "Fixer les conditions d’inscription",
+      "why": "Un élève qui n’a pas payé ce qui est exigé n’est pas inscrit, sauf dérogation."
+     },
+     {
+      "actions": "regler configurer autoriser",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": true,
+       "notes": [
+        "Pourquoi : Le caissier encaisse seulement comme l’école l’a décidé."
+       ],
+       "rows": [
+        {
+         "detail": "",
+         "share": null,
+         "title": "Ouvrez « Paramètres ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Touchez « Encaissement ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Choisissez les acomptes, les mois futurs et les modes de paiement.",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Touchez « Enregistrer les règles d’encaissement ».",
+         "value": ""
+        }
+       ],
+       "screen": {
+        "key": "SETTINGS",
+        "label": "M’y emmener",
+        "period_order": null,
+        "section": "payment",
+        "student_id": null
+       },
+       "sentence": "Régler l’encaissement",
+       "total_rows": 4,
+       "understood": true
+      },
+      "first": "",
+      "objects": "encaissement acompte acomptes mode modes regle regles",
+      "question": "Comment régler l’encaissement ?",
+      "screen": {
+       "key": "SETTINGS",
+       "label": "M’y emmener",
+       "period_order": null,
+       "section": "payment",
+       "student_id": null
+      },
+      "steps": [
+       "Ouvrez « Paramètres ».",
+       "Touchez « Encaissement ».",
+       "Choisissez les acomptes, les mois futurs et les modes de paiement.",
+       "Touchez « Enregistrer les règles d’encaissement »."
+      ],
+      "then": [
+       "Comment donner un compte à un membre ?"
+      ],
+      "title": "Régler l’encaissement",
+      "why": "Le caissier encaisse seulement comme l’école l’a décidé."
+     },
+     {
+      "actions": "ajouter creer configurer mettre definir",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": true,
+       "notes": [
+        "Pourquoi : Chacun ne voit que ce que son travail demande."
+       ],
+       "rows": [
+        {
+         "detail": "",
+         "share": null,
+         "title": "Ouvrez « Accès & rôles ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Touchez « Nouveau rôle ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Donnez-lui un nom et cochez ce qu’il peut faire, puis touchez « Créer le rôle ».",
+         "value": ""
+        }
+       ],
+       "screen": {
+        "key": "ACCESS",
+        "label": "M’y emmener",
+        "period_order": null,
+        "section": null,
+        "student_id": null
+       },
+       "sentence": "Créer un rôle pour mon école",
+       "total_rows": 3,
+       "understood": true
+      },
+      "first": "",
+      "objects": "role roles",
+      "question": "Comment créer un rôle pour mon école ?",
+      "screen": {
+       "key": "ACCESS",
+       "label": "M’y emmener",
+       "period_order": null,
+       "section": null,
+       "student_id": null
+      },
+      "steps": [
+       "Ouvrez « Accès & rôles ».",
+       "Touchez « Nouveau rôle ».",
+       "Donnez-lui un nom et cochez ce qu’il peut faire, puis touchez « Créer le rôle »."
+      ],
+      "then": [
+       "Comment importer les élèves ?"
+      ],
+      "title": "Créer un rôle pour mon école",
+      "why": "Chacun ne voit que ce que son travail demande."
+     },
+     {
+      "actions": "importer reprendre",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": true,
+       "notes": [
+        "Avant : Les classes doivent être ouvertes.",
+        "Pourquoi : Toute l’école entre en une fois, sans réécrire chaque élève."
+       ],
+       "rows": [
+        {
+         "detail": "",
+         "share": null,
+         "title": "Ouvrez « Élèves & inscriptions ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Touchez « Import ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Téléchargez le modèle, remplissez-le, puis choisissez votre fichier.",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Vérifiez les lignes, puis touchez « Importer définitivement ».",
+         "value": ""
+        }
+       ],
+       "screen": {
+        "key": "STUDENTS",
+        "label": "M’y emmener",
+        "period_order": null,
+        "section": null,
+        "student_id": null
+       },
+       "sentence": "Importer les élèves",
+       "total_rows": 4,
+       "understood": true
+      },
+      "first": "Les classes doivent être ouvertes.",
+      "objects": "eleve eleves excel fichier",
+      "question": "Comment importer les élèves ?",
+      "screen": {
+       "key": "STUDENTS",
+       "label": "M’y emmener",
+       "period_order": null,
+       "section": null,
+       "student_id": null
+      },
+      "steps": [
+       "Ouvrez « Élèves & inscriptions ».",
+       "Touchez « Import ».",
+       "Téléchargez le modèle, remplissez-le, puis choisissez votre fichier.",
+       "Vérifiez les lignes, puis touchez « Importer définitivement »."
+      ],
+      "then": [
+       "Comment importer les anciens paiements ?"
+      ],
+      "title": "Importer les élèves",
+      "why": "Toute l’école entre en une fois, sans réécrire chaque élève."
+     },
+     {
+      "actions": "importer reprendre",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": true,
+       "notes": [
+        "Avant : Les élèves et les tarifs doivent être en place.",
+        "Pourquoi : Les familles gardent ce qu’elles ont déjà payé."
+       ],
+       "rows": [
+        {
+         "detail": "",
+         "share": null,
+         "title": "Ouvrez « Finances ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Touchez « Import historique ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Choisissez votre fichier, puis vérifiez les lignes avant de confirmer.",
+         "value": ""
+        }
+       ],
+       "screen": {
+        "key": "IMPORT",
+        "label": "M’y emmener",
+        "period_order": null,
+        "section": null,
+        "student_id": null
+       },
+       "sentence": "Importer les anciens paiements",
+       "total_rows": 3,
+       "understood": true
+      },
+      "first": "Les élèves et les tarifs doivent être en place.",
+      "objects": "paiement paiements historique",
+      "question": "Comment importer les anciens paiements ?",
+      "screen": {
+       "key": "IMPORT",
+       "label": "M’y emmener",
+       "period_order": null,
+       "section": null,
+       "student_id": null
+      },
+      "steps": [
+       "Ouvrez « Finances ».",
+       "Touchez « Import historique ».",
+       "Choisissez votre fichier, puis vérifiez les lignes avant de confirmer."
+      ],
+      "then": [
+       "Comment ouvrir la caisse ?"
+      ],
+      "title": "Importer les anciens paiements",
+      "why": "Les familles gardent ce qu’elles ont déjà payé."
+     },
+     {
+      "actions": "annuler annulation supprimer effacer",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": true,
+       "notes": [],
+       "rows": [
+        {
+         "detail": "",
+         "share": null,
+         "title": "Ouvrez « Finances », puis « Caisse ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Dans « Journée de caisse de l’école », cherchez l’élève, le reçu ou le montant.",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Touchez « Annuler le paiement » et écrivez le motif.",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Le paiement reste dans l’historique ; les frais qu’il réglait redeviennent payables.",
+         "value": ""
+        }
+       ],
+       "screen": {
+        "key": "CASH",
+        "label": "Ouvrir la caisse",
+        "period_order": null,
+        "section": null,
+        "student_id": null
+       },
+       "sentence": "Annuler un paiement de l’école",
+       "total_rows": 4,
+       "understood": true
+      },
+      "first": "",
+      "objects": "recu recus paiement paiements encaissement",
+      "question": "Comment annuler un paiement de l’école ?",
+      "screen": {
+       "key": "CASH",
+       "label": "Ouvrir la caisse",
+       "period_order": null,
+       "section": null,
+       "student_id": null
+      },
+      "steps": [
+       "Ouvrez « Finances », puis « Caisse ».",
+       "Dans « Journée de caisse de l’école », cherchez l’élève, le reçu ou le montant.",
+       "Touchez « Annuler le paiement » et écrivez le motif.",
+       "Le paiement reste dans l’historique ; les frais qu’il réglait redeviennent payables."
+      ],
+      "then": [],
+      "title": "Annuler un paiement de l’école",
+      "why": ""
+     },
+     {
+      "actions": "annuler annulation supprimer effacer",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": true,
+       "notes": [],
+       "rows": [
+        {
+         "detail": "",
+         "share": null,
+         "title": "Ouvrez « Finances », puis « Caisse ». Votre caisse doit être ouverte.",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Dans « Mouvements de ma caisse », cherchez le reçu.",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Touchez « Contre-opération » et écrivez le motif.",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Le paiement reste dans l’historique ; les frais qu’il réglait redeviennent payables.",
+         "value": ""
+        }
+       ],
+       "screen": {
+        "key": "CASH",
+        "label": "Ouvrir la caisse",
+        "period_order": null,
+        "section": null,
+        "student_id": null
+       },
+       "sentence": "Annuler un paiement de ma caisse",
+       "total_rows": 4,
+       "understood": true
+      },
+      "first": "",
+      "objects": "recu recus paiement paiements encaissement",
+      "question": "Comment annuler un paiement de ma caisse ?",
+      "screen": {
+       "key": "CASH",
+       "label": "Ouvrir la caisse",
+       "period_order": null,
+       "section": null,
+       "student_id": null
+      },
+      "steps": [
+       "Ouvrez « Finances », puis « Caisse ». Votre caisse doit être ouverte.",
+       "Dans « Mouvements de ma caisse », cherchez le reçu.",
+       "Touchez « Contre-opération » et écrivez le motif.",
+       "Le paiement reste dans l’historique ; les frais qu’il réglait redeviennent payables."
+      ],
+      "then": [],
+      "title": "Annuler un paiement de ma caisse",
+      "why": ""
+     },
+     {
+      "actions": "reimprimer imprimer retrouver",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": true,
+       "notes": [],
+       "rows": [
+        {
+         "detail": "",
+         "share": null,
+         "title": "Ouvrez « Élèves ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Cherchez l’élève et ouvrez sa fiche.",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Dans « Frais », regardez les paiements.",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Touchez le numéro du reçu.",
+         "value": ""
+        }
+       ],
+       "screen": {
+        "key": "STUDENTS",
+        "label": "Ouvrir les élèves",
+        "period_order": null,
+        "section": null,
+        "student_id": null
+       },
+       "sentence": "Réimprimer un reçu",
+       "total_rows": 4,
+       "understood": true
+      },
+      "first": "",
+      "objects": "recu recus",
+      "question": "Comment réimprimer un reçu ?",
+      "screen": {
+       "key": "STUDENTS",
+       "label": "Ouvrir les élèves",
+       "period_order": null,
+       "section": null,
+       "student_id": null
+      },
+      "steps": [
+       "Ouvrez « Élèves ».",
+       "Cherchez l’élève et ouvrez sa fiche.",
+       "Dans « Frais », regardez les paiements.",
+       "Touchez le numéro du reçu."
+      ],
+      "then": [],
+      "title": "Réimprimer un reçu",
+      "why": ""
+     },
+     {
+      "actions": "encaisser payer enregistrer percevoir",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": true,
+       "notes": [],
+       "rows": [
+        {
+         "detail": "",
+         "share": null,
+         "title": "Ouvrez « Finances », puis « Encaissement ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Cherchez l’élève.",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Choisissez les frais à payer, puis confirmez.",
+         "value": ""
+        }
+       ],
+       "screen": {
+        "key": "CHECKOUT",
+        "label": "Ouvrir l’encaissement",
+        "period_order": null,
+        "section": null,
+        "student_id": null
+       },
+       "sentence": "Encaisser un paiement",
+       "total_rows": 3,
+       "understood": true
+      },
+      "first": "",
+      "objects": "paiement paiements frais minerval argent eleve",
+      "question": "Comment encaisser un paiement ?",
+      "screen": {
+       "key": "CHECKOUT",
+       "label": "Ouvrir l’encaissement",
+       "period_order": null,
+       "section": null,
+       "student_id": null
+      },
+      "steps": [
+       "Ouvrez « Finances », puis « Encaissement ».",
+       "Cherchez l’élève.",
+       "Choisissez les frais à payer, puis confirmez."
+      ],
+      "then": [],
+      "title": "Encaisser un paiement",
+      "why": ""
+     },
+     {
+      "actions": "ouvrir commencer",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": true,
+       "notes": [],
+       "rows": [
+        {
+         "detail": "",
+         "share": null,
+         "title": "Ouvrez « Finances », puis « Caisse ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Touchez « Ouvrir ma caisse ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Écrivez le fond initial en FC et en USD, puis confirmez.",
+         "value": ""
+        }
+       ],
+       "screen": {
+        "key": "CASH",
+        "label": "Ouvrir la caisse",
+        "period_order": null,
+        "section": null,
+        "student_id": null
+       },
+       "sentence": "Ouvrir la caisse",
+       "total_rows": 3,
+       "understood": true
+      },
+      "first": "",
+      "objects": "caisse",
+      "question": "Comment ouvrir la caisse ?",
+      "screen": {
+       "key": "CASH",
+       "label": "Ouvrir la caisse",
+       "period_order": null,
+       "section": null,
+       "student_id": null
+      },
+      "steps": [
+       "Ouvrez « Finances », puis « Caisse ».",
+       "Touchez « Ouvrir ma caisse ».",
+       "Écrivez le fond initial en FC et en USD, puis confirmez."
+      ],
+      "then": [
+       "Comment encaisser un paiement ?"
+      ],
+      "title": "Ouvrir la caisse",
+      "why": ""
+     },
+     {
+      "actions": "cloturer fermer terminer",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": true,
+       "notes": [],
+       "rows": [
+        {
+         "detail": "",
+         "share": null,
+         "title": "Ouvrez « Finances », puis « Caisse ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Touchez « Clôturer ma caisse ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Comptez l’argent et comparez-le au montant théorique, puis confirmez.",
+         "value": ""
+        }
+       ],
+       "screen": {
+        "key": "CASH",
+        "label": "Ouvrir la caisse",
+        "period_order": null,
+        "section": null,
+        "student_id": null
+       },
+       "sentence": "Clôturer la caisse",
+       "total_rows": 3,
+       "understood": true
+      },
+      "first": "",
+      "objects": "caisse",
+      "question": "Comment clôturer la caisse ?",
+      "screen": {
+       "key": "CASH",
+       "label": "Ouvrir la caisse",
+       "period_order": null,
+       "section": null,
+       "student_id": null
+      },
+      "steps": [
+       "Ouvrez « Finances », puis « Caisse ».",
+       "Touchez « Clôturer ma caisse ».",
+       "Comptez l’argent et comparez-le au montant théorique, puis confirmez."
+      ],
+      "then": [],
+      "title": "Clôturer la caisse",
+      "why": ""
+     },
+     {
+      "actions": "enregistrer faire noter ajouter saisir",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": true,
+       "notes": [],
+       "rows": [
+        {
+         "detail": "",
+         "share": null,
+         "title": "Ouvrez « Finances », puis « Caisse ». Votre caisse doit être ouverte.",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Touchez « Nouvelle dépense ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Écrivez la catégorie, le montant et le motif, puis confirmez.",
+         "value": ""
+        }
+       ],
+       "screen": {
+        "key": "CASH",
+        "label": "Ouvrir la caisse",
+        "period_order": null,
+        "section": null,
+        "student_id": null
+       },
+       "sentence": "Enregistrer une dépense",
+       "total_rows": 3,
+       "understood": true
+      },
+      "first": "",
+      "objects": "depense depenses sortie",
+      "question": "Comment enregistrer une dépense ?",
+      "screen": {
+       "key": "CASH",
+       "label": "Ouvrir la caisse",
+       "period_order": null,
+       "section": null,
+       "student_id": null
+      },
+      "steps": [
+       "Ouvrez « Finances », puis « Caisse ». Votre caisse doit être ouverte.",
+       "Touchez « Nouvelle dépense ».",
+       "Écrivez la catégorie, le montant et le motif, puis confirmez."
+      ],
+      "then": [],
+      "title": "Enregistrer une dépense",
+      "why": ""
+     },
+     {
+      "actions": "changer deplacer",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": true,
+       "notes": [],
+       "rows": [
+        {
+         "detail": "",
+         "share": null,
+         "title": "Ouvrez « Élèves ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Cherchez l’élève et ouvrez sa fiche.",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Touchez « Changer de classe ».",
+         "value": ""
+        }
+       ],
+       "screen": {
+        "key": "STUDENTS",
+        "label": "Ouvrir les élèves",
+        "period_order": null,
+        "section": null,
+        "student_id": null
+       },
+       "sentence": "Changer un élève de classe",
+       "total_rows": 3,
+       "understood": true
+      },
+      "first": "",
+      "objects": "classe",
+      "question": "Comment changer un élève de classe ?",
+      "screen": {
+       "key": "STUDENTS",
+       "label": "Ouvrir les élèves",
+       "period_order": null,
+       "section": null,
+       "student_id": null
+      },
+      "steps": [
+       "Ouvrez « Élèves ».",
+       "Cherchez l’élève et ouvrez sa fiche.",
+       "Touchez « Changer de classe »."
+      ],
+      "then": [],
+      "title": "Changer un élève de classe",
+      "why": ""
+     },
+     {
+      "actions": "transferer transfert",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": true,
+       "notes": [],
+       "rows": [
+        {
+         "detail": "",
+         "share": null,
+         "title": "Ouvrez « Élèves ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Cherchez l’élève et ouvrez sa fiche.",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Touchez « Transfert ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Écrivez le motif et la date.",
+         "value": ""
+        }
+       ],
+       "screen": {
+        "key": "STUDENTS",
+        "label": "Ouvrir les élèves",
+        "period_order": null,
+        "section": null,
+        "student_id": null
+       },
+       "sentence": "Transférer un élève",
+       "total_rows": 4,
+       "understood": true
+      },
+      "first": "",
+      "objects": "eleve eleves enfant ecole transfert transferer",
+      "question": "Comment transférer un élève ?",
+      "screen": {
+       "key": "STUDENTS",
+       "label": "Ouvrir les élèves",
+       "period_order": null,
+       "section": null,
+       "student_id": null
+      },
+      "steps": [
+       "Ouvrez « Élèves ».",
+       "Cherchez l’élève et ouvrez sa fiche.",
+       "Touchez « Transfert ».",
+       "Écrivez le motif et la date."
+      ],
+      "then": [],
+      "title": "Transférer un élève",
+      "why": ""
+     },
+     {
+      "actions": "declarer noter signaler enregistrer",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": true,
+       "notes": [],
+       "rows": [
+        {
+         "detail": "",
+         "share": null,
+         "title": "Ouvrez « Élèves ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Cherchez l’élève et ouvrez sa fiche.",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Touchez « Déclarer abandon ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Écrivez le motif et la date.",
+         "value": ""
+        }
+       ],
+       "screen": {
+        "key": "STUDENTS",
+        "label": "Ouvrir les élèves",
+        "period_order": null,
+        "section": null,
+        "student_id": null
+       },
+       "sentence": "Déclarer un abandon",
+       "total_rows": 4,
+       "understood": true
+      },
+      "first": "",
+      "objects": "abandon abandons",
+      "question": "Comment déclarer un abandon ?",
+      "screen": {
+       "key": "STUDENTS",
+       "label": "Ouvrir les élèves",
+       "period_order": null,
+       "section": null,
+       "student_id": null
+      },
+      "steps": [
+       "Ouvrez « Élèves ».",
+       "Cherchez l’élève et ouvrez sa fiche.",
+       "Touchez « Déclarer abandon ».",
+       "Écrivez le motif et la date."
+      ],
+      "then": [],
+      "title": "Déclarer un abandon",
+      "why": ""
+     },
+     {
+      "actions": "declarer noter signaler enregistrer",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": true,
+       "notes": [],
+       "rows": [
+        {
+         "detail": "",
+         "share": null,
+         "title": "Ouvrez « Élèves ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Cherchez l’élève et ouvrez sa fiche.",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Touchez « Noter un décès ». Il est compté à part des abandons.",
+         "value": ""
+        }
+       ],
+       "screen": {
+        "key": "STUDENTS",
+        "label": "Ouvrir les élèves",
+        "period_order": null,
+        "section": null,
+        "student_id": null
+       },
+       "sentence": "Noter un décès",
+       "total_rows": 3,
+       "understood": true
+      },
+      "first": "",
+      "objects": "deces mort",
+      "question": "Comment noter un décès ?",
+      "screen": {
+       "key": "STUDENTS",
+       "label": "Ouvrir les élèves",
+       "period_order": null,
+       "section": null,
+       "student_id": null
+      },
+      "steps": [
+       "Ouvrez « Élèves ».",
+       "Cherchez l’élève et ouvrez sa fiche.",
+       "Touchez « Noter un décès ». Il est compté à part des abandons."
+      ],
+      "then": [],
+      "title": "Noter un décès",
+      "why": ""
+     },
+     {
+      "actions": "reintegrer",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": true,
+       "notes": [],
+       "rows": [
+        {
+         "detail": "",
+         "share": null,
+         "title": "Ouvrez « Élèves ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Cherchez l’élève et ouvrez sa fiche.",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Touchez « Réintégrer ».",
+         "value": ""
+        }
+       ],
+       "screen": {
+        "key": "STUDENTS",
+        "label": "Ouvrir les élèves",
+        "period_order": null,
+        "section": null,
+        "student_id": null
+       },
+       "sentence": "Réintégrer un élève",
+       "total_rows": 3,
+       "understood": true
+      },
+      "first": "",
+      "objects": "eleve eleves enfant reintegrer",
+      "question": "Comment réintégrer un élève ?",
+      "screen": {
+       "key": "STUDENTS",
+       "label": "Ouvrir les élèves",
+       "period_order": null,
+       "section": null,
+       "student_id": null
+      },
+      "steps": [
+       "Ouvrez « Élèves ».",
+       "Cherchez l’élève et ouvrez sa fiche.",
+       "Touchez « Réintégrer »."
+      ],
+      "then": [],
+      "title": "Réintégrer un élève",
+      "why": ""
+     },
+     {
+      "actions": "inscrire ajouter enregistrer creer",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": true,
+       "notes": [],
+       "rows": [
+        {
+         "detail": "",
+         "share": null,
+         "title": "Ouvrez « Élèves ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Touchez « Nouvelle inscription ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Suivez les étapes : la famille, l’élève, la classe.",
+         "value": ""
+        }
+       ],
+       "screen": {
+        "key": "STUDENTS",
+        "label": "Ouvrir les élèves",
+        "period_order": null,
+        "section": null,
+        "student_id": null
+       },
+       "sentence": "Inscrire un nouvel élève",
+       "total_rows": 3,
+       "understood": true
+      },
+      "first": "",
+      "objects": "eleve eleves enfant enfants nouveau nouvel inscription inscrire",
+      "question": "Comment inscrire un nouvel élève ?",
+      "screen": {
+       "key": "STUDENTS",
+       "label": "Ouvrir les élèves",
+       "period_order": null,
+       "section": null,
+       "student_id": null
+      },
+      "steps": [
+       "Ouvrez « Élèves ».",
+       "Touchez « Nouvelle inscription ».",
+       "Suivez les étapes : la famille, l’élève, la classe."
+      ],
+      "then": [],
+      "title": "Inscrire un nouvel élève",
+      "why": ""
+     },
+     {
+      "actions": "faire prendre marquer noter",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": true,
+       "notes": [],
+       "rows": [
+        {
+         "detail": "",
+         "share": null,
+         "title": "Ouvrez « Pédagogie », puis « Présences ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Choisissez votre classe.",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Marquez les absents et les retards, puis enregistrez.",
+         "value": ""
+        }
+       ],
+       "screen": {
+        "key": "ATTENDANCE",
+        "label": "Ouvrir les présences",
+        "period_order": null,
+        "section": null,
+        "student_id": null
+       },
+       "sentence": "Faire l’appel",
+       "total_rows": 3,
+       "understood": true
+      },
+      "first": "",
+      "objects": "appel presence presences absence absences absent absents",
+      "question": "Comment faire l’appel ?",
+      "screen": {
+       "key": "ATTENDANCE",
+       "label": "Ouvrir les présences",
+       "period_order": null,
+       "section": null,
+       "student_id": null
+      },
+      "steps": [
+       "Ouvrez « Pédagogie », puis « Présences ».",
+       "Choisissez votre classe.",
+       "Marquez les absents et les retards, puis enregistrez."
+      ],
+      "then": [],
+      "title": "Faire l’appel",
+      "why": ""
+     },
+     {
+      "actions": "voir trouver suivre connaitre",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": true,
+       "notes": [],
+       "rows": [
+        {
+         "detail": "",
+         "share": null,
+         "title": "Ouvrez « Finances », puis « Recouvrement ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Touchez « Qui n’a pas payé ? ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Choisissez le frais et le mois. La liste donne le reste de chaque élève.",
+         "value": ""
+        }
+       ],
+       "screen": {
+        "key": "RECOVERY",
+        "label": "Ouvrir le recouvrement",
+        "period_order": null,
+        "section": null,
+        "student_id": null
+       },
+       "sentence": "Voir qui n’a pas payé",
+       "total_rows": 3,
+       "understood": true
+      },
+      "first": "",
+      "objects": "paye payes impaye impayes dette dettes retard",
+      "question": "Comment voir qui n’a pas payé ?",
+      "screen": {
+       "key": "RECOVERY",
+       "label": "Ouvrir le recouvrement",
+       "period_order": null,
+       "section": null,
+       "student_id": null
+      },
+      "steps": [
+       "Ouvrez « Finances », puis « Recouvrement ».",
+       "Touchez « Qui n’a pas payé ? ».",
+       "Choisissez le frais et le mois. La liste donne le reste de chaque élève."
+      ],
+      "then": [],
+      "title": "Voir qui n’a pas payé",
+      "why": ""
+     },
+     {
+      "actions": "imprimer voir sortir preparer",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": true,
+       "notes": [],
+       "rows": [
+        {
+         "detail": "",
+         "share": null,
+         "title": "Ouvrez « Pédagogie », puis « Bulletins ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Choisissez la classe.",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Choisissez la période, puis imprimez.",
+         "value": ""
+        }
+       ],
+       "screen": {
+        "key": "BULLETINS",
+        "label": "Ouvrir les bulletins",
+        "period_order": null,
+        "section": null,
+        "student_id": null
+       },
+       "sentence": "Imprimer les bulletins",
+       "total_rows": 3,
+       "understood": true
+      },
+      "first": "",
+      "objects": "bulletin bulletins",
+      "question": "Comment imprimer les bulletins ?",
+      "screen": {
+       "key": "BULLETINS",
+       "label": "Ouvrir les bulletins",
+       "period_order": null,
+       "section": null,
+       "student_id": null
+      },
+      "steps": [
+       "Ouvrez « Pédagogie », puis « Bulletins ».",
+       "Choisissez la classe.",
+       "Choisissez la période, puis imprimez."
+      ],
+      "then": [],
+      "title": "Imprimer les bulletins",
+      "why": ""
+     },
+     {
+      "actions": "saisir entrer mettre encoder ecrire noter remplir",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": true,
+       "notes": [],
+       "rows": [
+        {
+         "detail": "",
+         "share": null,
+         "title": "Ouvrez « Pédagogie », puis « Mes classes ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Touchez votre cours.",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Choisissez la période.",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Écrivez la cote de chaque élève.",
+         "value": ""
+        }
+       ],
+       "screen": {
+        "key": "MINE",
+        "label": "Ouvrir mes classes",
+        "period_order": null,
+        "section": null,
+        "student_id": null
+       },
+       "sentence": "Écrire les cotes",
+       "total_rows": 4,
+       "understood": true
+      },
+      "first": "",
+      "objects": "cote cotes points note notes",
+      "question": "Comment écrire les cotes ?",
+      "screen": {
+       "key": "MINE",
+       "label": "Ouvrir mes classes",
+       "period_order": null,
+       "section": null,
+       "student_id": null
+      },
+      "steps": [
+       "Ouvrez « Pédagogie », puis « Mes classes ».",
+       "Touchez votre cours.",
+       "Choisissez la période.",
+       "Écrivez la cote de chaque élève."
+      ],
+      "then": [],
+      "title": "Écrire les cotes",
+      "why": ""
+     },
+     {
+      "actions": "ajouter enregistrer creer",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": true,
+       "notes": [],
+       "rows": [
+        {
+         "detail": "",
+         "share": null,
+         "title": "Ouvrez « Personnel ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Touchez « Nouvel agent ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Écrivez son nom et choisissez sa fonction, puis confirmez.",
+         "value": ""
+        }
+       ],
+       "screen": {
+        "key": "PERSONNEL",
+        "label": "Ouvrir le personnel",
+        "period_order": null,
+        "section": null,
+        "student_id": null
+       },
+       "sentence": "Ajouter un agent",
+       "total_rows": 3,
+       "understood": true
+      },
+      "first": "",
+      "objects": "agent agents enseignant professeur personnel",
+      "question": "Comment ajouter un agent ?",
+      "screen": {
+       "key": "PERSONNEL",
+       "label": "Ouvrir le personnel",
+       "period_order": null,
+       "section": null,
+       "student_id": null
+      },
+      "steps": [
+       "Ouvrez « Personnel ».",
+       "Touchez « Nouvel agent ».",
+       "Écrivez son nom et choisissez sa fonction, puis confirmez."
+      ],
+      "then": [
+       "Comment créer un rôle pour mon école ?"
+      ],
+      "title": "Ajouter un agent",
+      "why": ""
+     },
+     {
+      "actions": "ajouter creer donner",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": true,
+       "notes": [],
+       "rows": [
+        {
+         "detail": "",
+         "share": null,
+         "title": "Ouvrez « Accès & rôles ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Touchez « Ajouter un membre ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Écrivez son nom et choisissez son rôle, puis confirmez.",
+         "value": ""
+        }
+       ],
+       "screen": {
+        "key": "ACCESS",
+        "label": "Ouvrir les accès",
+        "period_order": null,
+        "section": null,
+        "student_id": null
+       },
+       "sentence": "Donner un compte à un membre",
+       "total_rows": 3,
+       "understood": true
+      },
+      "first": "",
+      "objects": "utilisateur utilisateurs membre membres compte comptes",
+      "question": "Comment donner un compte à un membre ?",
+      "screen": {
+       "key": "ACCESS",
+       "label": "Ouvrir les accès",
+       "period_order": null,
+       "section": null,
+       "student_id": null
+      },
+      "steps": [
+       "Ouvrez « Accès & rôles ».",
+       "Touchez « Ajouter un membre ».",
+       "Écrivez son nom et choisissez son rôle, puis confirmez."
+      ],
+      "then": [
+       "Comment ajouter un agent ?"
+      ],
+      "title": "Donner un compte à un membre",
+      "why": ""
+     },
+     {
+      "actions": "envoyer ecrire rediger",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": true,
+       "notes": [],
+       "rows": [
+        {
+         "detail": "",
+         "share": null,
+         "title": "Ouvrez « Communication ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Touchez « Écrire un message ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Choisissez à qui, écrivez, relisez, puis envoyez.",
+         "value": ""
+        }
+       ],
+       "screen": {
+        "key": "COMMUNICATIONS",
+        "label": "Ouvrir la communication",
+        "period_order": null,
+        "section": null,
+        "student_id": null
+       },
+       "sentence": "Écrire un message",
+       "total_rows": 3,
+       "understood": true
+      },
+      "first": "",
+      "objects": "message messages communique communiques",
+      "question": "Comment écrire un message ?",
+      "screen": {
+       "key": "COMMUNICATIONS",
+       "label": "Ouvrir la communication",
+       "period_order": null,
+       "section": null,
+       "student_id": null
+      },
+      "steps": [
+       "Ouvrez « Communication ».",
+       "Touchez « Écrire un message ».",
+       "Choisissez à qui, écrivez, relisez, puis envoyez."
+      ],
+      "then": [],
+      "title": "Écrire un message",
+      "why": ""
+     },
+     {
+      "actions": "enregistrer noter faire ajouter entrer",
+      "answer": {
+       "documents": [],
+       "figures": [],
+       "lesson": true,
+       "notes": [],
+       "rows": [
+        {
+         "detail": "",
+         "share": null,
+         "title": "Ouvrez « Intendance ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Cherchez l’article, puis touchez « Entrée ».",
+         "value": ""
+        },
+        {
+         "detail": "",
+         "share": null,
+         "title": "Écrivez la quantité, puis confirmez.",
+         "value": ""
+        }
+       ],
+       "screen": {
+        "key": "STEWARDSHIP",
+        "label": "Ouvrir l’intendance",
+        "period_order": null,
+        "section": null,
+        "student_id": null
+       },
+       "sentence": "Noter une entrée de stock",
+       "total_rows": 3,
+       "understood": true
+      },
+      "first": "",
+      "objects": "stock stocks article articles",
+      "question": "Comment noter une entrée de stock ?",
+      "screen": {
+       "key": "STEWARDSHIP",
+       "label": "Ouvrir l’intendance",
+       "period_order": null,
+       "section": null,
+       "student_id": null
+      },
+      "steps": [
+       "Ouvrez « Intendance ».",
+       "Cherchez l’article, puis touchez « Entrée ».",
+       "Écrivez la quantité, puis confirmez."
+      ],
+      "then": [],
+      "title": "Noter une entrée de stock",
+      "why": ""
+     }
+    ],
+    "list": {
+     "documents": [],
+     "figures": [],
+     "lesson": false,
+     "notes": [],
+     "rows": [],
+     "screen": {
+      "key": "LESSONS",
+      "label": "Voir mes leçons",
+      "period_order": null,
+      "section": null,
+      "student_id": null
+     },
+     "sentence": "Vous avez 35 leçons pour votre travail. Je vous montre chaque geste sur le vrai écran.",
+     "total_rows": 0,
+     "understood": true
+    },
+    "others": [],
+    "unknown": {
+     "documents": [],
+     "figures": [],
+     "lesson": false,
+     "notes": [],
+     "rows": [],
+     "screen": null,
+     "sentence": "Je n’ai pas encore d’explication pour cela. Voici ce que je peux vous expliquer.",
+     "total_rows": 0,
+     "understood": false
+    },
+    "words": {
+     "about_us": [
+      "application",
+      "aujourd",
+      "comment",
+      "donne",
+      "ecole",
+      "edusync",
+      "hui",
+      "interface",
+      "logiciel",
+      "montre",
+      "montrer",
+      "qui",
+      "systeme",
+      "voir"
+     ],
+     "learning": [
+      "apprend",
+      "apprendre",
+      "apprends",
+      "apprenez",
+      "formation",
+      "forme",
+      "former",
+      "lecon",
+      "lecons",
+      "maitriser",
+      "utiliser"
+     ],
+     "offered": 5,
+     "phrases": [
+      {
+       "learn": false,
+       "words": [
+        "faire",
+        "reste"
+       ]
+      },
+      {
+       "learn": false,
+       "words": [
+        "mise",
+        "service"
+       ]
+      },
+      {
+       "learn": false,
+       "words": [
+        "ecole",
+        "prete"
+       ]
+      },
+      {
+       "learn": false,
+       "words": [
+        "ecole",
+        "parametrer"
+       ]
+      },
+      {
+       "learn": false,
+       "words": [
+        "configurer",
+        "ecole"
+       ]
+      },
+      {
+       "learn": false,
+       "words": [
+        "dois",
+        "faire"
+       ]
+      },
+      {
+       "learn": false,
+       "words": [
+        "ecole",
+        "va"
+       ]
+      },
+      {
+       "learn": true,
+       "words": [
+        "faire",
+        "puis"
+       ]
+      },
+      {
+       "learn": true,
+       "words": [
+        "faire",
+        "peux"
+       ]
+      },
+      {
+       "learn": true,
+       "words": [
+        "faire",
+        "sais"
+       ]
+      },
+      {
+       "learn": true,
+       "words": [
+        "aide"
+       ]
+      },
+      {
+       "learn": true,
+       "words": [
+        "aider"
+       ]
+      }
+     ],
+     "silent": [
+      "a",
+      "actif",
+      "actifs",
+      "actuel",
+      "actuelle",
+      "actuellement",
+      "ai",
+      "aimerais",
+      "ait",
+      "alors",
+      "argent",
+      "au",
+      "aura",
+      "aurons",
+      "aussi",
+      "aux",
+      "avaient",
+      "avait",
+      "avec",
+      "aviez",
+      "avions",
+      "avoir",
+      "avons",
+      "ayant",
+      "beaucoup",
+      "besoin",
+      "bien",
+      "bonjour",
+      "bonsoir",
+      "c",
+      "ca",
+      "ce",
+      "cela",
+      "celle",
+      "celles",
+      "celui",
+      "ces",
+      "cet",
+      "cette",
+      "ceux",
+      "chacun",
+      "chez",
+      "ci",
+      "connaitre",
+      "d",
+      "dans",
+      "de",
+      "deja",
+      "des",
+      "dire",
+      "dis",
+      "dois",
+      "donc",
+      "du",
+      "ecole",
+      "edusync",
+      "elle",
+      "elles",
+      "en",
+      "encore",
+      "ensuite",
+      "est",
+      "et",
+      "etablissement",
+      "etaient",
+      "etais",
+      "etait",
+      "ete",
+      "etiez",
+      "etions",
+      "etre",
+      "etudie",
+      "etudient",
+      "eu",
+      "eux",
+      "exact",
+      "exactement",
+      "existe",
+      "existent",
+      "faire",
+      "fais",
+      "fait",
+      "faites",
+      "faut",
+      "financier",
+      "financiere",
+      "fonctionnent",
+      "font",
+      "frais",
+      "frequente",
+      "frequentent",
+      "global",
+      "globale",
+      "heberge",
+      "ici",
+      "il",
+      "ils",
+      "j",
+      "je",
+      "l",
+      "la",
+      "le",
+      "les",
+      "leur",
+      "leurs",
+      "lui",
+      "m",
+      "ma",
+      "maintenant",
+      "me",
+      "membres",
+      "merci",
+      "mes",
+      "moi",
+      "mon",
+      "n",
+      "ne",
+      "niveau",
+      "nont",
+      "nos",
+      "notre",
+      "nous",
+      "on",
+      "ont",
+      "ou",
+      "ouvert",
+      "ouverte",
+      "ouvertes",
+      "ouverts",
+      "parmi",
+      "peut",
+      "peuvent",
+      "peux",
+      "possede",
+      "pour",
+      "puis",
+      "que",
+      "quoi",
+      "s",
+      "sa",
+      "sais",
+      "savoir",
+      "scolaire",
+      "scolaires",
+      "se",
+      "section",
+      "sera",
+      "seront",
+      "ses",
+      "si",
+      "son",
+      "sont",
+      "souhaite",
+      "souhaiterais",
+      "stp",
+      "suivent",
+      "sur",
+      "svp",
+      "t",
+      "ta",
+      "te",
+      "tes",
+      "toi",
+      "ton",
+      "toujours",
+      "tous",
+      "tout",
+      "toute",
+      "toutes",
+      "travaille",
+      "travaillent",
+      "trouvent",
+      "tu",
+      "un",
+      "une",
+      "va",
+      "vas",
+      "veut",
+      "veux",
+      "vos",
+      "votre",
+      "voudrais",
+      "vous",
+      "y"
+     ],
+     "taught": [
+      {
+       "means": [
+        "argent"
+       ],
+       "said": [
+        "sous"
+       ],
+       "whole": false
+      },
+      {
+       "means": [
+        "comment",
+        "ecrire",
+        "cotes"
+       ],
+       "said": [
+        "bic",
+        "rouge"
+       ],
+       "whole": true
+      }
+     ]
+    }
+   }
+  }
+ }
+}

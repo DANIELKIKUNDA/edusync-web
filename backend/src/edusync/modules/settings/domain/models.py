@@ -84,11 +84,32 @@ class ReadinessSnapshot:
         return round(sum(1 for x in counted if x.state == "READY") * 100 / len(counted))
 
 
+def _money_rules(*, priced: bool, monthly: bool, arrivals_missing: bool, admission_reviewed: bool, payment_rules_set: bool, cashiers: int) -> tuple[ReadinessItem, ...]:
+    """What the school alone can decide: a default is never taken for its decision."""
+    if priced and not monthly:
+        arrivals = ("NOT_APPLICABLE", "Aucun frais mensuel : rien à régler.")
+    elif priced and not arrivals_missing:
+        arrivals = ("READY", "L’école a dit ce que paie un élève qui arrive en cours d’année.")
+    else:
+        arrivals = ("TO_CONFIRM", "Dites ce que paie un élève qui arrive en cours d’année." if priced else "Fixez d’abord les tarifs, puis dites ce que paie un élève qui arrive en cours d’année.")
+    return (
+        ReadinessItem("LATE_ARRIVALS", "Arrivée en cours d’année", *arrivals),
+        ReadinessItem("ENROLLMENT_POLICY", "Conditions d’inscription", "READY" if admission_reviewed else "TO_CONFIRM",
+                      "L’école a validé ce qu’il faut payer pour être inscrit." if admission_reviewed else "Dites ce qu’il faut payer pour être inscrit, même si la réponse est « rien »."),
+        ReadinessItem("PAYMENT_POLICY", "Règles d’encaissement", "READY" if payment_rules_set else "TO_CONFIRM",
+                      "L’école a choisi ses règles d’encaissement." if payment_rules_set else "Vérifiez les acomptes, les mois futurs et les modes de paiement, puis enregistrez."),
+        ReadinessItem("CASHIER", "Compte du caissier", "READY" if cashiers else "TO_CONFIRM",
+                      "Une personne peut encaisser." if cashiers else "Personne ne peut encore encaisser. Donnez son compte au caissier."),
+    )
+
+
 def compute_readiness(*, school_id: UUID, has_identity: bool, active_years: int,
                       enabled_sections: int, enabled_classes: int, active_fee_types: int,
                       active_tariffs: int, internal_notifications_enabled: bool,
                       external_sms_enabled: bool, finance: bool = True,
-                      pedagogy: bool = False, pedagogy_leaders: int = 0) -> ReadinessSnapshot:
+                      pedagogy: bool = False, pedagogy_leaders: int = 0,
+                      monthly_tariffs: int = 0, arrivals_missing: bool = False, admission_reviewed: bool = False,
+                      payment_rules_set: bool = False, cashiers: int = 0) -> ReadinessSnapshot:
     """Progressive readiness. Never returns a global product lock."""
     items = (
         ReadinessItem("IDENTITY", "Identité de l'école", "READY" if has_identity else "TO_COMPLETE",
@@ -113,6 +134,10 @@ def compute_readiness(*, school_id: UUID, has_identity: bool, active_years: int,
     )
     if not finance:                                       # modules à la carte: no fee to configure without the finance
         items = tuple(i for i in items if i.code not in ("FEE_TYPES", "TARIFFS"))
+    else:                                                 # owner's document, 31/12/2026: 100 % means that the first pupil is billed right. None of these blocks anything.
+        at = next(n for n, i in enumerate(items) if i.code == "TARIFFS") + 1
+        items = items[:at] + _money_rules(priced=bool(active_tariffs), monthly=bool(monthly_tariffs), arrivals_missing=arrivals_missing, admission_reviewed=admission_reviewed,
+                                          payment_rules_set=payment_rules_set, cashiers=cashiers) + items[at:]
     if pedagogy:                                          # its roles already hold it: only their accounts are missing (owner, 2026-12-30)
         items += (ReadinessItem("PEDAGOGY_LEADER", "Comptes de la pédagogie", "READY" if pedagogy_leaders else "TO_COMPLETE",
                                 "Le préfet ou un directeur a son compte : la pédagogie lui est déjà ouverte." if pedagogy_leaders else

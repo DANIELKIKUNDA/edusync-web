@@ -72,4 +72,4 @@ def test_a_school_without_finance_has_no_fee_to_configure():
     args = dict(school_id="s", has_identity=True, active_years=1, enabled_sections=1, enabled_classes=1, active_fee_types=0, active_tariffs=0,
                 internal_notifications_enabled=True, external_sms_enabled=False)
     codes = lambda **k: {i.code for i in compute_readiness(**args, **k).items}  # noqa: E731
-    assert codes() - codes(finance=False) == {"FEE_TYPES", "TARIFFS"}
+    assert codes() - codes(finance=False) == {"FEE_TYPES", "TARIFFS", "LATE_ARRIVALS", "ENROLLMENT_POLICY", "PAYMENT_POLICY", "CASHIER"}

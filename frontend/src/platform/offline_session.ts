@@ -165,7 +165,9 @@ export function cacheableSchoolPath(path:string){
     // Surveillance (every role), Synchronisation, the school logo. Accès & rôles stays out (identities: tests/offline.test.ts). Changing them still needs the network.
     // 31/12/2026 (robot hors connexion): the school side of « Portail parents » (its list of classes).
     || /^\/api\/v1\/parents\/classes$/.test(path)
-    || /^\/api\/v1\/(supervision\/incidents|sync\/(devices|outbox\/pending|conflicts|review-conflicts|installations|refusals)|documents\/branding\/logo)$/.test(path);
+    || /^\/api\/v1\/(supervision\/incidents|sync\/(devices|outbox\/pending|conflicts|review-conflicts|installations|refusals)|documents\/branding\/logo)$/.test(path)
+    // 01/01/2027: the lessons of « Demandez à EduSync » explain without network. Never a question nor its answer.
+    || path==='/api/v1/questions/lessons';
 }
 // Largest answers kept on the device: the class packs and « Qui n'a pas payé ? » of a whole school (every pupil not in
 // order, measured ≈ 300 KB for 480 pupils) — the default 256 KB dropped the latter silently (2026-12-02).

@@ -16,6 +16,14 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.66.0] — 2027-01-01
+
+- Mise en service : quatre étapes de plus comptent dans le pourcentage, « À vérifier », sans rien bloquer : arrivée en cours d’année, conditions d’inscription, règles d’encaissement, compte du caissier. Une école à 100 % peut donc redescendre tant qu’elle ne les a pas vérifiées.
+- « Demandez à EduSync » explique « Comment… ? » sans internet, avec les mêmes leçons que le serveur. Un chiffre demande toujours internet.
+- Quand aucune leçon ne correspond, cinq au plus sont proposées, les plus proches d’abord.
+- Corrigé : les lignes d’une réponse se chevauchaient quand leur explication était longue.
+- Essais : deux contrôles dépendaient de la date et tombaient en rouge au changement d’année (fiche d’un élève dans l’organisation, registre du mois).
+
 ## [1.65.0] — 2026-12-31
 
 ### Ajouté
@@ -122,6 +130,7 @@ seulement comme « compilation » pour le support.
   - Plateforme : les écrans déjà ouverts restent lisibles (400 copies au lieu de 40 ; écoles, organisations, abonnements).
 - Mesuré avant/après sur le compte gestionnaire : Finance 18 manques → 0 ; administrateur (Paramètres, Documents,
   Surveillance) 13 → 3. Les données restent filtrées par le serveur selon les droits de chacun.
+
 ## [1.60.0] — 2026-12-31
 
 - Plateforme, « Moteur de questions » : l’équipe reçoit les questions non comprises, sans nom d’école, de personne ni d’élève, et apprend au moteur ce qu’elles veulent dire. Toutes les écoles en profitent aussitôt ; chaque leçon peut être essayée avant, puis retirée.

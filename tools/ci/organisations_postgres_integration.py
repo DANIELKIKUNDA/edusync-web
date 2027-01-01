@@ -216,8 +216,11 @@ def money_and_door(promoter: Browser, inspector: Browser, mine: dict, second: di
     sql("INSERT INTO family_guardians(school_id,family_id,guardian_id,role,is_primary) VALUES(:s,:f,:g,'MERE',true)", s=mine["id"], f=mine["families"]["PRIMAIRE"], g=guardian)
     r = promoter.get(f"/organisation/schools/{mine['id']}/pupils/{pupil}")
     d = r.json()
+    # A fee is late once its calendar month is over (owner, 2026-12-01): the insurance, due three days ago, is late from the 1st to the 3rd.
+    over = one("SELECT date_trunc('month',CURRENT_DATE-3)<date_trunc('month',CURRENT_DATE)")[0]
+    late, now = (["30000.00", "5.00"], ["50000.00"]) if over else (["30000.00"], ["50000.00", "5.00"])
     check("la fiche : famille, paiements ; pas de pédagogie dans une école qui ne l'a pas", r.status_code == 200 and d["guardians"][0]["phone"] == "0990000001" and len(d["money"]["payments"]) == 2
-          and [x["amount"] for x in d["money"]["late"]] == ["30000.00"] and [x["amount"] for x in d["money"]["now"]] == ["50000.00", "5.00"] and "results" not in d and "presence" not in d, r.text[:900])
+          and [x["amount"] for x in d["money"]["late"]] == late and [x["amount"] for x in d["money"]["now"]] == now and "results" not in d and "presence" not in d, r.text[:900])
     sql("INSERT INTO saas_entitlements(school_id,module_code,source,status) VALUES(:s,'ACADEMIC','MANUAL','ACTIVE') ON CONFLICT DO NOTHING", s=mine["id"])
     d = promoter.get(f"/organisation/schools/{mine['id']}/pupils/{pupil}").json()
     check("avec la pédagogie : résultats et présences s'ajoutent", "results" in d and d["presence"]["days_called"] == 0, list(d))
