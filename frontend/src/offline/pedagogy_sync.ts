@@ -73,24 +73,11 @@ export function usePedagogyCopies(token: string, permissions: string[]) {
           const list = await json('/api/v1/pedagogy/conduct/classes');
           for (const c of (list?.items ?? []) as {class_id: string}[]) void (await get(`/api/v1/pedagogy/conduct/class/${c.class_id}`)).body?.cancel().catch(() => undefined);
         }
+        const sheets: {class_id: string; course_code: string}[] = [];
         if (teacher) {
           const mine = await json('/api/v1/pedagogy/my-teaching');
           for (const t of mine?.titular_of ?? []) { classes.set(t.class_id, t); titular.add(t.class_id); }
-          // robot de tous les rôles (01/01/2027): the grade sheet of every course he teaches — he gives the marks in the
-          // classroom, often without network; a sheet never opened online said « Fiche indisponible »
-          for (const c of (mine?.classes ?? []) as {class_id: string; courses?: {course_code: string}[]}[]) for (const k of c.courses ?? []) {
-            if (!active) return;
-            const sheet = await json(`/api/v1/pedagogy/grades/sheet?${new URLSearchParams({class_id: c.class_id, course_code: k.course_code})}`);
-            // and the same sheet by its period tab (« P1 »…): the tab asks it with the period written in the address
-            // every period tab of the sheet (« P1 »… — the current one to give marks, the others to read), the current first
-            const tabs = [...new Set([sheet?.period?.code, ...((sheet?.periods ?? []) as {code?: string}[]).map(x => x?.code)].filter((x): x is string => typeof x === 'string'))];
-            const others = (readMap(DOCS_KEY)[`sheets:${c.class_id}:${k.course_code}`] ?? 0) < Date.now() - DOCS_EVERY_MS;
-            for (const period of others ? tabs : tabs.slice(0, 1)) {
-              if (!active) return;
-              void (await get(`/api/v1/pedagogy/grades/sheet?${new URLSearchParams({class_id: c.class_id, course_code: k.course_code, period})}`)).body?.cancel().catch(() => undefined);
-            }
-            if (others) { const m = readMap(DOCS_KEY); m[`sheets:${c.class_id}:${k.course_code}`] = Date.now(); writeMap(DOCS_KEY, m); }
-          }
+          for (const c of (mine?.classes ?? []) as {class_id: string; courses?: {course_code: string}[]}[]) for (const k of c.courses ?? []) sheets.push({class_id: c.class_id, course_code: k.course_code});
           void (await get('/api/v1/pedagogy/homework/mine')).body?.cancel().catch(() => undefined);
           void (await get('/api/v1/pedagogy/deliberations/repechage/mine')).body?.cancel().catch(() => undefined);
           // robot hors connexion (nuit du 31/12): a titular's « Bulletins » tab shows the bulletin changes of his classes too
@@ -154,6 +141,21 @@ export function usePedagogyCopies(token: string, permissions: string[]) {
           }
           if (over.includes('TG')) for (const url of [`/api/v1/pedagogy/deliberations/criteria?class_id=${encodeURIComponent(c.class_id)}`,
             `/api/v1/pedagogy/deliberations/preview?class_id=${encodeURIComponent(c.class_id)}`]) void (await get(url)).body?.cancel().catch(() => undefined);
+        }
+        // robot de tous les rôles (01/01/2027): the grade sheet of every course he teaches — he gives the marks in the
+        // classroom, often without network; a sheet never opened online said « Fiche indisponible ». AFTER the pages and
+        // documents of the classes (robot bulletins, 01/01/2027: done first, they delayed the printed copies).
+        for (const {class_id, course_code} of sheets) {
+          if (!active) return;
+          const sheet = await json(`/api/v1/pedagogy/grades/sheet?${new URLSearchParams({class_id, course_code})}`);
+          // every period tab of the sheet (« P1 »…): the current one at each pass, the others every 2 hours
+          const tabs = [...new Set([sheet?.period?.code, ...((sheet?.periods ?? []) as {code?: string}[]).map(x => x?.code)].filter((x): x is string => typeof x === 'string'))];
+          const others = (readMap(DOCS_KEY)[`sheets:${class_id}:${course_code}`] ?? 0) < Date.now() - DOCS_EVERY_MS;
+          for (const period of others ? tabs : tabs.slice(0, 1)) {
+            if (!active) return;
+            void (await get(`/api/v1/pedagogy/grades/sheet?${new URLSearchParams({class_id, course_code, period})}`)).body?.cancel().catch(() => undefined);
+          }
+          if (others) { const m = readMap(DOCS_KEY); m[`sheets:${class_id}:${course_code}`] = Date.now(); writeMap(DOCS_KEY, m); }
         }
       } catch { /* the server stopped answering: the copies already kept stay usable, next round later */ }
       finally { busy = false; }
