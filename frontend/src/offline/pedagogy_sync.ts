@@ -30,7 +30,10 @@ export function usePedagogyCopies(token: string, permissions: string[]) {
     const p = perms.split(',');
     const teacher = p.includes('pedagogy.teaching.own.read'), direction = p.includes('pedagogy.grades.read');
     const attendance = p.includes('pedagogy.attendance.take') || p.includes('pedagogy.attendance.read');
-    if (!teacher && !direction && !attendance) return;
+    // robot hors connexion (01/01/2027): the discipline office (conduct, without grades nor teaching) found « Conduite »
+    // empty without network — its classes, its week and the conduct of each class are prepared too
+    const conduct = p.includes('pedagogy.conduct.manage') || p.includes('pedagogy.conduct.report');
+    if (!teacher && !direction && !attendance && !conduct) return;
     let active = true, busy = false;
     const STOP = new Error('stop');
     const get = async (url: string) => {
@@ -49,14 +52,45 @@ export function usePedagogyCopies(token: string, permissions: string[]) {
         if (attendance) {
           const day = await json('/api/v1/pedagogy/attendance/day');
           for (const c of (day?.classes ?? []).filter((x: {may_call: boolean}) => x.may_call)) void (await get(`/api/v1/pedagogy/attendance/class/${c.class_id}`)).body?.cancel().catch(() => undefined);
+          // robot hors connexion (01/01/2027): the other views of « Présences » — pupils to follow, school days, and the
+          // register of each class for this month and the previous one (the « Mois précédent » arrow)
+          for (const url of ['/api/v1/pedagogy/attendance/watch', '/api/v1/pedagogy/attendance/settings', '/api/v1/pedagogy/attendance/callers']) {
+            if (!active) return;
+            void (await get(url)).body?.cancel().catch(() => undefined);
+          }
+          const now = new Date(), months = [0, -1].map(k => { const d = new Date(now.getFullYear(), now.getMonth() + k, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; });
+          for (const c of (day?.classes ?? []) as {class_id: string}[]) for (const month of months) {
+            if (!active) return;
+            void (await get(`/api/v1/pedagogy/attendance/register/${c.class_id}?month=${month}`)).body?.cancel().catch(() => undefined);
+          }
         }
         for (const url of ['/api/v1/pedagogy/referential', '/api/v1/pedagogy/calendars', '/api/v1/pedagogy/conduct/classes',
           '/api/v1/pedagogy/conduct/scale']) void (await get(url)).body?.cancel().catch(() => undefined);
         const classes = new Map<string, ClassRef>();
         const titular = new Set<string>();
+        if (conduct) {                          // also a titular teacher (robot: « Conduite » of his classes, 01/01/2027)
+          void (await get('/api/v1/pedagogy/conduct/week')).body?.cancel().catch(() => undefined);
+          const list = await json('/api/v1/pedagogy/conduct/classes');
+          for (const c of (list?.items ?? []) as {class_id: string}[]) void (await get(`/api/v1/pedagogy/conduct/class/${c.class_id}`)).body?.cancel().catch(() => undefined);
+        }
         if (teacher) {
           const mine = await json('/api/v1/pedagogy/my-teaching');
           for (const t of mine?.titular_of ?? []) { classes.set(t.class_id, t); titular.add(t.class_id); }
+          // robot de tous les rôles (01/01/2027): the grade sheet of every course he teaches — he gives the marks in the
+          // classroom, often without network; a sheet never opened online said « Fiche indisponible »
+          for (const c of (mine?.classes ?? []) as {class_id: string; courses?: {course_code: string}[]}[]) for (const k of c.courses ?? []) {
+            if (!active) return;
+            const sheet = await json(`/api/v1/pedagogy/grades/sheet?${new URLSearchParams({class_id: c.class_id, course_code: k.course_code})}`);
+            // and the same sheet by its period tab (« P1 »…): the tab asks it with the period written in the address
+            // every period tab of the sheet (« P1 »… — the current one to give marks, the others to read), the current first
+            const tabs = [...new Set([sheet?.period?.code, ...((sheet?.periods ?? []) as {code?: string}[]).map(x => x?.code)].filter((x): x is string => typeof x === 'string'))];
+            const others = (readMap(DOCS_KEY)[`sheets:${c.class_id}:${k.course_code}`] ?? 0) < Date.now() - DOCS_EVERY_MS;
+            for (const period of others ? tabs : tabs.slice(0, 1)) {
+              if (!active) return;
+              void (await get(`/api/v1/pedagogy/grades/sheet?${new URLSearchParams({class_id: c.class_id, course_code: k.course_code, period})}`)).body?.cancel().catch(() => undefined);
+            }
+            if (others) { const m = readMap(DOCS_KEY); m[`sheets:${c.class_id}:${k.course_code}`] = Date.now(); writeMap(DOCS_KEY, m); }
+          }
           void (await get('/api/v1/pedagogy/homework/mine')).body?.cancel().catch(() => undefined);
           void (await get('/api/v1/pedagogy/deliberations/repechage/mine')).body?.cancel().catch(() => undefined);
           // robot hors connexion (nuit du 31/12): a titular's « Bulletins » tab shows the bulletin changes of his classes too
@@ -81,6 +115,12 @@ export function usePedagogyCopies(token: string, permissions: string[]) {
             for (const col of cols) {
               if (!active) return;
               if (typeof code === 'string') void (await get(`/api/v1/pedagogy/honours/section?section_code=${encodeURIComponent(code)}&column=${encodeURIComponent(col)}`)).body?.cancel().catch(() => undefined);
+            }
+            // robot de tous les rôles (01/01/2027): « Imprimer le palmarès / le tableau d’honneur » of the year — the copies the
+            // server makes (same PDF), at most every 2 hours like the other documents
+            if (typeof code === 'string' && (readMap(DOCS_KEY)[`honours:${code}`] ?? 0) < Date.now() - DOCS_EVERY_MS) {
+              for (const kind of ['palmares', 'best']) void (await get('/api/v1' + pedagogyCopyPath({kind, section_code: code, column: 'TG'}))).body?.cancel().catch(() => undefined);
+              const m = readMap(DOCS_KEY); m[`honours:${code}`] = Date.now(); writeMap(DOCS_KEY, m);
             }
           }
         }

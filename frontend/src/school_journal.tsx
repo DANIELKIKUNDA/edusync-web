@@ -2,6 +2,7 @@
 // audit.school.filter / audit.entity.history.read but no screen used /audit/events: the right protected nothing visible.
 // Read only: who did what, when, on what — filters by domain and period (audit.school.filter), and the before / after of
 // an entry on click (audit.entity.history.read). The server keeps the journal append-only; nothing here writes.
+import {DOMAINS} from './journal_domains';
 import {journalSince} from './offline/screen_copies';
 import React,{useEffect,useState} from 'react';
 import {friendlyError} from './platform/errors';
@@ -9,14 +10,6 @@ import {auditActionLabel} from './platform/labels';
 import {NavGlyph} from './platform/nav_icons';
 import {schoolJournal,schoolJournalEntity,type SchoolJournalRow} from './api';
 
-// Domains of the journal: each groups the entity types the server records (one filter, several types).
-const DOMAINS:{key:string;label:string;icon:string;types:string[]}[]=[
-  {key:'finance',label:'Finances',icon:'finance',types:['FinancePayment','FinanceReceipt','CashExpense','CashDay','AdvanceFund','FinancialDecision','ChargeResponsibility','GeneratedReport','financial_history_import_batch','AnticipationPlan','AnticipationMembership','Tariff','FeeType','SchoolPaymentPolicy','SchoolBillingPolicy','StaffNoncashSettlement','OFFLINE_FINANCE_LEASE']},
-  {key:'schooling',label:'Élèves et inscriptions',icon:'students',types:['Family','Student','student_import_batch','AdmissionCondition','material_contribution','ContributionType','BenefitPolicy']},
-  {key:'staff',label:'Personnel',icon:'users',types:['Staff','StaffMember','StaffAssignment','StaffFunction','StaffAccessLink','StaffStudentLink','StaffStudentFinancePreference','staff_import_batch']},
-  {key:'settings',label:'Paramétrage',icon:'settings',types:['School','SchoolBranding','SchoolClass','SchoolSection','SchoolOption','AcademicYear','SchoolPolicy','SchoolPrintSettings','SchoolProduct','inventory_item','CommunicationSettings','CommunicationTemplate','SchoolSmsWallet']},
-  {key:'access',label:'Accès et sécurité',icon:'lock',types:['school_membership','SchoolMembership','Membership','rbac_role','rbac_assignment','rbac_change_request','User','UserSecurity']},
-];
 const PERIODS=[{key:'7',label:'7 derniers jours',days:7},{key:'30',label:'30 jours',days:30},{key:'all',label:'Tout',days:0}];
 const domainOf=(type:string)=>DOMAINS.find(d=>d.types.includes(type));
 const when=(v:string)=>new Date(v).toLocaleString('fr-FR',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'});

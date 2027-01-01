@@ -15,20 +15,25 @@ export function platformScreens(menu: string[]): string[] {
   const has = (k: string) => menu.includes(k), u: string[] = [];
   if (has('dashboard')) u.push(`${P}/dashboard`);
   if (has('schools')) u.push(`${P}/schools-page${q({sort: 'name', limit: 25})}`, `${P}/school-openings${q({status: 'WAITING'})}`,
+    ...['ACTIVE', 'SUSPENDED', 'DISABLED'].map(status => `${P}/schools-page${q({status, sort: 'name', limit: 25})}`),
     ...['COMPLETE', 'INCOMPLETE', 'ADMIN_PENDING', 'ADMIN_MISSING'].map(config => `${P}/schools-page${q({config, sort: 'name', limit: 25})}`),
     ...['created', 'status'].map(sort => `${P}/schools-page${q({sort, limit: 25})}`));
   if (has('organisations')) u.push(`${P}/organisations`);
   if (has('access')) u.push(`${P}/identities/filters`, `${P}/identities${q({limit: 25})}`,
-    ...['ACTIVE', 'PENDING', 'SUSPENDED', 'DISABLED'].map(status => `${P}/identities${q({status, limit: 25})}`));
+    ...['ACTIVE', 'PENDING', 'SUSPENDED', 'DISABLED'].map(status => `${P}/identities${q({status, limit: 25})}`),
+    ...['PLATFORM', 'SCHOOL'].map(scope => `${P}/identities${q({scope, limit: 25})}`));
   if (has('team')) u.push(`${P}/team/users${q({limit: 25})}`, `${P}/team/roles`, `${P}/team/capabilities`,
-    ...['COLLABORATEUR_PLATEFORME', 'MANAGER_SYSTEME'].map(role => `${P}/team/users${q({role, limit: 25})}`));
+    ...['COLLABORATEUR_PLATEFORME', 'MANAGER_SYSTEME'].map(role => `${P}/team/users${q({role, limit: 25})}`),
+    ...['ACTIVE', 'PENDING', 'SUSPENDED'].map(status => `${P}/team/users${q({status, limit: 25})}`));
   if (has('billing')) u.push(`${P}/billing/subscriptions${q({limit: 200})}`, `${P}/billing/invoices${q({limit: 200})}`, `${P}/billing/payments${q({limit: 100})}`,
     `${P}/billing/catalog`, `${P}/billing/trials`);
   if (has('notifications')) u.push(`${P}/notification-campaigns/authors`, `${P}/notification-campaigns${q({limit: 25})}`,
     ...['INFO', 'WARNING', 'CRITICAL'].map(severity => `${P}/notification-campaigns${q({severity, limit: 25})}`),
-    ...['ALL_ACTIVE_SCHOOLS', 'SCHOOLS', 'SCHOOL_ROLE', 'SCHOOL_USER', 'PLATFORM_ALL'].map(target => `${P}/notification-campaigns${q({target, limit: 25})}`));
+    ...['ACTIVE', 'EXPIRED'].map(status => `${P}/notification-campaigns${q({status, limit: 25})}`),
+    ...['ALL_ACTIVE_SCHOOLS', 'SCHOOLS', 'SCHOOL_ROLE', 'SCHOOL_USER', 'PLATFORM_ALL', 'PLATFORM_ROLE', 'PLATFORM_USER'].map(target => `${P}/notification-campaigns${q({target, limit: 25})}`));
   if (has('audit')) u.push(`${P}/audit-log${q({sort: 'newest', limit: 50})}`, `${P}/audit-log${q({sort: 'oldest', limit: 50})}`,
-    ...['SUCCESS', 'REJECTED', 'FAILED'].map(result => `${P}/audit-log${q({result, sort: 'newest', limit: 50})}`));
+    ...['SUCCESS', 'REJECTED', 'FAILED'].map(result => `${P}/audit-log${q({result, sort: 'newest', limit: 50})}`),
+    ...['FAILURES', 'SECURITY', 'PLATFORM', 'SCHOOLS'].map(category => `${P}/audit-log${q({category, sort: 'newest', limit: 50})}`));
   if (has('diagnostics')) u.push(`${P}/system/health`, `${P}/system/health/incidents`);
   if (has('messaging')) u.push(`${P}/messaging/status`, `${P}/messaging/wallets${q({limit: 30})}`);
   return u;
@@ -72,4 +77,20 @@ export function usePlatformCopies(token: string, menu: string[] | null, online: 
     const first = setTimeout(() => void refresh(), 4000), again = setInterval(() => void refresh(), 15 * 60_000);
     return () => { run.active = false; clearTimeout(first); clearInterval(again); };
   }, [token, keys, online]);
+}
+
+/* A search made without network on the platform (robot de tous les rôles, 01/01/2027: « recherche » on schools, organisations,
+   users and team said « pas disponible »): the device looks in the list it keeps for the same filters — only when that list
+   is complete — in the fields a person searches by (name, code, e-mail). Never a guess: an incomplete list is no answer. */
+const SEARCHED = ['name', 'label', 'code', 'full_name', 'email', 'school_name', 'display_name', 'phone'];
+export function searchKept(body: unknown, term: string, paged = true): unknown | null {
+  const b = body as {items?: unknown[]; total?: number; next_cursor?: unknown; has_more?: boolean} | null;
+  if (!b || !Array.isArray(b.items)) return null;
+  // complete: the answer says so, or the list is not paged at all (no limit asked, no page marker: « Organisations »)
+  const complete = typeof b.total === 'number' ? b.total <= b.items.length : b.has_more === false || b.next_cursor === null
+    || (!paged && !('has_more' in b) && !('next_cursor' in b));
+  if (!complete) return null;
+  const t = term.trim().toLocaleLowerCase('fr');
+  const items = b.items.filter(x => SEARCHED.some(k => { const v = (x as Record<string, unknown>)?.[k]; return typeof v === 'string' && v.toLocaleLowerCase('fr').includes(t); }));
+  return {...b, items, ...(typeof b.total === 'number' ? {total: items.length} : {}), device_search: true};
 }
