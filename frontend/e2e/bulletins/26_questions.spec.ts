@@ -155,7 +155,7 @@ test('l’équipe entraîne le moteur : le mot appris sert à l’école tout de
   });
 });
 
-test('sans internet : il explique comment faire, et ne donne jamais un ancien chiffre', async ({phone}) => {
+test('sans internet, coupé aussitôt : il explique comment faire, et dit ce qui demande internet', async ({phone}) => {
   const cashier = await phone('ag_caissier', 'questions-hors-ligne'); await expect(floating(cashier)).toBeVisible({timeout: 60_000});
   // « Opened once with Internet »: the lessons arrive with the button, then the network is cut at once.
   const kept = cashier.waitForResponse(r => r.url().includes('/questions/lessons') && r.ok(), {timeout: 60_000}); await cashier.reload(); await (await kept).finished();
@@ -163,7 +163,37 @@ test('sans internet : il explique comment faire, et ne donne jamais un ancien ch
   await cashier.context().setOffline(true);
   const a = await ask(cashier, 'coment ouvrir la caise'); await expect(a).toContainText('Ouvrir la caisse'); await expect(a.getByRole('button', {name: 'Montrez-moi sur l’écran'})).toBeVisible();
   await phoneQuality(cashier, 'Un guide sans internet'); await box(cashier).screenshot({path: `${OUT}/60-guide-hors-ligne.png`});
-  await box(cashier).getByLabel('Posez votre question', {exact: true}).fill('combien d’élèves n’ont pas payé'); await box(cashier).getByRole('button', {name: 'Demander'}).click();
-  await expect(box(cashier).getByText(/Il faut Internet pour répondre/)).toBeVisible({timeout: 30_000}); await expect(box(cashier).getByRole('button', {name: /^Comment/}).first()).toBeVisible();
-  await box(cashier).screenshot({path: `${OUT}/61-chiffre-hors-ligne.png`}); await cashier.context().setOffline(false);
+  await cashier.context().setOffline(false);
+});
+
+test('sans internet : les mêmes chiffres qu’avec internet, avec leur heure', async ({phone}) => {
+  const boss = await phone('ag_promoteur', 'questions-chiffres-hors-ligne');
+  const copied: string[] = []; boss.on('response', r => { if (r.ok()) copied.push(r.url()); });
+  await expect(floating(boss)).toBeVisible({timeout: 60_000});
+  const QUESTIONS = ['combien d’élèves n’ont pas payé', 'konbien delev non pas payé septanbre', 'Quelle classe doit le plus ?', 'combien d’élèves sont en ordre', 'combien est entré ce mois', 'combien d’élèves avons-nous', 'combien de classes',
+    'Combien d’agents avons-nous ?', 'combien doit Kitenge'];
+  const online: Record<string, string[]> = {};
+  const read = async (q: string) => { const a = await ask(boss, q); await expect(a.locator('.qa-asked')).toContainText(q); return {a, said: [await a.locator('.qa-sentence').innerText(), ...await a.locator('.qa-figures dd').allInnerTexts(), ...await a.locator('.qa-rows li').allInnerTexts()]}; };
+  await test.step('avec internet', async () => {
+    for (const q of QUESTIONS) online[q] = (await read(q)).said;
+    await expect.poll(() => ['currency=USD&period_order=1&', 'students/accounts', 'cash-days', 'effectifs/counts?group_by=class', 'personnel?status=ACTIVE&category=OUVRIER'].filter(x => !copied.some(u => u.includes(x))), {timeout: 120_000}).toEqual([]);
+    await boss.waitForTimeout(3000);
+  });
+  await boss.context().setOffline(true);
+  await test.step('le réseau coupé : les mêmes réponses, mot pour mot', async () => {
+    const different: unknown[] = [];
+    for (const q of QUESTIONS) {
+      const {a, said} = await read(q); await expect(a).toContainText(/Sans Internet\s?: chiffres de \d+ h \d\d/);
+      if (JSON.stringify(said) !== JSON.stringify(online[q])) different.push({q, online: online[q], offline: said});
+    }
+    expect(different).toEqual([]);
+    await phoneQuality(boss, 'Un chiffre sans internet'); await box(boss).screenshot({path: `${OUT}/61-chiffre-hors-ligne.png`});
+  });
+  await test.step('« et… ? » continue, le point du jour répond, et ce qui n’est pas gardé demande internet', async () => {
+    await ask(boss, 'combien d’élèves avons-nous'); await expect(await ask(boss, 'et les filles ?')).toContainText(/fille/);
+    await expect(await ask(boss, 'Fais le point')).toContainText('Argent encaissé'); await box(boss).screenshot({path: `${OUT}/62-point-hors-ligne.png`});
+    await box(boss).getByRole('textbox').fill('combien d’élèves inscrits en septembre'); await box(boss).getByRole('button', {name: 'Demander'}).click();
+    await expect(box(boss).getByText(/Il faut Internet pour cette question/)).toBeVisible({timeout: 30_000}); await box(boss).screenshot({path: `${OUT}/63-il-faut-internet.png`});
+  });
+  await boss.context().setOffline(false);
 });

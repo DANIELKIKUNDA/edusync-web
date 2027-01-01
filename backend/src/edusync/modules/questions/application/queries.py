@@ -11,6 +11,7 @@ from edusync.modules.questions.domain.follow_up import in_conversation
 from edusync.modules.questions.domain.guides import Guide, find, following, held
 from edusync.modules.questions.domain.places import find_places
 from edusync.modules.questions.domain.pocket import pocket
+from edusync.modules.questions.domain.kept_figures import kept_figures
 from edusync.modules.questions.domain.period import before as before_that
 from edusync.modules.questions.domain.period import fee_period, period_of
 from edusync.modules.questions.domain.question import Question, SchoolWords, Span, Topic, Unclear, Wanted
@@ -46,8 +47,10 @@ class AskHandler:
         return held(self.permissions)
 
     def pocket(self) -> dict[str, Any]:
-        """What the device keeps to explain without network."""
-        return pocket(self.permissions, self._words())
+        """What the device keeps to explain, and to read the figures of its copies, without network."""
+        days, year_id = self.reads.year(), self.reads.year_id()
+        year = (year_id, *days) if days and year_id else None
+        return {**pocket(self.permissions, self._words()), "figures": kept_figures(self.permissions, year=year, classes=self.reads.classes if year else lambda _: (), whole_school=self.reads.whole_school)}
 
     def _ask(self, q: Question | Unclear, school: SchoolWords, text: str) -> tuple[Answer, tuple[str, ...]]:
         if isinstance(q, Unclear):

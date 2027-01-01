@@ -64,6 +64,8 @@ export function absencePeriods(today = new Date()): [string, string][] {
 }
 export const absencePath = ([since, until]: [string, string]) => `/api/v1/pedagogy/attendance/report${q({since, until})}`;
 
+const DAYS_BACK = 7;
+
 export class DeviceSchoolReads {
   constructor(private token: string, private yearId: string, private fetcher: typeof fetch = (...a) => fetch(...a)) {}
 
@@ -92,6 +94,16 @@ export class DeviceSchoolReads {
       period_order: periodOrder, as_of: localDay(today)})}`);
     const {academic_year: _year, ...report} = r.value; void _year;
     return {value: report, at: r.at};
+  }
+
+  /** The same report as it was kept today, or on one of the days before (`at` says when): the network may have been gone since yesterday. */
+  async dueKept(currency: string, feeId: string | null, periodOrder: number | null, today = new Date()) {
+    let missing: unknown;
+    for (let back = 0; back <= DAYS_BACK; back++) {
+      const day = new Date(today); day.setDate(day.getDate() - back);
+      try { return await this.due(currency, feeId, periodOrder, day); } catch (e) { missing ??= e; }
+    }
+    throw missing;
   }
 
   fees() { return this.get<{items: {id: string; label: string; periods: {order: number; label: string}[]}[]}>(`/api/v1/finance/recovery/fees${q({year_id: this.yearId})}`); }

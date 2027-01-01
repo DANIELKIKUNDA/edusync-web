@@ -8,14 +8,16 @@ import {friendlyError, UserFacingError} from './platform/errors';
 import {Modal} from './platform/account';
 import {NavGlyph} from './platform/nav_icons';
 import {canOpenAnswerScreen, inMyWords, learned, openAnswerScreen, type Answer, type AnswerDocument, type Lesson, type MenuItem} from './questions';
-import {explain} from './questions_pocket';
+import {DeviceSchoolReads} from './offline/school_reads';
+import {answerKept, examplesKept} from './questions_kept';
 import './questions.css';
 
 const RESTORING_TRIES = 20, RESTORING_WAIT_MS = 500, REMEMBERED = 12;     // the server takes as many questions before
 const restoring = (e: unknown) => e instanceof UserFacingError && e.code === 'SESSION_RESTORING';
 
-/* « Posez votre question » (owner, 2026-12-30): the figure comes from the query of the screen, on the server. Without network there is
-   no figure rather than an old one; « Comment… ? » is explained all the same, from the lessons kept on the device. */
+/* « Posez votre question » (owner, 2026-12-30): the figure comes from the query of the screen, on the server. Without network
+   (owner, 2027-01-01) the same question is answered from the copies of the screens kept on the device, with their date; what is not kept
+   says that Internet is needed. « Comment… ? » is explained from the lessons kept on the device. */
 type Props = {token: string; person: string; menu: MenuItem[]; onOpen: (module: string) => void; onLesson?: () => void};
 export function QuestionBox({token, person, menu, onOpen, onLesson}: Props) {
   const modules = menu.map(m => m.key);
@@ -29,7 +31,7 @@ export function QuestionBox({token, person, menu, onOpen, onLesson}: Props) {
   useEffect(() => subscribeConnectivity(s => setOffline(s.state === 'OFFLINE')), []);
   useEffect(() => {
     // Without network: what can still be answered, never a question that would be refused.
-    const proposals = offline ? myLessons(token).then(p => p.examples) : questionExamples(token).then(r => r.items);
+    const proposals = offline ? myLessons(token).then(p => p.figures ? examplesKept(p) : p.examples) : questionExamples(token).then(r => r.items);
     let here = true; proposals.then(r => { if (here) setExamples(r); }).catch(() => { if (here && offline) setExamples([]); /* the box works without them */ });
     return () => { here = false; };
   }, [token, offline]);
@@ -53,10 +55,15 @@ export function QuestionBox({token, person, menu, onOpen, onLesson}: Props) {
       if (got.understood) setBefore(old => got!.goes_on && old.length < REMEMBERED ? [...old, q] : [q]);
     } catch (e) {
       if (getConnectivity().state !== 'OFFLINE') { if (mine === turn.current) setError(friendlyError(e)); return; }
-      const kept = await myLessons(session.current).catch(() => null), got = kept && explain(kept, q);
+      const kept = await myLessons(session.current).catch(() => null);
+      // A copy made by an older version has no words to read with: as if there were none.
+      const got = kept?.figures ? await answerKept(kept, year => new DeviceSchoolReads(session.current, year), q, before).catch(() => null) : null;
       if (mine !== turn.current) return;
-      if (kept && got) { setAnswer({...got, proposed: got.proposed ?? []}); setLessons(got.screen?.key === 'LESSONS' ? kept.items : null); setText(''); }
-      else setError(kept ? 'Il faut Internet pour répondre : le chiffre est calculé à l’instant. Sans Internet, je peux vous expliquer comment faire : commencez par « Comment… »' : 'Il faut Internet pour répondre : le chiffre est calculé à l’instant.');
+      if (kept && got) {
+        setAnswer(got); setLessons(got.screen?.key === 'LESSONS' ? kept.items : null); setText('');
+        if (got.understood) setBefore(old => got.goes_on && old.length < REMEMBERED ? [...old, q] : [q]);
+      }
+      else setError('Il faut Internet pour cette question : ce chiffre n’est pas gardé sur cet appareil.');
     } finally {
       if (mine === turn.current) setBusy(false);
     }
@@ -93,7 +100,7 @@ export function QuestionBox({token, person, menu, onOpen, onLesson}: Props) {
         {guide ? <ol className="qa-steps">{(answer.screen ? inMyWords(answer.rows.map(r => r.title), answer.screen, menu) : answer.rows.map(r => r.title)).map(s => <li key={s}>{s}</li>)}</ol>
           : answer.rows.length > 0 && <ul className="qa-rows">{answer.rows.map((r, i) => <li key={i}><span><b>{r.title}</b>{r.detail && <small>{r.detail}</small>}{r.share != null && <i className="qa-share" aria-hidden="true"><i style={{width: `${r.share}%`}}/></i>}</span>{r.value && <em>{r.value}</em>}</li>)}</ul>}
         {hidden > 0 && <p className="qa-note">Et {hidden.toLocaleString('fr-FR')} de plus, dans l’écran complet.</p>}
-        {answer.notes.map(n => <p className="qa-note" key={n}>{n}</p>)}
+        {answer.notes.map(n => <p className={/^(Sans|Avec) Internet/.test(n) ? 'qa-note qa-offline' : 'qa-note'} key={n}>{n}</p>)}
         {lessons && <><p className="qa-note">{lessons.filter(l => known.includes(l.title)).length} sur {lessons.length} déjà suivies sur cet appareil.</p>
           <ul className="qa-lessons">{lessons.map(l => <li key={l.title}><button type="button" onClick={() => teach(l)}><span><b>{l.title}</b><small>{l.steps.length} étapes</small></span><em>{known.includes(l.title) ? 'Refaire' : 'Commencer'}</em></button></li>)}</ul></>}
         <div className="qa-acts">{guide && answer.screen && <button type="button" className="es-btn es-btn-primary" onClick={() => teach({title: answer.sentence, steps: answer.rows.map(r => r.title), screen: answer.screen!})}><NavGlyph g="sparkles" size={16}/>Montrez-moi sur l’écran</button>}
@@ -101,7 +108,7 @@ export function QuestionBox({token, person, menu, onOpen, onLesson}: Props) {
           {answer.screen && canOpenAnswerScreen(answer.screen, modules) && <button type="button" className={`es-btn ${guide ? '' : 'es-btn-primary'}`} onClick={() => openAnswerScreen(answer.screen!, onOpen)}>
           <NavGlyph g="chevronRight" size={16}/>{answer.screen.label}</button>}
           <button type="button" className="es-btn es-btn-ghost" onClick={clear}>Nouvelle question</button></div>
-        {answer.understood && !guide && !lessons && (judged ? <p className="qa-note" role="status">{judged}</p> : <div className="qa-judge" role="group" aria-label="Cette réponse est-elle juste ?"><span>Cette réponse est-elle juste ?</span>
+        {answer.understood && !answer.kept && !guide && !lessons && (judged ? <p className="qa-note" role="status">{judged}</p> : <div className="qa-judge" role="group" aria-label="Cette réponse est-elle juste ?"><span>Cette réponse est-elle juste ?</span>
           <button type="button" className="es-btn" onClick={() => setJudged('Merci.')}>Oui</button><button type="button" className="es-btn" onClick={() => void notRight()}>Non</button></div>)}
       </article>}
     </div>

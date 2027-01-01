@@ -2,12 +2,13 @@
 // (GET /questions/lessons, kept on the device); this file only finds the lesson the same way as backend/…/questions/domain/guides.py.
 // contracts/QUESTION_POCKET.json, checked on both sides, holds questions and the lesson each must give.
 import type {Answer, Lesson} from './questions';
+import type {KeptFigures} from './questions_kept';
 import {isQuestion, Reader, type Read, type ReadingTable, type SchoolWords} from './questions_reading';
 import {nearest, withoutElision, type Saying} from './questions_words';
 
 type Found = {title: string; actions: string; objects: string; answer: Answer};
 export type Pocket = {items: (Lesson & Found & {question: string; then: string[]})[]; others: Found[]; examples: string[]; list: Answer; unknown: Answer;
-  offered: number; taught: Saying[]; reading: ReadingTable; school: SchoolWords};
+  offered: number; taught: Saying[]; reading: ReadingTable; school: SchoolWords; figures: KeptFigures};
 
 /** The lesson that « Comment… ? » asks for (`asked`: its words). */
 export function lesson(pocket: Pocket, asked: string[]): Answer {
