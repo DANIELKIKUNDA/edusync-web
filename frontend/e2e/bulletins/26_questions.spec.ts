@@ -167,7 +167,8 @@ test('sans internet, coupé aussitôt : il explique comment faire, et dit ce qui
 });
 
 test('sans internet : les mêmes chiffres qu’avec internet, avec leur heure', async ({phone}) => {
-  const boss = await phone('ag_promoteur', 'questions-chiffres-hors-ligne');
+  // Its own account: the organisations give a second space to ag_promoteur, who then chooses one after signing in.
+  const boss = await phone('ag_questions', 'questions-chiffres-hors-ligne');
   const copied: string[] = []; boss.on('response', r => { if (r.ok()) copied.push(r.url()); });
   await expect(floating(boss)).toBeVisible({timeout: 60_000});
   const QUESTIONS = ['combien d’élèves n’ont pas payé', 'konbien delev non pas payé septanbre', 'Quelle classe doit le plus ?', 'combien d’élèves sont en ordre', 'combien est entré ce mois', 'combien d’élèves avons-nous', 'combien de classes',
