@@ -32,6 +32,10 @@ seulement comme « compilation » pour le support.
   (0,038 $ par SMS en envoi local vers les quatre opérateurs de la RDC, nom d'expéditeur enregistré auprès de D7). Il
   suffit de régler `EDUSYNC_SMS_PROVIDER=d7`, le jeton et le nom d'expéditeur (voir `SMS_D7_INTEGRATION.md`). Ses accusés
   de réception arrivent sur une adresse secrète, comme pour Orange, car D7 ne signe pas ses accusés.
+- **SMS avec Twilio** : compte et identifiants immédiats dans la console Twilio, nom d'expéditeur EDUSYNC sans
+  enregistrement préalable pour la RDC (0,2994 $ par segment). Il suffit de régler `EDUSYNC_SMS_PROVIDER=twilio`,
+  l'Account SID, l'Auth Token et le nom d'expéditeur (voir `SMS_TWILIO_INTEGRATION.md`). Ses accusés de réception sont
+  signés et vérifiés avant d'être lus.
 
 ## [1.69.0] — 2027-01-01
 

@@ -48,6 +48,9 @@ def describe(cfg) -> dict:
                 {"provider": "d7", "client_configured": bool(getattr(cfg, "d7_sms_api_token", "")),
                  "sender_configured": bool(getattr(cfg, "d7_sms_originator", ""))}
                 if _kind(cfg.sms_provider) == "d7" else
+                {"provider": "twilio", "client_configured": bool(getattr(cfg, "twilio_sms_account_sid", "") and getattr(cfg, "twilio_sms_auth_token", "")),
+                 "sender_configured": bool(getattr(cfg, "twilio_sms_sender_id", ""))}
+                if _kind(cfg.sms_provider) == "twilio" else
                 {"provider": _kind(cfg.sms_provider), "client_configured": bool(cfg.orange_sms_client_id and cfg.orange_sms_client_secret),
                  "sender_configured": bool(cfg.orange_sms_sender_address)}),
     }

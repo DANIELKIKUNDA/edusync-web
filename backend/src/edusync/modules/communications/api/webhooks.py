@@ -13,6 +13,10 @@ older than 5 minutes is refused. It expects any 2xx and retries otherwise; the s
 D7 Networks documents no signature on its delivery reports (SMS_D7_INTEGRATION.md): like Orange, the callback path
 carries an unguessable secret (EDUSYNC_D7_SMS_DR_SECRET, compared in constant time). D7 documents the report as form
 data with a JSON example: both are accepted. It expects HTTP 200.
+
+Twilio signs its status callbacks (SMS_TWILIO_INTEGRATION.md): X-Twilio-Signature = Base64(HMAC-SHA1(Auth Token,
+callback URL + sorted form parameters)). The URL is the one EduSync sent with the message (twilio_status_callback_url),
+never the one seen behind the reverse proxy; the signature is checked before the receipt is read.
 """
 from __future__ import annotations
 
@@ -26,7 +30,8 @@ from edusync.adapters.postgres_communications_webhooks import PostgresCommunicat
 from edusync.bootstrap.dependencies import get_services
 from edusync.bootstrap.services import AppServices
 from edusync.bootstrap.settings import is_protected_env
-from edusync.shared.messaging import sms_actorhub, sms_d7
+from edusync.shared.messaging import sms_actorhub, sms_d7, sms_twilio
+from edusync.shared.messaging.factory import twilio_status_callback_url
 from edusync.shared.messaging.sms_orange import parse_delivery_receipt
 
 router = APIRouter(tags=['provider-webhooks'])
@@ -94,6 +99,28 @@ async def d7_delivery_receipt(secret: str, request: Request, services: AppServic
         except ValueError as exc:
             raise HTTPException(400, 'Invalid delivery receipt') from exc
     receipt = sms_d7.parse_delivery_receipt(payload if isinstance(payload, dict) else {})
+    if receipt is None:
+        raise HTTPException(400, 'Invalid delivery receipt')
+    with services.platform_db.platform_transaction() as c:
+        PostgresCommunicationsWebhookDesk(c).insert_provider_receipts({'m': receipt.provider_message_id, 'ps': receipt.provider_status[:64], 'st': receipt.status})
+    return {'status': 'accepted'}
+
+
+@router.post('/twilio/sms-status')
+async def twilio_status_callback(request: Request, services: AppServices = Depends(get_services)):
+    cfg = services.settings
+    token = getattr(cfg, 'twilio_sms_auth_token', '') or ''
+    url = twilio_status_callback_url(cfg)
+    if len(token) < 16 or not url:
+        raise HTTPException(404, 'Not Found')
+    raw = await request.body()
+    try:
+        params = {k: v[0] for k, v in parse_qs(raw.decode('utf-8', 'replace'), keep_blank_values=True, max_num_fields=60).items()}
+    except ValueError as exc:
+        raise HTTPException(400, 'Invalid callback') from exc
+    if not sms_twilio.verify_signature(request.headers.get('X-Twilio-Signature'), url, params, token):
+        raise HTTPException(401, 'Invalid signature')
+    receipt = sms_twilio.parse_delivery_receipt(params)
     if receipt is None:
         raise HTTPException(400, 'Invalid delivery receipt')
     with services.platform_db.platform_transaction() as c:

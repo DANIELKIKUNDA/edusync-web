@@ -17,7 +17,7 @@ def provider_for(cfg, code: str | None):
     code = (code or '').strip().lower()
     if code in {'mock', 'sandbox', 'fake'} and is_protected_env(cfg.env):
         return None
-    if code not in {'mock', 'sandbox', 'fake', 'orange', 'actorhub', 'd7'}:
+    if code not in {'mock', 'sandbox', 'fake', 'orange', 'actorhub', 'd7', 'twilio'}:
         return None
     kind = 'fake' if code in {'mock', 'sandbox'} else code
     view = cfg.model_copy(update={'sms_provider': kind}) if hasattr(cfg, 'model_copy') else SimpleNamespace(**{**vars(cfg), 'sms_provider': kind})

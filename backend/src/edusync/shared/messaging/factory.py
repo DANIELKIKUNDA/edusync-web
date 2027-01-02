@@ -51,7 +51,26 @@ def build_sms_provider(cfg):
         except D7ConfigurationError:
             BUILD_ERRORS["sms"] = "D7_CONFIGURATION"
             log.warning("sms provider not configured: %s", BUILD_ERRORS["sms"])
+    if kind == "twilio":
+        from edusync.shared.messaging.sms_twilio import TwilioConfigurationError, TwilioSmsProvider
+        try:
+            return TwilioSmsProvider(account_sid=getattr(cfg, "twilio_sms_account_sid", ""), auth_token=getattr(cfg, "twilio_sms_auth_token", ""),
+                                     sender_id=getattr(cfg, "twilio_sms_sender_id", ""),
+                                     api_base=getattr(cfg, "twilio_sms_api_base", "") or "https://api.twilio.com",
+                                     status_callback_url=twilio_status_callback_url(cfg), require_https_callback=is_protected_env(cfg.env))
+        except TwilioConfigurationError:
+            BUILD_ERRORS["sms"] = "TWILIO_CONFIGURATION"
+            log.warning("sms provider not configured: %s", BUILD_ERRORS["sms"])
     return None
+
+
+def twilio_status_callback_url(cfg) -> str:
+    """Exact status-callback address sent with each Twilio message. The API rebuilds the SAME string to check
+    X-Twilio-Signature (Twilio signs the URL it called), so both sides take it from here. Empty = no receipts."""
+    base = (getattr(cfg, "public_app_url", "") or "").strip().rstrip("/")
+    if not base or not (getattr(cfg, "twilio_sms_receipts", True)):
+        return ""
+    return f"{base}/api/v1/webhooks/twilio/sms-status"
 
 
 def d7_report_url(cfg) -> str:
@@ -70,6 +89,8 @@ def sms_max_tps(cfg) -> float:
         return float(getattr(cfg, "actorhub_sms_max_tps", 5.0) or 5.0)
     if _kind(cfg.sms_provider) == "d7":
         return float(getattr(cfg, "d7_sms_max_tps", 5.0) or 5.0)
+    if _kind(cfg.sms_provider) == "twilio":
+        return float(getattr(cfg, "twilio_sms_max_tps", 5.0) or 5.0)
     return float(getattr(cfg, "orange_sms_max_tps", 5.0) or 5.0)
 
 
@@ -81,6 +102,9 @@ def _sms_status(cfg, kind: str) -> tuple[bool, bool, bool]:
     if kind == "d7":
         sender = bool(getattr(cfg, "d7_sms_originator", ""))
         return sender, sender, len((getattr(cfg, "d7_sms_dr_secret", "") or "").strip()) >= 24
+    if kind == "twilio":
+        sender = bool(getattr(cfg, "twilio_sms_sender_id", ""))
+        return sender, sender, bool(getattr(cfg, "twilio_sms_auth_token", "")) and bool(twilio_status_callback_url(cfg))
     return (bool(cfg.orange_sms_client_id and cfg.orange_sms_sender_address), bool(cfg.orange_sms_sender_name),
             bool(cfg.orange_sms_dr_secret))
 
