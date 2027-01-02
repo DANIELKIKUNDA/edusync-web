@@ -15,6 +15,7 @@ import {OrganisationResultsPage, ResultsGlance} from './organisation_results';
 import {OrganisationSchoolPage, type Part} from './organisation_school';
 import {useOrganisationCopies} from './offline/organisation_sync';
 import {OfflineAdminBanner} from './platform/spaces';
+import SeveralQuestionsButton from './several_questions';
 import {SubjectList} from './platform/subject_list';
 import {useReducedMotion} from './platform/personal_preferences';
 import './platform/schools.css';
@@ -52,7 +53,7 @@ export default function OrganisationApp({session, onLogout, onSwitchSpace}: {ses
     {key: 'profile', label: 'Mon profil', icon: 'user', onSelect: () => setDialog('profile')}, {key: 'security', label: 'Sécurité et appareils', icon: 'shield', onSelect: () => setDialog('security')},
     {key: 'preferences', label: 'Préférences', icon: 'sliders', onSelect: () => setDialog('preferences')}, {key: 'logout', label: 'Se déconnecter', icon: 'logout', onSelect: onLogout, danger: true}]};
   return <AppShell accountDock orgLabel={organisation.name} orgCode={me?.organisation.kind_label ?? organisation.code} nav={nav} title={pupil ? 'Élève' : school ? 'École' : page === 'alerts' ? 'Alertes' : nav.find(x => x.active)!.label} context={organisation.name}
-    onBack={back} tools={<><StatusChip compact={false}/><AlertsBell count={alerts.data?.unseen ?? 0} onOpen={() => go('alerts')}/></>} account={account}>
+    onBack={back} tools={<><StatusChip compact={false}/><AlertsBell count={alerts.data?.unseen ?? 0} onOpen={() => go('alerts')}/><SeveralQuestionsButton token={token} space="organisation"/></>} account={account}>
     <OfflineAdminBanner space="ORGANISATION"/>
     {error && <div className="es-alert es-alert-bad" role="alert"><NavGlyph g="alert" size={16}/><span>{error}</span></div>}
     {pupil ? <PupilPage token={token} school={school} id={pupil}/> : school ? <OrganisationSchoolPage token={token} id={school} part={part} onPart={setPart} room={room} onRoom={setRoom} onPupil={id => { setPupil(id); top(); }}/>

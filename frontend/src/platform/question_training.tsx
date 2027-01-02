@@ -10,8 +10,8 @@ import './question_training.css';
 /* Platform · the team trains the question engine (owner, 2026-12-31). Three steps, for somebody who has never done it: choose what stopped
    the engine, say what it means, see what it will understand. Nothing is kept before the last one. */
 const SAME = ['Combien d’élèves avons-nous ?', 'Combien d’élèves n’ont pas payé ?', 'Qui n’a pas payé ?', 'Combien reste-t-il à payer ?', 'Combien avons-nous encaissé aujourd’hui ?',
-  'Combien avons-nous dépensé ce mois ?', 'Qui est absent aujourd’hui ?', 'Fais le point'];
-const WORDS = ['élèves', 'enseignants', 'classe', 'payé', 'dette', 'encaissé', 'dépensé', 'absents', 'combien', 'aujourd’hui'];
+  'Combien avons-nous dépensé ce mois ?', 'Qui est absent aujourd’hui ?', 'Quel est le taux de recouvrement ?', 'Quels élèves ont plus de 15 ans ?', 'Quelles options avons-nous ?', 'Fais le point'];
+const WORDS = ['élèves', 'enseignants', 'classe', 'payé', 'dette', 'encaissé', 'dépensé', 'absents', 'combien', 'aujourd’hui', 'taux', 'recouvrement', 'filles', 'option'];
 const times = (n: number) => n > 1 ? `Demandée ${n} fois` : 'Demandée 1 fois';
 const day = (iso: string) => new Date(iso).toLocaleDateString('fr-FR', {day: 'numeric', month: 'long'});
 

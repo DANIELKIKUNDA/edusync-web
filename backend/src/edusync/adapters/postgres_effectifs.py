@@ -58,8 +58,9 @@ class PostgresEffectifsRepository:
 
     def classes(self,school_id:UUID,year_id:UUID,*,scopes,scope:str)->list[dict[str,Any]]:
         where,params=_scope_sql(scopes,scope)
-        stmt=_bind(text(f"""SELECT sc.id,sc.code,sc.label,ss.id section_id,ss.code section_code,ss.label section_label
-          FROM school_classes sc JOIN school_sections ss ON ss.id=sc.section_id
+        stmt=_bind(text(f"""SELECT sc.id,sc.code,sc.label,ss.id section_id,ss.code section_code,ss.label section_label,
+            coalesce(so.label,'') option_label,coalesce(so.code,'') option_code
+          FROM school_classes sc JOIN school_sections ss ON ss.id=sc.section_id LEFT JOIN school_options so ON so.id=sc.option_id AND so.school_id=sc.school_id
           WHERE sc.school_id=:sid AND sc.academic_year_id=:yid AND sc.status<>'ARCHIVED' AND {where} ORDER BY ss.code,sc.label"""),params)
         return _rows(self.connection.execute(stmt,{"sid":school_id,"yid":year_id,**params}).all())
 
@@ -101,6 +102,14 @@ class PostgresEffectifsRepository:
         """
         stmt=_bind(text(sql),params)
         return [row_from_mapping(r._mapping) for r in self.connection.execute(stmt,{"sid":school_id,"yid":year_id,**params}).all()]
+
+    def roster(self,school_id:UUID,year_id:UUID,*,scopes,scope:str)->list[dict[str,Any]]:
+        """The very pupils that `counts` calls active, one by one."""
+        where,params=_scope_sql(scopes,scope)
+        stmt=_bind(text(self._base_flags_cte(where)+"""SELECT b.enrollment_id,b.class_id,b.class_label,b.gender,st.birth_date,concat_ws(' ',st.last_name,st.middle_name,st.first_name) AS name
+          FROM base b JOIN students st ON st.id=b.student_id WHERE NOT b.abandoned AND NOT b.transferred AND NOT b.deceased
+          ORDER BY b.section_label,b.class_label,st.last_name,st.middle_name,st.first_name,b.enrollment_id"""),params)
+        return _rows(self.connection.execute(stmt,{"sid":school_id,"yid":year_id,**params}).all())
 
     def between(self,school_id:UUID,year_id:UUID,start,end,*,scopes,scope:str)->list[dict[str,Any]]:
         """By class: enrolled from `start` to `end` (joined), and at the school on the day `end` (there)."""

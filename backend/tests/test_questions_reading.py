@@ -13,6 +13,7 @@ from edusync.modules.questions.domain.question import Fee, Question, SchoolClass
 from edusync.modules.questions.domain.reading_table import table
 from edusync.modules.questions.domain.training import SAMPLE, lines
 from edusync.modules.questions.domain.phrasing import Saying
+from edusync.modules.questions.domain.who import Ages
 
 CONTRACT = Path(__file__).resolve().parents[2] / "contracts" / "QUESTION_READING.json"
 SCHOOL = replace(SAMPLE, taught=(Saying(("sous",), ("argent",)), Saying(("bic", "rouge"), ("combien", "eleves"), whole=True)))
@@ -32,7 +33,7 @@ def told(q: Question | Unclear) -> dict:
     for f in fields(q):
         v = getattr(q, f.name)
         if f.name not in out and v != getattr(usual, f.name):
-            out[f.name] = [x.id if isinstance(x, SchoolClass) else list(x) if isinstance(x, tuple) else x for x in v] if isinstance(v, tuple) else v.id if isinstance(v, Fee) else v
+            out[f.name] = [x.id if isinstance(x, SchoolClass) else list(x) if isinstance(x, tuple) else x for x in v] if isinstance(v, tuple) else v.id if isinstance(v, Fee) else [v.youngest, v.oldest] if isinstance(v, Ages) else v
     return out
 
 

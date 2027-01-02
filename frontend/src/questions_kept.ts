@@ -6,10 +6,11 @@ import type {Answer} from './questions';
 import {lessonFor, readerOf, type Pocket} from './questions_pocket';
 import {isQuestion, type Question} from './questions_reading';
 import * as say from './questions_wording';
+import * as who from './questions_wording_people';
 import {tokens} from './questions_words';
 
 export type KeptFigures = {year: {id: string; start: string; end: string} | null; may: string[]; label: Record<string, string>; briefing: string[]; scope: Record<string, {whole: boolean; classes: string[]}>;
-  account: boolean; examples: string[]; next: Record<string, string[]>; setup: Record<string, string>};
+  named?: string[] /* the classes whose list of pupils this person may open */; account: boolean; examples: string[]; next: Record<string, string[]>; setup: Record<string, string>};
 /** What the device does not keep. */
 class NotKept extends Error {}
 const CURRENCIES = ['CDF', 'USD'], EXAMPLES = 4;
@@ -37,11 +38,15 @@ class Desk {
     if (q.topic === 'STOCK') { const s = await this.take(this.reads.lowStock()); return say.stock(s.items as say.StockItem[], s.total); }
     const seen = this.p.school.classes.filter(c => scope?.classes.includes(c.id));
     if (scope && q.topic !== 'ABSENCES' && q.classes.some(c => !scope.classes.includes(c.id))) return say.beyondScope(q, f.label[q.topic]);
-    if (['UNPAID', 'IN_ORDER', 'PUPIL_ACCOUNT'].includes(q.topic)) return this.due(q, whole);
+    if (['UNPAID', 'IN_ORDER', 'RECOVERY', 'PUPIL_ACCOUNT'].includes(q.topic)) return this.due(q, whole);
     if (onlyOnline(q)) throw new NotKept();
     if (q.topic === 'CLASSES') { this.oldest = this.p.at ?? null; return say.classesSeen(q, seen, whole); }
+    if (q.topic === 'OPTIONS') return who.options(q, seen, await this.roster(), whole);
+    const oneByOne = q.topic === 'HEADCOUNT' && await this.oneByOne(q, whole);
+    if (oneByOne) return oneByOne;
     if (q.topic === 'HEADCOUNT' || q.topic === 'DEPARTURES') {
       const {items} = await this.take(this.reads.headcounts()) as {items: say.HeadcountRow[]};
+      if (q.topic === 'DEPARTURES' && q.wanted === 'RATE') return who.departureRate(q, items, whole);
       return q.topic === 'HEADCOUNT' ? say.headcount(q, items, whole) : say.departures(q, items, whole);
     }
     const period = say.periodOf(q, this.today, f.year!, t);
@@ -49,7 +54,17 @@ class Desk {
     if (q.topic === 'RECEIVED' || q.topic === 'SPENT') return this.cash(q, period);
     const report = await this.take(this.reads.absences(period.start, period.end)) as say.AbsenceReport;
     if (!report.closed && q.classes.some(c => !report.classes.some(x => x.class_id === c.id))) return say.beyondScope(q, f.label[q.topic]);
-    return say.absences(q, report, period, whole);
+    return q.wanted === 'RATE' ? who.attendanceRate(q, report, period, whole) : say.absences(q, report, period, whole);
+  }
+
+  private async roster(): Promise<who.Person[]> { return (await this.take(this.reads.roster())).items; }
+
+  /** An age, a share, the names of a class. */
+  private async oneByOne(q: Question, whole: boolean): Promise<Answer | null> {
+    if (q.wanted === 'RATE') return who.share(q, await this.roster(), this.today, whole);
+    if (q.wanted === 'AGE') return who.ages(q, await this.roster(), this.today, whole);
+    if (q.ages || (q.wanted === 'LIST' && q.classes.length && !q.rank && q.classes.every(c => this.p.figures.named?.includes(c.id)))) return who.people(q, await this.roster(), this.today, whole);
+    return null;
   }
 
   /** The days kept may stop before today: « ce mois » is then told up to the last day kept, and « aujourd’hui » is not told at all. */
@@ -76,10 +91,19 @@ class Desk {
   }
 
   private async due(asked: Question, whole: boolean): Promise<Answer> {
-    const t = this.p.reading, q = asked.span === 'MONTH' && !asked.month ? {...asked, month: Number(this.today.slice(5, 7))} : asked, order = q.month ? say.feePeriod(this.p.school.fees, q.fee, q.month, t) : null;
+    const t = this.p.reading;
+    let q = asked.span === 'MONTH' && !asked.month ? {...asked, month: Number(this.today.slice(5, 7))} : asked, order = q.month ? say.feePeriod(this.p.school.fees, q.fee, q.month, t) : null;
     if (q.month && order === null) return say.noPeriod(q, t);
+    if (q.tranche) {
+      const parts = this.p.school.fees.filter(f => who.feeTranche(f, 1, t) !== null);
+      if (!q.fee && parts.length !== 1) return who.whichFee(parts);
+      q = {...q, fee: q.fee ?? parts[0]}; order = who.feeTranche(q.fee!, q.tranche!, t);
+      if (order === null) return who.noTranche(q);
+    }
     const reports: Record<string, say.DueReport> = {};
     for (const c of CURRENCIES) if (!q.currency || q.currency === c) reports[c] = await this.report(c, q.fee?.id ?? null, order);
+    if (q.topic === 'RECOVERY') return who.recovery(q, reports, whole, order, t);
+    if (q.topic === 'UNPAID' && (q.gender || q.ages)) return who.unpaidAmong(q, reports, await this.roster(), this.today, whole, order, t);
     if (q.topic === 'IN_ORDER') return say.inOrder(q, reports, whole, order, t);
     if (q.topic === 'UNPAID') return say.unpaid(q, reports, whole, order, t);
     const names = tokens(q.name), word = names.reduce((a, b) => b.length > a.length ? b : a), list = await this.take(this.reads.pupils(word));

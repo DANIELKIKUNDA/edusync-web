@@ -10,7 +10,7 @@ from edusync.modules.organisations.domain.policy import Policy
 # The finance of a school in service without a row counts (0148): the same answer as the school itself gets.
 _MODULES = """coalesce((SELECT array_agg(DISTINCT e.module_code::text) FROM saas_entitlements e WHERE e.school_id=s.id AND e.status='ACTIVE' AND e.starts_at<=now()
                  AND (e.ends_at IS NULL OR e.ends_at>now())), '{}'::text[]) || CASE WHEN school_finance_active(s.id) THEN '{FINANCE}'::text[] ELSE '{}'::text[] END AS modules"""
-_SCHOOL = f"""SELECT s.id,s.code,s.name,s.city,s.province,s.status,l.attached_at,{_MODULES}
+_SCHOOL = f"""SELECT s.id,s.code,s.name,s.city,s.commune,s.province,s.educational_province,s.status,l.attached_at,{_MODULES}
                 FROM organisation_schools l JOIN schools s ON s.id=l.school_id WHERE l.organisation_id=:o AND l.detached_at IS NULL"""
 _LIVE_MEMBER = "FROM organisation_members m JOIN organisations o ON o.id=m.organisation_id AND o.status='ACTIVE' JOIN users u ON u.id=m.user_id AND u.active WHERE m.withdrawn_at IS NULL"
 

@@ -91,7 +91,7 @@ def test_words():
 @pytest.mark.parametrize("text", [
     "combien d'élèves n'ont pas payé depuis septembre", "combien d'élèves n'ont jamais payé", "qui n'a pas payé septembre et octobre",
     "combien reste en caisse", "combien dans la caisse aujourd'hui", "combien d'élèves n'ont pas payé sauf la 7e",
-    "combien d'élèves ont payé aujourd'hui", "combien de filles n'ont pas payé", "combien est entré en 7e", "qui n'est pas absent aujourd'hui",
+    "combien d'élèves ont payé aujourd'hui", "combien de filles ont payé", "combien est entré en 7e", "qui n'est pas absent aujourd'hui",
     "quelle section doit le plus", "combien d'élèves par section", "combien d'élèves ont payé le mois dernier", "compare les présences", "combien d'élèves en maternelle", "combien d'élèves n'ont pas de reste à payer"])
 def test_a_question_it_cannot_answer_exactly_is_refused(text):
     """Each of these once had a true figure for ANOTHER question within reach."""

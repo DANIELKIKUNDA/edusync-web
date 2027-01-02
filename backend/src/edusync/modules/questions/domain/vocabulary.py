@@ -39,6 +39,10 @@ class Idea(StrEnum):
     SIZE = "SIZE"                # « effectif »: of the pupils, unless the staff is named
     PARENT = "PARENT"            # those who pay: read only for money
     FINISHED = "FINISHED"        # paid to the end, or an article that is out
+    RATE = "RATE"                # « taux », « pourcentage »
+    RECOVERY = "RECOVERY"        # the money expected that has come in
+    AGE = "AGE"
+    OPTION = "OPTION"
 
 
 WORDS: dict[Idea, str] = {
@@ -66,6 +70,10 @@ WORDS: dict[Idea, str] = {
     Idea.SIZE: "effectif effectifs",
     Idea.PARENT: "parent parents famille familles",
     Idea.FINISHED: "fini finis finie finies termine termines terminee complete completes",
+    Idea.RATE: "taux pourcentage pourcentages pourcent proportion",
+    Idea.RECOVERY: "recouvrement recouvrements recouvre recouvres recouvree",
+    Idea.AGE: "age ages agee agees",
+    Idea.OPTION: "option options filiere filieres",
     Idea.GIRL: "fille filles",
     Idea.BOY: "garcon garcons",
     Idea.CLASS: "classe classes",
@@ -105,4 +113,4 @@ SILENT = frozenset("""c d l m n ne nont s t a ai ait au aux avec avoir avons ce 
     tous tout toute toutes tu un une va vas veux voudrais vos votre vous y argent frais section niveau scolaire savoir dire dis
     bonjour bonsoir merci edusync sais peux peut peuvent actuellement maintenant financiere financier fais dois puis alors ensuite
     etaient etions etiez etais avait avaient avions aviez sera seront aura aurons ceux celles celui celle ci ici chacun etudie etudient frequente frequentent existe existent
-    actif actifs travaille travaillent ouvert ouverts ouverte ouvertes connaitre aimerais souhaite souhaiterais besoin toujours etablissement global globale possede heberge trouvent suivent fonctionnent font faites beaucoup bien actuel actuelle ca veut ayant membres scolaires donc aussi stp exact exactement""".split())
+    organise organisons organisent organisee organisees actif actifs travaille travaillent ouvert ouverts ouverte ouvertes connaitre aimerais souhaite souhaiterais besoin toujours etablissement global globale possede heberge trouvent suivent fonctionnent font faites beaucoup bien actuel actuelle ca veut ayant membres scolaires donc aussi stp exact exactement""".split())

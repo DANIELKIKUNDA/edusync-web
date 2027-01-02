@@ -32,10 +32,13 @@ if(!still&&matchMedia('(hover:hover)').matches)$('.hero').addEventListener('poin
 /* 3. What appears when one reaches it. */
 seen($$('.rise'),(e,w)=>{
   if(!e.isIntersecting&&e.boundingClientRect.top>0)return;w.unobserve(e.target);e.target.classList.add('in');
-  const n=e.target.querySelector('[data-count]'),marks=[...e.target.querySelectorAll('[data-mark]')];if(still)return;
+  const n=e.target.querySelector('[data-count]');if(still)return;
   const run=(el,to)=>{const t0=performance.now(),f=t=>{const k=Math.min(1,(t-t0)/1100);el.textContent=Math.round(to*(1-(1-k)**3));if(k<1)requestAnimationFrame(f)};requestAnimationFrame(f)};
-  if(n&&+n.dataset.count>2)run(n,+n.dataset.count);marks.forEach((m,i)=>{m.textContent='';setTimeout(()=>run(m,+m.dataset.mark),300+i*260)});
+  if(n&&+n.dataset.count>2)run(n,+n.dataset.count);
 },{threshold:.12});
+
+/* A question of the school, and its answer: examples written in the page. */
+$$('[data-ask]').forEach(b=>b.addEventListener('click',()=>{$$('[data-ask]').forEach(x=>x.setAttribute('aria-pressed',x===b));$$('[data-reply]').forEach(p=>{p.hidden=p.dataset.reply!==b.dataset.ask})}));
 
 /* 4. The till that keeps working without Internet: an example on the page, nothing is sent anywhere. */
 {

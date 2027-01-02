@@ -64,6 +64,7 @@ export function absencePeriods(today = new Date()): [string, string][] {
 }
 export const absencePath = ([since, until]: [string, string]) => `/api/v1/pedagogy/attendance/report${q({since, until})}`;
 
+export const ROSTER = '/api/v1/questions/roster';
 const DAYS_BACK = 7;
 
 export class DeviceSchoolReads {
@@ -107,6 +108,8 @@ export class DeviceSchoolReads {
   }
 
   fees() { return this.get<{items: {id: string; label: string; periods: {order: number; label: string}[]}[]}>(`/api/v1/finance/recovery/fees${q({year_id: this.yearId})}`); }
+  /** The pupils one by one: class, sex, birthday (questions/roster). */
+  roster() { return this.get<{items: {enrollment_id: string; class_id: string; class_label: string; gender: string | null; born: string | null; name: string}[]}>(ROSTER); }
   headcounts() { return this.get<unknown>(`/api/v1/effectifs/counts${q({group_by: 'class', scope: 'ALL', year_id: this.yearId})}`); }
   pupils(word: string) { return this.get<{items: unknown[]}>(`/api/v1/schooling/students${q({q: word, academic_year_id: this.yearId, limit: 500, offset: 0})}`); }
   setup() { return this.get<{readiness: unknown}>('/api/v1/settings/overview'); }

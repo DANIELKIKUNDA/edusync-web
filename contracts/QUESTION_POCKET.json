@@ -5319,6 +5319,79 @@
   "offered": 5,
   "reading": {
    "about_us": "application aujourd comment donne ecole edusync hui interface logiciel montre montrer qui systeme voir",
+   "age_words": "age agee agees ages",
+   "ages": [
+    [
+     "\\bentre (\\d{1,2})(?: ans?)? et (\\d{1,2})(?: ans?)?(?= |$)",
+     1,
+     0,
+     2,
+     0
+    ],
+    [
+     "\\b(?:de )?(\\d{1,2})(?: ans?)? a (\\d{1,2})(?: ans?)?(?= |$)",
+     1,
+     0,
+     2,
+     0
+    ],
+    [
+     "\\b(?:au moins|a partir de|minimum) (\\d{1,2})(?: ans?)?(?= |$)",
+     1,
+     0,
+     0,
+     0
+    ],
+    [
+     "\\b(?:au plus|jusqu a|maximum) (\\d{1,2})(?: ans?)?(?= |$)",
+     0,
+     0,
+     1,
+     0
+    ],
+    [
+     "\\b(\\d{1,2})(?: ans?)? (?:et|ou) (?:plus|au dessus)(?= |$)",
+     1,
+     0,
+     0,
+     0
+    ],
+    [
+     "\\b(\\d{1,2})(?: ans?)? (?:et|ou) (?:moins|au dessous|en dessous)(?= |$)",
+     0,
+     0,
+     1,
+     0
+    ],
+    [
+     "\\b(?:plus (?:vieux |ages? |agees? )?(?:de|que)|(?:est |sont )?superieure?s? a|au dessus de|depassent|depasse|ont depasse|a depasse) (\\d{1,2})(?: ans?)?(?= |$)",
+     1,
+     1,
+     0,
+     0
+    ],
+    [
+     "\\b(?:moins (?:ages? |agees? )?(?:de|que)|(?:est |sont )?inferieure?s? a|en dessous de|au dessous de) (\\d{1,2})(?: ans?)?(?= |$)",
+     0,
+     0,
+     1,
+     -1
+    ],
+    [
+     "\\b(\\d{1,2})(?: ans?)? (?:et|ou) (\\d{1,2})(?: ans?)?(?= |$)",
+     1,
+     0,
+     2,
+     0
+    ],
+    [
+     "\\b(\\d{1,2})(?: ans?)?(?= |$)",
+     1,
+     0,
+     1,
+     0
+    ]
+   ],
    "can": {
     "ABSENCES": [
      "LAST_MONTH",
@@ -5359,6 +5432,7 @@
      "MONTH",
      "TODAY",
      "YEAR",
+     "ages",
      "classes",
      "gender",
      "month"
@@ -5369,7 +5443,13 @@
      "classes",
      "currency",
      "fee",
-     "month"
+     "month",
+     "tranche"
+    ],
+    "OPTIONS": [
+     "TODAY",
+     "YEAR",
+     "classes"
     ],
     "PUPIL_ACCOUNT": [
      "MONTH",
@@ -5391,6 +5471,16 @@
      "fee",
      "month"
     ],
+    "RECOVERY": [
+     "MONTH",
+     "TODAY",
+     "YEAR",
+     "classes",
+     "currency",
+     "fee",
+     "month",
+     "tranche"
+    ],
     "SPENT": [
      "LAST_MONTH",
      "LAST_WEEK",
@@ -5411,13 +5501,17 @@
     "UNPAID": [
      "MONTH",
      "YEAR",
+     "ages",
      "classes",
      "currency",
      "fee",
-     "month"
+     "gender",
+     "month",
+     "tranche"
     ]
    },
    "counted": "compte comptee comptees comptent compter comptes comptons",
+   "crowd": "BOY CLASS GIRL OPTION PUPIL RATE RECOVERY SIZE",
    "currencies": {
     "cdf": "CDF",
     "dollar": "USD",
@@ -5431,6 +5525,7 @@
    "ideas": {
     "ABSENT": "absent absents absente absentes absence absences manque manquent manquant manquants",
     "ACCOUNT": "situation releve",
+    "AGE": "age ages agee agees",
     "BOY": "garcon garcons",
     "BRIEF": "point bilan resume analyse analyser priorite priorites",
     "CLASS": "classe classes",
@@ -5448,12 +5543,15 @@
     "LOW": "faible faibles rupture epuise epuises reapprovisionner acheter commander insuffisant insuffisants",
     "NOT": "pas non",
     "OFFICE": "administratif administratifs",
+    "OPTION": "option options filiere filieres",
     "OWE": "dette dettes doit doivent devoir devons impaye impayes impayee arriere arrieres reste restent restant recouvrer debiteur debiteurs insolvable insolvables endette endettes endettee endettees redevable redevables creance creances relancer chasser traine trainent",
     "PARENT": "parent parents famille familles",
     "PAY": "paye payes payee payees payer paient paiement paiements verse verses verser solde soldes solder paieront payait payaient apporte honore acquitte acquittes",
     "PRESENT": "present presents presente presentes presence presences",
     "PUPIL": "eleve eleves enfant enfants ecolier ecoliers gosse gosses apprenant apprenants",
+    "RATE": "taux pourcentage pourcentages pourcent proportion",
     "RECEIVED": "entre entree entrees rentre encaisse encaisser encaissement encaissements recette recettes percu gagne entrer entres recu recus recue recues recolte collecte",
+    "RECOVERY": "recouvrement recouvrements recouvre recouvres recouvree",
     "SIZE": "effectif effectifs",
     "SPENT": "depense depenses depenser sortie sorties sorti utilise debourse consomme",
     "STAFF": "personnel agent agents employe employes travailleur travailleurs salarie salaries",
@@ -5472,11 +5570,13 @@
     "WEEK": "la semaine",
     "YEAR": "l’année",
     "YESTERDAY": "hier",
+    "ages": "l’âge",
     "classes": "une classe",
     "currency": "une monnaie",
     "fee": "un frais",
     "gender": "filles / garçons",
-    "month": "un mois"
+    "month": "un mois",
+    "tranche": "une tranche"
    },
    "links": "et alors ensuite",
    "month_label": {
@@ -5507,7 +5607,25 @@
     "octobre": 10,
     "septembre": 9
    },
+   "numbers": {
+    "cinq": 5,
+    "deux": 2,
+    "dix": 10,
+    "douze": 12,
+    "huit": 8,
+    "neuf": 9,
+    "onze": 11,
+    "quatorze": 14,
+    "quatre": 4,
+    "quinze": 15,
+    "seize": 16,
+    "sept": 7,
+    "six": 6,
+    "treize": 13,
+    "trois": 3
+   },
    "of": "d de des du le les leur leurs mon son un une",
+   "one": "eleve enfant fille garcon",
    "ordinals": {
     "cinquieme": "5e",
     "deuxieme": "2e",
@@ -5518,6 +5636,7 @@
     "sixieme": "6e",
     "troisieme": "3e"
    },
+   "parts": "echeance tranche tranches versement",
    "phrases": [
     {
      "topic": "SETUP",
@@ -5630,6 +5749,22 @@
     [
      "\\b(?:suivent (?:les )?cours)\\b",
      "etudient"
+    ],
+    [
+     "\\b(?:tau|tx)\\b",
+     "taux"
+    ],
+    [
+     "\\b(?:ages? moyens?|moyenne (?:des? |d )?ages?)\\b",
+     "age"
+    ],
+    [
+     "\\b(?:(?:le|la|les) plus (?:jeunes?|agee?s?|vieux|vieille|vieilles))\\b",
+     "age"
+    ],
+    [
+     "\\b(?:(?:est |sont )?(?:comprise?s?|situee?s?) (?=entre)|(?:correspond|correspondent|varie|varient|va|vont|se situe|se situent) (?=entre \\d|de \\d))\\b",
+     ""
     ],
     [
      "\\b(?:cb|cmb|cbien|cbn)\\b",
@@ -6041,7 +6176,7 @@
     "transferes": "transférés",
     "verse": "versé"
    },
-   "silent": "a actif actifs actuel actuelle actuellement ai aimerais ait alors argent au aura aurons aussi aux avaient avait avec aviez avions avoir avons ayant beaucoup besoin bien bonjour bonsoir c ca ce cela celle celles celui ces cet cette ceux chacun chez ci connaitre d dans de deja des dire dis dois donc du ecole edusync elle elles en encore ensuite est et etablissement etaient etais etait ete etiez etions etre etudie etudient eu eux exact exactement existe existent faire fais fait faites faut financier financiere fonctionnent font frais frequente frequentent global globale heberge ici il ils j je l la le les leur leurs lui m ma maintenant me membres merci mes moi mon n ne niveau nont nos notre nous on ont ou ouvert ouverte ouvertes ouverts parmi peut peuvent peux possede pour puis que quoi s sa sais savoir scolaire scolaires se section sera seront ses si son sont souhaite souhaiterais stp suivent sur svp t ta te tes toi ton toujours tous tout toute toutes travaille travaillent trouvent tu un une va vas veut veux vos votre voudrais vous y",
+   "silent": "a actif actifs actuel actuelle actuellement ai aimerais ait alors argent au aura aurons aussi aux avaient avait avec aviez avions avoir avons ayant beaucoup besoin bien bonjour bonsoir c ca ce cela celle celles celui ces cet cette ceux chacun chez ci connaitre d dans de deja des dire dis dois donc du ecole edusync elle elles en encore ensuite est et etablissement etaient etais etait ete etiez etions etre etudie etudient eu eux exact exactement existe existent faire fais fait faites faut financier financiere fonctionnent font frais frequente frequentent global globale heberge ici il ils j je l la le les leur leurs lui m ma maintenant me membres merci mes moi mon n ne niveau nont nos notre nous on ont organise organisee organisees organisent organisons ou ouvert ouverte ouvertes ouverts parmi peut peuvent peux possede pour puis que quoi s sa sais savoir scolaire scolaires se section sera seront ses si son sont souhaite souhaiterais stp suivent sur svp t ta te tes toi ton toujours tous tout toute toutes travaille travaillent trouvent tu un une va vas veut veux vos votre voudrais vous y",
    "spans": {
     "annee": "YEAR",
     "aujourd": "TODAY",
@@ -6053,43 +6188,87 @@
     "semaine": "WEEK"
    },
    "stopping": "ancien anciens annulation annulations annule annulee annulees annules apres aucun aucune autre autres avant benefice benefices chaque depuis dernier derniere dernieres derniers durant environ excepte hors jamais jusqu jusque meilleur meilleurs mieux moins moyenne net nette nettes nouveau nouveaux nouvelle nouvelles par passe passee pendant perdre perdu perdue perdus personne pire plus pourquoi premier premiers presque prochain prochaine quand rien sans sauf seulement",
-   "sums": "argent montant somme"
+   "sums": "argent montant somme",
+   "tranches": {
+    "1": 1,
+    "1e": 1,
+    "2": 2,
+    "2e": 2,
+    "3": 3,
+    "3e": 3,
+    "4": 4,
+    "4e": 4,
+    "deuxieme": 2,
+    "premier": 1,
+    "premiere": 1,
+    "quatrieme": 4,
+    "seconde": 2,
+    "troisieme": 3
+   }
   },
   "school": {
    "classes": [
     {
      "id": "1re maternelle A",
      "label": "1re maternelle A",
+     "option": "",
+     "option_code": "",
      "section_code": "MATERNELLE",
      "section_label": "Maternelle"
     },
     {
      "id": "1re A",
      "label": "1re A",
+     "option": "",
+     "option_code": "",
      "section_code": "PRIMAIRE",
      "section_label": "Primaire"
     },
     {
      "id": "2e A",
      "label": "2e A",
+     "option": "",
+     "option_code": "",
      "section_code": "PRIMAIRE",
      "section_label": "Primaire"
     },
     {
      "id": "7e A",
      "label": "7e A",
+     "option": "",
+     "option_code": "",
      "section_code": "SECONDAIRE",
      "section_label": "Secondaire"
     },
     {
      "id": "7e B",
      "label": "7e B",
+     "option": "",
+     "option_code": "",
      "section_code": "SECONDAIRE",
      "section_label": "Secondaire"
     },
     {
      "id": "1re CG A",
      "label": "1re CG A",
+     "option": "",
+     "option_code": "",
+     "section_code": "SECONDAIRE",
+     "section_label": "Secondaire"
+    },
+    {
+     "id": "3e MA A",
+     "label": "3e MA A",
+     "option": "Mécanique Automobile",
+     "option_code": "MA",
+     "section_code": "SECONDAIRE",
+     "section_label": "Secondaire"
+    },
+    {
+     "id": "3e MG A",
+     "label": "3e MG A",
+     "option": "Mécanique Générale",
+     "option_code": "MG",
      "section_code": "SECONDAIRE",
      "section_label": "Secondaire"
     }
@@ -6104,6 +6283,20 @@
      "id": "i",
      "label": "Inscription",
      "periods": []
+    },
+    {
+     "id": "e",
+     "label": "Frais de l’État",
+     "periods": [
+      [
+       1,
+       "1re tranche"
+      ],
+      [
+       2,
+       "2e tranche"
+      ]
+     ]
     }
    ]
   },
