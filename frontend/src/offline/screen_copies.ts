@@ -6,7 +6,7 @@
 import {DOMAINS} from '../journal_domains';
 import {isClosedSchoolMonth} from '../recovery_due';
 import {schoolCurrency, type Currency} from '../school_currency';
-import {absencePath, absencePeriods, LOW_STOCK_SHOWN, staffPath, STAFF_CATEGORIES} from './school_reads';
+import {absencePath, absencePeriods, LOW_STOCK_SHOWN, ROSTER, staffPath, STAFF_CATEGORIES} from './school_reads';
 
 /** Every currency a school of the RDC bills in, its own first (robot hors connexion, 31/12/2026: the money screens were kept
  *  in ONE currency only, so « Devise » USD ↔ FC asked for the network on every Finance tab). The school's own currency
@@ -177,6 +177,7 @@ export function dailyScreens(perms: string[], yearId: string, now = new Date()):
   if (has(perms, 'personnel.history.read')) u.push('/api/v1/personnel/history/events?limit=100&offset=0');
   if (has(perms, 'personnel.assignments.read', 'personnel.assignments.add', 'personnel.create')) u.push('/api/v1/personnel/scope-options');
   u.push(...headcountScreens(perms, yearId));
+  if (has(perms, 'headcounts.read') && has(perms, 'headcounts.by_class.read')) u.push(ROSTER);      // « qui a 13 ans ? », « quels élèves en 7e ? »
   if (has(perms, 'students.account.read')) u.push(studentAccountScopePath(yearId));
   if (has(perms, 'students.read')) u.push('/api/v1/schooling/summary', '/api/v1/settings/options/selector?capability=students.read', '/api/v1/schooling/students?limit=50&offset=0',
     ...['NEW', 'REENROLLMENT', 'STAFF_CHILD', 'MOVED', 'TO_COMPLETE'].map(k => `/api/v1/schooling/students?kind=${k}&limit=50&offset=0`), '/api/v1/settings/classes/selector?capability=students.read',

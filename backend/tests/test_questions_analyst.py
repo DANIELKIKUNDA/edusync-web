@@ -102,7 +102,7 @@ def test_a_new_question_does_not_go_on():
 
 @pytest.mark.parametrize("text, first", [
     ("et le transport ?", "combien d'élèves n'ont pas payé septembre"), ("et en 12e ?", "combien d'élèves n'ont pas payé"), ("et en 7e ?", "combien est entré ce mois"), ("et en 7e ?", "fais le point"),
-    ("et les filles ?", "combien d'élèves n'ont pas payé"), ("et en 7e ?", "bonjour")])
+    ("et les filles ?", "combien d'élèves sont en ordre"), ("et en 7e ?", "bonjour")])
 def test_what_cannot_go_on_is_refused(text, first):
     assert isinstance(in_conversation(text, [first], SCHOOL)[0], Unclear)
 

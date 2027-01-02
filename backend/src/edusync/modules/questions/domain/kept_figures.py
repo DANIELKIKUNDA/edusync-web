@@ -10,7 +10,7 @@ from edusync.modules.questions.domain.answer import TOPIC_LABEL
 from edusync.modules.questions.domain.guides import held
 from edusync.modules.questions.domain.question import SchoolClass, Topic
 from edusync.modules.questions.domain.refusals import as_question
-from edusync.modules.questions.domain.rights import ACCOUNT, CALLS, IN_BRIEFING, SCOPE, STAFF, examples, may_ask, next_questions
+from edusync.modules.questions.domain.rights import ACCOUNT, CALLS, IN_BRIEFING, PUPILS, SCOPE, STAFF, examples, may_ask, next_questions
 from edusync.modules.questions.domain.setup_guides import LESSON_OF
 
 
@@ -21,5 +21,5 @@ def kept_figures(permissions: Set[str], *, year: tuple[str, date, date] | None, 
     return {"year": {"id": year[0], "start": year[1].isoformat(), "end": year[2].isoformat()} if year else None,
             "may": [str(t) for t in may], "label": {str(t): label for t, label in TOPIC_LABEL.items()}, "briefing": [str(t) for t in IN_BRIEFING if t in may],
             "scope": {str(t): {"whole": limits[t] in permissions and whole_school(limits[t]), "classes": [c.id for c in classes(limits[t])] if t in SCOPE else []} for t in may if t in limits},
-            "account": ACCOUNT in permissions, "examples": list(examples(permissions)), "next": {str(t): list(next_questions(t, permissions, "")) for t in may},
+            "named": [c.id for c in classes(PUPILS)] if PUPILS in permissions else [], "account": ACCOUNT in permissions, "examples": list(examples(permissions)), "next": {str(t): list(next_questions(t, permissions, "")) for t in may},
             "setup": {code: titles[title] for code, title in LESSON_OF.items() if title in titles}}

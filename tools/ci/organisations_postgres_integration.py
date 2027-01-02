@@ -123,7 +123,45 @@ def figures(inspector: Browser, mine: dict, other: dict) -> None:
     check("école d'une autre organisation : 404, écran et papier", all(inspector.get(f"/organisation/schools/{other['id']}/figures{x}").status_code == 404 for x in ("", ".pdf")))
     check("impression", all(inspector.get(p).content[:4] == b"%PDF" for p in ("/organisation/figures.pdf", f"/organisation/schools/{mine['id']}/figures.pdf")))
     check("sans connexion : refusé", CLIENT.get("/api/v1/organisation/figures").status_code in (401, 403))
+    questions(inspector, mine, other, pupils, d)
     evolution(inspector, mine, other, pupils)
+
+
+def questions(inspector: Browser, mine: dict, other: dict, pupils: list, d: dict) -> None:
+    """« Combien d’élèves de ma province ont moins de 10 ans ? » (owner, 02/01/2027): the figures of the dashboard, asked in words."""
+    print("\n== Questions sur plusieurs écoles")
+    say = lambda text, path="/organisation/questions": inspector.http.post("/api/v1" + path, json={"question": text}, headers={"Authorization": f"Bearer {inspector.token}"})     # noqa: E731
+    name = one("SELECT name FROM schools WHERE id=:s", s=mine["id"])[0]
+    sql("UPDATE schools SET city='Lubumbashi',educational_province='Haut-Katanga 1' WHERE id=:s", s=mine["id"])
+    for n, pid in enumerate(pupils):
+        sql("UPDATE students SET birth_date=(current_date - make_interval(years=>:y))::date WHERE id=:i", y=8 + n, i=pid)
+    a = say("Combien d'élèves avons-nous ?").json()
+    check("le nombre du tableau de bord", a["understood"] and a["sentence"].startswith(f"{d['total']['pupils']['total']} élèves") and a["rows"][0]["title"] == name, a)
+    check("aucun nom d’élève dans la réponse", "CHIFFRE" not in str(a), a)
+    a = say("Combien d'élèves de ma province éducationnelle ont moins de 10 ans ?").json()
+    check("par âge : compté dans la base, sans nom", a["understood"] and a["sentence"].startswith("1 élève") and "CHIFFRE" not in str(a), a)
+    check("les écoles d’une ville", [r["title"] for r in say("quelles écoles à Lubumbashi ?").json()["rows"]] == [name])
+    a = say("quelle école a le plus d'abandons ?").json()
+    check("l’école qui perd le plus d’élèves", a["rows"][0]["title"] == name and a["rows"][0]["value"] == "1", a)
+    a = say("quel est le taux de recouvrement ?").json()
+    check("une coordination ne voit pas l’argent, même en le demandant", a["understood"] is False and "FC" not in str(a["sentence"]), a)
+    check("une école d’une autre organisation n’existe pas ici", one("SELECT name FROM schools WHERE id=:s", s=other["id"])[0] not in str(say("liste des écoles").json()["rows"]))
+    check("la réponse s’imprime", say("liste des écoles", "/organisation/questions/print").content[:4] == b"%PDF")
+    check("ce qui n’a pas de réponse ne s’imprime pas", say("combien de piscines", "/organisation/questions/print").status_code == 422)
+    check("sans connexion : refusé", CLIENT.post("/api/v1/organisation/questions", json={"question": "liste des écoles"}).status_code in (401, 403))
+    keep = APP.dependency_overrides.get(require_platform_actor)
+    team = lambda *rights: APP.dependency_overrides.__setitem__(require_platform_actor, lambda: platform(set(rights)))                # noqa: E731
+    try:
+        team("platform.schools.read")
+        r = CLIENT.post("/api/v1/platform/questions/ask", json={"question": "combien d'écoles avons-nous ?"})
+        n = one("SELECT count(*) FROM schools WHERE status<>'DISABLED'")[0]
+        check("la plateforme : toutes les écoles", r.status_code == 200 and len(r.json()["rows"]) == n, (n, r.text[:300]))
+        r = CLIENT.post("/api/v1/platform/questions/ask", json={"question": "combien est entré aujourd'hui ?"})
+        check("et jamais l’argent d’une école", r.json()["understood"] is False, r.text[:300])
+        team("platform.audit.read")
+        check("sans le droit de voir les écoles : refusé", CLIENT.post("/api/v1/platform/questions/ask", json={"question": "combien d'écoles"}).status_code == 403)
+    finally:
+        APP.dependency_overrides.pop(require_platform_actor, None) if keep is None else APP.dependency_overrides.__setitem__(require_platform_actor, keep)
 
 
 def evolution(inspector: Browser, mine: dict, other: dict, pupils: list) -> None:

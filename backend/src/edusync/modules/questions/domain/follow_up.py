@@ -40,10 +40,10 @@ def in_conversation(text: str, before: Sequence[str], school: SchoolWords) -> tu
     classes, place = _in_sections(r, school), _place(r)
     if place and not classes:
         return Unclear((place,), "CLASS"), False
-    if not (name or gender or classes or r.month or r.span or r.fee or r.currency):
+    if not (name or gender or classes or r.month or r.span or r.fee or r.currency or r.ages or r.tranche):
         return q, False
     changed = replace(previous, corrected=tuple(r.corrected), name=name or previous.name, gender=gender or previous.gender, fee=r.fee or previous.fee, currency=r.currency or previous.currency,
-                      classes=classes or previous.classes, place=place or previous.place, rank=None if classes else previous.rank)
+                      ages=r.ages or previous.ages, tranche=r.tranche or (None if r.fee or r.month else previous.tranche), classes=classes or previous.classes, place=place or previous.place, rank=None if classes else previous.rank)
     if r.month or r.span:
         changed = replace(changed, month=r.month, span=r.span)
     refused = _beyond(changed, r)

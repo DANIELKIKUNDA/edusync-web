@@ -4,10 +4,10 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from edusync.modules.questions.domain.answer import SHOWN, TOPIC_LABEL, Answer, Row, Screen
+from edusync.modules.questions.domain.answer import TOPIC_LABEL, TRANCHE_SAID, Answer, Row, Screen
 from edusync.modules.questions.domain.guides import Guide
 from edusync.modules.questions.domain.places import Found
-from edusync.modules.questions.domain.question import Question, Topic, Unclear
+from edusync.modules.questions.domain.question import Fee, Question, Topic, Unclear
 from edusync.modules.questions.domain.vocabulary import MONTH_LABEL
 
 
@@ -31,6 +31,17 @@ def beyond_scope(q: Question) -> Answer:
 def no_period(q: Question) -> Answer:
     month = MONTH_LABEL.get(q.month or 0, "ce mois")
     return Answer(f"Je n’ai rien pour {month} dans cette année scolaire{f', pour « {q.fee.label} »' if q.fee else ''}.", understood=False)
+
+
+def which_fee(fees: Sequence[Fee], tranche: int) -> Answer:
+    """« La première tranche » of what? Said with the fees of the school that are paid in parts."""
+    if not fees:
+        return Answer("Aucun frais de votre école ne se paie par tranches.", understood=False)
+    return Answer("La tranche de quel frais ? Écrivez aussi son nom.", rows=tuple(Row(f.label) for f in fees), total_rows=len(fees), understood=False)
+
+
+def no_tranche(q: Question) -> Answer:
+    return Answer(f"« {q.fee.label if q.fee else ''} » n’a pas de {TRANCHE_SAID.get(q.tranche or 0, 'tranche')} dans votre école.", understood=False)
 
 
 def no_year() -> Answer:
@@ -66,7 +77,7 @@ def lessons(guides: Sequence[Guide]) -> Answer:
 
 def which_pupil(name: str, found: Sequence[Mapping[str, Any]]) -> Answer:
     rows = tuple(Row(p["name"], p["class_label"] or "") for p in found)
-    return Answer(f"{len(rows)} élèves portent le nom « {name.title()} ». Écrivez aussi son prénom ou son postnom.", rows=rows[:SHOWN], total_rows=len(rows), understood=False)
+    return Answer(f"{len(rows)} élèves portent le nom « {name.title()} ». Écrivez aussi son prénom ou son postnom.", rows=rows, total_rows=len(rows), understood=False)
 
 
 def go_there(mine: Sequence[Found], *, asked_a_number: bool) -> Answer:

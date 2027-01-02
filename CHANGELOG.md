@@ -16,6 +16,20 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
+## [1.70.0] - 2027-01-02
+
+### Ajouté
+- **Questions sur le recouvrement** : « Quel est le taux de recouvrement de septembre ? », pour l'école, une classe ou un frais. La réponse donne l'argent payé, l'argent attendu, les élèves en ordre et les classes en retard.
+- **Questions sur les élèves** : l'âge (« Quels élèves de la 8e ont 13 ans ? », « moins de 10 ans », « entre 10 et 12 ans », « âge moyen »), le sexe, l'option, les noms d'une classe. On peut croiser : « Combien de filles n'ont pas payé septembre ? ». Les élèves sans date de naissance sont signalés.
+- **Questions sur les frais en tranches** : « Combien d'élèves n'ont pas payé la première tranche des frais de l'État ? ».
+- **Questions sur plusieurs écoles** : dans l'espace d'une organisation et sur la plateforme. « Combien d'écoles de Lubumbashi organisent la mécanique auto ? », « Combien d'élèves ont moins de 10 ans ? », « Quelle école a le plus d'abandons ? ». Aucun nom d'élève, et l'argent seulement si l'organisation a le droit de le voir.
+- **Imprimer la réponse** : la liste complète sort en PDF.
+- Ces questions de l'école marchent aussi sans Internet, avec la date des chiffres.
+- **Site public** : le vrai bulletin officiel rempli par EduSync, avec une élève inventée, et des exemples de questions.
+
+### Corrigé
+- « était » n'est plus lu comme le frais « État ».
+
 ## [1.69.0] — 2027-01-01
 
 - « Demandez à EduSync » donne aussi les **chiffres sans internet** : impayés, élèves en ordre, compte et mois d’un élève, argent entré et dépensé, effectifs, classes, départs, absences, personnel, stocks, « Fais le point », étapes de mise en service. Il lit les copies des écrans gardées sur l’appareil, avec les droits de la personne, et dit toujours leur heure ou leur jour.

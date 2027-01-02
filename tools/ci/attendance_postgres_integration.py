@@ -49,7 +49,9 @@ def run(A: dict, B: dict) -> None:
     sql("UPDATE enrollments SET enrolled_on=:d", d=TODAY - timedelta(days=120))
     P = [str(A["pupils"]["SECONDAIRE"])] + [str(D.pupil(A, "SECONDAIRE", n)[0]) for n in ("ALPHA", "BETA", "GAMMA")]
     kid = str(A["pupils"]["PRIMAIRE"])
-    d1, d2 = back(1), back(2)
+    # who leaves on the first day of a month was never in the register of that month: the scene then plays one day earlier
+    late = back(1).day == 1
+    d1, d2 = back(1 + late), back(2 + late)
 
     print("\n-- jours d’école, congés, nombre d’appels")
     s = as_(head).put(BASE + "/settings", json={"saturday": True, "twice": ["PRIMAIRE"]})

@@ -13,6 +13,17 @@ def percent(part: Decimal, whole: Decimal) -> int:
     return int((part * 100 / whole).to_integral_value()) if whole > 0 else 0
 
 
+def tenths(part: Any, whole: Any) -> str:
+    """One decimal, in French, as the screens round it; « 57 », « 57,4 »."""
+    p, w = Decimal(str(part)), Decimal(str(whole))
+    return f"{(p / w).quantize(Decimal('0.1')):f}".replace(".", ",").removesuffix(",0") if w > 0 else "0"
+
+
+def rate(part: Any, whole: Any) -> str:
+    """« 57 % », « 57,4 % »."""
+    return f"{tenths(Decimal(str(part)) * 100, whole)} %"
+
+
 def change(now: Decimal, then: Decimal) -> tuple[str, int] | None:
     """(MORE | LESS | SAME, how many percent). None when there was nothing before: no percentage of nothing."""
     if then <= 0:

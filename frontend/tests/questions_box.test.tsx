@@ -112,7 +112,7 @@ it('without network: a figure comes from the copies with its hour, « comment »
     type('combien de filles avons-nous');
     expect(await screen.findByText(/663 filles fréquentent l’école/)).toBeTruthy(); expect(screen.getByText(/chiffres de \d+ h \d\d/).className).toContain('qa-offline');
     expect(screen.queryByText(/Cette réponse est-elle juste/)).toBeNull();                    // it could not be sent
-    type('et les garçons'); expect(await screen.findByText(/659 garçons/)).toBeTruthy(); expect(screen.getByText(/suite de votre question/)).toBeTruthy();
+    type('et les garçons'); expect(await screen.findByText(/660 garçons/)).toBeTruthy(); expect(screen.getByText(/suite de votre question/)).toBeTruthy();
     type('coment ouvrir la caise');
     expect(await screen.findByText('Ouvrir la caisse', {selector: '.qa-sentence'})).toBeTruthy(); expect(screen.getByRole('button', {name: /Montrez-moi/})).toBeTruthy();
     type('combien d’élèves inscrits en septembre');

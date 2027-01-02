@@ -20,6 +20,7 @@ from edusync.modules.attendance.application.queries import AttendanceQueries
 from edusync.modules.attendance.domain.rights import READ, TAKE, WRITE, Member
 from edusync.modules.finance_recovery.application.queries import RecoveryQueries
 from edusync.modules.questions.domain.answer import SHOWN
+from edusync.modules.questions.domain.answer_people import Person
 from edusync.modules.school_modules.domain.catalog import PEDAGOGY
 from edusync.modules.questions.domain.question import Fee, SchoolClass
 from edusync.modules.questions.domain.rights import ACCOUNT, BY_CLASS, PUPILS, RECOVERY, STAFF
@@ -38,6 +39,9 @@ class SchoolQuestionReads:
     def today(self) -> date:
         return school_now().date()
 
+    def school_name(self) -> str:
+        return self.counts.school_identity(self.school_id)["name"]
+
     def sayings(self):
         with self.platform_db.platform_transaction() as conn:
             return PostgresNotebookReads(conn).sayings()
@@ -52,7 +56,7 @@ class SchoolQuestionReads:
         if not self._year:
             return ()
         rows = self.counts.classes(self.school_id, self._year["id"], scopes=self.actor.scopes_for(right), scope="ALL")
-        return tuple(SchoolClass(str(r["id"]), r["label"], r["section_code"], r["section_label"]) for r in rows)
+        return tuple(SchoolClass(str(r["id"]), r["label"], r["section_code"], r["section_label"], r["option_label"], r["option_code"]) for r in rows)
 
     def whole_school(self, right):
         return any(kind == "SCHOOL" for kind, _ in self.actor.scopes_for(right))
@@ -95,6 +99,10 @@ class SchoolQuestionReads:
             for currency, amount in self.cash.expenses(start + timedelta(days=n)).items():
                 out[currency] = out.get(currency, 0) + amount
         return out
+
+    def roster(self):
+        rows = self.counts.roster(self.school_id, self._year["id"], scopes=self.actor.scopes_for(BY_CLASS), scope="ALL")
+        return tuple(Person(str(r["enrollment_id"]), r["name"], str(r["class_id"]), r["class_label"], r["gender"], r["birth_date"]) for r in rows)
 
     def headcounts(self):
         return self.counts.counts(self.school_id, self._year["id"], scopes=self.actor.scopes_for(BY_CLASS), scope="ALL", group_by="class")

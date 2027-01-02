@@ -1106,21 +1106,139 @@ les noms des retardataires
 = Combien d'élèves sont en retard ?
 nombre de retardataires
 
+# Ajouté le 02/01/2027 (propriétaire) : le taux, l'âge, le sexe, l'option et la tranche
+= Quel est le taux de recouvrement de septembre ?
+quel est le taux de recouvrement du mois de septembre
+taux de recouvrement septembre
+le recouvrement de septembre
+quel est le pourcentage de recouvrement de septembre
+quel est le % de recouvrement en septembre
+quel pourcentage d'élèves a payé septembre
+quel est le taux de paiement de septembre
+quel est le pourcentage de paiement du mois de septembre
+à combien s'élève le recouvrement de septembre
+quel est notre taux de recouvrement en septembre
+donne-moi le taux de recouvrement de septembre
+je veux savoir le taux de recouvrement du mois de septembre
+quel est le tau de recouvrement de septembre
+taux recouvrement sept
+
+= Quel est le taux de recouvrement ?
+taux de recouvrement
+le recouvrement
+quel est le taux de paiement
+quel est le pourcentage de recouvrement
+
+= Quel est le taux de recouvrement en 7e ?
+taux de recouvrement de la 7e
+quel est le pourcentage de paiement de la 7e
+le recouvrement de la 7e
+
+= Quels sont les élèves de la 7e qui ont 13 ans ?
+quels élèves de la 7e ont 13 ans
+les élèves de 7e qui ont 13 ans
+liste des élèves de 13 ans en 7e
+élèves de la 7e âgés de 13 ans
+donne-moi les noms des élèves de la 7e qui ont 13 ans
+quels sont les élèves de la 7e dont l'âge est de 13 ans
+élèves de 7e ayant treize ans
+
+= Quels sont les élèves de la 7e qui ont moins de 13 ans ?
+quels élèves de la 7e ont moins de 13 ans
+les élèves de la 7e de moins de 13 ans
+élèves de la 7e en dessous de 13 ans
+élèves de la 7e dont l'âge est inférieur à 13 ans
+
+= Combien d'élèves ont plus de 15 ans ?
+nombre d'élèves de plus de 15 ans
+combien d'élèves dépassent 15 ans
+combien d'élèves sont âgés de plus de 15 ans
+combien d'élèves ont 16 ans et plus
+combien d'élèves ont au moins 16 ans
+
+= Quels sont les élèves dont l'âge est compris entre 10 et 12 ans ?
+quels sont les élèves dont l'âge correspond entre 10 et 12
+quels élèves ont entre 10 et 12 ans
+les élèves de 10 à 12 ans
+élèves qui ont de 10 à 12 ans
+quels sont les élèves dont l'âge varie de 10 à 12 ans
+
+= Combien de filles ont 10 ans ?
+nombre de filles de 10 ans
+combien de filles âgées de 10 ans
+combien de filles de dix ans
+
+= Quel est l'âge moyen des élèves ?
+l'âge moyen des élèves
+quel âge ont les élèves
+quel est l'âge des élèves
+quelle est la moyenne d'âge des élèves
+
+= Combien de filles n'ont pas payé septembre ?
+combien de filles n'ont pas encore payé septembre
+nombre de filles pas en ordre en septembre
+combien de filles doivent septembre
+
+= Combien d'élèves n'ont pas payé la première tranche des frais de l'État ?
+combien d'élèves n'ont pas encore payé la 1re tranche des frais de l'État
+combien d'élèves n'ont pas payé la tranche 1 des frais de l'état
+nombre d'élèves qui n'ont pas payé la première tranche de l'État
+combien d'élèves ne sont pas en ordre avec la première tranche des frais de l'État
+
+= Combien d'élèves en mécanique automobile ?
+combien d'élèves en mécanique auto
+combien d'élèves dans l'option mécanique auto
+combien d'élèves font la mécanique auto
+effectif de la mécanique automobile
+combien d'élèves avons-nous en mécanique automobile
+
+= Combien d'élèves en mécanique ?
+combien d'élèves de l'option mécanique
+effectif de la mécanique
+
+= Quelles options avons-nous ?
+quelles sont les options de l'école
+liste des options
+quelles options organisons-nous
+les options de notre école
+
+= Quel est le taux d'absence aujourd'hui ?
+quel est le pourcentage d'absences aujourd'hui
+taux d'absence du jour
+
+= Quel est le taux de présence cette semaine ?
+pourcentage de présence cette semaine
+quel est le taux de présence de cette semaine
+
+= Quel est le taux d'abandon ?
+quel est le pourcentage d'abandons
+taux d'abandon de l'école
+
+= Quel est le pourcentage de filles ?
+quel est le taux de filles
+quelle est la proportion de filles
+
 # Ce qui doit rester refusé : un vrai chiffre, mais pour une autre question
 ! combien d'élèves n'ont pas payé depuis septembre
 ! combien d'élèves n'ont jamais payé
+! combien d'élèves ont 10 ou 15 ans
+! combien d'enseignants ont 50 ans
+! quel est le taux de réussite
+! combien de garçons ont payé la première tranche
+! combien d'élèves ont payé 15
+! quel âge a le préfet
+! quel est le taux de change
+! combien d'élèves avaient 10 ans en septembre
 ! qui n'a pas payé septembre et octobre
 ! combien reste en caisse
 ! combien d'élèves n'ont pas payé sauf la 7e
 ! combien d'élèves ont payé aujourd'hui
-! combien de filles n'ont pas payé
 ! combien d'élèves n'ont pas payé le transport
 ! combien d'élèves à la cantine
 ! combien d'élèves ont réussi
 ! combien de nouveaux élèves
 ! combien avons-nous encaissé entre septembre et octobre
 ! combien d'élèves n'ont pas payé moins de 50000
-! combien d'élèves ont plus de 15 ans
 ! combien d'élèves sont malades
 ! combien d'enseignants sont absents aujourd'hui
 ! combien de parents avons-nous
@@ -1133,14 +1251,12 @@ nombre de retardataires
 ! qui est le premier de la 7e
 ! combien de familles avons-nous
 ! combien d'élèves ont fini
-! combien d'élèves n'ont pas payé la première tranche
 ! combien de comptes avons-nous
 ! combien d'élèves ont échoué en septembre
 ! combien d'élèves viennent à pied
 ! quel est le salaire de kabongo
 ! combien d'élèves ont payé en retard
 ! combien gagne un enseignant
-! combien d'élèves ont 10 ans
 ! combien coûte la 7e
 ! combien d'élèves ont payé plus de la moitié
 ! combien d'élèves dorment à l'internat
@@ -1149,7 +1265,6 @@ nombre de retardataires
 ! combien d'élèves n'ont pas eu leur bulletin
 ! combien d'élèves ont changé de classe
 ! combien d'élèves ont des lunettes
-! quel est l'âge moyen des élèves
 ! combien de paiements avons-nous annulés
 ! combien d'élèves ont une bourse
 ! combien d'enseignants avons-nous payés

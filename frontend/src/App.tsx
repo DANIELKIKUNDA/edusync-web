@@ -20,6 +20,7 @@ import type {OrganisationSession} from './organisation_space';
 import {takeAccountLink,type AccountLink} from './account_links';
 import {dismissBoot} from './platform/boot';
 const OrganisationApp=lazyPage(()=>import('./organisation_space'));
+const SeveralQuestionsButton=React.lazy(()=>import('./several_questions'));
 const QuestionTraining=lazyPage(()=>import('./platform/question_training').then(m=>({default:m.QuestionTraining})));
 const OrganisationsModule=lazyPage(()=>import('./platform/organisations').then(m=>({default:m.OrganisationsModule})));
 const PersonnelPage=lazyPage(()=>import('./personnel'));
@@ -142,6 +143,7 @@ function AtelierPro({token,user,onLogout,onSwitchSpace}:{token:string;user:Platf
     {me&&typeof me.active_managers==='number'&&me.active_managers<(me.recommended_managers||2)&&<div className="es-alert es-alert-warn" role="status"><NavGlyph g="alert" size={16}/><span><b>Un seul Manager Système actif.</b> Ajoutez un second Manager depuis « Équipe plateforme » : en cas de téléphone perdu, il pourra rétablir votre accès sans intervention technique.</span></div>}
     {me&&tab===platformHome&&<Suspense fallback={null}><RingMe token={token} later title="Ne manquez aucun message" text="Cet appareil peut sonner quand EduSync a un message pour vous, même application fermée." done="Cet appareil sonnera pour vos messages."/></Suspense>}
     {stepUp&&<StepUpDialog token={token} onDone={ok=>{stepUp(ok);setStepUp(null)}}/>}
+    {me&&has('platform.schools.read')&&<Suspense fallback={null}><SeveralQuestionsButton token={token} space="platform"/></Suspense>}
     {!me&&!error&&<div className="es-skeleton" aria-busy="true"><i/><i/><i/></div>}
     {creatingSchool&&<SchoolFormDialog token={token} has={has} onClose={()=>setCreatingSchool(false)} onCreated={id=>{setCreatingSchool(false);void refresh();setSchoolsPreset({nonce:Date.now(),openId:id});goTab('schools')}}/>}
     {tab==='team'&&can('team')&&<ScreenBoundary resetKey={tab} label={tab}><Suspense fallback={<div className="es-skeleton" aria-busy="true"><i/><i/><i/></div>}><TeamPage token={token} preset={teamPreset} onChanged={()=>{void platformMe(token).then(setMe).catch(()=>undefined)}}/></Suspense></ScreenBoundary>}

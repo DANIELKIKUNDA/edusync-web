@@ -1228,6 +1228,7 @@ export async function switchActiveRole(token:string,roleId:string|null,previousR
 
 // Agent finance (owner, 2026-12-23)
 export async function askQuestion(token:string,question:string,before:string[]=[]):Promise<import('./questions').Answer>{return json(await fetch(`${API}/questions`,{method:'POST',headers:{...auth(token),'Content-Type':'application/json'},body:JSON.stringify({question,before})}),'Réponse indisponible')}
+export async function answerPaper(token:string,question:string,before:string[]=[]):Promise<Blob>{const r=await fetch(`${API}/questions/print`,{method:'POST',headers:{...auth(token),'Content-Type':'application/json'},body:JSON.stringify({question,before})});if(!r.ok)throw new Error(await errorDetail(r,'Impression indisponible'));return r.blob()}
 export async function answerNotRight(token:string,question:string):Promise<{done:boolean}>{return json(await fetch(`${API}/questions/not-right`,{method:'POST',headers:{...auth(token),'Content-Type':'application/json'},body:JSON.stringify({question})}),'Message non envoyé')}
 export async function myLessons(token:string):Promise<import('./questions_pocket').Pocket>{const r=await fetch(`${API}/questions/lessons`,{headers:auth(token)}),at=Number(r.headers.get('X-EduSync-Cached-At'))||null;return {...await json<import('./questions_pocket').Pocket>(r,'Leçons indisponibles'),at}}
 /** Brings the lessons up to date on the device. False: the answer was the device's own copy, or none — to ask again. */
