@@ -38,9 +38,9 @@ AUTO_TITULAR_SECTIONS = ("MATERNELLE", "PRIMAIRE")
 
 def _distinct_labels(items: list[dict]) -> None:
     """The courses of ONE class."""
-    names = told_apart(("", i["course_code"], i["label"], i.get("subdomain")) for i in items)
-    for i in items:
-        i["label"] = names["", i["course_code"]]
+    names = told_apart(("", str(n), i["label"], i.get("subdomain")) for n, i in enumerate(items))
+    for n, i in enumerate(items):
+        i["label"] = names["", str(n)]
         i.pop("subdomain", None)
 
 
