@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useState} from 'react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {toast} from 'sonner';
 import {applyE13, cancelE13, saveE13Centre, cancelProclamation, downloadBulletins, downloadProclamationArchive, downloadE13Sheet, downloadProclamation, downloadSynthesis, getBulletinAvailability, getClassResults, getE13,
   getGradeProgress, getMissingMarks, getMyTeaching, getProclamationState, proclaimColumn,
@@ -15,6 +15,7 @@ import {ReasonDialog} from './pedagogy_calendar';
 import {keptToast, wasKept} from './offline/kept';
 import {rememberOpenedClass} from './offline/pedagogy_sync';
 import {RepriseScreen} from './pedagogy_reprise';
+import {useEntryKey} from './platform/entry_key';
 
 /* V2 lot 4 — « Bulletins » (owner 2026-11-23: « des bulletins identiques aux vrais … utilisés comme archives ; l'enseignant
    va les utiliser pour remplir les bulletins cartonnés »). One task per screen: choose the class → see its results →
@@ -160,10 +161,11 @@ function E13Panel({token, classId, label, onDone}: {token: string; classId: stri
   const [pct, setPct] = useState<Record<string, string>>({}); const [busy, setBusy] = useState(false); const [ask, setAsk] = useState<'apply' | 'cancel' | null>(null);
   const [paste, setPaste] = useState(false); const [pasted, setPasted] = useState('');
   const [centre, setCentre] = useState('');
+  const entry = useEntryKey(token, !!view), latest = useRef(token); latest.current = token;
   const load = useCallback(() => {
-    getE13(token, classId).then(v => { setView(v); setCentre(v?.centre_code ?? ''); if (v) setPct(Object.fromEntries(v.pupils.map(p => [p.student_id, p.percent ? String(Math.round(Number(p.percent.replace(',', '.')))) : '']))); })
+    getE13(latest.current, classId).then(v => { setView(v); setCentre(v?.centre_code ?? ''); if (v) setPct(Object.fromEntries(v.pupils.map(p => [p.student_id, p.percent ? String(Math.round(Number(p.percent.replace(',', '.')))) : '']))); })
       .catch(() => setView(null));
-  }, [token, classId]);
+  }, [entry, classId]);
   useEffect(load, [load]);
   if (!view) return null;
   const bad = view.pupils.filter(p => !/^\d{1,3}$/.test(pct[p.student_id] ?? '') || Number(pct[p.student_id]) > 100);

@@ -8,6 +8,7 @@ from datetime import date
 
 from sqlalchemy import text
 
+from edusync.adapters.postgres_subscription_renewal import run_renewals
 from edusync.modules.subscriptions.application.lifecycle import DeadlinesHandler
 
 log = logging.getLogger("edusync.subscriptions")
@@ -61,10 +62,11 @@ def start_billing_loop(services) -> None:
     def loop() -> None:
         time.sleep(120)
         while True:
-            try:
-                run_once(services)
-            except Exception:  # one pass must never stop the API
-                log.exception("commercial subscription lifecycle pass failed")
+            for work in (run_once, run_renewals):
+                try:
+                    work(services)
+                except Exception:  # one pass must never stop the API, nor the other one
+                    log.exception("commercial subscription pass failed: %s", work.__name__)
             time.sleep(900)
 
     threading.Thread(target=loop, name="edusync-subscriptions", daemon=True).start()

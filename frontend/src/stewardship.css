@@ -14,10 +14,10 @@
 .stockRow.low{border-left:4px solid #e3a008}
 .stockIdentity{display:grid;min-width:0}
 .stockIdentity b{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.stockIdentity small{font-size:11px;color:#7f8ba0}
+.stockIdentity small{font-size:12px;color:#7f8ba0}
 .stockQty{display:grid;text-align:right}
 .stockQty b{font-size:18px;letter-spacing:-.3px}
-.stockQty small{font-size:10.5px;color:#7f8ba0}
+.stockQty small{font-size:12px;color:#7f8ba0}
 .stockRow.low .stockQty small{color:#a35c00;font-weight:700}
 .stockActions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 .moveBtn{border:1px solid transparent;border-radius:10px;padding:7px 11px;font-weight:760;font-size:12px;cursor:pointer;transition:transform .15s ease}
@@ -27,7 +27,7 @@
 .moveBtn.out{background:#fff3e0;color:#a35c00;border-color:#fbe1b8}
 .moveBtn.adj{background:#eef4ff;color:#2459a8;border-color:#d7e5fb}
 
-.movePill,.countPill{font-style:normal;font-size:10px;font-weight:800;padding:3px 8px;border-radius:999px;white-space:nowrap}
+.movePill,.countPill{font-style:normal;font-size:12px;font-weight:800;padding:3px 8px;border-radius:999px;white-space:nowrap}
 .movePill.in{background:#e9f8f0;color:#18744b}
 .movePill.out{background:#fff3e0;color:#a35c00}
 .movePill.adj{background:#eef4ff;color:#2459a8}
@@ -52,9 +52,9 @@ b.neg{color:#b42318}
 .countSheet{width:min(860px,calc(100vw - 24px));max-height:calc(100dvh - 32px);overflow:auto}
 .countTable{display:grid;gap:4px;margin:8px 0}
 .countRow{display:grid;grid-template-columns:minmax(0,1.5fr) 90px 110px 80px minmax(0,1.4fr);gap:8px;align-items:center;padding:8px 6px;border-bottom:1px solid #eef2f6;font-size:12.5px}
-.countRow.head{font-size:10px;font-weight:850;text-transform:uppercase;letter-spacing:.4px;color:#7a8699;border-bottom:1px solid #e3e9f1}
+.countRow.head{font-size:12px;font-weight:850;text-transform:uppercase;letter-spacing:.4px;color:#7a8699;border-bottom:1px solid #e3e9f1}
 .countItem{display:grid;min-width:0}
-.countItem small{color:#8a96a8;font-size:10.5px}
+.countItem small{color:#8a96a8;font-size:12px}
 .countRow input{width:100%;min-width:0;border:1px solid #d9e1ec;border-radius:9px;padding:7px 9px;font-size:14px}
 .countRow input.needed{border-color:#f0a8a2;background:#fff8f7}
 .countRow .pos{color:#18744b;font-weight:800}

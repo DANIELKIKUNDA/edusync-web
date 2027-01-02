@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {toast} from 'sonner';
 import {applyDeliberation, cancelDeliberation, getDeliberationCriteria, getDeliberationPreview, putDeliberationCriteria,
   type DeliberationCriteria, type DeliberationPreview, type DeliberationPupil} from './api';
@@ -8,6 +8,7 @@ import {NavGlyph} from './platform/nav_icons';
 import {Button, Skeleton} from './platform/ui';
 import {RepechagePanel} from './pedagogy_repechage';
 import {keptToast, wasKept} from './offline/kept';
+import {useEntryKey} from './platform/entry_key';
 
 /* V2 — the first deliberation of the year (owner 2026-11-27, préfet des études: « la délibération se fait ensemble ; chaque
    école fixe ses critères »). One screen, in the order of the conseil de classe: the criteria → what EduSync proposes
@@ -22,10 +23,11 @@ const pc = (v: number | null) => v === null || v === undefined ? '—' : `${v.to
 function CriteriaCard({token, classId, onSaved}: {token: string; classId: string; onSaved: () => void}) {
   const [c, setC] = useState<DeliberationCriteria | null>(null); const [edit, setEdit] = useState(false); const [busy, setBusy] = useState(false);
   const [f, setF] = useState({deliberate_from: '50', success: '50', light_margin: '10', max_light: '', financial_courses: '0', scope: 'CLASS'});
-  const load = useCallback(() => { getDeliberationCriteria(token, classId).then(x => { setC(x);
+  const entry = useEntryKey(token, !!c), latest = useRef(token); latest.current = token;
+  const load = useCallback(() => { getDeliberationCriteria(latest.current, classId).then(x => { setC(x);
     setF({deliberate_from: String(x.deliberate_from), success: String(x.success), light_margin: String(x.light_margin), max_light: x.max_light === null ? '' : String(x.max_light),
       financial_courses: String(x.financial_courses ?? 0),
-      scope: x.can_edit_school && x.source !== 'CLASS' ? (x.source === 'LEVEL' ? 'LEVEL' : 'SCHOOL') : 'CLASS'}); }).catch(e => toast.error(friendlyError(e))); }, [token, classId]);
+      scope: x.can_edit_school && x.source !== 'CLASS' ? (x.source === 'LEVEL' ? 'LEVEL' : 'SCHOOL') : 'CLASS'}); }).catch(e => toast.error(friendlyError(e))); }, [entry, classId]);
   useEffect(load, [load]);
   if (!c) return <Skeleton lines={2}/>;
   const from = {DEFAULT: 'par défaut (la loi)', SCHOOL: 'de toute l’école', LEVEL: `des ${c.level_label}`, CLASS: 'de cette classe'}[c.source];

@@ -137,3 +137,8 @@ button.bl-kpi:hover,button.bl-kpi:focus-visible{border-color:var(--es-brand);box
 }
 .bl-nowrap{white-space:nowrap}
 .bl-call{display:inline-flex;align-items:center;min-height:44px;text-decoration:none}
+
+/* What EduSync does alone, and what the school has received (2027-01-02). */
+.bl-auto{margin:0;color:#5b6474;font-size:13px}
+.bl-told{display:flex;gap:6px;align-items:center;margin:0;color:#5b6474;font-size:13px}
+.bl-told svg{flex:none}

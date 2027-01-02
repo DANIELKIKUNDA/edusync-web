@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import csv
 import io
 from datetime import date, timedelta
@@ -11,7 +10,8 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.exc import IntegrityError
 
-from edusync.adapters.postgres_subscriptions_admin import PostgresSubscriptionsAdminDesk
+from edusync.adapters.postgres_subscriptions_admin import PostgresSubscriptionsAdminDesk, invoice_rows
+from edusync.adapters.postgres_subscription_renewal import billed_periods
 from edusync.adapters.postgres_trials import today_in_congo, trial_queries
 from edusync.adapters.postgres_idempotency import PostgresIdempotencyRepository
 from edusync.adapters.postgres_repositories import PostgresAuditRepository
@@ -19,6 +19,7 @@ from edusync.bootstrap.dependencies import get_services, require_platform_actor,
 from edusync.bootstrap.services import AppServices
 from edusync.modules.audit.domain.audit import AuditRecord
 from edusync.modules.subscriptions.domain.billing import invoice_total, modules_end, settle_by_hand
+from edusync.modules.subscriptions.domain.renewal import Period, refuse_twice
 from edusync.modules.subscriptions.domain.subscription import BillingCycle, SubscriptionStatus, period_end
 from edusync.shared.application.context import ActorContext
 from edusync.shared.application.idempotency import IdempotentExecutor
@@ -355,16 +356,11 @@ def issue_invoice(subscription_id: UUID, body: InvoiceCreate, response: Response
                 period_finish = period_end(body.period_start, BillingCycle(subscription["billing_cycle"]))
                 subtotal = Decimal(subscription["amount"])
                 total = invoice_total(subtotal, discount=body.discount_total, fees=body.fee_total)
-                number = PostgresSubscriptionsAdminDesk(conn).select_action()
-                bill_to = {"school_id": str(subscription["school_id"]), "name": subscription["school_name"],
-                           "email": subscription["email"], "phone": subscription["phone"], "address": subscription["address"],
-                           "city": subscription["city"], "province": subscription["province"]}
-                row = PostgresSubscriptionsAdminDesk(conn).insert_saas_invoices({"id": invoice_id, "number": number, "school": subscription["school_id"], "subscription": subscription_id,
-                     "currency": subscription["currency"], "start": body.period_start, "end": period_finish, "days": body.due_days,
-                     "subtotal": subtotal, "discount": body.discount_total, "fee": body.fee_total, "total": total,
-                     "bill_to": json.dumps(bill_to, ensure_ascii=False)})
-                PostgresSubscriptionsAdminDesk(conn).insert_saas_invoice_lines({"invoice": invoice_id, "description": f"Abonnement EduSync — {subscription['plan_name']}", "amount": subtotal,
-                     "metadata": json.dumps({"plan_version_id": str(subscription["plan_version_id"])})})
+                refuse_twice(Period(body.period_start, period_finish), billed_periods(conn, subscription_id))
+                invoice, line = invoice_rows(invoice_id, subscription, number=PostgresSubscriptionsAdminDesk(conn).select_action(), start=body.period_start, end=period_finish,
+                                             subtotal=subtotal, discount=body.discount_total, fee=body.fee_total, total=total)
+                row = PostgresSubscriptionsAdminDesk(conn).insert_saas_invoices({**invoice, "days": body.due_days})
+                PostgresSubscriptionsAdminDesk(conn).insert_saas_invoice_lines(line)
                 result = _json(row)
                 _audit(conn, actor, action="SAAS_INVOICE_ISSUED", entity_type="SaaSInvoice", entity_id=invoice_id,
                        school_id=subscription["school_id"], reason=body.reason, new=result, key=key)

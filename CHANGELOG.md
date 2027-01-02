@@ -16,7 +16,7 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
-## [1.71.0] — 2027-01-02
+## [1.72.0] — 2027-01-02
 
 ### Ajouté
 
@@ -36,6 +36,22 @@ seulement comme « compilation » pour le support.
   enregistrement préalable pour la RDC (0,2994 $ par segment). Il suffit de régler `EDUSYNC_SMS_PROVIDER=twilio`,
   l'Account SID, l'Auth Token et le nom d'expéditeur (voir `SMS_TWILIO_INTEGRATION.md`). Ses accusés de réception sont
   signés et vérifiés avant d'être lus.
+
+## [1.71.0] - 2027-01-02
+
+### Ajouté
+- **EduSync suit lui-même son argent** : la facture d'abonnement est créée seule, 7 jours avant chaque nouvelle période, une seule fois par période, au prix de l'offre. Jamais pour une école sans abonnement, un renouvellement manuel ou une période commencée depuis plus de 31 jours.
+- **Rappels automatiques et polis** à ceux qui lisent « Mon abonnement » (boîte de réception, téléphone, e-mail) : facture prête, 3 jours avant, le jour même, puis 3, 7, 15 et 30 jours de retard. Chacun une fois, entre 8 h et 18 h. Aucun module n'est fermé.
+- **Managers** : avertis, avec le téléphone de l'école, quand une facture est en retard ou quand personne dans l'école n'est joignable. L'onglet « Factures » dit combien de messages l'école a reçus.
+
+### Corrigé
+- **Cotes** : quand la session se renouvelait pendant la saisie, la fiche revenait seule à la période du jour et la cote suivante partait dans cette période. Elle reste maintenant sur la période choisie.
+- **Saisie** : pour la même raison, ce qui était tapé et pas encore enregistré pouvait s'effacer dans onze autres écrans (E13, critères de délibération, conduite, reprise, règles d'inscription et de paiement, mois facturés, documents, droits de regard, parents) ; le registre d'appel revenait à la première classe.
+- **Programmes** : la liste des nouveaux bulletins de l'État répond toujours. Elle échouait parfois à la première ouverture.
+- **Abonnements** : une même période ne peut plus être facturée deux fois, même à la main.
+- **Bulletins** : des cotes d'examen étaient cachées sous les barres du modèle de l'État dans une vingtaine de classes ; la commune chevauchait son étiquette en 7e et 8e ; les maxima généraux de la 8e étaient imprimés deux fois.
+- **Lisibilité** : sur ordinateur, plus aucun texte de moins de 12 pixels.
+- **Recouvrement** : sur un ordinateur portable, le suivi mensuel montre le reste et le taux sans faire glisser le tableau.
 
 ## [1.70.1] - 2027-01-02
 

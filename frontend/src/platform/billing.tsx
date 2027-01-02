@@ -54,7 +54,7 @@ const Status = ({s}: {s: string}) => <span className={`bl-status ${TONE[s] || 'm
 const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
 export default function BillingPage({token, has}: {token: string; has: (cap: string) => boolean}) {
-  const [tab, setTab] = useState<Tab>('subscriptions');
+  const [tab, setTab] = useState<Tab>(/[?&]billing=factures/.test(window.location.search) ? 'invoices' : 'subscriptions');
   const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
   const [trials, setTrials] = useState<SchoolTrial[]>([]);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
@@ -195,6 +195,7 @@ function Invoices({items, canPay, onPay}: {items: Invoice[]; canPay: boolean; on
     .sort((a, b) => rank(a) - rank(b) || (b.due_at || '').localeCompare(a.due_at || ''));
   return <section className="bl-panel">
     <div className="bl-head"><h3>Factures</h3></div>
+    <p className="bl-auto">EduSync prépare seul la facture, 7 jours avant chaque nouvelle période, puis rappelle l’école. Aucun module n’est fermé.</p>
     <Toolbar q={q} setQ={setQ} placeholder="Rechercher un numéro ou une école" filter={filter} setFilter={setFilter}
       filters={[['open', 'À encaisser', items.filter(groups.open).length], ['overdue', 'En retard', items.filter(groups.overdue).length],
         ['paid', 'Payées', items.filter(groups.paid).length], ['all', 'Toutes', items.length]]} />
@@ -210,6 +211,7 @@ function Invoices({items, canPay, onPay}: {items: Invoice[]; canPay: boolean; on
             <div><dt>Total</dt><dd className="bl-money">{money(x.total, x.currency)}</dd></div>
             <div><dt>Reste</dt><dd className={`bl-money ${rest > 0 ? 'due' : ''}`}>{money(rest, x.currency)}</dd></div>
           </dl>
+          {rest > 0 && OPEN_INVOICE.has(x.status) && <p className="bl-told"><NavGlyph g="bell" size={15} />{x.reminders ? `${x.reminders} message${x.reminders > 1 ? 's' : ''} envoyé${x.reminders > 1 ? 's' : ''} à l’école, le dernier le ${day(x.reminded_at)}` : 'L’école n’a pas encore reçu de message'}</p>}
           {canPay && rest > 0 && OPEN_INVOICE.has(x.status) && <div className="bl-card-actions">
             <Button size="sm" variant="primary" icon="checkCircle" onClick={() => onPay(x)}>Enregistrer un paiement</Button></div>}
         </li>;

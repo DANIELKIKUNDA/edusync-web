@@ -66,6 +66,7 @@ import {AnticipationPlansSettings} from './settings_anticipation';
 import {DateInput} from './platform/date_input';
 
 import type {SavedSchoolSession} from './App';
+import {useEntryKey} from './platform/entry_key';
 
 function ModuleLoader(){return <div className="moduleLoader" role="status" aria-live="polite"><span className="moduleSpinner" aria-hidden="true"/><div className="loaderLine"><i/></div><b>Ouverture du module…</b><span>Préparation de votre espace de travail</span></div>}
 function Loading(){return <ModuleLoader/>}
@@ -211,7 +212,8 @@ function EnrollmentPolicySettings({token,can,embedded=false}:{token:string;can:(
   const [policy,setPolicy]=useState<{version:number;payload:Record<string,unknown>}|null|undefined>(undefined);const [extra,setExtra]=useState<string[]>([]);const [guardian,setGuardian]=useState(false);const [phone,setPhone]=useState(false);const [busy,setBusy]=useState(false);const [error,setError]=useState('');
   const editable=can('settings.enrollment_policy.manage');
   async function load(){try{setError('');const r=await getPolicy(token,'ENROLLMENT');setPolicy(r);const pl=(r?.payload??{}) as Record<string,unknown>;const req=Array.isArray(pl.required_student_fields)?pl.required_student_fields as string[]:[];setExtra(ENROLLMENT_OPTIONAL.map(([k])=>k).filter(k=>req.includes(k)));setGuardian(!!pl.guardian_required_at_enrollment);setPhone(!!pl.guardian_phone_required)}catch(e){setError(friendlyError(e))}}
-  useEffect(()=>{void load()},[token]);
+  const entry = useEntryKey(token, policy !== undefined);
+  useEffect(()=>{void load()},[entry]);
   async function save(e:React.FormEvent){e.preventDefault();try{setBusy(true);setError('');await putPolicy(token,'ENROLLMENT',{payload:{...(policy?.payload??{}),required_student_fields:[...ENROLLMENT_FIXED.map(([k])=>k),...extra],guardian_required_at_enrollment:guardian,guardian_phone_required:phone},status:'ACTIVE',expected_version:policy?.version??null});toast.success('Règles d’inscription enregistrées : elles s’appliquent aux prochaines inscriptions.');await load()}catch(e){setError(friendlyError(e))}finally{setBusy(false)}}
   if(policy===undefined&&!error)return <Loading/>;
   const body=<>{error&&<div className="error" role="alert">{error}</div>}

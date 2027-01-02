@@ -39,16 +39,22 @@ export function GradeEntry({token, classId, course, onBack, period: first, backL
   // 2026-12-20 (robot): the former period stayed on the screen while the new one was loading, and a mark typed at that
   // moment was saved in the FORMER period. The marks are now hidden until the period asked for is there; an answer that
   // arrives after the sheet has changed (an older load, a mark just saved) never touches the sheet on the screen.
+  // 2027-01-02 (robot): the session renews its token by itself; that reloaded the sheet at the period of the day, and a mark
+  // typed for the 1st period was saved in the 2nd. A new token never reloads what is being typed.
+  const key = useRef(token); key.current = token;
   const turn = useRef(0); const [going, setGoing] = useState('');
   const load = useCallback((period?: string) => {
     const mine = ++turn.current; setError(''); setGoing(period ?? '');
-    getGradeSheet(token, classId, course, period).then(s => { if (mine !== turn.current) return; setGoing(''); setCopyOf(''); show(s); if (!period) rememberSheet(classId, course, s); })
+    getGradeSheet(key.current, classId, course, period).then(s => { if (mine !== turn.current) return; setGoing(''); setCopyOf(''); show(s); if (!period) rememberSheet(classId, course, s); })
       .catch(e => { if (mine !== turn.current) return; setGoing(''); const c = !period ? cachedSheet(classId, course) : null; if (c) { setCopyOf(c.savedAt); show(c.sheet); } else setError(friendlyError(e)); });
-  }, [token, classId, course]);
+  }, [classId, course]);
   // what is typed also refreshes the copy kept on the phone (reopened offline, the sheet shows it)
   useEffect(() => { if (!sheet || copyOf) return;
     rememberSheet(classId, course, {...sheet, pupils: sheet.pupils.map(p => { const r = rows[p.student_id]; return r ? {...p, ...r.saved} : p; })}); }, [rows]);
   useEffect(() => { load(first); return () => { turn.current++; }; }, [load, first]);
+  const untouched = !sheet || (!!copyOf && sheet.pupils.every(p => { const r = rows[p.student_id]; return !r || (r.state === 'idle' && r.text === shown(r.saved)); }));
+  const known = useRef(token);
+  useEffect(() => { if (known.current === token) return; known.current = token; if (untouched) load(first); }, [token]);   // the network is back
   const max = sheet?.period.max ?? 0;
   const present = useMemo(() => sheet ? sheet.pupils.filter(p => !p.departed) : [], [sheet]);
   const progress = useMemo(() => present.filter(p => { const r = rows[p.student_id]; return r && (r.saved.status || (r.state === 'queued' && r.text)); }).length, [rows, present]);

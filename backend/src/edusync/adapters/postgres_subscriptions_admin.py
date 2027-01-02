@@ -1,8 +1,19 @@
 """SQL of router.py, moved out of the route (architecture of 20/12/2026)."""
 from __future__ import annotations
 
+import json
+
 from sqlalchemy import text
 
+
+
+def invoice_rows(invoice_id, subscription, *, number, start, end, subtotal, discount, fee, total, automatic=False) -> tuple[dict, dict]:
+    """The invoice and its line, the same whether a person or EduSync issues it."""
+    bill_to = {"school_id": str(subscription["school_id"]), "name": subscription["school_name"], **{k: subscription[k] for k in ("email", "phone", "address", "city", "province")}}
+    return ({"id": invoice_id, "number": number, "school": subscription["school_id"], "subscription": subscription["id"], "currency": subscription["currency"],
+             "start": start, "end": end, "subtotal": subtotal, "discount": discount, "fee": fee, "total": total, "bill_to": json.dumps(bill_to, ensure_ascii=False)},
+            {"invoice": invoice_id, "description": f"Abonnement EduSync — {subscription['plan_name']}", "amount": subtotal,
+             "metadata": json.dumps({"plan_version_id": str(subscription["plan_version_id"]), **({"automatic": True} if automatic else {})})})
 
 
 class PostgresSubscriptionsAdminDesk:
@@ -94,7 +105,9 @@ class PostgresSubscriptionsAdminDesk:
           VALUES(:id,:school,:actor,:old,:new,:reason,:correlation,:key)"""), params)
 
     def select_saas_invoices(self, params, *, where):
-        return self.connection.execute(text(f"""SELECT i.*,s.name AS school_name FROM saas_invoices i
+        return self.connection.execute(text(f"""SELECT i.*,s.name AS school_name,
+            (SELECT count(*) FROM saas_invoice_reminders r WHERE r.invoice_id=i.id AND r.people>0) AS reminders,
+            (SELECT max(r.sent_at) FROM saas_invoice_reminders r WHERE r.invoice_id=i.id AND r.people>0) AS reminded_at FROM saas_invoices i
             JOIN schools s ON s.id=i.school_id WHERE {' AND '.join(where)}
             ORDER BY i.created_at DESC,i.id LIMIT :limit"""), params).mappings()
 
@@ -117,7 +130,7 @@ class PostgresSubscriptionsAdminDesk:
         return self.connection.execute(text("""SELECT s.*,v.amount,v.currency,p.name AS plan_name,sc.name AS school_name,
                     sc.email,sc.phone,sc.address,sc.city,sc.province FROM saas_subscriptions s
                     JOIN saas_plan_versions v ON v.id=s.plan_version_id JOIN saas_plans p ON p.id=v.plan_id
-                    JOIN schools sc ON sc.id=s.school_id WHERE s.id=:id AND s.status NOT IN ('CANCELLED','EXPIRED') FOR UPDATE"""), params).mappings().first()
+                    JOIN schools sc ON sc.id=s.school_id WHERE s.id=:id AND s.status NOT IN ('CANCELLED','EXPIRED') FOR UPDATE OF s"""), params).mappings().first()
 
     def select_action(self):
         return self.connection.execute(text("SELECT 'EDS-'||to_char(CURRENT_DATE,'YYYY')||'-'||lpad(nextval('saas_invoice_number_seq')::text,8,'0')")).scalar_one()

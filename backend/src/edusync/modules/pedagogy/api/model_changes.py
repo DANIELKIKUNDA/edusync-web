@@ -28,7 +28,7 @@ from edusync.adapters.postgres_model_changes import PostgresModelChangeDesk
 from edusync.bootstrap.dependencies import get_services, require_school_actor
 from edusync.bootstrap.services import AppServices
 from edusync.modules.pedagogy.api.calendar import active_year
-from edusync.modules.pedagogy.api.teaching import _names
+from edusync.modules.access.api.router import _user_cards
 from edusync.modules.pedagogy.api.programmes import MANAGE, READ, _allowed, _audit, _linked_classes, _need, _programme_rows, _tx
 from edusync.modules.pedagogy.domain import model_change as mc
 from edusync.modules.pedagogy.domain import programme as prog
@@ -127,7 +127,7 @@ def list_changes(actor: ActorContext = Depends(require_school_actor), services: 
         rows = [r for r in rows if mc.may_change(direction_allowed=_direction(actor, r["section_code"]), ref_class_code=r["ref_class_code"],
                                                  titular_of=titular)]
         # who prepared / applied it: tenant RLS on users shows only one's own row, the members' names come the usual way
-        cards = _names(conn, {r["opened_by_user"] for r in rows} | {r["decided_by_user"] for r in rows})
+        cards = _user_cards(services, {str(u) for r in rows for u in (r["opened_by_user"], r["decided_by_user"]) if u})
     name = lambda u: cards.get(str(u), {}).get("full_name", "Membre") if u else None   # noqa: E731
     return {"items": [{**{k: v for k, v in dict(r).items() if k not in ("opened_by_user", "decided_by_user")}, "id": str(r["id"]),
                        "opened_at": r["opened_at"].isoformat(), "decided_at": r["decided_at"].isoformat() if r["decided_at"] else None,

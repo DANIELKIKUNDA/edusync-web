@@ -20,7 +20,7 @@
 .fe-icon.p-ONE_TIME{background:#ecfdf3;color:#067647}
 .fe-icon.p-OPTIONAL{background:#f4f3ff;color:#5925dc}
 .fe-tags{display:flex;flex-wrap:wrap;gap:6px}
-.fe-tags span{font-size:11.5px;font-weight:600;color:#475467;background:#f2f4f7;border-radius:999px;padding:3px 9px}
+.fe-tags span{font-size:12px;font-weight:600;color:#475467;background:#f2f4f7;border-radius:999px;padding:3px 9px}
 .fe-tags span.reg{background:#fffaeb;color:#b54708}
 .fe-tags span.ok{background:#ecfdf3;color:#067647}
 .fe-tags span.muted{background:#fef3f2;color:#b42318}
@@ -36,7 +36,7 @@
 .fe-presets{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:6px}
 .fe-preset{display:grid;grid-template-columns:16px 1fr;column-gap:8px;align-items:center;text-align:left;padding:8px 10px;border:1px solid #d0d5dd;border-radius:10px;background:#fff;font:inherit;cursor:pointer;color:#344054}
 .fe-preset span{font-size:13px;font-weight:600;line-height:1.3}
-.fe-preset small{grid-column:2;font-size:11.5px;color:#667085}
+.fe-preset small{grid-column:2;font-size:12px;color:#667085}
 .fe-preset svg{color:#1557d6}
 .fe-preset.on{background:#ecfdf3;border-color:#abefc6;color:#05603a;cursor:default}
 .fe-preset.on svg{color:#067647}
@@ -49,7 +49,7 @@
 .fe-period{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 .fe-period button{display:grid;gap:2px;text-align:left;padding:10px 12px;border:1px solid #d0d5dd;border-radius:10px;background:#fff;font:inherit;cursor:pointer}
 .fe-period button b{font-size:13.5px;color:#101828}
-.fe-period button small{font-size:11.5px;color:#667085;line-height:1.35}
+.fe-period button small{font-size:12px;color:#667085;line-height:1.35}
 .fe-period button.on{border-color:#1557d6;background:#eff4ff;box-shadow:inset 0 0 0 1px #1557d6}
 .fe-seg{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:3px;border:1px solid #d0d5dd;border-radius:10px;background:#f9fafb}
 .fe-seg button{min-height:38px;border:0;border-radius:8px;background:transparent;font:inherit;font-size:13.5px;font-weight:600;color:#475467;cursor:pointer}

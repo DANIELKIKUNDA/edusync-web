@@ -4,6 +4,7 @@ import {getReprise, putRepriseCell, type RepriseCell, type RepriseView} from './
 import {friendlyError} from './platform/errors';
 import {NavGlyph} from './platform/nav_icons';
 import {Button, Skeleton} from './platform/ui';
+import {useEntryKey} from './platform/entry_key';
 import './pedagogy_reprise.css';
 
 /* « Reprise en cours d'année » (owner, 2026-12-11; mock-up of 4 screens validated). A school that starts EduSync after
@@ -25,6 +26,7 @@ export function RepriseScreen({token, classId, label, onBack}: {token: string; c
   const [chosen, setChosen] = useState<string[]>([]);
   // the cells already given when the screen opened: shown, never offered; a cell typed now stays correctable (a typo)
   const [locked, setLocked] = useState<Set<string>>(new Set());
+  const entry = useEntryKey(token, !!view);
   useEffect(() => {
     getReprise(token, classId).then(v => {
       setView(v);
@@ -32,7 +34,7 @@ export function RepriseScreen({token, classId, label, onBack}: {token: string; c
       // pre-chosen: every past period that still has an empty cell
       setChosen(v.periods.filter(p => v.pupils.some(u => Object.values(u.cells).some(c => c[p.code] !== undefined && !given(c[p.code])))).map(p => p.code));
     }).catch(e => setError(friendlyError(e)));
-  }, [token, classId]);
+  }, [entry, classId]);
 
   const head = <div className="pgb-head"><button type="button" className="pgr-back" onClick={onBack}><NavGlyph g="chevronLeft" size={18}/>{label}</button>
     <h3>Recopier les bulletins papier</h3></div>;

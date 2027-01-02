@@ -14,7 +14,7 @@
 .sp-txt b{font-size:14.5px;overflow-wrap:anywhere;line-height:1.3}
 .sp-txt small{font-size:12.5px;color:var(--es-muted,#5b6578);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sp-txt .sp-roles{color:var(--es-ink-2,#3b4660);white-space:normal}
-.sp-badge{flex:none;font-style:normal;font-size:11.5px;font-weight:750;padding:2px 9px;border-radius:99px;background:var(--es-brand,#1557d6);color:#fff}
+.sp-badge{flex:none;font-style:normal;font-size:12px;font-weight:750;padding:2px 9px;border-radius:99px;background:var(--es-brand,#1557d6);color:#fff}
 .sp-badge-soft{background:var(--es-bg,#f3f5f9);color:var(--es-ink-2,#3b4660);border:1px solid var(--es-line,#d5dbe6)}
 .sp-spin{width:18px;height:18px;flex:none;border-radius:50%;border:2px solid var(--es-line,#d5dbe6);border-top-color:var(--es-brand,#1557d6);animation:sp-rot .8s linear infinite}
 @keyframes sp-rot{to{transform:rotate(360deg)}}

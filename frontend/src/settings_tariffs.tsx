@@ -18,6 +18,7 @@ import {TariffAssistant} from './settings_tariff_assistant';
 import {DateInput} from './platform/date_input';
 import {NavGlyph} from './platform/nav_icons';
 import {schoolCurrency} from './school_currency';
+import {useEntryKey} from './platform/entry_key';
 
 export const TARIFF_GROUPS: [string, string][] = [['GENERAL', 'Humanités générales'], ['TECHNICAL', 'Humanités techniques'], ['OTHER', 'Autre groupe']];
 const SCOPES: [TariffScope, string][] = [['SCHOOL', 'Toute l’école'], ['SECTION', 'Section'], ['ACADEMIC_CLASS', 'Classe académique (niveau)'], ['OPTION_GROUP', 'Groupe d’Humanités'], ['CLASS', 'Classe ouverte']];
@@ -251,7 +252,8 @@ function RuleForm({token, year, fees, classes, sections, refs, can, onCancel, on
 function BillingMonths({token, canEdit, onError, onSaved}: {token: string; canEdit: boolean; onError: (m: string) => void; onSaved?: () => void}) {
   const [policy, setPolicy] = useState<BillingPolicy | null>(null); const [months, setMonths] = useState<string[]>([]); const [due, setDue] = useState(''); const [departure, setDeparture] = useState(''); const [busy, setBusy] = useState(false);
   async function load() { try { const p = await getBillingPolicy(token); setPolicy(p); setMonths(p.billing_months); setDue(p.month_due_at_enrollment ?? ''); setDeparture(p.departure_month_not_due_until_day ? String(p.departure_month_not_due_until_day) : ''); } catch (e) { onError(friendlyError(e)); } }
-  useEffect(() => { void load(); }, [token]);
+  const entry = useEntryKey(token, !!policy);
+  useEffect(() => { void load(); }, [entry]);
   async function save() {
     if (!months.length) { onError('Sélectionnez au moins un mois facturé.'); return; }
     if (due && !months.includes(due)) { onError('Le mois exigé à l’inscription doit faire partie des mois facturés.'); return; }
