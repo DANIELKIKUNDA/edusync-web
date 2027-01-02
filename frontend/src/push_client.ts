@@ -9,6 +9,13 @@ export {pushSupport, type PushSupport} from './platform/fcm';
 
 export const PUSH_ACTIVATION_MESSAGE = 'Impossible d’activer les notifications sur cet appareil. Vérifiez votre connexion ou les autorisations de notification, puis réessayez.';
 
+/** What stopped the activation, in words that say what to do. */
+const WHY: Record<string, string> = {
+  support: 'Ce navigateur ne gère pas les notifications. Sur iPhone, ajoutez d’abord EduSync à l’écran d’accueil.',
+  permission: 'Votre téléphone refuse les notifications d’EduSync. Autorisez-les dans les réglages du téléphone, puis réessayez.',
+  'device-registration': 'EduSync n’a pas pu enregistrer cet appareil. Réessayez dans un instant.',
+};
+
 const LOCAL_KEY = 'edusync.push.subscription';     // only the server-side subscription id, never the token
 
 function deviceLabel(): {label: string; platform: string; browser: string} {
@@ -23,6 +30,10 @@ function remember(scope: string, id: string | null) {
 }
 export function rememberedSubscription(scope: string): string | null {
   try { return localStorage.getItem(`${LOCAL_KEY}:${scope}`); } catch { return null; }
+}
+
+function ringsElsewhere(): boolean {
+  try { return Object.keys(localStorage).some(k => k.startsWith(`${LOCAL_KEY}:`)); } catch { return false; }
 }
 
 /** Explicit user action: permission prompt, token, registration on the server. `scope` = school id or "platform". */
@@ -48,7 +59,7 @@ export async function enablePush(token: string, scope: string, platform = false)
   } catch {
     // Never log Firebase errors: they may contain request URLs, keys or tokens.
     console.warn('[EduSync] PUSH_ACTIVATION_FAILED', {stage});
-    throw new UserFacingError(PUSH_ACTIVATION_MESSAGE, 'PUSH_ACTIVATION_FAILED');
+    throw new UserFacingError(WHY[stage] ?? PUSH_ACTIVATION_MESSAGE, 'PUSH_ACTIVATION_FAILED');
   }
 }
 
@@ -59,6 +70,7 @@ export async function disablePush(token: string, scope: string, platform = false
   // must not make the UI claim that a still-active device has been removed.
   if (id) await pushRevoke(token, id, platform);
   remember(scope, null);
+  if (ringsElsewhere()) return;            // the same token still serves another space of this person
   try {
     const cfg = await pushConfig(token, platform);
     if (cfg.provider === 'fcm' && cfg.web_config) {

@@ -152,7 +152,7 @@ def school_push_subscribe(body: PushSubscriptionInput, actor: ActorContext = Dep
     _need(actor, "notifications.internal.read")
     with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as c:
         out = device_handler(c, services.settings).subscribe(_me(actor), actor.membership_id, body.device(), push_channel(services.settings))
-    with services.platform_db.platform_transaction() as pc:      # another school's registration is invisible to this one
+    with services.platform_db.platform_transaction() as pc:      # another account's registration is invisible to this one
         PostgresDeviceBook(pc).forget_elsewhere(body.endpoint, _me(actor))
     return out
 

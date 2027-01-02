@@ -54,8 +54,9 @@ class FcmPushProvider:
         with warnings.catch_warnings():
             warnings.simplefilter('ignore', DeprecationWarning)
             message = messaging.Message(token=token, data=payload,
-                                        webpush=messaging.WebpushConfig(headers={"Urgency": "high" if data.get("urgent") else "normal", "TTL": "86400"},
+                                        webpush=messaging.WebpushConfig(headers={"Urgency": "high", "TTL": "86400"},
                                                                         fcm_options=messaging.WebpushFCMOptions(link=link) if link and link.startswith("https://") else None))
+        # « normal » waits until the phone wakes up by itself: every push is shown to somebody, so each one is « high ».
         try:
             message_id = messaging.send(message, app=self._app)
         except exceptions.FirebaseError as exc:

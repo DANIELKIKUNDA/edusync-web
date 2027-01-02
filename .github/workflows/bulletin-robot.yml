@@ -37,7 +37,7 @@ jobs:
   robot:
     name: Robot bulletins — une année scolaire sur téléphone (Playwright Test)
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 80 || 45 }}
     env:
       CI: "true"
       PYTHONUTF8: "1"
@@ -147,6 +147,15 @@ jobs:
         run: |
           grep="${{ github.event.inputs.grep }}"
           npx playwright test -c e2e/playwright.config.ts ${grep:+--grep "$grep"}
+      - name: Tous les bulletins de l'État, remplis et mis en images (à la demande)
+        if: always() && github.event_name == 'workflow_dispatch'
+        working-directory: backend
+        env:
+          PYTHONPATH: src
+        run: |
+          code=0; python ../tools/ci/bulletin_gallery.py "$RUNNER_TEMP/robot-bulletins/galerie" || code=$?
+          cd ../frontend && node ../tools/ci/bulletin_gallery_render.mjs "$RUNNER_TEMP/robot-bulletins/galerie"
+          exit $code
       - name: Vérification — base, bulletins et listes reçus
         if: always() && (github.event.inputs.grep == '' || github.event.inputs.grep == null)
         working-directory: backend

@@ -312,6 +312,7 @@ def main() -> None:
             ("0165_question_training", "0165_question_training.sql"),
             ("0166_sync_device_reports", "0166_sync_device_reports.sql"),
             ("0167_gestionnaire_authorizes_devices", "0167_gestionnaire_authorizes_devices.sql"),
+            ("0168_push_one_phone_several_spaces", "0168_push_one_phone_several_spaces.sql"),
         ]
         # CI only (rbac-contract job): stop after a given migration to snapshot the state BEFORE a later one.
         until = os.environ.get("EDUSYNC_MIGRATE_UNTIL", "").strip()
