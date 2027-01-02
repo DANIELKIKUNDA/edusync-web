@@ -13,6 +13,7 @@ import {useLive} from './platform/live';
 import {useBackLayer} from './platform/mobile_back';
 import {NavGlyph} from './platform/nav_icons';
 import {Button, EmptyState, Skeleton} from './platform/ui';
+import {useEntryKey} from './platform/entry_key';
 import './attendance.css';
 
 /* Présences, étape 1 (owner, 2026-12-24). Everybody is present: the titular touches only the absent and the late ones, then
@@ -279,7 +280,8 @@ function Report({token}: {token: string}) {
 function Register({token}: {token: string}) {
   const [classes, setClasses] = useState<DayClass[] | null>(null), [classId, setClassId] = useState(''), [month, setMonth] = useState(today().slice(0, 7));
   const [data, setData] = useState<MonthRegister | null>(null), [error, setError] = useState(''), [printing, setPrinting] = useState(false);
-  useEffect(() => { attendanceDay(token).then(d => { setClasses(d.classes); setClassId(d.classes[0]?.class_id ?? ''); }).catch(e => setError(friendlyError(e))); }, [token]);
+  const entry = useEntryKey(token, !!classes);
+  useEffect(() => { attendanceDay(token).then(d => { setClasses(d.classes); setClassId(d.classes[0]?.class_id ?? ''); }).catch(e => setError(friendlyError(e))); }, [entry]);
   const load = useCallback(() => { if (classId) attendanceRegister(token, classId, month).then(d => { setData(d); setError(''); }).catch(e => setError(friendlyError(e))); }, [token, classId, month]);
   useEffect(() => { setData(null); load(); }, [load]);
   if (classes && !classes.length) return <EmptyState icon="users" title="Aucune classe pour vous" text="Le registre s’ouvre pour le titulaire de la classe et pour la direction."/>;

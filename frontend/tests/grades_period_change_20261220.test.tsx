@@ -9,6 +9,7 @@ const sheet = (code: string, value: number) => ({class: {id: 'c', label: '1re A'
   periods: ['P1', 'P2'].map(x => ({code: x, allowed: true, state: 'ONGOING'})),
   pupils: [{student_id: 's1', name: 'AMANI Hope', status: 'NOTE', value, version: 1, departed: false}]});
 let answers: Record<string, (s: unknown) => void> = {};
+let again: ReturnType<typeof render>;
 let saved: (r: unknown) => void = () => undefined;
 const put = vi.fn((_t: string, _b: unknown) => new Promise(r => { saved = r; }));
 vi.mock('../src/api', async (orig) => ({
@@ -24,7 +25,7 @@ beforeEach(async () => {
   cleanup(); put.mockClear(); answers = {};
   window.matchMedia = ((q: string) => ({matches: false, media: q, addEventListener() {}, removeEventListener() {}})) as any;
   const {GradeEntry} = await import('../src/pedagogy_grades');
-  render(<GradeEntry token="t" classId="c" course="FR" onBack={() => undefined}/>);
+  again = render(<GradeEntry token="t" classId="c" course="FR" onBack={() => undefined}/>);
   await waitFor(() => expect(cell()!.value).toBe('12'));
 });
 
@@ -54,4 +55,18 @@ it('deux touches rapides : la réponse en retard de la première période est ig
   await act(async () => answers.P2(sheet('P2', 12)));
   await act(async () => answers.P1(sheet('P1', 7)));
   expect(cell()!.value).toBe('12');
+});
+
+// 2027-01-02 (robot): the session renewed its token while the teacher was filling the 1st period; the sheet came back to the
+// period of the day by itself and the mark was saved there.
+it('la session qui se renouvelle ne change ni la période ni ce qui est tapé', async () => {
+  const {GradeEntry} = await import('../src/pedagogy_grades');
+  fireEvent.click(tab('P1'));
+  await act(async () => answers.P1(sheet('P1', 7)));
+  fireEvent.change(cell()!, {target: {value: '9'}});
+  await act(async () => again.rerender(<GradeEntry token="t2" classId="c" course="FR" onBack={() => undefined}/>));
+  expect(tab('P1').getAttribute('aria-selected')).toBe('true');
+  expect(cell()!.value).toBe('9');
+  fireEvent.blur(cell()!);
+  expect(put).toHaveBeenCalledWith('t2', expect.objectContaining({period: 'P1', input: '9', expected_version: 1}));
 });

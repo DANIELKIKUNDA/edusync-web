@@ -5,6 +5,7 @@ import {friendlyError} from './platform/errors';
 import {NavGlyph} from './platform/nav_icons';
 import {keptToast, wasKept} from './offline/kept';
 import {Button, Skeleton} from './platform/ui';
+import {useEntryKey} from './platform/entry_key';
 import './visibility_policy.css';
 
 /* « Qui voit quoi dans mon école » (owner, 2026-12-12: « chaque école a sa propre politique… tout dépend de l'école »).
@@ -17,7 +18,8 @@ const TEMPLATE_TEXT: Record<string, [string, string]> = {
 
 export function VisibilityPolicyPanel({token}: {token: string}) {
   const [data, setData] = useState<VisibilityPolicy | null>(null); const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
-  useEffect(() => { getVisibilityPolicy(token).then(setData).catch(e => setError(friendlyError(e))); }, [token]);
+  const entry = useEntryKey(token, !!data);
+  useEffect(() => { getVisibilityPolicy(token).then(setData).catch(e => setError(friendlyError(e))); }, [entry]);
   async function save(body: {template?: string; levels?: Record<string, number>}) {
     setBusy(true);
     try {

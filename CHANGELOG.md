@@ -24,6 +24,9 @@ seulement comme « compilation » pour le support.
 - **Managers** : avertis, avec le téléphone de l'école, quand une facture est en retard ou quand personne dans l'école n'est joignable. L'onglet « Factures » dit combien de messages l'école a reçus.
 
 ### Corrigé
+- **Cotes** : quand la session se renouvelait pendant la saisie, la fiche revenait seule à la période du jour et la cote suivante partait dans cette période. Elle reste maintenant sur la période choisie.
+- **Saisie** : pour la même raison, ce qui était tapé et pas encore enregistré pouvait s'effacer dans onze autres écrans (E13, critères de délibération, conduite, reprise, règles d'inscription et de paiement, mois facturés, documents, droits de regard, parents) ; le registre d'appel revenait à la première classe.
+- **Programmes** : la liste des nouveaux bulletins de l'État répond toujours. Elle échouait parfois à la première ouverture.
 - **Abonnements** : une même période ne peut plus être facturée deux fois, même à la main.
 - **Bulletins** : des cotes d'examen étaient cachées sous les barres du modèle de l'État dans une vingtaine de classes ; la commune chevauchait son étiquette en 7e et 8e ; les maxima généraux de la 8e étaient imprimés deux fois.
 - **Lisibilité** : sur ordinateur, plus aucun texte de moins de 12 pixels.

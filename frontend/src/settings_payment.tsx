@@ -6,6 +6,7 @@ import {toast} from 'sonner';
 import {getPaymentPolicy, putPaymentPolicy, type PaymentPolicy} from './api';
 import {friendlyError} from './platform/errors';
 import {FormField} from './platform/forms';
+import {useEntryKey} from './platform/entry_key';
 
 const MODES: [string, string][] = [['CASH', 'Espèces'], ['MOBILE_MONEY', 'Mobile Money'], ['BANQUE', 'Banque'], ['AUTRE', 'Autre']];
 
@@ -13,7 +14,8 @@ export function PaymentPolicySettings({token, can}: {token: string; can: (x: str
   const [p, setP] = useState<PaymentPolicy | null>(null); const [d, setD] = useState<PaymentPolicy | null>(null);
   const [busy, setBusy] = useState(false); const [error, setError] = useState('');
   async function load() { try { const x = await getPaymentPolicy(token); setP(x); setD(x); } catch (e) { setError(friendlyError(e)); } }
-  useEffect(() => { void load(); }, [token]);
+  const entry = useEntryKey(token, !!p);
+  useEffect(() => { void load(); }, [entry]);
   if (!d) return error ? <div className="error" role="alert">{error}</div> : null;
   const editable = can('settings.payment_policy.manage');
   const flag = (k: 'partial_payments_enabled' | 'advance_payments_enabled' | 'future_charge_payments_enabled') => (e: React.ChangeEvent<HTMLInputElement>) => setD({...d, [k]: e.target.checked});
