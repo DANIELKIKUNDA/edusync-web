@@ -96,7 +96,7 @@ class Settings(BaseSettings):
     # for development and tests only and are refused in staging/production (assert_runtime_safe).
     public_app_url: str = "http://localhost:5180"            # base of invitation / recovery links sent by e-mail
     # SMS — Orange Developer SMS API (OAuth v3 client credentials). Secrets come from the environment, never from Git.
-    sms_provider: str = "disabled"                           # disabled | orange | actorhub | fake
+    sms_provider: str = "disabled"                           # disabled | orange | actorhub | d7 | fake
     orange_sms_client_id: str = ""
     orange_sms_client_secret: str = ""
     orange_sms_sender_address: str = ""                      # e.g. tel:+2430000 (country sender number of the offer)
@@ -112,6 +112,13 @@ class Settings(BaseSettings):
     actorhub_sms_api_base: str = "https://api.actorhub.cloud/v1"
     actorhub_sms_webhook_secret: str = ""                    # whsec_... secret of the signed delivery-receipt webhook
     actorhub_sms_max_tps: float = 5.0                        # no published quota: 429 + Retry-After are honoured anyway
+    # SMS — D7 Networks SMS API, API token created in the D7 portal (SMS_D7_INTEGRATION.md). The token stays with the
+    # communications worker; the API only needs the sender name and the delivery-report path secret.
+    d7_sms_api_token: str = ""                               # Bearer token of the D7 portal (never in Git)
+    d7_sms_originator: str = ""                              # sender name registered with D7 support, e.g. EDUSYNC
+    d7_sms_api_base: str = "https://api.d7networks.com"
+    d7_sms_dr_secret: str = ""                               # unguessable path segment of the delivery-report callback (24+ chars)
+    d7_sms_max_tps: float = 5.0                              # no published quota: 429 + Retry-After are honoured anyway
     # E-mail — standard SMTP (any professional relay); SENT means "accepted by the SMTP server", never DELIVERED.
     email_provider: str = "disabled"                         # disabled | smtp | fake
     smtp_host: str = ""

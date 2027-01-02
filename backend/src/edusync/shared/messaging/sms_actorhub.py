@@ -32,14 +32,12 @@ import httpx
 
 from edusync.shared.messaging.ports import (INVALID_DESTINATION, PERMANENT, RETRYABLE, SENT, DeliveryReceipt,
                                             SendResult, safe_error)
+from edusync.shared.messaging.sender_id import sender_problem
 
 DEFAULT_API_BASE = "https://api.actorhub.cloud/v1"
 MAX_MESSAGE_CHARS = 1600                         # documented limit of the "message" field
 SIGNATURE_TOLERANCE_SECONDS = 300                # documented: reject timestamps older than 5 minutes
 _KEY_RX = re.compile(r"ahk_(live|test)_[A-Za-z0-9_\-]{8,}")
-_SENDER_RX = re.compile(r"[A-Za-z0-9]{3,11}")
-# Sender ids that operators usually refuse as too generic (and Airtel does not deliver numeric senders).
-GENERIC_SENDERS = frozenset({"INFO", "SMS", "TEST", "ALERT", "ALERTE", "NOTIF", "NOREPLY"})
 FINAL_DELIVERED = {"DELIVERED"}
 FINAL_FAILED = {"UNDELIVERED", "EXPIRED"}
 
@@ -53,14 +51,12 @@ def is_sandbox_key(api_key: str | None) -> bool:
 
 
 def validate_sender_id(sender_id: str) -> str:
-    """Alphanumeric sender id (3 to 11 characters, at least one letter, not a generic word): Airtel does not deliver
-    SMS sent from a number, and the sender must be approved by ACTOR Hub before a live send."""
-    s = (sender_id or "").strip()
-    if not _SENDER_RX.fullmatch(s) or s.isdigit():
-        raise ActorHubConfigurationError("ACTOR Hub : nom d'expéditeur de 3 à 11 lettres ou chiffres, avec au moins une lettre")
-    if s.upper() in GENERIC_SENDERS:
-        raise ActorHubConfigurationError("ACTOR Hub : nom d'expéditeur trop générique (choisir par exemple EDUSYNC)")
-    return s
+    """Alphanumeric sender id (sender_id.py): Airtel does not deliver SMS sent from a number, and the sender must be
+    approved by ACTOR Hub before a live send."""
+    problem = sender_problem(sender_id)
+    if problem:
+        raise ActorHubConfigurationError(f"ACTOR Hub : {problem}")
+    return sender_id.strip()
 
 
 class ActorHubSmsProvider:

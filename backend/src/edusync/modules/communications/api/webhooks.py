@@ -9,11 +9,16 @@ replaying the same receipt changes nothing. Orange expects HTTP 200 to acknowled
 ACTOR Hub signs its webhooks (SMS_ACTORHUB_INTEGRATION.md): X-ActorHub-Signature "t=<unix>,v1=<hex>", HMAC-SHA256 of
 "<t>.<raw body>" with EDUSYNC_ACTORHUB_SMS_WEBHOOK_SECRET, checked on the raw body before any JSON parsing; a timestamp
 older than 5 minutes is refused. It expects any 2xx and retries otherwise; the stored receipt is idempotent.
+
+D7 Networks documents no signature on its delivery reports (SMS_D7_INTEGRATION.md): like Orange, the callback path
+carries an unguessable secret (EDUSYNC_D7_SMS_DR_SECRET, compared in constant time). D7 documents the report as form
+data with a JSON example: both are accepted. It expects HTTP 200.
 """
 from __future__ import annotations
 
 import hmac
 import json
+from urllib.parse import parse_qs
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
@@ -21,7 +26,7 @@ from edusync.adapters.postgres_communications_webhooks import PostgresCommunicat
 from edusync.bootstrap.dependencies import get_services
 from edusync.bootstrap.services import AppServices
 from edusync.bootstrap.settings import is_protected_env
-from edusync.shared.messaging import sms_actorhub
+from edusync.shared.messaging import sms_actorhub, sms_d7
 from edusync.shared.messaging.sms_orange import parse_delivery_receipt
 
 router = APIRouter(tags=['provider-webhooks'])
@@ -67,6 +72,28 @@ async def actorhub_delivery_receipt(request: Request, services: AppServices = De
     if payload.get('simulated') is True and is_protected_env(cfg.env):
         return {'status': 'ignored'}            # sandbox receipts never change a real delivery
     receipt = sms_actorhub.parse_delivery_receipt(payload)
+    if receipt is None:
+        raise HTTPException(400, 'Invalid delivery receipt')
+    with services.platform_db.platform_transaction() as c:
+        PostgresCommunicationsWebhookDesk(c).insert_provider_receipts({'m': receipt.provider_message_id, 'ps': receipt.provider_status[:64], 'st': receipt.status})
+    return {'status': 'accepted'}
+
+
+@router.post('/d7/sms-dr/{secret}')
+async def d7_delivery_receipt(secret: str, request: Request, services: AppServices = Depends(get_services)):
+    expected = getattr(services.settings, 'd7_sms_dr_secret', '') or ''
+    if len(expected) < 24 or not hmac.compare_digest(secret.encode(), expected.encode()):
+        raise HTTPException(404, 'Not Found')
+    raw = await request.body()
+    payload: object
+    try:
+        payload = json.loads(raw)
+    except ValueError:
+        try:
+            payload = {k: v[0] for k, v in parse_qs(raw.decode('utf-8', 'replace'), max_num_fields=20).items() if v}
+        except ValueError as exc:
+            raise HTTPException(400, 'Invalid delivery receipt') from exc
+    receipt = sms_d7.parse_delivery_receipt(payload if isinstance(payload, dict) else {})
     if receipt is None:
         raise HTTPException(400, 'Invalid delivery receipt')
     with services.platform_db.platform_transaction() as c:

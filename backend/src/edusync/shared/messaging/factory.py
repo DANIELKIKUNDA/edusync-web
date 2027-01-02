@@ -41,13 +41,35 @@ def build_sms_provider(cfg):
             sandbox = protected and is_sandbox_key(getattr(cfg, "actorhub_sms_api_key", ""))
             BUILD_ERRORS["sms"] = "ACTORHUB_SANDBOX_KEY_REFUSED" if sandbox else "ACTORHUB_CONFIGURATION"
             log.warning("sms provider not configured: %s", BUILD_ERRORS["sms"])
+    if kind == "d7":
+        from edusync.shared.messaging.sms_d7 import D7ConfigurationError, D7SmsProvider
+        protected = is_protected_env(cfg.env)
+        try:
+            return D7SmsProvider(api_token=getattr(cfg, "d7_sms_api_token", ""), originator=getattr(cfg, "d7_sms_originator", ""),
+                                 api_base=getattr(cfg, "d7_sms_api_base", "") or "https://api.d7networks.com",
+                                 report_url=d7_report_url(cfg), require_https_report=protected)
+        except D7ConfigurationError:
+            BUILD_ERRORS["sms"] = "D7_CONFIGURATION"
+            log.warning("sms provider not configured: %s", BUILD_ERRORS["sms"])
     return None
+
+
+def d7_report_url(cfg) -> str:
+    """Delivery-report address sent with each D7 message: D7 documents no signature, so the path carries the
+    unguessable EDUSYNC_D7_SMS_DR_SECRET (checked in constant time by the API). Empty = no delivery report asked."""
+    secret = (getattr(cfg, "d7_sms_dr_secret", "") or "").strip()
+    base = (getattr(cfg, "public_app_url", "") or "").strip().rstrip("/")
+    if len(secret) < 24 or not base:
+        return ""
+    return f"{base}/api/v1/webhooks/d7/sms-dr/{secret}"
 
 
 def sms_max_tps(cfg) -> float:
     """Sending pace of one worker process for the configured SMS provider."""
     if _kind(cfg.sms_provider) == "actorhub":
         return float(getattr(cfg, "actorhub_sms_max_tps", 5.0) or 5.0)
+    if _kind(cfg.sms_provider) == "d7":
+        return float(getattr(cfg, "d7_sms_max_tps", 5.0) or 5.0)
     return float(getattr(cfg, "orange_sms_max_tps", 5.0) or 5.0)
 
 
@@ -56,6 +78,9 @@ def _sms_status(cfg, kind: str) -> tuple[bool, bool, bool]:
     if kind == "actorhub":
         sender = bool(getattr(cfg, "actorhub_sms_sender_id", ""))
         return sender, sender, bool(getattr(cfg, "actorhub_sms_webhook_secret", ""))
+    if kind == "d7":
+        sender = bool(getattr(cfg, "d7_sms_originator", ""))
+        return sender, sender, len((getattr(cfg, "d7_sms_dr_secret", "") or "").strip()) >= 24
     return (bool(cfg.orange_sms_client_id and cfg.orange_sms_sender_address), bool(cfg.orange_sms_sender_name),
             bool(cfg.orange_sms_dr_secret))
 

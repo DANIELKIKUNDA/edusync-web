@@ -16,7 +16,7 @@ seulement comme « compilation » pour le support.
 **Règle depuis la 1.1.0 (propriétaire, 06/12/2026)** : toute pull request qui change le code fait avancer `VERSION`
 (au moins le CORRECTIF) et ajoute son entrée ici ; la CI la refuse sinon.
 
-## [1.70.0] — 2027-01-01
+## [1.70.0] — 2027-01-02
 
 ### Ajouté
 
@@ -28,6 +28,10 @@ seulement comme « compilation » pour le support.
 - Les accusés de réception d'ACTOR Hub arrivent par un webhook signé (HMAC-SHA256, horodatage de moins de 5 minutes).
 - Une clé de test (`ahk_test_…`) est refusée en démonstration et en production : elle n'envoie aucun SMS et ne doit jamais
   consommer les crédits d'une école.
+- **SMS avec D7 Networks** : un troisième fournisseur, où l'on crée soi-même son jeton d'API dans le portail D7
+  (0,038 $ par SMS en envoi local vers les quatre opérateurs de la RDC, nom d'expéditeur enregistré auprès de D7). Il
+  suffit de régler `EDUSYNC_SMS_PROVIDER=d7`, le jeton et le nom d'expéditeur (voir `SMS_D7_INTEGRATION.md`). Ses accusés
+  de réception arrivent sur une adresse secrète, comme pour Orange, car D7 ne signe pas ses accusés.
 
 ## [1.69.0] — 2027-01-01
 

@@ -45,6 +45,9 @@ def describe(cfg) -> dict:
         "sms": ({"provider": "actorhub", "client_configured": bool(getattr(cfg, "actorhub_sms_api_key", "")),
                  "sender_configured": bool(getattr(cfg, "actorhub_sms_sender_id", ""))}
                 if _kind(cfg.sms_provider) == "actorhub" else
+                {"provider": "d7", "client_configured": bool(getattr(cfg, "d7_sms_api_token", "")),
+                 "sender_configured": bool(getattr(cfg, "d7_sms_originator", ""))}
+                if _kind(cfg.sms_provider) == "d7" else
                 {"provider": _kind(cfg.sms_provider), "client_configured": bool(cfg.orange_sms_client_id and cfg.orange_sms_client_secret),
                  "sender_configured": bool(cfg.orange_sms_sender_address)}),
     }
