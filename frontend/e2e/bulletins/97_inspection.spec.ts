@@ -59,7 +59,7 @@ async function go(page: Page, size: typeof SIZES[number], name: string) {
   await page.getByRole('button', {name: 'Tous les modules'}).click();
   await page.getByRole('dialog', {name: 'Menu EduSync'}).getByRole('button', {name}).first().click();
 }
-const NOT_A_SCREEN = /déconnecter|changer d|fermer|profil|préférences|sécurité|installer|réduire|agrandir/i;
+const NOT_A_SCREEN = /déconnecter|changer d|fermer|profil|préférences|sécurité|installer|réduire|agrandir|^[a-zé]{1,2}$/i;
 
 for (const size of SIZES) for (const role of ROLES) {
   test(`inspection — ${role} sur ${size.name}`, async ({browser}) => {

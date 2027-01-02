@@ -168,6 +168,14 @@ jobs:
       - name: Journal du serveur gardé avec le résultat
         if: always()
         run: cp "$RUNNER_TEMP/robot-api.log" "$RUNNER_TEMP/robot-bulletins/" 2>/dev/null || true
+      # The pictures alone: the traces of a failure weigh hundreds of MB, too much for the owner's connection.
+      - uses: actions/upload-artifact@v4
+        if: always() && github.event_name == 'workflow_dispatch'
+        with:
+          name: inspection
+          path: ${{ runner.temp }}/robot-bulletins/inspection/
+          if-no-files-found: ignore
+          retention-days: 7
       - uses: actions/upload-artifact@v4
         if: always()
         with:
