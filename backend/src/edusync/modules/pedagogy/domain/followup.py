@@ -5,6 +5,7 @@ from collections.abc import Iterable, Mapping
 from datetime import date
 from typing import Any
 
+from edusync.modules.pedagogy.domain.course_names import told_apart
 from edusync.modules.pedagogy.domain.grades import COLUMN_OF
 
 REMIND_DAYS_BEFORE_END = 3
@@ -13,13 +14,14 @@ SHOWN = 12
 
 def unfinished(cells: Iterable[Mapping[str, Any]], period: str) -> list[dict[str, Any]]:
     """Courses of the period with at least one present pupil without mark, grouped by teacher."""
-    column, teachers = COLUMN_OF[period], {}
+    column, teachers, cells = COLUMN_OF[period], {}, list(cells)
+    names = told_apart((r["class_id"], r["course_code"], r["course_label"], r.get("subdomain")) for r in cells)
     for r in cells:
         if int(r[column]) <= 0 or (period.startswith("EX") and not r["has_exam"]) or r["pupils"] == 0 or r["graded"] >= r["pupils"]:
             continue
         t = teachers.setdefault(str(r["membership_id"]), {"membership_id": str(r["membership_id"]), "user_id": str(r["user_id"]), "items": []})
         t["items"].append({"class_id": str(r["class_id"]), "class_label": r["class_label"], "course_code": r["course_code"],
-                           "course_label": r["course_label"], "period": period, "missing": int(r["pupils"]) - int(r["graded"])})
+                           "course_label": names[r["class_id"], r["course_code"]], "period": period, "missing": int(r["pupils"]) - int(r["graded"])})
     return list(teachers.values())
 
 

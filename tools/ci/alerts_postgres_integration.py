@@ -100,6 +100,13 @@ def run(A: dict) -> None:
     one_phone_every_space(A, gest, prefet)
     clerk = assign(actor_for("CAISSIER", A["id"], drop={"finance.checkout.collect", "finance.checkout.family.collect"}), "CAISSIER", A["id"])
 
+    boss = as_(assign(actor_for("PROMOTEUR", A["id"]), "PROMOTEUR", A["id"]))
+    sql("""INSERT INTO supervision_incidents(school_id,rule_code,fingerprint,domain,severity,title,summary,required_capability)
+           VALUES(:s,'ESSAI','essai-liste','SCHOOLING','CRITICAL','Essai','Une situation','students.read')""", s=A["id"])
+    d = boss.get("/api/v1/supervision/incidents?state=active&domain=").json()      # the very address of the screen
+    check("surveillance, tous les domaines : la liste montre ce que le compteur annonce", len(d["items"]) == d["counts"]["active"] >= 1, d)
+    check("un seul domaine : les autres ne s’y mêlent pas", all(i["domain"] == "FINANCE" for i in boss.get("/api/v1/supervision/incidents?state=active&domain=FINANCE").json()["items"]))
+    sql("DELETE FROM supervision_incidents WHERE fingerprint='essai-liste'")
     cashier = as_(cashier_actor)
     o = cashier.post("/api/v1/finance/cash/open", json={"opening_cdf": "0", "opening_usd": "0"}, headers=key())
     check("caisse ouverte", o.status_code in (200, 201), o.text[:150])

@@ -68,6 +68,7 @@ for (const size of SIZES) for (const role of ROLES) {
     const page = await enter(browser, role, size), found: Found[] = [], dir = join(OUT, size.name, role);
     mkdirSync(dir, {recursive: true});
     let screen = 'Accueil', n = 0;
+    const deeper = new Set<string>();
     const note = (kind: string, what: string) => { if (!found.some(f => f.screen === screen && f.kind === kind && f.what === what)) found.push({role, size: size.name, screen, kind, what}); };
     page.on('pageerror', e => note('programme', String(e).slice(0, 200)));
     page.on('response', r => { const at = new URL(r.url()); if (r.status() >= 400 && at.pathname.startsWith('/api/')) note(r.status() >= 500 ? 'serveur' : 'refus', `${r.status()} ${r.request().method()} ${at.pathname.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, '…')}`); });
@@ -88,6 +89,18 @@ for (const size of SIZES) for (const role of ROLES) {
         if (!await tab.isVisible().catch(() => false)) continue;
         try { await tab.click({timeout: 6000}); } catch { note('inaccessible', 'l’onglet ne s’ouvre pas'); continue; }
         await snap();
+        // one class further, as a person would touch it: reading screens only
+        if (!['Mes classes', 'Bulletins', 'Suivi des cotes'].includes(name) || deeper.has(name)) continue;
+        deeper.add(name);
+        for (const step of ['une classe', 'un cours']) {
+          const next = page.locator('main').getByRole('button').filter({hasText: step === 'une classe' ? /^\s*\d+(re|e|ère|ème) / : /(Religion|Français|Anglais|Math|Expression|Droit)/i}).first();
+          if (!await next.isVisible().catch(() => false)) break;
+          screen = `${module} › ${name} › ${step}`;
+          try { await next.click({timeout: 6000}); } catch { note('inaccessible', 'ne s’ouvre pas'); break; }
+          await snap();
+          if (name !== 'Mes classes') break;
+        }
+        await go(page, size, module).catch(() => undefined);
       }
     }
     writeFileSync(join(dir, 'constats.json'), JSON.stringify(found, null, 1));

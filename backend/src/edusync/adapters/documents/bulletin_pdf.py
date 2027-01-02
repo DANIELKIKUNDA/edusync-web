@@ -649,6 +649,8 @@ def bulletins_pdf(ref_class: str, lines: list[rs.Line], school: SchoolHeader, pu
                   official: dict[str, tuple[list[int], bool]] | None = None, note: str = "") -> bytes:
     """One official page per pupil, filled; the pages share the official page's images (one copy in the file). When the
     class follows a new model of the State (official = the maxima printed on the page, by course), the table is rebuilt."""
+    if not lines:
+        raise BulletinError("Le programme de cette classe n’a aucun cours : il n’y a rien à écrire sur le bulletin.")
     layout = layout_for(ref_class)
     if layout is None:
         raise BulletinError("Le bulletin officiel de cette classe n’est pas encore disponible.")

@@ -20,7 +20,7 @@ class IncidentQueries:
             raise Refused("Votre compte ne peut pas consulter les alertes.", 403)
         if state not in STATES:
             raise Refused("État invalide", 422)
-        return {"items": self.desk.visible(state=state, domain=domain, severity=severity), "counts": self.desk.counts()}
+        return {"items": self.desk.visible(state=state, domain=domain or None, severity=severity or None), "counts": self.desk.counts()}
 
 
 @dataclass(slots=True)
