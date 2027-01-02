@@ -49,6 +49,14 @@ it('never offers a screen the person does not have', async () => {
   await screen.findByText(ANSWER.sentence); expect(screen.queryByRole('button', {name: /Qui n’a pas payé/})).toBeNull();
 });
 
+it('the place of the examples is kept until they come: « Demander » does not move under the finger', async () => {
+  let come: (v: unknown) => void = () => {}; examples.mockImplementation(() => new Promise(r => { come = r; }));
+  const {container} = render(<QuestionBox token="t" person="m1" menu={menu('finance')} onOpen={vi.fn()}/>);
+  expect(container.querySelector('.qa-waiting')).toBeTruthy();
+  come({items: ['Qui est absent aujourd’hui ?']});
+  await screen.findByRole('button', {name: 'Qui est absent aujourd’hui ?'}); expect(container.querySelector('.qa-waiting')).toBeNull();
+});
+
 it('one tap on an example asks it', async () => {
   ask.mockResolvedValue({...ANSWER, rows: [], total_rows: 0});
   render(<QuestionBox token="t" person="m1" menu={menu('finance')} onOpen={vi.fn()}/>);

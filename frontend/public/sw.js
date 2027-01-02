@@ -5,7 +5,7 @@ const PARENTS=new URL(self.location.href).searchParams.has('parents');
 const COPY=PARENTS?`parents-${CACHE}`:CACHE;
 // « parents-files »: the bulletins a parent opened; no update erases them, only « Se déconnecter » (parents/api.ts).
 const mine=key=>key!=='parents-files'&&key.startsWith('parents-')===PARENTS;
-const SHELL=['/','/manifest.webmanifest','/boot-fallback.js','/icons/edusync-mark.svg','/icons/icon-192.png'];
+const SHELL=['/','/manifest.webmanifest','/boot-fallback.js','/icons/edusync-mark.svg','/icons/icon-192.png','/icons/badge-96.png'];
 // Filled at build time (vite.config.ts, edusync-offline-precache): every hashed module of this build, so that the whole
 // school app opens without network after one online visit. Empty in development.
 const PRECACHE=[];
@@ -128,7 +128,7 @@ self.addEventListener('push',event=>{
   event.waitUntil((async()=>{
     const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});
     windows.filter(c=>/^\/parents(\/|$)/.test(new URL(c.url).pathname)===PARENTS).forEach(c=>c.postMessage({type:'edusync-push',title,body,link}));   // foreground: in-app toast as well
-    await self.registration.showNotification(title,{body,icon:'/icons/icon-192.png',badge:'/icons/icon-192.png',tag:data.message_id||undefined,data:{link},...(data.urgent?{requireInteraction:true,vibrate:[300,150,300,150,300]}:{})});
+    await self.registration.showNotification(title,{body,icon:'/icons/icon-192.png',badge:'/icons/badge-96.png',tag:data.message_id||undefined,data:{link},...(data.urgent?{requireInteraction:true,vibrate:[300,150,300,150,300]}:{})});
   })());
 });
 

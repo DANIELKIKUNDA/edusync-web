@@ -106,7 +106,7 @@ function Timeline({periods, year, gaps}: {periods: {code: string; starts_on: str
   const months = useMemo(() => {
     const out: {label: string; left: string}[] = []; const d = new Date(year.start_date + 'T12:00:00'); d.setDate(1);
     const end = new Date(year.end_date + 'T12:00:00');
-    while (d <= end) { const iso = d.toISOString().slice(0, 10); if (iso >= year.start_date) out.push({label: d.toLocaleDateString('fr-FR', {month: 'short'}).replace('.', ''), left: `${dayDiff(year.start_date, iso) / total * 100}%`}); d.setMonth(d.getMonth() + 1); }
+    while (d <= end) { const iso = d.toISOString().slice(0, 10); if (iso >= year.start_date && dayDiff(year.start_date, iso) / total < .96) out.push({label: d.toLocaleDateString('fr-FR', {month: 'short'}).replace('.', ''), left: `${dayDiff(year.start_date, iso) / total * 100}%`}); d.setMonth(d.getMonth() + 1); }
     return out;
   }, [year, total]);
   return <div className="pc-timeline" aria-hidden="true">

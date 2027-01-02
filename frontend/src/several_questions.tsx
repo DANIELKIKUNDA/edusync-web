@@ -23,8 +23,8 @@ async function call(token: string, path: string, question?: string): Promise<Res
 export function SeveralQuestions({token, space}: {token: string; space: Several}) {
   const field = useId(), turn = useRef(0), result = useRef<HTMLDivElement>(null), path = WHERE[space];
   const [text, setText] = useState(''), [asked, setAsked] = useState(''), [answer, setAnswer] = useState<Answer | null>(null), [error, setError] = useState(''), [busy, setBusy] = useState(false);
-  const [examples, setExamples] = useState<string[]>([]), [printing, setPrinting] = useState(false);
-  useEffect(() => { let here = true; call(token, `${path}/examples`).then(r => r.json()).then(r => { if (here) setExamples(r.items); }).catch(() => undefined /* the box works without them */); return () => { here = false; }; }, [token, path]);
+  const [loaded, setExamples] = useState<string[] | null>(null), [printing, setPrinting] = useState(false);
+  useEffect(() => { let here = true; call(token, `${path}/examples`).then(r => r.json()).then(r => { if (here) setExamples(r.items); }).catch(() => { if (here) setExamples([]); /* the box works without them */ }); return () => { here = false; }; }, [token, path]);
   useEffect(() => { if (answer || error) result.current?.scrollIntoView?.({block: 'nearest', behavior: 'smooth'}); }, [answer, error]);
 
   async function ask(question: string) {
@@ -38,7 +38,7 @@ export function SeveralQuestions({token, space}: {token: string; space: Several}
     setPrinting(true); setError('');
     try { previewPdf(await (await call(token, `${path}/print`, asked)).blob(), 'Réponse EduSync'); } catch (e) { setError(friendlyError(e)); } finally { setPrinting(false); }
   }
-  const proposed = answer ? answer.proposed : examples;
+  const proposed = answer ? answer.proposed : loaded ?? [];
   return <section className="qa-box" aria-label="Posez votre question">
     <form onSubmit={e => { e.preventDefault(); (document.activeElement as HTMLElement | null)?.blur?.(); void ask(text); }}>
       <label htmlFor={field}><NavGlyph g="sparkles" size={18}/>Posez votre question</label>
@@ -52,6 +52,7 @@ export function SeveralQuestions({token, space}: {token: string; space: Several}
         <div className="qa-acts">{answer.understood && answer.rows.length > 0 && <button type="button" className="es-btn es-btn-primary" disabled={printing} onClick={() => void print()}><NavGlyph g="print" size={16}/>{printing ? 'Préparation…' : 'Imprimer la réponse'}</button>}
           <button type="button" className="es-btn es-btn-ghost" onClick={() => { turn.current++; setAnswer(null); setAsked(''); setError(''); }}>Nouvelle question</button></div></article>}
     </div>
+    {!loaded && !answer && <div className="qa-proposed qa-waiting" aria-hidden="true"/>}
     {proposed.length > 0 && <div className={`qa-proposed${answer && !answer.understood ? ' qa-choice' : ''}`} role="group" aria-label={answer ? 'Pour continuer' : 'Exemples de questions'}>{proposed.map(p => <button type="button" key={p} disabled={busy} onClick={() => void ask(p)}>{p}</button>)}</div>}
   </section>;
 }
