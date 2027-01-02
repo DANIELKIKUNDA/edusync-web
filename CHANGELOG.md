@@ -26,6 +26,7 @@ seulement comme « compilation » pour le support.
 - **Enseignants** : deux cours du même nom se distinguent sur l'accueil et dans les rappels, par exemple « Expression Orale (Français) ».
 - **Bulletins** : une classe dont le programme n'a aucun cours reçoit une explication, pas une erreur.
 - **Calendrier** : le dernier mois ne dépasse plus du cadre.
+- **Questions** : le bouton « Demander » ne bouge plus pendant que les exemples arrivent. Un appui rapide pouvait tomber à côté.
 
 ## [1.70.0] - 2027-01-02
 
