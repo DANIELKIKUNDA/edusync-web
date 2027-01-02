@@ -30,7 +30,9 @@ def _class(label: str, section: str) -> SchoolClass:
 
 # A school with every section: what is taught is tried on it, never on a real one.
 SAMPLE = SchoolWords((_class("1re maternelle A", "MATERNELLE"), _class("1re A", "PRIMAIRE"), _class("2e A", "PRIMAIRE"), _class("7e A", "SECONDAIRE"), _class("7e B", "SECONDAIRE"),
-                      _class("1re CG A", "SECONDAIRE")), (Fee("m", "Minerval"), Fee("i", "Inscription")))
+                      _class("1re CG A", "SECONDAIRE"),
+                      SchoolClass("3e MA A", "3e MA A", "SECONDAIRE", "Secondaire", "Mécanique Automobile", "MA"), SchoolClass("3e MG A", "3e MG A", "SECONDAIRE", "Secondaire", "Mécanique Générale", "MG")),
+                     (Fee("m", "Minerval"), Fee("i", "Inscription"), Fee("e", "Frais de l’État", ((1, "1re tranche"), (2, "2e tranche")))))
 
 
 # ------------------------------------------------------------------------------------------------- what the team may read

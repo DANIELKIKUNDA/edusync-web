@@ -5,25 +5,27 @@ import type {Answer, AnswerRow, AnswerScreen} from './questions';
 import type {Fee, Question, ReadingTable, SchoolClass, Unclear} from './questions_reading';
 import {plain} from './questions_words';
 
-const SHOWN = 30, CUR: Record<string, string> = {CDF: 'FC', USD: 'USD'};
+export const TRANCHE_SAID: Record<number, string> = {1: '1re tranche', 2: '2e tranche', 3: '3e tranche', 4: '4e tranche'};
+const SHOWN = 30;
+export const CUR: Record<string, string> = {CDF: 'FC', USD: 'USD'};
 export type Period = {start: string; end: string; said: string};
 type Amounts = Record<string, bigint>;
-type ClassDue = {class_id: string; label: string; concerned: number; in_order: number; remaining: string};
+type ClassDue = {class_id: string; label: string; concerned: number; in_order: number; remaining: string; expected: string; collected: string};
 type Unpaid = {class_id: string; enrollment_id: string; student_name: string; class_label: string; remaining: string};
 export type DueReport = {classes: ClassDue[]; unpaid: Unpaid[]};
 export type Pupil = {student_id: string; enrollment_id: string; class_label: string | null; name: string};
 export type Charge = {fee_name: string; currency: string; net_amount: string; paid: string; balance: string; due_date: string | null};
-type Group = {female: number; male: number; total: number};
-export type HeadcountRow = {section: string; label: string; active: Group; abandoned: Group; transferred: Group; deceased: Group};
+export type Group = {female: number; male: number; total: number};
+export type HeadcountRow = {section: string; label: string; active: Group; abandoned: Group; transferred: Group; deceased: Group; enrolled: Group};
 type Missing = {name: string; absent_days: string[]; late_days: string[]};
-export type AbsenceReport = {closed: string | null; classes: {class_id: string; label: string; called: number; missing_calls: number; pupils: Missing[]}[]};
+export type AbsenceReport = {closed: string | null; classes: {class_id: string; label: string; called: number; present: number; absent: number; late: number; missing_calls: number; pupils: Missing[]}[]};
 export type StockItem = {label: string; unit: string | null; quantity: string | number; low_threshold: string | number; out_of_stock: boolean};
 
-const row = (title: string, detail = '', value = '', share: number | null = null): AnswerRow => ({title, detail, value, share});
-const screen = (key: string, label: string, period_order: number | null = null, student_id: string | null = null): AnswerScreen => ({key, label, period_order, student_id, section: null});
+export const row = (title: string, detail = '', value = '', share: number | null = null): AnswerRow => ({title, detail, value, share});
+export const screen = (key: string, label: string, period_order: number | null = null, student_id: string | null = null): AnswerScreen => ({key, label, period_order, student_id, section: null});
 type More = Partial<Pick<Answer, 'figures' | 'rows' | 'total_rows' | 'notes' | 'screen' | 'understood'>>;
 export const answer = (sentence: string, more: More = {}): Answer => ({sentence, figures: [], rows: [], total_rows: 0, notes: [], screen: null, understood: true, lesson: false, documents: [], proposed: [], ...more});
-const lines = (all: AnswerRow[]) => ({rows: all.slice(0, SHOWN), total_rows: all.length});
+export const lines = (all: AnswerRow[]) => ({rows: all.slice(0, SHOWN), total_rows: all.length});
 
 // ------------------------------------------------------------------------------------------------------------ numbers and words
 export function cents(v: string | number | null | undefined): bigint {
@@ -32,21 +34,21 @@ export function cents(v: string | number | null | undefined): bigint {
 }
 const abs = (v: bigint) => v < 0n ? -v : v, sum = (all: bigint[]) => all.reduce((a, b) => a + b, 0n), add = (all: number[]) => all.reduce((a, b) => a + b, 0);
 const spaced = (digits: string) => digits.replace(/\B(?=(\d{3})+$)/g, ' ');
-const number = (n: number) => spaced(String(n));
-const money = (v: bigint, currency: string) => `${v < 0n ? '-' : ''}${spaced(String(abs(v) / 100n))}${abs(v) % 100n ? ',' + String(abs(v) % 100n).padStart(2, '0') : ''} ${CUR[currency]}`;
+export const number = (n: number) => spaced(String(n));
+export const money = (v: bigint, currency: string) => `${v < 0n ? '-' : ''}${spaced(String(abs(v) / 100n))}${abs(v) % 100n ? ',' + String(abs(v) % 100n).padStart(2, '0') : ''} ${CUR[currency]}`;
 const upper = (s: string) => s.slice(0, 1).toUpperCase() + s.slice(1);
 const titled = (name: string) => name.split(' ').map(upper).join(' ');
 const listed = (w: string[]) => w.length ? [w.slice(0, -1).join(', '), w[w.length - 1]].filter(Boolean).join(' et ') : '';
 const byName = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
-const pupils = (n: number, gender: string | null = null) => {
+export const pupils = (n: number, gender: string | null = null) => {
   const [one, many] = gender === 'F' ? ['fille', 'filles'] : gender === 'M' ? ['garçon', 'garçons'] : ['élève', 'élèves'];
   return n ? `${number(n)} ${n < 2 ? one : many}` : `Aucun${gender === 'F' ? 'e' : ''} ${one}`;
 };
-const where = (place: string, whole: boolean) => place ? (/^(primaire|secondaire)/.test(place) ? ` au ${place}` : ` en ${place}`) : whole ? '' : ' dans vos classes';
+export const where = (place: string, whole: boolean) => place ? (/^(primaire|secondaire)/.test(place) ? ` au ${place}` : ` en ${place}`) : whole ? '' : ' dans vos classes';
 const day = (iso: string) => iso.split('-').reverse().join('/');
 
 /** Half to the even number, as Python's Decimal. */
-function percent(part: bigint, whole: bigint): number {
+export function percent(part: bigint, whole: bigint): number {
   if (whole <= 0n) return 0;
   const n = part * 100n, down = n / whole, twice = (n % whole) * 2n;
   return Number(twice > whole || (twice === whole && down % 2n === 1n) ? down + 1n : down);
@@ -105,7 +107,7 @@ export function before(q: Question, p: Period, yearStart: string, t: ReadingTabl
   else found = {start: plus(p.start, -1), end: plus(p.start, -1), said: 'la veille'};
   return found.end >= yearStart ? found : null;
 }
-const monthNamed = (label: string, t: ReadingTable): number | undefined => { const w = plain(label).trim().split(/\s+/)[0]; return Object.prototype.hasOwnProperty.call(t.months, w) ? t.months[w] : undefined; };
+export const monthNamed = (label: string, t: ReadingTable): number | undefined => { const w = plain(label).trim().split(/\s+/)[0]; return Object.prototype.hasOwnProperty.call(t.months, w) ? t.months[w] : undefined; };
 /** The period of the fees that bears the name of this month; null: none, or the fees disagree. */
 export function feePeriod(fees: Fee[], fee: Fee | null, month: number, t: ReadingTable): number | null {
   const orders = new Set((fee ? [fee] : fees).flatMap(f => f.periods.filter(([, label]) => monthNamed(label, t) === month).map(([order]) => order)));
@@ -115,16 +117,16 @@ export function feePeriod(fees: Fee[], fee: Fee | null, month: number, t: Readin
 // -------------------------------------------------------------------------------------------------------------- what is owed
 type Part = {concerned: number; inOrder: number; remaining: bigint; classes: ClassDue[]; unpaid: Unpaid[]};
 type Parts = [string, Part][];
-const within = <T extends {class_id: string}>(all: T[], classes: SchoolClass[]) => classes.length ? all.filter(x => classes.some(c => c.id === x.class_id)) : all;
+export const within = <T extends {class_id: string}>(all: T[], classes: SchoolClass[]) => classes.length ? all.filter(x => classes.some(c => c.id === x.class_id)) : all;
 function byCurrency(reports: Record<string, DueReport>, q: Question): Parts {
   return Object.entries(reports).flatMap(([cur, r]): Parts => {
     const classes = within(r.classes, q.classes), concerned = add(classes.map(c => c.concerned));
     return concerned ? [[cur, {concerned, inOrder: add(classes.map(c => c.in_order)), remaining: sum(classes.map(c => cents(c.remaining))), classes, unpaid: within(r.unpaid, q.classes)}]] : [];
   });
 }
-function owedFor(q: Question, t: ReadingTable): string {
-  const month = q.month ? t.month_label[q.month] : '', of = month ? ` ${'ao'.includes(month[0]) ? 'd’' : 'de '}${month}` : '';
-  return q.fee ? ` pour « ${q.fee.label} »${of}` : month ? ` pour ${month}` : ' sur les frais échus à ce jour';
+export function owedFor(q: Question, t: ReadingTable): string {
+  const part = q.tranche ? `, ${TRANCHE_SAID[q.tranche]}` : '', month = q.month ? t.month_label[q.month] : '', of = month ? ` ${'ao'.includes(month[0]) ? 'd’' : 'de '}${month}` : '';
+  return q.fee ? ` pour « ${q.fee.label} »${of}${part}` : month ? ` pour ${month}` : ' sur les frais échus à ce jour';
 }
 const greatest = (all: Unpaid[]) => all.reduce((a, b) => cents(b.remaining) > cents(a.remaining) ? b : a);
 
@@ -225,8 +227,8 @@ export function spent(q: Question, amounts: Record<string, string>, p: Period, {
 }
 
 // --------------------------------------------------------------------------------------------------------------- the pupils
-const rowsOf = (q: Question, rows: HeadcountRow[]) => q.classes.length ? rows.filter(r => q.classes.some(c => c.section_label === r.section && c.label === r.label)) : rows;
-const of = (gender: string | null, g: Group) => gender === 'F' ? g.female : gender === 'M' ? g.male : g.total;
+export const rowsOf = (q: Question, rows: HeadcountRow[]) => q.classes.length ? rows.filter(r => q.classes.some(c => c.section_label === r.section && c.label === r.label)) : rows;
+export const of = (gender: string | null, g: Group) => gender === 'F' ? g.female : gender === 'M' ? g.male : g.total;
 const headcounts = () => screen('HEADCOUNTS', 'Voir les effectifs');
 export function headcount(q: Question, rows: HeadcountRow[], whole: boolean): Answer {
   const kept = rowsOf(q, rows), count = (g: string | null) => add(kept.map(r => of(g, r.active))), n = count(q.gender), girls = count('F'), boys = count('M'), line = (r: HeadcountRow) => row(r.label, r.section, number(of(q.gender, r.active)));

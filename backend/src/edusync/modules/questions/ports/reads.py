@@ -5,6 +5,7 @@ from collections.abc import Mapping, Sequence
 from datetime import date
 from typing import Any, Protocol
 
+from edusync.modules.questions.domain.answer_people import Person
 from edusync.modules.questions.domain.phrasing import Saying
 from edusync.modules.questions.domain.question import Fee, SchoolClass
 
@@ -31,6 +32,8 @@ class SchoolReads(Protocol):
         """People in service, by category; None: all of them."""
     def low_stock(self) -> tuple[Sequence[Mapping[str, Any]], int]: ...
     def spent(self, start: date, end: date) -> Mapping[str, Any]: ...
+    def roster(self) -> Sequence[Person]:
+        """The pupils at the school today, one by one, in the classes of the headcounts."""
     def headcounts(self) -> Sequence[Any]: ...
     def headcounts_then(self, start: date, end: date) -> Sequence[Mapping[str, Any]]:
         """By class: pupils enrolled between the two days (joined), and at the school on the last one (there), with _f and _m."""

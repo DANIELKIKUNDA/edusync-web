@@ -15,6 +15,7 @@ from edusync.modules.questions.domain.words import plain
 
 SHOWN = 30                                       # names given with the answer; the screen has them all
 CURRENCY_SAID = {"CDF": "FC", "USD": "USD"}
+TRANCHE_SAID = {1: "1re tranche", 2: "2e tranche", 3: "3e tranche", 4: "4e tranche"}
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,7 +86,8 @@ def owed_for(q: Question) -> str:
     month = MONTH_LABEL.get(q.month or 0, "")
     of = f" {'d’' if month[:1] in 'ao' else 'de '}{month}" if month else ""
     if q.fee:
-        return f" pour « {q.fee.label} »{of}"
+        part = f", {TRANCHE_SAID[q.tranche]}" if q.tranche else ""
+        return f" pour « {q.fee.label} »{of}{part}"
     return f" pour {month}" if month else " sur les frais échus à ce jour"
 
 
@@ -389,6 +391,6 @@ def with_corrections(answer: Answer, q: Question) -> Answer:
     return replace(answer, notes=(*answer.notes, "J’ai lu : " + ", ".join(f"« {SHOWN_AS.get(read, read)} » pour « {typed} »" for typed, read in q.corrected) + "."))
 
 
-TOPIC_LABEL = {Topic.UNPAID: "les impayés", Topic.IN_ORDER: "les paiements", Topic.PUPIL_ACCOUNT: "les paiements des élèves", Topic.RECEIVED: "l’argent encaissé",
+TOPIC_LABEL = {Topic.UNPAID: "les impayés", Topic.IN_ORDER: "les paiements", Topic.RECOVERY: "le recouvrement", Topic.OPTIONS: "les options", Topic.PUPIL_ACCOUNT: "les paiements des élèves", Topic.RECEIVED: "l’argent encaissé",
                Topic.SPENT: "les dépenses", Topic.HEADCOUNT: "les effectifs", Topic.ENROLLED: "les inscriptions", Topic.CLASSES: "les classes", Topic.DEPARTURES: "les départs", Topic.ABSENCES: "les présences",
                Topic.STAFF: "le personnel", Topic.STOCK: "les stocks", Topic.BRIEFING: "les chiffres de l’école", Topic.SETUP: "les paramètres de l’école"}

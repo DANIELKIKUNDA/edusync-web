@@ -71,6 +71,16 @@ def before(q: Question, period: Period, today: date, year_start: date) -> Period
     return found if found.end >= year_start else None
 
 
+def fee_tranche(fee: Fee, tranche: int) -> int | None:
+    """The first, second… part of a fee paid in parts. None when this fee has no such part: its months are not parts."""
+    parts = sorted(order for order, label in fee.periods if (plain(label).split() or [""])[0] not in MONTHS)
+    return parts[tranche - 1] if 0 < tranche <= len(parts) else None
+
+
+def in_parts(fees: tuple[Fee, ...]) -> tuple[Fee, ...]:
+    return tuple(f for f in fees if fee_tranche(f, 1) is not None)
+
+
 def fee_period(fees: tuple[Fee, ...], fee: Fee | None, month: int) -> int | None:
     """The period of the fees that bears the name of this month. None when there is none, or when the fees disagree."""
     orders = {order for f in ((fee,) if fee else fees) for order, label in f.periods if MONTHS.get((plain(label).split() or [""])[0]) == month}

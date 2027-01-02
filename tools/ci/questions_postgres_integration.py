@@ -72,6 +72,36 @@ def run(A: dict, B: dict) -> None:
     a = ask("ouvre les bulletins")
     check("un module que l’école n’a pas : pas d’écran", a["screen"] is None, a)
 
+    print("\n-- le taux, l’âge, le sexe, l’option, la tranche (propriétaire, 02/01/2027)")
+    a, s = ask("Quel est le taux de recouvrement du mois de septembre ?"), screen("&period_order=1")
+    said = f"{float(s['total']['rate']):g}".replace(".", ",")
+    check("taux de recouvrement : celui de « Qui n’a pas payé ? »", a["understood"] and f"{said}\u00a0%" in a["sentence"] and len(a["rows"]) == len([c for c in s["classes"] if c["concerned"]]), (a, s["total"]))
+    school_day = one("SELECT (now() AT TIME ZONE 'Africa/Lubumbashi')::date")[0]
+    who = [P[k]["student"] for k in list(P)[:3]]
+    born = lambda years, days=0: school_day.replace(year=school_day.year - years, day=min(school_day.day, 28)) - timedelta(days=days)                 # noqa: E731
+    sql("UPDATE students SET birth_date=NULL WHERE school_id=:s", s=A["id"])
+    for student, day, gender in zip(who, (born(13, 5), born(13, 200), born(16, 40)), "FMF"):
+        sql("UPDATE students SET birth_date=:d,gender=:g WHERE id=:i", d=day, g=gender, i=student)
+    active = int(as_(boss).get("/api/v1/effectifs/overview?scope=ALL").json()["active_students"])
+    a = ask("Quels sont les élèves qui ont 13 ans ?")
+    check("les élèves de 13 ans, par leur nom", a["total_rows"] == 2 and all("13 ans" in r["value"] for r in a["rows"]), a)
+    check("les dates de naissance qui manquent sont dites", any(f"{active - 3} élèves" in n for n in a["notes"]), (active, a["notes"]))
+    check("plus de 15 ans, filles", "1 fille" in ask("combien de filles ont plus de 15 ans")["sentence"])
+    check("entre 10 et 12 ans : aucun", ask("quels élèves ont entre 10 et 12 ans")["total_rows"] == 0)
+    a = ask("quel est l'âge moyen des élèves ?")
+    check("l’âge moyen", "14 ans" in a["sentence"] and "13 à 16" in a["sentence"], a)
+    a, girls = ask("combien de filles n'ont pas payé ?"), {str(e) for (e,) in sql("SELECT e.id FROM enrollments e JOIN students s ON s.id=e.student_id WHERE s.school_id=:s AND s.gender='F'", s=A["id"]).all()}
+    check("les filles qui doivent : les lignes de l’écran", a["total_rows"] == len([x for x in screen()["unpaid"] if str(x["enrollment_id"]) in girls]), a)
+    room = one("SELECT e.class_id,c.section_id FROM enrollments e JOIN school_classes c ON c.id=e.class_id WHERE e.student_id=:i", i=who[0])
+    o = one("INSERT INTO school_options(school_id,section_id,code,label) VALUES(:s,:x,'MAU','Mécanique Automobile') RETURNING id", s=A["id"], x=room[1])[0]
+    sql("UPDATE school_classes SET option_id=:o WHERE id=:c", o=o, c=room[0])
+    there = one("SELECT count(*) FROM enrollments WHERE class_id=:c AND status<>'CANCELLED'", c=room[0])[0]
+    check("les élèves d’une option", ask("combien d'élèves en mécanique auto ?")["sentence"].startswith(f"{there} élève"), (there, ask("combien d'élèves en mécanique auto ?")))
+    check("les options de l’école", any(r["title"] == "Mécanique Automobile" for r in ask("quelles options avons-nous ?")["rows"]))
+    check("un caissier sans les effectifs : pas d’âge", ask("quels élèves ont 13 ans", actor_for("CAISSIER", A["id"]))["rows"] == [] or "headcounts.by_class.read" in cashier.permissions)
+    roster = as_(boss).get(URL + "/roster").json()["items"]
+    check("la copie de l’appareil : les mêmes élèves, et jamais ceux d’une autre école", len(roster) == active and not {r["enrollment_id"] for r in roster} & {str(e) for (e,) in sql("SELECT id FROM enrollments WHERE school_id=:b", b=B["id"]).all()}, len(roster))
+
     print("\n-- la caisse")
     desk = uuid.uuid4()
     sql("INSERT INTO finance_cash_sessions(id,school_id,membership_id,business_date) VALUES(:i,:s,:m,CURRENT_DATE)", i=desk, s=A["id"], m=cashier.membership_id)

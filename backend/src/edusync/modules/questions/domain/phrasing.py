@@ -18,6 +18,8 @@ SAID: tuple[tuple[str, str], ...] = tuple((rf"\b(?:{said})\b", read) for said, r
     (r"^(?:mon|ma|cher|chere) (?:frere|soeur|ami|amie)|(?:le |mon )?chef veut savoir", ""), (r"(effectif|total|bilan|nombre|resume) generale?", r"\1"), (r"un petit (bilan|resume|point)", r"\1"),
     (r"(?:le|la) petite? (?=[a-z]+ [a-z]+ (?:doit|a paye))", ""), (r"valeur (?=des |de |d |totale )", "montant "), (r"suivent (?:les )?cours", "etudient"),
     # as on a telephone
+    (r"tau|tx", "taux"), (r"ages? moyens?|moyenne (?:des? |d )?ages?", "age"), (r"(?:le|la|les) plus (?:jeunes?|agee?s?|vieux|vieille|vieilles)", "age"),
+    (r"(?:est |sont )?(?:comprise?s?|situee?s?) (?=entre)|(?:correspond|correspondent|varie|varient|va|vont|se situe|se situent) (?=entre \d|de \d)", ""),
     (r"cb|cmb|cbien|cbn", "combien"), (r"nbr", "nombre"), (r"ki", "qui"), (r"n ?a pas", "pas"), (r"avon", "avons"), (r"(\d{1,2}) (?:eme|em|ieme|e)", r"\1e"),
     (r"(de )sept|sept$", r"\1septembre"), (r"oct", "octobre"), (r"nov", "novembre"), (r"janv", "janvier"), (r"fevr", "fevrier"),
     (r"les gens (?=qui)", ""), (r"(?:nombre )?(?:total|montant|somme|solde|argent|combien)(?: argent)? (?:a|qui reste a) (?:recouvrer|recuperer|percevoir|encaisser|payer)", "combien reste a payer"),

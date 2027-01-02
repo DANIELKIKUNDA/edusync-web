@@ -5,16 +5,19 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 
 from edusync.modules.questions.domain.phrasing import Saying
+from edusync.modules.questions.domain.who import Ages
 
 
 class Topic(StrEnum):
     UNPAID = "UNPAID"            # who has not paid, how much is left
     IN_ORDER = "IN_ORDER"
+    RECOVERY = "RECOVERY"        # how much of the money expected has come in
     RECEIVED = "RECEIVED"        # what came into the cash desks
     SPENT = "SPENT"
     HEADCOUNT = "HEADCOUNT"
     ENROLLED = "ENROLLED"        # enrolled between two days
     CLASSES = "CLASSES"
+    OPTIONS = "OPTIONS"
     DEPARTURES = "DEPARTURES"
     ABSENCES = "ABSENCES"
     PUPIL_ACCOUNT = "PUPIL_ACCOUNT"
@@ -30,6 +33,8 @@ class Wanted(StrEnum):
     NUMBER = "NUMBER"
     AMOUNT = "AMOUNT"
     LIST = "LIST"
+    RATE = "RATE"                # « quel pourcentage »
+    AGE = "AGE"                  # the age of the pupils, not their number
 
 
 class Span(StrEnum):
@@ -48,6 +53,8 @@ class SchoolClass:
     label: str
     section_code: str
     section_label: str
+    option: str = ""
+    option_code: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,6 +82,8 @@ class Question:
     fee: Fee | None = None
     span: Span | None = None
     gender: str | None = None
+    ages: Ages | None = None
+    tranche: int | None = None                   # the first, second… part of a fee
     events: tuple[str, ...] = ()
     currency: str | None = None
     name: str = ""                               # the pupil the question is about

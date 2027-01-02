@@ -81,6 +81,13 @@ def proposed_questions(actor: ActorContext = Depends(require_school_actor), serv
     return {"items": examples(_rights(actor, services))}
 
 
+@router.get("/roster")
+def roster(actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services)):
+    """The pupils of the headcounts one by one (class, sex, birthday): kept by the device to answer about ages without network."""
+    with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as conn:
+        return {"items": AskHandler(SchoolQuestionReads(conn, actor, services.platform_db), _rights(actor, services)).roster()}
+
+
 @router.get("/lessons")
 def my_lessons(actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services)):
     """The lessons of the person; the device keeps them, with the words that recognise them, to explain without network."""
