@@ -37,6 +37,18 @@ seulement comme « compilation » pour le support.
   l'Account SID, l'Auth Token et le nom d'expéditeur (voir `SMS_TWILIO_INTEGRATION.md`). Ses accusés de réception sont
   signés et vérifiés avant d'être lus.
 
+## [1.70.1] - 2027-01-02
+
+### Corrigé
+- **Notifications** : la même personne peut les activer sur le même téléphone pour la plateforme et pour chacune de ses écoles. Avant, le deuxième espace était refusé. Un téléphone qui passe à une autre personne ne sonne toujours plus pour l'ancienne.
+- **Notifications** : le petit logo EduSync s'affiche sur Android, et les messages partent en priorité haute pour réveiller un téléphone dont l'application est fermée.
+- **Notifications** : un refus dit maintenant quoi faire.
+- **Surveillance** : la liste « Tous les domaines » montre enfin les situations annoncées par le compteur. Elle restait vide.
+- **Enseignants** : deux cours du même nom se distinguent sur l'accueil et dans les rappels, par exemple « Expression Orale (Français) ».
+- **Bulletins** : une classe dont le programme n'a aucun cours reçoit une explication, pas une erreur.
+- **Calendrier** : le dernier mois ne dépasse plus du cadre.
+- **Questions** : le bouton « Demander » ne bouge plus pendant que les exemples arrivent. Un appui rapide pouvait tomber à côté.
+
 ## [1.70.0] - 2027-01-02
 
 ### Ajouté

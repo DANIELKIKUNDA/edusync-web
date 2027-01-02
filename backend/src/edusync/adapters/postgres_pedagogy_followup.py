@@ -15,7 +15,7 @@ graded AS (
   SELECT g.class_id, g.course_code, count(*) AS n FROM pedagogy_grades g JOIN students st ON st.id=g.student_id
   WHERE g.school_id=:s AND g.academic_year_id=:y AND g.period_code=:p AND g.status IS NOT NULL AND st.status NOT IN ('ABANDON','TRANSFERRED')
   GROUP BY g.class_id, g.course_code)
-SELECT a.membership_id, m.user_id, c.id AS class_id, c.label AS class_label, a.course_code, k.label AS course_label,
+SELECT a.membership_id, m.user_id, c.id AS class_id, c.label AS class_label, a.course_code, k.label AS course_label, l.subdomain,
        coalesce(pr.n,0) AS pupils, coalesce(gr.n,0) AS graded, l.has_exam,
        l.max_p1,l.max_p2,l.max_ex1,l.max_p3,l.max_p4,l.max_ex2,l.max_p5,l.max_p6,l.max_ex3
 FROM pedagogy_teaching_assignments a

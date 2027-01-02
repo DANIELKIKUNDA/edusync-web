@@ -127,8 +127,7 @@ export function GradeEntry({token, classId, course, onBack, period: first, backL
           onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); const i = sheet.pupils.findIndex(p => !p.departed && visible(p)); inputs.current[i]?.focus(); inputs.current[i]?.select(); } }}/></label>
       {empty > 0 && <button type="button" className="pcd-follow" aria-pressed={onlyEmpty} onClick={() => setOnlyEmpty(x => !x)}>Sans cote ({empty})</button>}
     </div>}
-    {sheet.can_enter && tip && <div className="pgr-tip"><NavGlyph g="sparkles" size={16}/><span>Tapez la cote puis <b>Entrée</b> (ou « Suivant ») : elle est enregistrée et on passe à l’élève suivant.
-      <b>a</b> (ou le bouton « Abs. ») = absent à cette évaluation : sans cote de rattrapage, l’élève sera « non classé » au bulletin.</span>
+    {sheet.can_enter && tip && <div className="pgr-tip"><NavGlyph g="sparkles" size={16}/><span>Tapez la cote puis <b>Entrée</b> (ou « Suivant ») : elle est enregistrée et on passe à l’élève suivant.{' '}<b>a</b> (ou le bouton « Abs. ») = absent à cette évaluation : sans cote de rattrapage, l’élève sera « non classé » au bulletin.</span>
       <button type="button" aria-label="Compris" onClick={() => { setTip(false); try { localStorage.setItem(TIP_KEY, '1'); } catch { /* private mode */ } }}>Compris</button></div>}
     <ol className="pgr-list">{sheet.pupils.map((p, i) => {
       const r = rows[p.student_id] ?? {text: '', saved: {status: null, value: null, version: null}, state: 'idle' as RowState};

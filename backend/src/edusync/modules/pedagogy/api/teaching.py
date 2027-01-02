@@ -25,6 +25,7 @@ from edusync.bootstrap.services import AppServices
 from edusync.modules.audit.domain.audit import AuditRecord
 from edusync.modules.access.api.router import _user_cards
 from edusync.modules.pedagogy.api.calendar import active_year
+from edusync.modules.pedagogy.domain.course_names import told_apart
 from edusync.modules.pedagogy.domain import conduct as cd
 from edusync.modules.school_modules.api.guard import require_pedagogy
 from edusync.shared.application.context import ActorContext
@@ -36,14 +37,10 @@ AUTO_TITULAR_SECTIONS = ("MATERNELLE", "PRIMAIRE")
 
 
 def _distinct_labels(items: list[dict]) -> None:
-    """Two courses of one class may share a name (« Expression Orale » in Congolese languages and in French): the
-    sub-domain of the bulletin is added in brackets so that nobody confuses them."""
-    seen: dict[str, int] = {}
-    for i in items:
-        seen[i["label"]] = seen.get(i["label"], 0) + 1
-    for i in items:
-        if seen[i["label"]] > 1 and i.get("subdomain"):
-            i["label"] = f"{i['label']} ({i['subdomain'].capitalize()})"
+    """The courses of ONE class."""
+    names = told_apart(("", str(n), i["label"], i.get("subdomain")) for n, i in enumerate(items))
+    for n, i in enumerate(items):
+        i["label"] = names["", str(n)]
         i.pop("subdomain", None)
 
 

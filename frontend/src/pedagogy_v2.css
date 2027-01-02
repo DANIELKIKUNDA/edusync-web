@@ -35,7 +35,7 @@
 .pc-seg-period{background:color-mix(in srgb,var(--es-brand) 22%,var(--es-surface))}
 .pc-seg-exam{background:var(--es-brand)}.pc-seg-exam span{color:#fff}
 .pc-seg-gap{background:repeating-linear-gradient(135deg,var(--es-warn-soft) 0 5px,color-mix(in srgb,var(--es-warn) 35%,var(--es-warn-soft)) 5px 7px)}
-.pc-months{position:relative;height:16px}
+.pc-months{position:relative;height:16px;overflow:hidden}
 .pc-months span{position:absolute;font-size:10.5px;color:var(--es-muted);text-transform:capitalize;transform:translateX(2px)}
 .pc-legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--es-muted)}
 .pc-legend span{display:inline-flex;align-items:center;gap:6px}.pc-legend i{display:inline-block;width:14px;height:10px;border-radius:3px}

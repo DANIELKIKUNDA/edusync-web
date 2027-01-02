@@ -194,7 +194,7 @@ def test_fcm_outcomes(monkeypatch):
     monkeypatch.setattr(messaging, "send", ok)
     r = run(p.send_push(token="tok", title="Titre", body="Ouvrez EduSync", link="/", data={"message_id": "m1"}))
     assert r.outcome == "SENT" and captured["m"].data["title"] == "Titre" and captured["m"].token == "tok"
-    assert captured["m"].webpush.headers["Urgency"] == "normal"
+    assert captured["m"].webpush.headers["Urgency"] == "high"           # the application is closed, the phone asleep: it rings all the same
     run(p.send_push(token="tok", title="Titre", body="B", link="/", data={"message_id": "m1", "urgent": "1"}))
     assert captured["m"].webpush.headers["Urgency"] == "high"          # a school waits: a sleeping phone rings
     for exc, outcome in ((messaging.UnregisteredError("gone"), "INVALID_TOKEN"),

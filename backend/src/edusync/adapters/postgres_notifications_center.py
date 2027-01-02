@@ -107,8 +107,7 @@ class PostgresDeviceBook(_Desk):
 
     def forget_elsewhere(self, token, keep):
         return self._run("""UPDATE push_subscriptions SET revoked_at=now(), revoked_reason='TOKEN_REASSIGNED'
-        WHERE endpoint_hash=:h AND revoked_at IS NULL AND (user_id<>:u OR school_id IS DISTINCT FROM CAST(:s AS uuid))""",
-                         h=token_hash(token), u=str(keep.user_id), s=_s(keep.school_id)).rowcount
+        WHERE endpoint_hash=:h AND revoked_at IS NULL AND user_id<>:u""", h=token_hash(token), u=str(keep.user_id)).rowcount
 
     def of(self, reader):
         columns = "id, provider, device_label, created_at, last_used_at" if reader.school_id is None else \

@@ -12,9 +12,11 @@ Proven end to end, with real role assignments (rbac_assignments):
 """
 from __future__ import annotations
 
+import hashlib
 import os
 import sys
 import uuid
+from dataclasses import replace
 from pathlib import Path
 
 os.environ["EDUSYNC_PUSH_PROVIDER"] = "fake"
@@ -63,6 +65,28 @@ def inbox(actor, category: str) -> list[str]:
     return [r[0] for r in sql("SELECT title FROM notifications WHERE user_id=:u AND category=:c ORDER BY created_at", u=actor.user_id, c=category).all()]
 
 
+def one_phone_every_space(A: dict, person, somebody_else) -> None:
+    """Owner, 02/01/2027: the Manager Système, then administrator of a school, on the same telephone."""
+    from edusync.bootstrap.dependencies import require_platform_actor
+    import organisations_postgres_integration as O
+    token = f"phone-{uuid.uuid4().hex}{uuid.uuid4().hex}"
+    body = {"provider": "FCM", "endpoint": token}
+    client = as_(person)
+    keep = O.APP.dependency_overrides.get(require_platform_actor)
+    O.APP.dependency_overrides[require_platform_actor] = lambda: replace(O.platform(set()), user_id=person.user_id)
+    living = lambda: sorted((str(r[0]), r[1] is None) for r in sql("SELECT user_id,school_id FROM push_subscriptions WHERE endpoint_hash=:h AND revoked_at IS NULL", h=hashlib.sha256(token.encode()).hexdigest()).all())     # noqa: E731
+    try:
+        check("le téléphone sonne pour la plateforme", O.CLIENT.post("/api/v1/platform/inbox/push-subscriptions", json=body).status_code == 201)
+        r = client.post("/api/v1/notifications/push-subscriptions", json=body)
+        check("la même personne l’active aussi pour son école", r.status_code == 201, r.text[:300])
+        check("et la plateforme sonne toujours", living() == sorted([(str(person.user_id), True), (str(person.user_id), False)]), living())
+        check("activé deux fois au même endroit : une seule inscription", client.post("/api/v1/notifications/push-subscriptions", json=body).json()["status"] == "already_subscribed" and len(living()) == 2)
+        r = as_(somebody_else).post("/api/v1/notifications/push-subscriptions", json=body)
+        check("le téléphone passe à une autre personne : l’ancienne ne reçoit plus rien", r.status_code == 201 and living() == [(str(somebody_else.user_id), False)], (r.text[:200], living()))
+    finally:
+        O.APP.dependency_overrides.pop(require_platform_actor, None) if keep is None else O.APP.dependency_overrides.__setitem__(require_platform_actor, keep)
+
+
 def run(A: dict) -> None:
     print("\n== Alertes automatiques : caisse, annulations, abandons, dérogations")
     fees(A)
@@ -73,8 +97,16 @@ def run(A: dict) -> None:
     cashier_actor = assign(actor_for("CAISSIER", A["id"]), "CAISSIER", A["id"])
     phone = as_(gest).post("/api/v1/notifications/push-subscriptions", json={"provider": "FCM", "endpoint": f"phone-{uuid.uuid4().hex}{uuid.uuid4().hex}"})
     check("le gestionnaire active l'alerte sur son téléphone", phone.status_code == 201, phone.text[:200])
+    one_phone_every_space(A, gest, prefet)
     clerk = assign(actor_for("CAISSIER", A["id"], drop={"finance.checkout.collect", "finance.checkout.family.collect"}), "CAISSIER", A["id"])
 
+    boss = as_(assign(actor_for("PROMOTEUR", A["id"]), "PROMOTEUR", A["id"]))
+    sql("""INSERT INTO supervision_incidents(school_id,rule_code,fingerprint,domain,severity,title,summary,required_capability)
+           VALUES(:s,'ESSAI','essai-liste','SCHOOLING','CRITICAL','Essai','Une situation','students.read')""", s=A["id"])
+    d = boss.get("/api/v1/supervision/incidents?state=active&domain=").json()      # the very address of the screen
+    check("surveillance, tous les domaines : la liste montre ce que le compteur annonce", len(d["items"]) == d["counts"]["active"] >= 1, d)
+    check("un seul domaine : les autres ne s’y mêlent pas", all(i["domain"] == "FINANCE" for i in boss.get("/api/v1/supervision/incidents?state=active&domain=FINANCE").json()["items"]))
+    sql("DELETE FROM supervision_incidents WHERE fingerprint='essai-liste'")
     cashier = as_(cashier_actor)
     o = cashier.post("/api/v1/finance/cash/open", json={"opening_cdf": "0", "opening_usd": "0"}, headers=key())
     check("caisse ouverte", o.status_code in (200, 201), o.text[:150])

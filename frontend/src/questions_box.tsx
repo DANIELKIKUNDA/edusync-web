@@ -24,7 +24,8 @@ export function QuestionBox({token, person, menu, onOpen, onLesson}: Props) {
   const modules = menu.map(m => m.key);
   const field = useId();
   const [text, setText] = useState(''), [asked, setAsked] = useState(''), [busy, setBusy] = useState(false);
-  const [answer, setAnswer] = useState<Answer | null>(null), [error, setError] = useState(''), [examples, setExamples] = useState<string[]>([]);
+  const [answer, setAnswer] = useState<Answer | null>(null), [error, setError] = useState(''), [loaded, setExamples] = useState<string[] | null>(null);
+  const examples = loaded ?? [];
   const [before, setBefore] = useState<string[]>([]), [lessons, setLessons] = useState<Lesson[] | null>(null), [file, setFile] = useState(''), [judged, setJudged] = useState('');
   const session = useRef(token); session.current = token;
   const turn = useRef(0), result = useRef<HTMLDivElement>(null);
@@ -33,7 +34,7 @@ export function QuestionBox({token, person, menu, onOpen, onLesson}: Props) {
   useEffect(() => {
     // Without network: what can still be answered, never a question that would be refused.
     const proposals = offline ? myLessons(token).then(p => p.figures ? examplesKept(p) : p.examples) : questionExamples(token).then(r => r.items);
-    let here = true; proposals.then(r => { if (here) setExamples(r); }).catch(() => { if (here && offline) setExamples([]); /* the box works without them */ });
+    let here = true; proposals.then(r => { if (here) setExamples(r); }).catch(() => { if (here) setExamples(old => offline ? [] : old ?? []); /* the box works without them */ });
     return () => { here = false; };
   }, [token, offline]);
 
@@ -118,6 +119,7 @@ export function QuestionBox({token, person, menu, onOpen, onLesson}: Props) {
           <button type="button" className="es-btn" onClick={() => setJudged('Merci.')}>Oui</button><button type="button" className="es-btn" onClick={() => void notRight()}>Non</button></div>)}
       </article>}
     </div>
+    {!loaded && !answer && !asked && <div className="qa-proposed qa-waiting" aria-hidden="true"/>}
     {proposed.length > 0 && <div className={`qa-proposed${answer && !answer.understood ? ' qa-choice' : ''}`} role="group" aria-label={answer?.understood ? 'Pour continuer' : answer ? 'Questions proposées' : 'Exemples de questions'}>{proposed.map(p => <button type="button" key={p} onClick={() => void ask(p)}>{p}</button>)}</div>}
   </section>;
 }

@@ -27,6 +27,8 @@
 .qa-note{font-size:13.5px;color:var(--es-ink-2,#334155)}.qa-error{margin:0;color:var(--es-bad,#b42318)}
 .qa-acts{display:flex;flex-wrap:wrap;gap:8px}.qa-acts .es-btn{flex:1 1 150px}
 .qa-proposed{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;scrollbar-width:thin}
+/* The place of the examples, kept until they come: « Demander » never moves under the finger that touches it (02/01/2027). */
+.qa-waiting{min-height:44px}
 .qa-proposed button{flex:none;min-height:44px;padding:8px 14px;border:1px solid var(--es-line);border-radius:22px;background:transparent;color:var(--es-brand-strong,#123f9c);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
 @media (min-width:768px){.qa-figures{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}.qa-figures>div:last-child:nth-child(odd){grid-column:auto}.qa-acts .es-btn{flex:0 0 auto}.qa-proposed{flex-wrap:wrap;overflow:visible}}
 .qa-choice{flex-direction:column;overflow:visible}.qa-choice button{width:100%;min-height:48px;font-size:15.5px;text-align:left}

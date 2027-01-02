@@ -64,7 +64,7 @@ describe('push activation', () => {
   it('does not register a device when permission is denied', async () => {
     support('denied'); vi.mocked(pushConfig).mockResolvedValueOnce({provider: 'fake'} as never);
     const log = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    await expect(enablePush('test', 'platform', true)).rejects.toThrow(PUSH_ACTIVATION_MESSAGE);
+    await expect(enablePush('test', 'platform', true)).rejects.toThrow('Autorisez-les dans les réglages du téléphone');
     expect(pushSubscribe).not.toHaveBeenCalled(); log.mockRestore();
   });
   it('retains only the server subscription identifier after registration', async () => {

@@ -25,7 +25,8 @@ class DeviceBook(Protocol):
         """The token is stored encrypted; its digest only serves uniqueness and lookup."""
 
     def forget_elsewhere(self, token: str, keep: Reader) -> int:
-        """The same browser token now belongs to another account or school: the previous registration stops receiving."""
+        """The same browser token now belongs to another account: the previous one stops receiving. The same person keeps the phone in each
+        of their spaces (owner, 2027-01-02)."""
 
     def of(self, reader: Reader) -> list[dict[str, Any]]: ...
     def count(self, reader: Reader) -> int: ...
