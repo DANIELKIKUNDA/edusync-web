@@ -16,6 +16,8 @@
 .qa-figures>div{padding:10px;border-radius:10px;background:var(--es-surface,#fff)}
 .qa-figures>div:last-child:nth-child(odd){grid-column:1/-1}
 .qa-figures dt{font-size:13px;color:var(--es-muted)}.qa-figures dd{margin:2px 0 0;font-size:17px;font-weight:700;overflow-wrap:anywhere}
+.qa-figures dd.qa-detail{font-size:13px;font-weight:500;color:var(--es-muted)}
+.qa-rows:focus-visible{outline:3px solid var(--es-focus);outline-offset:1px}
 .qa-rows{display:grid;grid-auto-rows:max-content;margin:0;padding:0 12px;max-height:340px;overflow:auto;list-style:none;border-radius:10px;background:var(--es-surface,#fff)}
 .qa-rows li{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:44px;padding:8px 0;border-bottom:1px solid var(--es-line)}.qa-rows li:last-child{border:0}
 .qa-rows span{display:grid;min-width:0}.qa-rows b{font-size:14.5px;overflow-wrap:anywhere}.qa-rows small{font-size:13px;color:var(--es-muted)}

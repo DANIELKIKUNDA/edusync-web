@@ -6,10 +6,11 @@ import logging
 from dataclasses import asdict
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.exc import SQLAlchemyError
 
+from edusync.adapters.documents.question_answer import answer_pdf
 from edusync.adapters.postgres_question_training import PostgresNotebook, PostgresSchoolNames
 from edusync.adapters.question_reads import SchoolQuestionReads
 from edusync.bootstrap.dependencies import get_services, require_school_actor
@@ -65,6 +66,18 @@ def ask(body: Asked, actor: ActorContext = Depends(require_school_actor), servic
         heard = HearHandler(PostgresSchoolNames(conn, actor.school_id)).unclear(body.question, handler.unclear) if handler.unclear else None
     _note(services, heard)
     return {**asdict(answer), "proposed": proposed, "goes_on": goes_on}
+
+
+@router.post("/print")
+def on_paper(body: Asked, actor: ActorContext = Depends(require_school_actor), services: AppServices = Depends(get_services)):
+    """The whole list, to print or keep: the same answer, under the same rights."""
+    with services.tenant_db.tenant_transaction(school_id=actor.school_id, user_id=actor.user_id) as conn:
+        reads = SchoolQuestionReads(conn, actor, services.platform_db)
+        answer, _, _ = AskHandler(reads, _rights(actor, services)).ask(body.question, body.before, every=True)
+        if not answer.understood or answer.lesson:
+            raise HTTPException(422, "Cette question n’a pas de réponse à imprimer.")
+        pdf = answer_pdf(reads.school_name(), body.question, answer, reads.today())
+    return Response(pdf, media_type="application/pdf", headers={"Content-Disposition": 'inline; filename="Reponse-EduSync.pdf"', "Cache-Control": "no-store"})
 
 
 @router.post("/not-right")

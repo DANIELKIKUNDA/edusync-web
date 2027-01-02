@@ -39,6 +39,9 @@ class SchoolQuestionReads:
     def today(self) -> date:
         return school_now().date()
 
+    def school_name(self) -> str:
+        return self.counts.school_identity(self.school_id)["name"]
+
     def sayings(self):
         with self.platform_db.platform_transaction() as conn:
             return PostgresNotebookReads(conn).sayings()

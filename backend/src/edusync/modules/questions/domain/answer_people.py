@@ -9,7 +9,7 @@ from decimal import Decimal
 from typing import Any
 
 from edusync.modules.questions.domain.analysis import percent, rate, tenths
-from edusync.modules.questions.domain.answer import SHOWN, Answer, Row, Screen, money, number, owed_for, pupils, where
+from edusync.modules.questions.domain.answer import Answer, Row, Screen, money, number, owed_for, pupils, where
 from edusync.modules.questions.domain.question import Question, SchoolClass, Wanted
 from edusync.modules.questions.domain.who import age_on, said
 
@@ -64,7 +64,7 @@ def people(q: Question, roster: Sequence[Person], today: date, *, whole_school: 
     if not rows and n:                                       # no right to the names: how many, class by class
         rows = tuple(Row(label, value=number(k)) for label, k in Counter(p.class_label for p in found).items())
     figures = () if q.gender or not n else (Row("Filles", value=number(girls)), Row("Garçons", value=number(sum(p.gender == "M" for p in found))))
-    return Answer(text, figures, rows[:SHOWN], len(rows), _without_birthday(q, roster) if q.ages else (), Screen("STUDENTS", "Voir les élèves"))
+    return Answer(text, figures, rows, len(rows), _without_birthday(q, roster) if q.ages else (), Screen("STUDENTS", "Voir les élèves"))
 
 
 def ages(q: Question, roster: Sequence[Person], today: date, *, whole_school: bool, named_in: Collection[str]) -> Answer:
@@ -79,7 +79,7 @@ def ages(q: Question, roster: Sequence[Person], today: date, *, whole_school: bo
     ends = (("Le plus jeune", max(found, key=lambda x: x[1].born)[1]), ("Le plus âgé", min(found, key=lambda x: x[1].born)[1]))
     figures = tuple(Row(label, f"{p.name} ({p.class_label})" if p.class_id in named_in else "", _age(p, today)) for label, p in ends)
     rows = tuple(Row(f"{a} an{'s' if a > 1 else ''}", value=pupils(n, q.gender), share=percent(Decimal(n), Decimal(len(found)))) for a, n in counted)
-    return Answer(f"L’âge moyen est de {average} ans{at}. Les âges vont de {counted[0][0]} à {counted[-1][0]} ans.", figures, rows[:SHOWN], len(rows), _without_birthday(q, roster), screen)
+    return Answer(f"L’âge moyen est de {average} ans{at}. Les âges vont de {counted[0][0]} à {counted[-1][0]} ans.", figures, rows, len(rows), _without_birthday(q, roster), screen)
 
 
 def options(q: Question, classes: Sequence[SchoolClass], roster: Sequence[Person], *, whole_school: bool) -> Answer:
@@ -92,7 +92,7 @@ def options(q: Question, classes: Sequence[SchoolClass], roster: Sequence[Person
     n = len(rooms)
     rows = tuple(Row(name, f"{number(len(all_))} classe{'s' if len(all_) > 1 else ''}", pupils(sum(counted[c.id] for c in all_))) for name, all_ in sorted(rooms.items()))
     text = f"{number(n)} option{'s' if n > 1 else ''} organisée{'s' if n > 1 else ''} cette année{where(q.place, whole_school)}." if n else f"Aucune option n’est organisée cette année{where(q.place, whole_school)}."
-    return Answer(text, rows=rows[:SHOWN], total_rows=n, screen=Screen("HEADCOUNTS", "Voir les effectifs"))
+    return Answer(text, rows=rows, total_rows=n, screen=Screen("HEADCOUNTS", "Voir les effectifs"))
 
 
 def share(q: Question, roster: Sequence[Person], today: date, *, whole_school: bool) -> Answer:
@@ -123,4 +123,4 @@ def unpaid_among(q: Question, reports: Mapping[str, Mapping[str, Any]], roster: 
         return Answer(f"{pupils(0, q.gender)}{of}{at} ne doit de l’argent{about}.", notes=notes, screen=screen)
     left = " et ".join(money(v, c) for c, v in sums.items())
     rows = tuple(Row(who[i].name, who[i].class_label, " + ".join(v)) for i, v in owed.items())
-    return Answer(f"{pupils(n, q.gender)}{of}{at} {'n’est pas' if n == 1 else 'ne sont pas'} en ordre{about}. Il reste {left} à recouvrer.", rows=rows[:SHOWN], total_rows=n, notes=notes, screen=screen)
+    return Answer(f"{pupils(n, q.gender)}{of}{at} {'n’est pas' if n == 1 else 'ne sont pas'} en ordre{about}. Il reste {left} à recouvrer.", rows=rows, total_rows=n, notes=notes, screen=screen)

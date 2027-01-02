@@ -1,11 +1,12 @@
 import React, {useEffect, useId, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
-import {answerNotRight, askQuestion, keepLessons, myLessons, questionExamples, recoveryDirectionReportPdf} from './api';
+import {answerNotRight, answerPaper, askQuestion, keepLessons, myLessons, questionExamples, recoveryDirectionReportPdf} from './api';
 import {previewPdf} from './document_io';
 import {LessonCoach, startLesson} from './lesson_coach';
 import {getConnectivity, subscribeConnectivity} from './platform/connectivity';
 import {friendlyError, UserFacingError} from './platform/errors';
-import {Modal} from './platform/account';
+import {FloatingQuestion} from './question_fab';
+import {AnswerFigures, AnswerRows} from './question_parts';
 import {NavGlyph} from './platform/nav_icons';
 import {canOpenAnswerScreen, inMyWords, learned, openAnswerScreen, type Answer, type AnswerDocument, type Lesson, type MenuItem} from './questions';
 import {DeviceSchoolReads} from './offline/school_reads';
@@ -74,6 +75,10 @@ export function QuestionBox({token, person, menu, onOpen, onLesson}: Props) {
     try { previewPdf(await recoveryDirectionReportPdf(session.current, {currency: d.currency, feeTypeId: d.fee_id ?? undefined, periodOrder: d.period_order ?? undefined}), 'Qui n’a pas payé'); }
     catch (e) { setError(friendlyError(e)); } finally { setFile(''); }
   }
+  async function print() {
+    setFile('PRINT'); setError('');
+    try { previewPdf(await answerPaper(session.current, asked, answer?.goes_on ? before.slice(0, -1) : []), 'Réponse EduSync'); } catch (e) { setError(friendlyError(e)); } finally { setFile(''); }
+  }
   async function notRight() {
     setJudged('Envoi…');
     try { await answerNotRight(session.current, asked); setJudged('Merci. L’équipe EduSync va regarder cette question, sans voir de nom.'); } catch (e) { setJudged(friendlyError(e)); }
@@ -96,10 +101,10 @@ export function QuestionBox({token, person, menu, onOpen, onLesson}: Props) {
       {answer && <article className={`qa-answer${answer.understood ? '' : ' qa-unsure'}`}>
         <p className="qa-asked">{asked}{answer.goes_on && <small> · suite de votre question</small>}</p>
         <p className="qa-sentence">{answer.sentence}</p>
-        {answer.figures.length > 0 && <dl className="qa-figures">{answer.figures.map(f => <div key={f.title}><dt>{f.title}</dt><dd>{f.value}</dd></div>)}</dl>}
+        <AnswerFigures figures={answer.figures}/>
         {guide ? <ol className="qa-steps">{(answer.screen ? inMyWords(answer.rows.map(r => r.title), answer.screen, menu) : answer.rows.map(r => r.title)).map(s => <li key={s}>{s}</li>)}</ol>
-          : answer.rows.length > 0 && <ul className="qa-rows">{answer.rows.map((r, i) => <li key={i}><span><b>{r.title}</b>{r.detail && <small>{r.detail}</small>}{r.share != null && <i className="qa-share" aria-hidden="true"><i style={{width: `${r.share}%`}}/></i>}</span>{r.value && <em>{r.value}</em>}</li>)}</ul>}
-        {hidden > 0 && <p className="qa-note">Et {hidden.toLocaleString('fr-FR')} de plus, dans l’écran complet.</p>}
+          : <AnswerRows rows={answer.rows}/>}
+        {hidden > 0 && <p className="qa-note">Et {hidden.toLocaleString('fr-FR')} de plus, dans la liste complète.</p>}
         {answer.notes.map(n => <p className={/^(Sans|Avec) Internet/.test(n) ? 'qa-note qa-offline' : 'qa-note'} key={n}>{n}</p>)}
         {lessons && <><p className="qa-note">{lessons.filter(l => known.includes(l.title)).length} sur {lessons.length} déjà suivies sur cet appareil.</p>
           <ul className="qa-lessons">{lessons.map(l => <li key={l.title}><button type="button" onClick={() => teach(l)}><span><b>{l.title}</b><small>{l.steps.length} étapes</small></span><em>{known.includes(l.title) ? 'Refaire' : 'Commencer'}</em></button></li>)}</ul></>}
@@ -107,6 +112,7 @@ export function QuestionBox({token, person, menu, onOpen, onLesson}: Props) {
           {(answer.documents ?? []).map(d => <button type="button" key={d.currency} className="es-btn" disabled={!!file} onClick={() => void open(d)}><NavGlyph g="download" size={16}/>{file === d.currency ? 'Préparation…' : d.label}</button>)}
           {answer.screen && canOpenAnswerScreen(answer.screen, modules) && <button type="button" className={`es-btn ${guide ? '' : 'es-btn-primary'}`} onClick={() => openAnswerScreen(answer.screen!, onOpen)}>
           <NavGlyph g="chevronRight" size={16}/>{answer.screen.label}</button>}
+          {answer.understood && !answer.kept && !guide && !lessons && answer.rows.length > 0 && !(answer.documents ?? []).length && <button type="button" className="es-btn" disabled={!!file} onClick={() => void print()}><NavGlyph g="print" size={16}/>{file === 'PRINT' ? 'Préparation…' : 'Imprimer la liste'}</button>}
           <button type="button" className="es-btn es-btn-ghost" onClick={clear}>Nouvelle question</button></div>
         {answer.understood && !answer.kept && !guide && !lessons && (judged ? <p className="qa-note" role="status">{judged}</p> : <div className="qa-judge" role="group" aria-label="Cette réponse est-elle juste ?"><span>Cette réponse est-elle juste ?</span>
           <button type="button" className="es-btn" onClick={() => setJudged('Merci.')}>Oui</button><button type="button" className="es-btn" onClick={() => void notRight()}>Non</button></div>)}
@@ -116,24 +122,6 @@ export function QuestionBox({token, person, menu, onOpen, onLesson}: Props) {
   </section>;
 }
 
-/* One way in, on every screen (owner, 2027-01-01): a floating button, like the assistants people already know. It covers nothing one
-   needs: it sits above the menu; on a phone, a screen with its own action bar (« Encaisser 45 000 FC ») sends it to the top bar, where it
-   hides no amount; it leaves while one writes or learns. */
-const LOOK_MS = 700, GAP = 12, TYPING = 'input:not([type=checkbox]):not([type=radio]):not([type=button]), textarea, select';
-/** What the screen keeps at its bottom: how high it goes, and whether it is more than the menu (« Encaisser », « Enregistrer »…). */
-function bottomTaken(): {up: number; acting: boolean} {
-  const tall = window.innerHeight, x = window.innerWidth - 44;
-  let top = tall, acting = false;
-  for (let y = tall - 6; y > Math.max(tall / 2, top - 40); y -= 16) {
-    for (const e of document.elementsFromPoint?.(x, y) ?? []) {
-      const style = getComputedStyle(e);
-      if ((style.position !== 'fixed' && style.position !== 'sticky') || style.bottom === 'auto' || e.closest('.qa-window')) continue;
-      const r = e.getBoundingClientRect();
-      if (r.height < tall / 2) { top = Math.min(top, r.top); acting ||= !e.closest('.es-bottom'); }
-    }
-  }
-  return {up: tall - top, acting};
-}
 /** The lessons are kept as soon as the button is there, and again each time the network comes back: a cashier cut off a moment later
  *  is still shown how to work, and so is a school that has no school year yet. */
 function useKeptLessons(token: string) {
@@ -154,17 +142,8 @@ function useKeptLessons(token: string) {
 }
 export function QuestionButton(props: Props) {
   useKeptLessons(props.token);
-  const [open, setOpen] = useState(false), [learning, setLearning] = useState(false), [typing, setTyping] = useState(false), [up, setUp] = useState(0), [aside, setAside] = useState(false), [small, setSmall] = useState(false);
-  useEffect(() => {
-    const look = () => { if (document.hidden) return; const phone = window.innerWidth < 768, taken = bottomTaken(); setUp(taken.up); setAside(phone && taken.acting); setSmall(window.scrollY > 40); setTyping(phone && !!document.activeElement?.matches(TYPING)); };
-    look();
-    const every = window.setInterval(look, LOOK_MS);
-    window.addEventListener('scroll', look, {passive: true}); document.addEventListener('focusin', look); document.addEventListener('focusout', look);
-    return () => { window.clearInterval(every); window.removeEventListener('scroll', look); document.removeEventListener('focusin', look); document.removeEventListener('focusout', look); };
-  }, []);
-  const shown = !open && !learning && !typing;
-  return <>{shown && aside && <button type="button" className="es-icon-btn qa-open" aria-label="Poser une question" title="Poser une question" aria-haspopup="dialog" onClick={() => setOpen(true)}><NavGlyph g="sparkles" size={20}/></button>}{createPortal(<div className="qa-window">
-    {shown && !aside && <button type="button" className={`qa-fab${small ? ' qa-small' : ''}`} style={{bottom: up + GAP}} aria-label="Poser une question" title="Poser une question" aria-haspopup="dialog" onClick={() => setOpen(true)}><NavGlyph g="sparkles" size={24}/><span aria-hidden="true">Demander</span></button>}
-    {open && <Modal title="Demandez à EduSync" subtitle="Un chiffre, un élève, un écran, ou comment faire" onClose={() => setOpen(false)} wide><QuestionBox {...props} onLesson={() => setOpen(false)} onOpen={m => { setOpen(false); props.onOpen(m); }}/></Modal>}
-    <LessonCoach person={props.person} modules={props.menu.map(m => m.key)} onOpen={props.onOpen} onRunning={setLearning}/></div>, document.body)}</>;
+  const [open, setOpen] = useState(false), [learning, setLearning] = useState(false);
+  return <><FloatingQuestion open={open} onOpen={setOpen} hidden={learning} subtitle="Un chiffre, un élève, un écran, ou comment faire">
+    <QuestionBox {...props} onLesson={() => setOpen(false)} onOpen={m => { setOpen(false); props.onOpen(m); }}/></FloatingQuestion>
+    {createPortal(<div className="qa-window"><LessonCoach person={props.person} modules={props.menu.map(m => m.key)} onOpen={props.onOpen} onRunning={setLearning}/></div>, document.body)}</>;
 }

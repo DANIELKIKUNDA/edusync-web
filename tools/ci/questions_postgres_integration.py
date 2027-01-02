@@ -102,6 +102,10 @@ def run(A: dict, B: dict) -> None:
     roster = as_(boss).get(URL + "/roster").json()["items"]
     check("la copie de l’appareil : les mêmes élèves, et jamais ceux d’une autre école", len(roster) == active and not {r["enrollment_id"] for r in roster} & {str(e) for (e,) in sql("SELECT id FROM enrollments WHERE school_id=:b", b=B["id"]).all()}, len(roster))
 
+    r = as_(boss).post(URL + "/print", json={"question": "Quels sont les élèves qui ont 13 ans ?"})
+    check("la liste s’imprime en entier", r.status_code == 200 and r.content[:4] == b"%PDF", r.text[:200])
+    check("sans réponse : rien à imprimer", as_(boss).post(URL + "/print", json={"question": "bonjour"}).status_code == 422)
+
     print("\n-- la caisse")
     desk = uuid.uuid4()
     sql("INSERT INTO finance_cash_sessions(id,school_id,membership_id,business_date) VALUES(:i,:s,:m,CURRENT_DATE)", i=desk, s=A["id"], m=cashier.membership_id)

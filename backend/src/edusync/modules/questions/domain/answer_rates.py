@@ -6,7 +6,7 @@ from decimal import Decimal
 from typing import Any
 
 from edusync.modules.questions.domain.analysis import percent, rate
-from edusync.modules.questions.domain.answer import CURRENCY_SAID, SHOWN, Answer, Row, Screen, money, number, owed_for, pupils, where
+from edusync.modules.questions.domain.answer import CURRENCY_SAID, Answer, Row, Screen, money, number, owed_for, pupils, where
 from edusync.modules.questions.domain.period import Period
 from edusync.modules.questions.domain.question import Question
 
@@ -40,7 +40,7 @@ def recovery(q: Question, reports: Mapping[str, Mapping[str, Any]], *, whole_sch
         rows += [Row(x["label"], f"{number(x['in_order'])} en ordre sur {number(x['concerned'])}{f' · {CURRENCY_SAID[currency]}' if len(found) > 1 else ''}",
                      rate(x["collected"], x["expected"]), _share(x["collected"], x["expected"])) for x in ranked]
     notes = ("Les classes qui ont le moins payé sont en premier.",) if len(rows) > len(found) else ()
-    return Answer(f"Le taux de recouvrement{about}{at} est de {' ; '.join(said)}.", tuple(figures), tuple(rows[:SHOWN]), len(rows), notes, screen)
+    return Answer(f"Le taux de recouvrement{about}{at} est de {' ; '.join(said)}.", tuple(figures), tuple(rows), len(rows), notes, screen)
 
 
 def attendance(q: Question, report: Mapping[str, Any], period: Period, *, whole_school: bool) -> Answer:
@@ -55,7 +55,7 @@ def attendance(q: Question, report: Mapping[str, Any], period: Period, *, whole_
     n = sum(c[key] for c in lines)
     rows = tuple(Row(c["label"], f"{number(c[key])} sur {number(c['called'])}", rate(c[key], c["called"]), _share(c[key], c["called"])) for c in lines if c["called"])
     notes = (f"{number(missing)} appel{'s' if missing > 1 else ''} pas encore fait{'s' if missing > 1 else ''} : le taux peut changer.",) if missing else ()
-    return Answer(f"Le taux {name} est de {rate(n, called)} {period.said}{at} : {number(n)} sur {number(called)} élèves appelés.", rows=rows[:SHOWN], total_rows=len(rows), notes=notes, screen=screen)
+    return Answer(f"Le taux {name} est de {rate(n, called)} {period.said}{at} : {number(n)} sur {number(called)} élèves appelés.", rows=rows, total_rows=len(rows), notes=notes, screen=screen)
 
 
 _GONE = (("ABANDON", "abandoned", "d’abandon"), ("TRANSFER", "transferred", "de transfert"), ("DEATH", "deceased", "de décès"))

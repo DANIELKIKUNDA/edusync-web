@@ -35,7 +35,7 @@ class AskHandler:
     permissions: Set[str]
     unclear: Unclear | None = field(default=None, init=False)      # why the last question got no answer
 
-    def ask(self, text: str, before: Sequence[str] = ()) -> tuple[Answer, tuple[str, ...], bool]:
+    def ask(self, text: str, before: Sequence[str] = (), *, every: bool = False) -> tuple[Answer, tuple[str, ...], bool]:
         """The answer, the questions to propose, and whether this one went on from the questions asked `before`."""
         school = self._words()
         q, goes_on = in_conversation(text, before, school)
@@ -43,7 +43,7 @@ class AskHandler:
         self.unclear = q if isinstance(q, Unclear) and not answer.understood else None
         if answer.understood and isinstance(q, Question) and not proposed:
             proposed = next_questions(q.topic, self.permissions, text)
-        return say.typeset(answer), proposed, goes_on
+        return say.typeset(answer if every else say.cut(answer)), proposed, goes_on
 
     def lessons(self) -> tuple[Guide, ...]:
         return held(self.permissions)

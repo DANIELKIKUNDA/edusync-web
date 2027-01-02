@@ -4,7 +4,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from edusync.modules.questions.domain.answer import SHOWN, TOPIC_LABEL, TRANCHE_SAID, Answer, Row, Screen
+from edusync.modules.questions.domain.answer import TOPIC_LABEL, TRANCHE_SAID, Answer, Row, Screen
 from edusync.modules.questions.domain.guides import Guide
 from edusync.modules.questions.domain.places import Found
 from edusync.modules.questions.domain.question import Fee, Question, Topic, Unclear
@@ -77,7 +77,7 @@ def lessons(guides: Sequence[Guide]) -> Answer:
 
 def which_pupil(name: str, found: Sequence[Mapping[str, Any]]) -> Answer:
     rows = tuple(Row(p["name"], p["class_label"] or "") for p in found)
-    return Answer(f"{len(rows)} élèves portent le nom « {name.title()} ». Écrivez aussi son prénom ou son postnom.", rows=rows[:SHOWN], total_rows=len(rows), understood=False)
+    return Answer(f"{len(rows)} élèves portent le nom « {name.title()} ». Écrivez aussi son prénom ou son postnom.", rows=rows, total_rows=len(rows), understood=False)
 
 
 def go_there(mine: Sequence[Found], *, asked_a_number: bool) -> Answer:
