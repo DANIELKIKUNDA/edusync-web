@@ -12,6 +12,7 @@ import {
 } from './api';
 import {friendlyError} from './platform/errors';
 import {FormField} from './platform/forms';
+import {useEntryKey} from './platform/entry_key';
 
 function download(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = name;
@@ -24,7 +25,8 @@ export function DocumentSettingsPanel({token, can}: {token: string; can: (p: str
   const [d, setD] = useState<DocumentSettings | null>(null); const [name, setName] = useState(''); const [title, setTitle] = useState(''); const [logo, setLogo] = useState(true);
   const [busy, setBusy] = useState(false); const [error, setError] = useState('');
   async function load() { try { const r = await getDocumentSettings(token); setD(r); setName(r.signatory_name ?? ''); setTitle(r.signatory_title ?? ''); setLogo(r.show_school_logo); } catch (e) { setError(friendlyError(e)); } }
-  useEffect(() => { void load(); }, [token]);
+  const entry = useEntryKey(token, !!d);
+  useEffect(() => { void load(); }, [entry]);
   const edit = can('settings.documents.manage');
   async function save(e: React.FormEvent) {
     e.preventDefault();

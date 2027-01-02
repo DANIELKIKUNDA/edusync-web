@@ -354,7 +354,8 @@ def school_with_a_portal(c) -> dict:
             for place, line in enumerate(lines, 1):
                 line["place"] = place
             sql(c, "INSERT INTO pedagogy_proclamations(school_id,academic_year_id,class_id,column_code,snapshot,classified,non_classified) VALUES(:s,:y,:c,'P1',CAST(:j AS jsonb),3,0)",
-                s=sid, y=yid, c=cls, j=json.dumps({"results": lines}))
+                s=sid, y=yid, c=cls, j=json.dumps({"version": 1, "title": "", "year": "2026-2027", "date": "2026-11-30", "school": {"name": "", "address": "", "city": ""},
+                                                "class": "", "section": "", "titular": "", "statistics": {}, "results": lines}))
     return accounts
 
 

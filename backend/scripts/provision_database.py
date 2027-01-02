@@ -313,6 +313,8 @@ def main() -> None:
             ("0166_sync_device_reports", "0166_sync_device_reports.sql"),
             ("0167_gestionnaire_authorizes_devices", "0167_gestionnaire_authorizes_devices.sql"),
             ("0168_push_one_phone_several_spaces", "0168_push_one_phone_several_spaces.sql"),
+            # 2027-01-02: EduSync issues its own invoices and reminds the schools.
+            ("0169_saas_invoice_reminders", "0169_saas_invoice_reminders.sql"),
         ]
         # CI only (rbac-contract job): stop after a given migration to snapshot the state BEFORE a later one.
         until = os.environ.get("EDUSYNC_MIGRATE_UNTIL", "").strip()

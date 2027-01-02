@@ -26,7 +26,7 @@ const look = (page: Page, touch: boolean) => page.evaluate(touch_ => {
   for (const m of body.match(/\b(undefined|NaN|null|Invalid Date|\[object Object\]|[A-Z]{3,}_[A-Z_]{3,})\b/g) ?? []) out.push(['mot-machine', m]);
   for (const m of body.match(/(Une erreur inattendue[^.]*|Référence : \w+|Internal Server Error|Impossible de charger[^.]*)/g) ?? []) out.push(['erreur-affichee', m]);
   for (const e of all.filter(x => x.matches('button, a[href], [role=button], [role=tab], select, input:not([type=hidden])'))) {
-    const r = e.getBoundingClientRect(), name = (e.getAttribute('aria-label') || text(e) || e.getAttribute('title') || e.getAttribute('placeholder') || '').slice(0, 40);
+    const r = e.getBoundingClientRect(), name = (e.getAttribute('aria-label') || text(e) || e.getAttribute('title') || e.getAttribute('placeholder') || e.textContent?.trim() /* inside a closed « details », innerText is empty */ || '').slice(0, 40);
     const label = name || (e as HTMLInputElement).labels?.[0]?.innerText || e.getAttribute('aria-labelledby');
     if (!label) out.push(['sans-nom', `${e.tagName.toLowerCase()}.${String((e as HTMLElement).className).split(' ')[0]}`]);
     if (touch_ && r.height < 40 && !e.matches('input[type=checkbox], input[type=radio], p a, li a, span a')) out.push(['trop-petit', `${label || e.tagName} (${Math.round(r.height)} px)`]);
@@ -96,6 +96,7 @@ for (const size of SIZES) for (const role of ROLES) {
           const next = page.locator('main').getByRole('button').filter({hasText: step === 'une classe' ? /^\s*\d+(re|e|ère|ème) / : /(Religion|Français|Anglais|Math|Expression|Droit)/i}).first();
           if (!await next.isVisible().catch(() => false)) break;
           screen = `${module} › ${name} › ${step}`;
+          if (await next.isDisabled()) continue; // a teacher's only class is already open
           try { await next.click({timeout: 6000}); } catch { note('inaccessible', 'ne s’ouvre pas'); break; }
           await snap();
           if (name !== 'Mes classes') break;

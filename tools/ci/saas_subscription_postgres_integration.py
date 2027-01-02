@@ -18,7 +18,7 @@ import json
 import os
 import sys
 import uuid
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 SECRET = "ci-only-webhook-secret-" + uuid.uuid4().hex          # random per run, never a real secret
@@ -27,6 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import three_roles_postgres_integration as H  # noqa: E402
 from three_roles_postgres_integration import APP, CLIENT, RUN, actor_for, as_, check, one, school, sql  # noqa: E402
 from edusync.adapters.postgres_subscription_lifecycle import run_once  # noqa: E402
+from edusync.adapters.postgres_subscription_renewal import run_renewals  # noqa: E402
 from edusync.adapters.mobile_money import sign_payload  # noqa: E402
 
 WEBHOOK = "/api/v1/subscription-payments/webhooks/TESTPAY"
@@ -137,9 +138,61 @@ def run(A: dict, B: dict) -> None:
         WHERE subscription_id=:i AND (status<>'ACTIVE' OR ends_at IS NOT NULL)""", i=sub)[0] == 0)
 
 
+def by_itself(A: dict, B: dict) -> None:
+    """Owner, 2027-01-02: EduSync issues its invoices and reminds the school alone. A month of its life, hour by hour where it matters."""
+    print("\n== Factures et rappels automatiques (02/01/2027)")
+    services, start = APP.state.services, date.today() + timedelta(days=3)
+    gest = actor_for("GESTIONNAIRE", A["id"])
+    sql("""INSERT INTO rbac_assignments(id,user_id,membership_id,role_id,school_id,active,valid_from)
+        SELECT gen_random_uuid(),:u,:m,id,:s,true,now()-interval '1 day' FROM rbac_roles WHERE code='GESTIONNAIRE' AND school_id IS NULL""", u=gest.user_id, m=gest.membership_id, s=A["id"])
+    sub, inv, *_ = subscription(A, start=start - timedelta(days=30), end=start)
+    sql("UPDATE saas_invoices SET period_end=:e, status='PAID', paid_total=total WHERE id=:i", e=start, i=inv)
+    sql("UPDATE saas_subscriptions SET status='ACTIVE' WHERE id=:i", i=sub)
+    at = lambda d, h=9: datetime(d.year, d.month, d.day, h)
+    invoices = lambda: one("SELECT count(*), max(total), max(due_at)::date, max(id::text) FROM saas_invoices WHERE subscription_id=:s AND id<>:i", s=sub, i=inv)
+    told = lambda: one("SELECT count(*) FROM notifications WHERE school_id=:s AND category='ABONNEMENT'", s=A["id"])[0]
+    steps = lambda: one("SELECT string_agg(step, ',' ORDER BY sent_at, step) FROM saas_invoice_reminders r JOIN saas_invoices i ON i.id=r.invoice_id WHERE i.subscription_id=:s", s=sub)[0]
+    run_renewals(services, now=at(date.today() - timedelta(days=5)))
+    check("plus de 7 jours avant : aucune facture", invoices()[0] == 0, invoices())
+    run_renewals(services, now=at(date.today(), 22))
+    n = invoices()
+    check("7 jours avant : la facture du mois suivant, au prix de l'offre", n[0] == 1 and float(n[1]) == 50 and n[2] >= start, n)
+    check("la nuit, aucun téléphone ne sonne", told() == 0, told())
+    for hour in (9, 9, 12):
+        run_renewals(services, now=at(date.today(), hour))
+    first = told()
+    check("le matin : l'école est prévenue, une seule fois", first >= 1 and invoices()[0] == 1 and steps() == "ISSUED", (first, steps()))
+    check("un téléphone et un e-mail sont demandés avec la boîte de réception", one("""SELECT count(*) FROM communication_messages
+        WHERE school_id=:s AND idempotency_key LIKE 'alert:saas:%'""", s=A["id"])[0] == 1)
+    due = n[2]
+    run_renewals(services, now=at(due))
+    run_renewals(services, now=at(due + timedelta(days=3)))
+    check("le jour même, puis 3 jours de retard : deux rappels de plus", steps() == "ISSUED,DUE,LATE_3" and told() == 3 * first, (steps(), told(), first))
+    body = one("SELECT body FROM notifications WHERE school_id=:s AND category='ABONNEMENT' ORDER BY created_at DESC LIMIT 1", s=A["id"])[0]
+    check("le message nomme l'école, le montant et le retard", "50 $" in body and "il y a 3 jours" in body, body)
+    boss = actor_for("PROMOTEUR", A["id"]).user_id
+    sql("INSERT INTO rbac_assignments(user_id,role_id,active,reason) SELECT :u,id,true,'essai' FROM rbac_roles WHERE code='MANAGER_SYSTEME' AND school_id IS NULL", u=boss)
+    run_renewals(services, now=at(due + timedelta(days=7)))
+    check("en retard : le manager d'EduSync est averti aussi, une seule fois", one("SELECT count(*) FROM notifications WHERE user_id=:u AND school_id IS NULL AND title LIKE 'Facture en retard : %' AND body LIKE '%' || :n || '%'",
+          u=boss, n=one("SELECT invoice_number FROM saas_invoices WHERE id=CAST(:i AS uuid)", i=n[3])[0])[0] == 1)
+    sql("UPDATE rbac_assignments SET active=false WHERE user_id=:u", u=boss)
+    check("l'autre école ne reçoit rien", one("SELECT count(*) FROM notifications WHERE school_id=:s AND category='ABONNEMENT'", s=B["id"])[0] == 0)
+    account = as_(gest).get("/api/v1/subscription/account").json()
+    check("l'école voit sa facture dans « Mon abonnement »", any(i["id"] == n[3] for i in account["invoices"]), [i["id"] for i in account["invoices"]])
+    sql("UPDATE saas_invoices SET status='PAID', paid_total=total WHERE id=:i", i=n[3])
+    run_renewals(services, now=at(due + timedelta(days=15)))
+    check("payée : plus aucun rappel", steps() == "ISSUED,DUE,LATE_3,LATE_7", steps())
+    sql("UPDATE saas_subscriptions SET auto_renew=false WHERE id=:i", i=sub)
+    run_renewals(services, now=at(due + timedelta(days=60)))
+    check("renouvellement manuel : EduSync ne facture plus seul", invoices()[0] == 1, invoices())
+    check("aucun module ne se ferme", one("SELECT count(*) FROM saas_entitlements WHERE subscription_id=:i AND status<>'ACTIVE'", i=sub)[0] == 0)
+    check("la caisse de l'école n'est pas touchée", one("SELECT count(*) FROM finance_payments WHERE school_id=:s", s=A["id"])[0] == 0)
+
+
 def main() -> int:
     A, B = school("A"), school("B")
     run(A, B)
+    by_itself(school("C"), B)
     H.CLIENT.__exit__(None, None, None)
     fails = [r for r in H.RESULTS if r[0] == "FAIL"]
     print(f"\n{len(H.RESULTS) - len(fails)}/{len(H.RESULTS)} PASS · {len(fails)} FAIL")

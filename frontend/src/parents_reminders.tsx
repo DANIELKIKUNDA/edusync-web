@@ -5,6 +5,7 @@ import {longDay} from './attendance';
 import {friendlyError} from './platform/errors';
 import {OnlineActionButton} from './platform/online_action';
 import {Button, Skeleton} from './platform/ui';
+import {useEntryKey} from './platform/entry_key';
 
 /* « C'est le système lui-même qui signale » (owner, 2026-12-25): the school switches on once, chooses two days, and reads the very
    words the parents will receive. */
@@ -15,7 +16,8 @@ export function Reminders({token}: {token: string}) {
   const [plan, setPlan] = useState<ReminderPlan | null>(null), [error, setError] = useState(''), [busy, setBusy] = useState(false), [changed, setChanged] = useState(false);
   const last = useRef(0);
   const load = () => { parentReminders(token).then(p => { setPlan(p); setError(''); }).catch(e => setError(friendlyError(e))); };
-  useEffect(load, [token]);
+  const entry = useEntryKey(token, !!plan);
+  useEffect(load, [entry]);
   if (!plan) return error ? <p className="ps-error" role="alert">{error} <Button onClick={load}>Réessayer</Button></p> : <Skeleton block/>;
   const set = (v: Partial<ReminderChoice>) => {
     const next = {...plan, ...v}, turn = ++last.current;

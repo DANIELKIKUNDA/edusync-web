@@ -3,7 +3,7 @@
 .kp-picker.invalid{border-color:#f04438;box-shadow:0 0 0 4px rgba(240,68,56,.08)}
 .kp-sections{display:flex;flex-wrap:wrap;gap:6px}
 .kp-sections button{display:inline-flex;align-items:center;gap:8px;min-height:38px;padding:0 14px;border:1px solid #d0d5dd;border-radius:999px;background:#fff;font:inherit;font-size:13.5px;font-weight:700;color:#344054;cursor:pointer}
-.kp-sections button small{display:grid;place-items:center;min-width:22px;height:20px;padding:0 6px;border-radius:999px;background:#f2f4f7;font-size:11.5px;color:#475467}
+.kp-sections button small{display:grid;place-items:center;min-width:22px;height:20px;padding:0 6px;border-radius:999px;background:#f2f4f7;font-size:12px;color:#475467}
 .kp-sections button.on{background:#1557d6;border-color:#1557d6;color:#fff}.kp-sections button.on small{background:rgba(255,255,255,.2);color:#fff}
 .kp-search,.kp-searchBig{display:flex;align-items:center;gap:8px;min-height:40px;padding:0 12px;border:1px solid #d0d5dd;border-radius:12px;background:#fff;color:#667085}
 .kp-search input,.kp-searchBig input{flex:1;min-width:0;border:0;outline:0;background:none;font:inherit;font-size:14.5px;color:#101828;min-height:38px}
@@ -15,7 +15,7 @@
 .kp-classes button{min-height:34px;padding:0 12px;border:1px solid #e4e7ec;border-radius:10px;background:#fff;font:inherit;font-size:13px;font-weight:600;color:#344054;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
 .kp-classes button:hover{border-color:#b2ccff}
 .kp-classes button.on{border-color:#1557d6;background:#eef4ff;color:#1149b8;box-shadow:0 0 0 3px rgba(21,87,214,.12)}
-.kp-classes button.suggested em{font-style:normal;font-size:10.5px;font-weight:800;color:#05603a;background:#ecfdf3;padding:1px 6px;border-radius:999px}
+.kp-classes button.suggested em{font-style:normal;font-size:12px;font-weight:800;color:#05603a;background:#ecfdf3;padding:1px 6px;border-radius:999px}
 .kp-chosen{margin:0;display:flex;align-items:center;gap:6px;font-size:13px;color:#05603a}
 .kp-empty{margin:0;color:#667085;font-size:13px}
 /* directory */
@@ -24,7 +24,7 @@
 .kp-exports{display:flex;gap:6px}.kp-exports button{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 14px;border:1px solid #d0d5dd;border-radius:12px;background:#fff;font:inherit;font-size:13.5px;font-weight:700;color:#344054;cursor:pointer}
 .kp-filters{display:flex;flex-wrap:wrap;gap:8px;align-items:end}
 .kp-filters label{display:grid;gap:4px;min-width:140px;flex:1 1 140px;max-width:220px}
-.kp-filters label span{font-size:11.5px;font-weight:750;letter-spacing:.04em;text-transform:uppercase;color:#667085}
+.kp-filters label span{font-size:12px;font-weight:750;letter-spacing:.04em;text-transform:uppercase;color:#667085}
 .kp-filters select{min-height:40px;border:1px solid #d0d5dd;border-radius:10px;background:#fff;font:inherit;font-size:13.5px;padding:0 10px}
 .kp-reset{min-height:40px;padding:0 12px;border:0;border-radius:10px;background:#fef3f2;color:#b42318;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
 .kp-table{display:grid;border:1px solid #eaecf0;border-radius:14px;overflow:hidden}
@@ -32,7 +32,7 @@
 button.kp-row{cursor:pointer;transition:background .12s}button.kp-row:hover{background:#f8faff}button.kp-row:focus-visible{outline:3px solid #93b4ff;outline-offset:-3px}
 .kp-row:last-child{border-bottom:0}
 .kp-row>span{min-width:0;display:grid}.kp-row b{font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.kp-row small{font-size:12px;color:#667085;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.kp-head{background:#f9fafb;position:sticky;top:0;z-index:1}.kp-head span{font-size:11.5px;font-weight:750;letter-spacing:.05em;text-transform:uppercase;color:#667085}
+.kp-head{background:#f9fafb;position:sticky;top:0;z-index:1}.kp-head span{font-size:12px;font-weight:750;letter-spacing:.05em;text-transform:uppercase;color:#667085}
 .kp-who{grid-template-columns:auto minmax(0,1fr);align-items:center;gap:10px}
 .kp-who>i,.kp-hit>i,.kp-pupil>i{display:grid;place-items:center;width:38px;height:38px;border-radius:12px;background:#eef4ff;color:#1557d6;font-style:normal;font-weight:800;font-size:13px}
 .kp-who>i.f{background:#fdf2fa;color:#c11574}
@@ -83,14 +83,14 @@ button.kp-row{cursor:pointer;transition:background .12s}button.kp-row:hover{back
 .ki-root{display:grid;gap:16px;padding:20px;border:1px solid #e4e9f2;border-radius:20px;background:#fff;min-width:0}
 .ki-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:12px}
 .ki-head h3{margin:2px 0 4px;font-size:20px}.ki-head p{margin:0;max-width:640px;color:#475467;font-size:13.5px;line-height:1.5}
-.ki-eyebrow{font-size:11.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#1557d6}
+.ki-eyebrow{font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#1557d6}
 .ki-steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0;padding:0;list-style:none}
 .ki-steps li{display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:12px;background:#f9fafb;font-size:13px;font-weight:700;color:#667085;min-width:0}
 .ki-steps li span{display:grid;place-items:center;flex:none;width:24px;height:24px;border-radius:50%;background:#e4e7ec;font-size:12px}
 .ki-steps li.on{background:#eef4ff;color:#1149b8}.ki-steps li.on span{background:#1557d6;color:#fff}
 .ki-steps li.done{color:#05603a}.ki-steps li.done span{background:#d1fadf;color:#05603a}
 .ki-prepare{display:grid;grid-template-columns:minmax(180px,240px) minmax(0,1fr) auto;gap:12px;align-items:stretch}
-.ki-field{display:grid;gap:6px;align-content:start}.ki-field span{font-size:11.5px;font-weight:750;letter-spacing:.04em;text-transform:uppercase;color:#667085}
+.ki-field{display:grid;gap:6px;align-content:start}.ki-field span{font-size:12px;font-weight:750;letter-spacing:.04em;text-transform:uppercase;color:#667085}
 .ki-field select{min-height:46px;border:1px solid #d0d5dd;border-radius:12px;background:#fff;font:inherit;padding:0 10px}
 .ki-drop{display:flex;align-items:center;gap:14px;padding:14px 18px;border:2px dashed #c7d2e3;border-radius:16px;background:#f8fbff;cursor:pointer;min-width:0;transition:border-color .15s,background .15s}
 .ki-drop:hover,.ki-drop.drag{border-color:#1557d6;background:#eef4ff}.ki-drop.has{border-style:solid;border-color:#a6f4c5;background:#f6fef9}
@@ -108,7 +108,7 @@ button.kp-row{cursor:pointer;transition:background .12s}button.kp-row:hover{back
 .ki-table{display:grid;border:1px solid #eaecf0;border-radius:14px;overflow:auto;max-height:520px}
 .ki-row{display:grid;grid-template-columns:64px minmax(200px,1.6fr) 60px minmax(120px,1fr) 110px minmax(200px,2fr);gap:12px;align-items:start;padding:10px 14px;border-bottom:1px solid #f2f4f7;font-size:13.5px;min-width:760px}
 .ki-row:last-child{border-bottom:0}.ki-row>span{display:grid;min-width:0}.ki-row small{color:#667085;font-size:12px}
-.ki-th{position:sticky;top:0;z-index:1;background:#f9fafb}.ki-th span{font-size:11.5px;font-weight:750;letter-spacing:.05em;text-transform:uppercase;color:#667085}
+.ki-th{position:sticky;top:0;z-index:1;background:#f9fafb}.ki-th span{font-size:12px;font-weight:750;letter-spacing:.05em;text-transform:uppercase;color:#667085}
 .ki-row.error{background:#fffbfa}.ki-row.warning{background:#fffdf5}
 .ki-num{font-variant-numeric:tabular-nums;color:#667085}
 .ki-issues{gap:2px}.ki-issues small.bad{color:#b42318}.ki-issues small.ok{color:#05603a}

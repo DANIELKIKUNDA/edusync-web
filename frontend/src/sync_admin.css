@@ -2,7 +2,7 @@
 .syncPremium{display:grid;gap:16px;min-width:0}
 .syncHero{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:16px;align-items:center;padding:20px 22px;border-radius:18px;background:linear-gradient(135deg,#f5f8ff,#ffffff);border:1px solid #e3e9f6}
 .syncHeroIcon{display:grid;place-items:center;width:52px;height:52px;border-radius:15px;background:#1557d6;color:#fff;box-shadow:0 10px 24px -12px rgba(21,87,214,.7)}
-.syncHero small{font-size:11.5px;font-weight:750;letter-spacing:.06em;text-transform:uppercase;color:#1557d6}
+.syncHero small{font-size:12px;font-weight:750;letter-spacing:.06em;text-transform:uppercase;color:#1557d6}
 .syncHero h2{margin:2px 0 4px;font-size:24px;letter-spacing:-.3px}
 .syncHero p{margin:0;max-width:760px;color:#475467;font-size:14px;line-height:1.5}
 .syncHealth{display:flex;align-items:center;gap:8px;padding:10px 14px;border-radius:999px;background:#f2f4f7;color:#475467;font-weight:700;font-size:13.5px;white-space:nowrap}

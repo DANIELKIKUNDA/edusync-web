@@ -55,7 +55,7 @@
 .sc-row{display:grid;grid-template-columns:minmax(220px,2.2fr) minmax(170px,1.5fr) 118px 190px 96px 48px;align-items:center;gap:12px;min-height:62px;padding:8px 12px 8px 16px;
   border-top:1px solid var(--es-line);color:var(--es-ink);text-align:left;cursor:pointer}
 .sc-row:first-child{border-top:0}
-.sc-row-head{min-height:40px;background:var(--es-bg);color:var(--es-muted);font-size:11.5px;font-weight:750;letter-spacing:.04em;text-transform:uppercase;cursor:default}
+.sc-row-head{min-height:40px;background:var(--es-bg);color:var(--es-muted);font-size:12px;font-weight:750;letter-spacing:.04em;text-transform:uppercase;cursor:default}
 @media (hover:hover) and (pointer:fine){.sc-row:not(.sc-row-head):not(.sc-row-skel):hover{background:var(--es-bg)}}
 .sc-row>span{min-width:0;display:grid;gap:2px}
 .sc-row b{font-size:14px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

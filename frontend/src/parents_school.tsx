@@ -11,6 +11,7 @@ import {Button, EmptyState, PageHeader, Skeleton, StatusBadge, type Tone} from '
 import Announcement from './parents_announcement';
 import {Reminders} from './parents_reminders';
 import ParentWriter, {Sendings} from './parents_writer';
+import {useEntryKey} from './platform/entry_key';
 import './parents_school.css';
 
 /* « Portail parents » (owner, 2026-12-25), the school's side: a class, its parents, one paper each. The codes exist only on
@@ -87,7 +88,8 @@ const PARTS: [keyof Omit<ParentOpening, 'bulletin_rule'>, string, string][] = [[
   ['bulletins', 'Résultats', 'Seulement après la proclamation, avec les échecs et des conseils'], ['homework', 'Devoirs', 'Ce que les enseignants donnent à faire à la maison'], ['attendance', 'Présences', 'Les absences et les retards de l’appel'], ['conduct', 'Conduite', 'Les points et leur raison']];
 function Opening({token}: {token: string}) {
   const [o, setO] = useState<(ParentOpening & {can_configure: boolean}) | null>(null), [error, setError] = useState(''), [busy, setBusy] = useState(false), [changed, setChanged] = useState(false);
-  useEffect(() => { parentOpening(token).then(setO).catch(e => setError(friendlyError(e))); }, [token]);
+  const entry = useEntryKey(token, !!o);
+  useEffect(() => { parentOpening(token).then(setO).catch(e => setError(friendlyError(e))); }, [entry]);
   if (!o) return error ? <p className="ps-error" role="alert">{error}</p> : <Skeleton block/>;
   const set = (v: Partial<ParentOpening>) => { setO({...o, ...v}); setChanged(true); };
   const save = async () => { setBusy(true); setError('');

@@ -7,6 +7,7 @@ import {cachedMine, prefetchMine} from './pedagogy_cache';
 import {friendlyError} from './platform/errors';
 import {NavGlyph} from './platform/nav_icons';
 import {Button, EmptyState, Skeleton} from './platform/ui';
+import {useEntryKey} from './platform/entry_key';
 
 /* V2 lot 3a (owner 2026-11-22). Parent project rules: grades by the teacher of the course only; one titular per class (a
    teacher may hold 2 or 3 classes — owner), titular powers effective in maternelle / primaire. Conduct is COMPUTED (points
@@ -141,7 +142,8 @@ export function ConductTab({token}: {token: string}) {
   const [settings, setSettings] = useState({late_threshold: 5, late_penalty: 5, alert_below: 50});
   const [error, setError] = useState(''); const [busy, setBusy] = useState(false); const [newLabel, setNewLabel] = useState('');
   const reset = (s: ConductScale) => { setScale(s); setRules(s.rules.filter(r => r.active)); setSettings({late_threshold: s.settings.late_threshold, late_penalty: s.settings.late_penalty, alert_below: s.settings.alert_below}); };
-  useEffect(() => { getConductScale(token).then(reset).catch(e => setError(msg(e))); }, [token]);
+  const entry = useEntryKey(token, !!scale);
+  useEffect(() => { getConductScale(token).then(reset).catch(e => setError(msg(e))); }, [entry]);
   const example = useMemo(() => {
     const late = rules.find(r => r.code === 'RETARD'); const grave = rules.find(r => r.grave) || rules.find(r => r.points < -5);
     if (!late || !grave) return null;

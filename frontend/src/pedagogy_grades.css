@@ -7,7 +7,7 @@
 .pgr-periods{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
 .pgr-periods button{all:unset;cursor:pointer;display:grid;justify-items:center;min-width:56px;min-height:44px;padding:4px 10px;border-radius:12px;
   border:1px solid var(--es-line);background:var(--es-surface);font-weight:800;font-size:14px;color:var(--es-ink);box-sizing:border-box}
-.pgr-periods button small{font-size:10.5px;font-weight:600;color:var(--es-muted)}
+.pgr-periods button small{font-size:12px;font-weight:600;color:var(--es-muted)}
 .pgr-periods button.on{background:var(--es-brand);border-color:var(--es-brand);color:#fff}.pgr-periods button.on small{color:#fff}
 .pgr-progress{display:grid;gap:4px;font-size:13px;color:var(--es-muted)}.pgr-progress b{color:var(--es-ink)}
 .pgr-progress i{display:block;height:6px;border-radius:999px;background:var(--es-line);overflow:hidden}
@@ -20,7 +20,7 @@
   border-radius:12px;background:var(--es-surface)}
 .pgr-n{font-size:12px;color:var(--es-muted);text-align:right;font-variant-numeric:tabular-nums}
 .pgr-name{display:grid;gap:2px;min-width:0;font-size:14px;font-weight:600;color:var(--es-ink);overflow-wrap:anywhere}
-.pgr-name small{font-size:11.5px;font-weight:600;color:var(--es-warn)}
+.pgr-name small{font-size:12px;font-weight:600;color:var(--es-warn)}
 .pgr-error .pgr-name small,.pgr-conflict-row .pgr-name small{color:var(--es-bad)}
 .pgr-row input{width:100%;box-sizing:border-box;min-height:48px;border:2px solid var(--es-line);border-radius:10px;text-align:center;font:inherit;
   font-size:20px;font-weight:800;color:var(--es-ink);background:var(--es-surface);font-variant-numeric:tabular-nums}
@@ -86,7 +86,7 @@ div.pgr-conflict .ui-btn{min-height:44px}
 /* a pupil who left (abandon / transfer): kept at the end, greyed, his marks kept, no more entry */
 .pgr-gone{background:var(--es-bg);border-style:dashed}.pgr-gone .pgr-name{color:var(--es-muted);font-weight:500}
 .pgr-gone .pgr-name small{color:var(--es-muted)}.pgr-gone .pgr-value{color:var(--es-muted)}
-.pgr-susp{display:inline-block;margin-left:6px;font-style:normal;font-size:10.5px;font-weight:800;padding:1px 6px;border-radius:999px;background:var(--es-warn-soft);color:var(--es-warn);vertical-align:middle}
+.pgr-susp{display:inline-block;margin-left:6px;font-style:normal;font-size:12px;font-weight:800;padding:1px 6px;border-radius:999px;background:var(--es-warn-soft);color:var(--es-warn);vertical-align:middle}
 
 /* lot 3c — comfort */
 .pt-offline{display:flex;gap:6px;align-items:center;margin:0;font-size:12.5px;color:var(--es-muted)}.pt-offline.ok{color:var(--es-ok)}
@@ -151,7 +151,7 @@ div.pgr-conflict .ui-btn{min-height:44px}
 /* 11/12/2026 (robot, téléphone 360 px) : un long « Donner : cours · période » passe à la ligne au lieu de faire déborder la page */
 .pgb-missing,.pgb-missing li{min-width:0}.pgb-gaps .ui-btn,.pgb-gap{max-width:100%;white-space:normal;text-align:left;overflow-wrap:anywhere}
 .pgb-gap{display:inline-flex;flex-direction:column;padding:6px 10px;border-radius:10px;border:1px solid var(--es-line);font-size:12.5px;color:var(--es-ink)}
-.pgb-gap em{font-style:normal;color:var(--es-muted);font-size:11.5px}
+.pgb-gap em{font-style:normal;color:var(--es-muted);font-size:12px}
 .pgb-ok{display:flex;align-items:center;gap:8px;margin:4px 0;color:var(--es-ok, var(--es-ink));font-weight:600}
 
 /* lot 4g — the assistant of the class */
