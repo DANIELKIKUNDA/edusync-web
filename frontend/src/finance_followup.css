@@ -1,10 +1,10 @@
 /* Suivi financier (2026-10-25) */
 .ff-root{display:grid;gap:14px;min-width:0}
 .ff-head h3{margin:2px 0 4px;font-size:20px}.ff-head p{margin:0;color:#475467;font-size:13.5px}
-.ff-eyebrow{font-size:11.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#1557d6}
+.ff-eyebrow{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#1557d6}
 .ff-filters{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;padding:14px;border:1px solid #e4e9f2;border-radius:16px;background:#fff}
 .ff-field{display:grid;gap:4px;min-width:140px}.ff-field.grow{flex:1 1 240px}
-.ff-field span{font-size:11.5px;font-weight:750;letter-spacing:.04em;text-transform:uppercase;color:#667085}
+.ff-field span{font-size:12px;font-weight:750;letter-spacing:.04em;text-transform:uppercase;color:#667085}
 .ff-field select{min-height:42px;border:1px solid #d0d5dd;border-radius:10px;padding:0 10px;font:inherit;font-size:14px;background:#fff}
 .ff-periods{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
 .ff-chips{display:flex;flex-wrap:wrap;gap:6px}
@@ -26,8 +26,8 @@
 .ff-row{display:grid;grid-template-columns:minmax(200px,1.6fr) 110px minmax(120px,.8fr) minmax(200px,2fr);gap:12px;align-items:center;padding:10px 14px;border-bottom:1px solid #f2f4f7;font-size:13.5px;min-width:660px}
 .ff-row:last-child{border-bottom:0}.ff-row>span{display:grid;min-width:0;font-variant-numeric:tabular-nums}.ff-row small{color:#667085;font-size:12px}
 .ff-row.none{background:#fffbfa}.ff-row.partial{background:#fffdf5}
-.ff-th{position:sticky;top:0;z-index:1;background:#f9fafb}.ff-th span{font-size:11px;font-weight:750;letter-spacing:.05em;text-transform:uppercase;color:#667085}
-.ff-chip{justify-self:start;font-style:normal;font-size:11.5px;font-weight:750;padding:2px 9px;border-radius:999px}
+.ff-th{position:sticky;top:0;z-index:1;background:#f9fafb}.ff-th span{font-size:12px;font-weight:750;letter-spacing:.05em;text-transform:uppercase;color:#667085}
+.ff-chip{justify-self:start;font-style:normal;font-size:12px;font-weight:750;padding:2px 9px;border-radius:999px}
 .ff-chip.ok{background:#ecfdf3;color:#05603a}.ff-chip.partial{background:#fffaeb;color:#b54708}.ff-chip.none{background:#fef3f2;color:#b42318}
 .ff-due{color:#b42318;font-weight:700}.ff-missing{color:#475467;font-size:12.5px}
 .ff-none{margin:0;padding:22px;text-align:center;color:#667085}
@@ -47,9 +47,9 @@
   .ff-table{border:0;overflow:visible;max-height:none;gap:9px;background:transparent}.ff-th{display:none}
   .ff-row{min-width:0;display:grid;grid-template-columns:1fr auto;gap:8px 12px;padding:13px;border:1px solid #e3e8f0;border-radius:14px;background:#fff;box-shadow:0 3px 10px rgba(15,23,42,.035)}
   .ff-row>span{padding:0}.ff-row>span:first-child{grid-column:1/-1;padding-bottom:8px;border-bottom:1px solid #eef2f7;font-size:14px}.ff-row>span:nth-child(2){grid-column:1}.ff-row>span:nth-child(3){grid-column:2;grid-row:2;text-align:right}.ff-row>span:nth-child(4){grid-column:1/-1}
-  .ff-row>span:nth-child(2)::before,.ff-row>span:nth-child(3)::before,.ff-row>span:nth-child(4)::before{display:block;margin-bottom:3px;font-size:9px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:#667085}.ff-row>span:nth-child(2)::before{content:'Situation'}.ff-row>span:nth-child(3)::before{content:'Reste dû'}.ff-row>span:nth-child(4)::before{content:'Périodes non réglées'}
+  .ff-row>span:nth-child(2)::before,.ff-row>span:nth-child(3)::before,.ff-row>span:nth-child(4)::before{display:block;margin-bottom:3px;font-size:12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:#667085}.ff-row>span:nth-child(2)::before{content:'Situation'}.ff-row>span:nth-child(3)::before{content:'Reste dû'}.ff-row>span:nth-child(4)::before{content:'Périodes non réglées'}
 }
 @media(max-width:390px){.ff-filters{grid-template-columns:1fr}.ff-field.grow{grid-column:1}}
 /* Owner 2026-11-30 « le suivi financier n'est pas mobile first » : on a phone the three figures stay two per row and compact
    (they were stacked: 308 px before the list). */
-@media(max-width:720px){.ff-kpis{gap:8px}.ff-kpis button{padding:10px 12px;border-radius:14px}.ff-kpis b{font-size:21px}.ff-kpis span{font-size:12.5px}.ff-kpis small{font-size:11px}}
+@media(max-width:720px){.ff-kpis{gap:8px}.ff-kpis button{padding:10px 12px;border-radius:14px}.ff-kpis b{font-size:21px}.ff-kpis span{font-size:12.5px}.ff-kpis small{font-size:12px}}

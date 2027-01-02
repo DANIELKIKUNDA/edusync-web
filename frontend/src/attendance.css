@@ -42,7 +42,7 @@ span.at-state{display:inline-grid;place-items:center;border:0;background:none;cu
 .at-table table{border-collapse:separate;border-spacing:0;font-size:13px;font-variant-numeric:tabular-nums}
 .at-table th,.at-table td{padding:8px 7px;border-bottom:1px solid var(--es-line);text-align:center;white-space:nowrap;color:var(--es-ink)}
 .at-table th:first-child{position:sticky;left:0;z-index:1;width:132px;min-width:132px;max-width:132px;text-align:left;white-space:normal;background:var(--es-surface);border-right:1px solid var(--es-line)}
-.at-table th small{display:block;font-weight:400;font-size:10.5px}
+.at-table th small{display:block;font-weight:400;font-size:12px}
 .at-table td.at-absent{color:var(--es-bad);font-weight:800;background:var(--es-bad-soft,#fff5f5)}.at-table td.at-late{color:var(--es-warn);font-weight:800;background:var(--es-warn-soft)}.at-table td.at-present{color:var(--es-muted)}
 .at-months table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}.at-months th,.at-months td{padding:9px 4px;border-top:1px solid var(--es-line);text-align:right;color:var(--es-ink)}
 .at-months th:first-child{text-align:left}.at-months thead th{border-top:0;color:var(--es-muted);font-size:12.5px}.at-months tbody th{font-weight:500}.at-months tbody th::first-letter{text-transform:uppercase}.at-months tfoot th,.at-months tfoot td{font-weight:800;border-top:2px solid var(--es-line)}

@@ -93,6 +93,31 @@ def _page_patch(c: canvas.Canvas, H: float, layout: dict) -> None:
             draw(op["x"], H - op["y"], op["text"])
 
 
+def _clear_hatches(c: canvas.Canvas, H: float, layout: dict, ref_class: str, lines: list[rs.Line]) -> None:
+    """The bars of « no exam here » that the State laid too high, over the exam cell of another course (1re mécanique
+    d'entretien, 3e industrie agricole…): a mark written there could not be read (2027-01-02). That cell is made white
+    again and its rules drawn back; the bars stay on every course without an exam."""
+    by_code = {line.course_code: line for line in lines}
+    for hatch in layout.get("hatches") or []:
+        x0, y0, x1, y1 = hatch["box"]
+        for row, code in zip(layout["rows"], layout["courses"].get(ref_class, [])):
+            line = by_code.get(code)
+            if line is None or not rs.course_cell(line, "SEMESTRIEL", hatch["cell"], {})[1]:
+                continue
+            above, below = [v for v in hatch["lines"] if v < row["y"] - 3], [v for v in hatch["lines"] if v > row["y"] - 1]
+            if not above or not below or min(y1, below[0]) - max(y0, above[-1]) < .4:
+                continue
+            # a rule hidden by the bars is where the other rows have theirs: 9.7 points over the writing, 3.3 under
+            top, bottom = max(above[-1], row["y"] - 9.7), min(below[0], row["y"] + 3.3)
+            c.setFillColor(colors.white); c.rect(x0 - .9, H - bottom, x1 - x0 + 1.8, bottom - top, stroke=0, fill=1)
+            c.setStrokeColor(colors.black); c.setLineWidth(1)
+            for y in (top, bottom):
+                c.line(x0 - .9, H - y, x1 + .9, H - y)
+            for x in hatch["sides"]:
+                if x0 - 1.5 < x < x1 + 1.5:
+                    c.line(x, H - top, x, H - bottom)
+
+
 def label_fixes(layout: dict) -> dict[str, str]:
     """Course names the State misprinted on a page (owner 2026-11-28: the 3e scientifique page repeats « Sociologie
     africaine » of the 2e — the course is « Esthétique »): course code → the right name."""
@@ -188,6 +213,7 @@ def _overlay(layout: dict, ref_class: str, lines: list[rs.Line], school: SchoolH
         c.setFillColor(colors.black); c.setFont(font, zone["size"])
         c.drawString(zone["x0"] + 1.2, H - zone["baseline"], year_text(year_label))
     _page_patch(c, H, layout)
+    _clear_hatches(c, H, layout, ref_class, lines)
     _correct_printed_maxima(c, H, layout, ref_class, lines)
     _fix_labels(c, H, layout, ref_class)
 
@@ -251,6 +277,8 @@ def _overlay(layout: dict, ref_class: str, lines: list[rs.Line], school: SchoolH
     if layout["family"] == "SEM_DOMAINS":
         for max_col, col in DOMAIN_MAX.items():
             _, general_max, _ = rs.pupil_column(lines, "SEMESTRIEL", col, {})
+            if layout.get("general_max_printed"):                   # 8e: printed in black by the State, written in red like everywhere (never twice)
+                c.setFillColor(colors.white); c.rect(layout["max_columns"][max_col] - 11, H - s["MAXIMA_GENERAUX"] - 1.2, 22, 7.8, stroke=0, fill=1)
             put(layout["max_columns"][max_col], s["MAXIMA_GENERAUX"] - .3, str(general_max) if general_max else "", 8.5, RED)
     for col in SEMESTER_COLUMNS:
         x = cols[col]
@@ -480,7 +508,7 @@ def rebuild_table(layout: dict, ref_class: str, lines: list[rs.Line]) -> tuple[b
     if rp:
         c.line(rp["x0"], Y(bottom), rp["x0"], Y(top))
     c.showPage(); c.save()
-    derived = {**layout, "label_fixes": {}, "rows": new_rows, "courses": {ref_class: [line.course_code for kind, line in rows if kind == "COURSE"]},
+    derived = {**layout, "label_fixes": {}, "hatches": [], "rows": new_rows, "courses": {ref_class: [line.course_code for kind, line in rows if kind == "COURSE"]},
                "maxima_rows": []}                      # the redrawn table prints the programme's maxima: nothing to cover
     return buf.getvalue(), derived
 
@@ -624,7 +652,7 @@ def rebuild_skeleton(layout: dict, ref_class: str, lines: list[rs.Line]) -> tupl
             new_subs.append({"y": round(base, 1), "courses": codes, "printed": []})
     c.line(left, Y(bottom), left, Y(top)); c.line(right, Y(bottom), right, Y(top))
     c.showPage(); c.save()
-    derived = {**layout, "rows": new_rows, "subtotals": new_subs, "maxima_rows": [], "label_fixes": {},
+    derived = {**layout, "rows": new_rows, "subtotals": new_subs, "maxima_rows": [], "label_fixes": {}, "general_max_printed": False,
                "courses": {ref_class: [members[0].course_code for kind, _, members in rows if kind == "COURSE"]}}
     return buf.getvalue(), derived
 

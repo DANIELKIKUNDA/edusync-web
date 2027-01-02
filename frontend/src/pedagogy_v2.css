@@ -31,12 +31,12 @@
 .pc-timeline{display:grid;gap:4px}
 .pc-bar{position:relative;height:30px;border-radius:8px;background:var(--es-bg);overflow:hidden}
 .pc-seg{position:absolute;top:0;bottom:0;display:flex;align-items:center;justify-content:center;font-style:normal;overflow:hidden;box-shadow:inset -1px 0 0 var(--es-surface)}
-.pc-seg span{font-size:10.5px;font-weight:800;color:var(--es-ink);white-space:nowrap}
+.pc-seg span{font-size:12px;font-weight:800;color:var(--es-ink);white-space:nowrap}
 .pc-seg-period{background:color-mix(in srgb,var(--es-brand) 22%,var(--es-surface))}
 .pc-seg-exam{background:var(--es-brand)}.pc-seg-exam span{color:#fff}
 .pc-seg-gap{background:repeating-linear-gradient(135deg,var(--es-warn-soft) 0 5px,color-mix(in srgb,var(--es-warn) 35%,var(--es-warn-soft)) 5px 7px)}
 .pc-months{position:relative;height:16px;overflow:hidden}
-.pc-months span{position:absolute;font-size:10.5px;color:var(--es-muted);text-transform:capitalize;transform:translateX(2px)}
+.pc-months span{position:absolute;font-size:12px;color:var(--es-muted);text-transform:capitalize;transform:translateX(2px)}
 .pc-legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--es-muted)}
 .pc-legend span{display:inline-flex;align-items:center;gap:6px}.pc-legend i{display:inline-block;width:14px;height:10px;border-radius:3px}
 .pc-term{display:grid;gap:6px}
@@ -70,12 +70,12 @@
 .pp-course{display:grid;gap:4px}.pp-course b{color:var(--es-ink);font-size:14.5px}
 .pp-course b::before{content:counter(pp) ". ";color:var(--es-muted);font-weight:600}
 .pp-badges{display:flex;gap:4px;flex-wrap:wrap}
-.pp-badges em{font-style:normal;font-size:11px;font-weight:750;padding:2px 8px;border-radius:999px;background:var(--es-bg);color:var(--es-muted)}
+.pp-badges em{font-style:normal;font-size:12px;font-weight:750;padding:2px 8px;border-radius:999px;background:var(--es-bg);color:var(--es-muted)}
 .pp-badges .pp-b-add{background:var(--es-brand-soft);color:var(--es-brand)}.pp-badges .pp-b-mod{background:var(--es-warn-soft);color:var(--es-warn)}
 .pp-inputs{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end}
-.pp-inputs label{display:grid;gap:3px;width:96px;font-size:11.5px;font-weight:700;color:var(--es-muted)}
+.pp-inputs label{display:grid;gap:3px;width:96px;font-size:12px;font-weight:700;color:var(--es-muted)}
 .pp-inputs input[type=number]{min-height:44px;width:100%;box-sizing:border-box;padding:0 10px;border:1px solid var(--es-line);border-radius:10px;font:inherit;font-size:16px;font-weight:700;color:var(--es-ink);text-align:center;background:var(--es-surface)}
-.pp-inputs small{font-weight:600;color:var(--es-muted);font-size:11px}
+.pp-inputs small{font-weight:600;color:var(--es-muted);font-size:12px}
 .pp-check{display:inline-flex!important;grid-auto-flow:column;align-items:center;gap:8px!important;width:auto!important;min-height:44px;font-size:13px!important;color:var(--es-ink)!important}
 .pp-check input{width:20px;height:20px}
 .pp-read{display:flex;gap:6px 14px;flex-wrap:wrap;font-size:13px;color:var(--es-muted)}.pp-read b{color:var(--es-ink)}
@@ -107,6 +107,6 @@
 }
 @media (max-width:600px){
   .pc-seg-exam span{display:none}          /* narrow exam segments: colour + legend say it (no clipped « EX ») */
-  .pc-seg span{font-size:9.5px}
+  .pc-seg span{font-size:12px}
 }
 .pg-tabs{scroll-padding-inline:16px;scroll-behavior:smooth}

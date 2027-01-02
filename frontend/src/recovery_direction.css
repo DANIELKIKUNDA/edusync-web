@@ -6,8 +6,8 @@
 .directionRow{min-width:760px;display:grid;grid-template-columns:minmax(120px,1.4fr) repeat(3,minmax(64px,.7fr)) repeat(3,minmax(110px,1fr)) minmax(64px,.6fr);align-items:center;border-bottom:1px solid #eef2f7}
 .directionRow>*{padding:10px 9px;text-align:right;font-size:12px}
 .directionRow>*:first-child{text-align:left}
-.directionRow.head{background:#f8fafc;color:#64748b;text-transform:uppercase;font-size:10px;font-weight:900}
-.directionRow.head>*{font-size:10px}
+.directionRow.head{background:#f8fafc;color:#64748b;text-transform:uppercase;font-size:12px;font-weight:900}
+.directionRow.head>*{font-size:12px}
 .directionRow.total{background:#ecfdf5;border-top:2px solid #0f766e;border-bottom:0}
 .directionRow.total>*{font-weight:900}
 .directionRow strong{color:#0f766e}
@@ -31,12 +31,12 @@
   .directionReport .kpis{grid-template-columns:1fr 1fr!important;gap:8px!important}.directionReport .kpis article{min-width:0!important;padding:12px 10px!important}.directionReport .kpis b{font-size:16px!important;overflow-wrap:anywhere}
   .directionTable{border:0;overflow:visible;display:grid;gap:9px}.directionRow.head{display:none}
   .directionRow{min-width:0;display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;padding:13px;border:1px solid #e2e8f0;border-radius:14px;background:#fff;box-shadow:0 3px 10px rgba(15,23,42,.035)}
-  .directionRow>*{padding:0;text-align:right;font-size:12px}.directionRow>*:first-child{grid-column:1/-1;font-size:15px;padding-bottom:8px;border-bottom:1px solid #eef2f7}.directionRow>*::before{display:block;font-size:11px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:#64748b}
+  .directionRow>*{padding:0;text-align:right;font-size:12px}.directionRow>*:first-child{grid-column:1/-1;font-size:15px;padding-bottom:8px;border-bottom:1px solid #eef2f7}.directionRow>*::before{display:block;font-size:12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:#64748b}
   .directionRow>*:nth-child(2)::before{content:'Élèves'}.directionRow>*:nth-child(3)::before{content:'À jour'}.directionRow>*:nth-child(4)::before{content:'Pas à jour'}.directionRow>*:nth-child(5)::before{content:'Attendu'}.directionRow>*:nth-child(6)::before{content:'Encaissé'}.directionRow>*:nth-child(7)::before{content:'Reste'}.directionRow>*:nth-child(8)::before{content:'Taux'}
   .directionRow.total{border:1px solid #86d7c5;background:#ecfdf5}
   .directionPupils{border-radius:15px;gap:12px}.directionPupilsTitle>strong{padding:7px 10px;font-size:12px}
-  .directionPupilFilters{position:relative;gap:9px}.directionPupilFilters label{font-size:11px;text-transform:uppercase;letter-spacing:.04em}.directionPupilFilters input,.directionPupilFilters select{min-height:48px;text-transform:none;letter-spacing:normal}
-  .directionPupilTable{border:0;overflow:visible}.directionPupilTable table,.directionPupilTable tbody{display:block;min-width:0}.directionPupilTable thead,.directionPupilTable caption{display:none}.directionPupilTable tr{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;margin-bottom:9px;padding:13px;border:1px solid #e2e8f0;border-radius:14px;background:#fff}.directionPupilTable td{display:block;padding:0;border:0;font-size:12px}.directionPupilTable td:first-child{grid-column:1/-1;padding-bottom:8px;border-bottom:1px solid #eef2f7;font-size:14px}.directionPupilTable td::before{display:block;font-size:11px;margin-bottom:2px;font-weight:800;text-transform:uppercase;color:#64748b}.directionPupilTable td:nth-child(2)::before{content:'Classe'}.directionPupilTable td:nth-child(3)::before{content:'Non réglé'}.directionPupilTable td:nth-child(4)::before{content:'Parent ou tuteur'}.directionDebt{text-align:left}
+  .directionPupilFilters{position:relative;gap:9px}.directionPupilFilters label{font-size:12px;text-transform:uppercase;letter-spacing:.04em}.directionPupilFilters input,.directionPupilFilters select{min-height:48px;text-transform:none;letter-spacing:normal}
+  .directionPupilTable{border:0;overflow:visible}.directionPupilTable table,.directionPupilTable tbody{display:block;min-width:0}.directionPupilTable thead,.directionPupilTable caption{display:none}.directionPupilTable tr{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;margin-bottom:9px;padding:13px;border:1px solid #e2e8f0;border-radius:14px;background:#fff}.directionPupilTable td{display:block;padding:0;border:0;font-size:12px}.directionPupilTable td:first-child{grid-column:1/-1;padding-bottom:8px;border-bottom:1px solid #eef2f7;font-size:14px}.directionPupilTable td::before{display:block;font-size:12px;margin-bottom:2px;font-weight:800;text-transform:uppercase;color:#64748b}.directionPupilTable td:nth-child(2)::before{content:'Classe'}.directionPupilTable td:nth-child(3)::before{content:'Non réglé'}.directionPupilTable td:nth-child(4)::before{content:'Parent ou tuteur'}.directionDebt{text-align:left}
   .directionPagination{justify-content:space-between;gap:8px}.directionPagination button{min-height:44px;flex:1}
 }
 @media(max-width:380px){.directionReport .kpis,.directionRow,.directionPupilTable tr{grid-template-columns:1fr}.directionRow>*:first-child,.directionPupilTable td:first-child{grid-column:1}}
@@ -44,7 +44,7 @@
 /* Rapport de direction — clean header (owner, 2026-11-22). Mobile first, nothing wider than the screen. */
 .dirBar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:end;margin:4px 0 8px}
 .dirBar label{display:grid;gap:4px;min-width:0}
-.dirBar label span{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--es-muted,#64748b)}
+.dirBar label span{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--es-muted,#64748b)}
 .dirBar select,.dirBar input{width:100%;box-sizing:border-box;min-height:44px}
 .dirBar .dirPdf{min-height:44px;padding:0 18px;border:0;border-radius:10px;background:var(--es-brand,#0f4fbf);color:#fff;font:inherit;font-weight:700;cursor:pointer}
 .dirBar .dirPdf:disabled{opacity:.5;cursor:default}

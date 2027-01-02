@@ -27,11 +27,11 @@
 .cs-sections::-webkit-scrollbar{display:none}
 .cs-sections button{flex:0 0 auto;display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 12px;border:1px solid #e4e7ec;border-radius:999px;
   background:#fff;font:inherit;font-size:13px;font-weight:600;color:#344054;cursor:pointer}
-.cs-sections button small{font-size:11px;font-weight:700;color:#667085;background:#f2f4f7;border-radius:999px;padding:1px 6px}
+.cs-sections button small{font-size:12px;font-weight:700;color:#667085;background:#f2f4f7;border-radius:999px;padding:1px 6px}
 .cs-sections button.on{background:#1557d6;border-color:#1557d6;color:#fff}
 .cs-sections button.on small{background:rgba(255,255,255,.22);color:#fff}
 .cs-list{overflow-y:auto;overscroll-behavior:contain;padding:4px 6px 8px}
-.cs-sectionTitle{position:sticky;top:0;z-index:2;padding:10px 8px 4px;background:#fff;font-size:11.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#1557d6}
+.cs-sectionTitle{position:sticky;top:0;z-index:2;padding:10px 8px 4px;background:#fff;font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#1557d6}
 .cs-groupTitle{padding:8px 8px 2px;font-size:12px;font-weight:700;color:#667085}
 .cs-group:has(.cs-groupTitle)+.cs-group:not(:has(.cs-sectionTitle)){margin-top:2px}
 .cs-option{display:flex;align-items:center;gap:10px;min-height:40px;padding:6px 10px;border-radius:9px;cursor:pointer;color:#101828}
@@ -39,7 +39,7 @@
 .cs-option.chosen{background:#eef4ff;color:#1149b8}
 .cs-option.chosen svg{color:#1557d6}
 .cs-optLabel{flex:1;min-width:0;font-size:14px;font-weight:600;display:flex;align-items:center;gap:8px}
-.cs-optLabel em{font-style:normal;font-size:10.5px;font-weight:800;color:#05603a;background:#ecfdf3;padding:1px 7px;border-radius:999px}
+.cs-optLabel em{font-style:normal;font-size:12px;font-weight:800;color:#05603a;background:#ecfdf3;padding:1px 7px;border-radius:999px}
 .cs-option small{font-size:12px;color:#667085;white-space:nowrap}
 .cs-empty{margin:14px 10px;color:#667085;font-size:13.5px}
 
