@@ -47,7 +47,7 @@ SYSTEMIC_FAILURES = 3                        # DELIVERY failures that may indica
 from edusync.shared.messaging.fcm_errors import DEVICE_CODES, OPERATOR_HINT, scope_of  # noqa: E402
 RECIPIENT_CODES = tuple(sorted(DEVICE_CODES | {"SMTP_RECIPIENT_REFUSED", "INVALID_DESTINATION", "NO_VALID_PHONE", "NO_EMAIL_ADDRESS"}))
 PROVIDER_NAME = {'email': {'smtp': 'SMTP (Brevo)', 'fake': 'Simulation'}, 'push': {'fcm': 'Firebase Cloud Messaging', 'fake': 'Simulation', 'mock': 'Simulation'},
-                 'sms': {'orange': 'Orange SMS', 'fake': 'Simulation', 'mock': 'Simulation', 'sandbox': 'Simulation'}}
+                 'sms': {'orange': 'Orange SMS', 'actorhub': 'ACTOR Hub SMS', 'd7': 'D7 Networks SMS', 'twilio': 'Twilio SMS', 'fake': 'Simulation', 'mock': 'Simulation', 'sandbox': 'Simulation'}}
 
 
 def _need(actor: ActorContext, cap: str) -> None:

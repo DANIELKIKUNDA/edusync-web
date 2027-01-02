@@ -96,7 +96,7 @@ class Settings(BaseSettings):
     # for development and tests only and are refused in staging/production (assert_runtime_safe).
     public_app_url: str = "http://localhost:5180"            # base of invitation / recovery links sent by e-mail
     # SMS — Orange Developer SMS API (OAuth v3 client credentials). Secrets come from the environment, never from Git.
-    sms_provider: str = "disabled"                           # disabled | orange | fake
+    sms_provider: str = "disabled"                           # disabled | orange | actorhub | d7 | twilio | fake
     orange_sms_client_id: str = ""
     orange_sms_client_secret: str = ""
     orange_sms_sender_address: str = ""                      # e.g. tel:+2430000 (country sender number of the offer)
@@ -105,6 +105,28 @@ class Settings(BaseSettings):
     orange_sms_dr_secret: str = ""                           # unguessable path segment of the delivery-receipt callback
     orange_sms_dr_allowed_ips: str = ""                      # source IPs given by Orange for delivery receipts (comma list)
     orange_sms_max_tps: float = 5.0                          # documented sending limit: 5 SMS per second
+    # SMS — ACTOR Hub (Kinshasa) SMS API, fixed API key (SMS_ACTORHUB_INTEGRATION.md). The key stays with the
+    # communications worker; the API only needs the sender id and the webhook secret of the delivery receipts.
+    actorhub_sms_api_key: str = ""                           # ahk_live_... (ahk_test_... sandbox: development only)
+    actorhub_sms_sender_id: str = ""                         # approved alphanumeric sender id, e.g. EDUSYNC (Airtel refuses numeric senders)
+    actorhub_sms_api_base: str = "https://api.actorhub.cloud/v1"
+    actorhub_sms_webhook_secret: str = ""                    # whsec_... secret of the signed delivery-receipt webhook
+    actorhub_sms_max_tps: float = 5.0                        # no published quota: 429 + Retry-After are honoured anyway
+    # SMS — D7 Networks SMS API, API token created in the D7 portal (SMS_D7_INTEGRATION.md). The token stays with the
+    # communications worker; the API only needs the sender name and the delivery-report path secret.
+    d7_sms_api_token: str = ""                               # Bearer token of the D7 portal (never in Git)
+    d7_sms_originator: str = ""                              # sender name registered with D7 support, e.g. EDUSYNC
+    d7_sms_api_base: str = "https://api.d7networks.com"
+    d7_sms_dr_secret: str = ""                               # unguessable path segment of the delivery-report callback (24+ chars)
+    d7_sms_max_tps: float = 5.0                              # no published quota: 429 + Retry-After are honoured anyway
+    # SMS — Twilio Programmable Messaging (SMS_TWILIO_INTEGRATION.md). Account SID + Auth Token from the Twilio Console:
+    # the worker sends with them, the API uses the Auth Token only to check the signature of the status callbacks.
+    twilio_sms_account_sid: str = ""                         # AC + 32 hex characters
+    twilio_sms_auth_token: str = ""                          # secret (never in Git)
+    twilio_sms_sender_id: str = ""                           # alphanumeric sender id, e.g. EDUSYNC (no pre-registration for DR Congo)
+    twilio_sms_api_base: str = "https://api.twilio.com"
+    twilio_sms_receipts: bool = True                         # ask Twilio for status callbacks on EDUSYNC_PUBLIC_APP_URL
+    twilio_sms_max_tps: float = 5.0                          # Twilio queues above the account rate; 429 + Retry-After honoured
     # E-mail — standard SMTP (any professional relay); SENT means "accepted by the SMTP server", never DELIVERED.
     email_provider: str = "disabled"                         # disabled | smtp | fake
     smtp_host: str = ""
@@ -197,6 +219,8 @@ class Settings(BaseSettings):
             raise RuntimeError("Fournisseur push simulé interdit hors développement")
         if (self.sms_provider or "disabled").lower() in {"mock", "sandbox", "fake"}:
             raise RuntimeError("Fournisseur SMS simulé interdit hors développement")
+        if (self.sms_provider or "").lower() == "actorhub" and (self.actorhub_sms_api_key or "").strip().startswith("ahk_test_"):
+            raise RuntimeError("Clé ACTOR Hub de test (sandbox) interdite hors développement : elle n'envoie aucun SMS")
         if (self.email_provider or "disabled").lower() == "fake":
             raise RuntimeError("Fournisseur e-mail simulé interdit hors développement")
         if (self.mobile_money_mode or "disabled").lower() == "sandbox":

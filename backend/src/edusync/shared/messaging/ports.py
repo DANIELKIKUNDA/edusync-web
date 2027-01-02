@@ -2,7 +2,7 @@
 
 Business use cases never import a provider: they record a message + recipients and an outbox event in their own
 transaction. The communications worker applies the notification policy and calls these ports after commit.
-Adapters (Orange, SMTP, Firebase) implement them; fakes exist for development and tests only.
+Adapters (Orange, ACTOR Hub, SMTP, Firebase) implement them; fakes exist for development and tests only.
 
 Every adapter classifies its outcome so the worker can decide without knowing the provider:
   SENT                 provider accepted the message and returned a proof (an id) -> delivery SENT
@@ -62,7 +62,9 @@ class EmailContent:
 class SmsProviderPort(Protocol):
     code: str
 
-    async def send_sms(self, *, to_e164: str, body: str) -> SendResult: ...
+    # idempotency_key is stable for one delivery across its retries: a provider that supports it (ACTOR Hub) never
+    # sends the same SMS twice after a timeout; the others ignore it.
+    async def send_sms(self, *, to_e164: str, body: str, idempotency_key: str | None = None) -> SendResult: ...
 
 
 class EmailProviderPort(Protocol):

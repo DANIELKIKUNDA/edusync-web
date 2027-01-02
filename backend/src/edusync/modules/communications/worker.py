@@ -35,7 +35,7 @@ from edusync.modules.communications.parents import tell_parents
 from edusync.shared.infrastructure.heartbeat import beat
 from edusync.shared.messaging import health as provider_health
 from edusync.shared.messaging import ports
-from edusync.shared.messaging.factory import build_email_provider, build_push_provider, build_sms_provider
+from edusync.shared.messaging.factory import build_email_provider, build_push_provider, build_sms_provider, sms_max_tps
 from edusync.shared.messaging.sealing import DELIVERY_SECRET, PUSH_TOKEN, cipher
 
 QUEUE = 'edusync:communications'
@@ -122,7 +122,8 @@ async def _send(cfg, engine, row) -> ports.SendResult | None:
     if ch == 'SMS':
         p = build_sms_provider(cfg)
         row['_provider'] = getattr(p, 'code', None)
-        return await p.send_sms(to_e164=row['destination'], body=row['body']) if p else None
+        # One idempotency key per delivery: a retry after a timeout never sends (nor bills) the same SMS twice.
+        return await p.send_sms(to_e164=row['destination'], body=row['body'], idempotency_key=f"edusync-delivery-{row['id']}") if p else None
     if ch == 'EMAIL':
         p = build_email_provider(cfg)
         row['_provider'] = getattr(p, 'code', None)
@@ -211,7 +212,8 @@ def _cancel(engine, row, token, reason: str) -> str:
 
 
 class SmsThrottle:
-    """Orange documents 5 SMS per second: at most cfg.orange_sms_max_tps sends per second from one worker process."""
+    """At most N sends per second from one worker process (Orange documents 5 SMS per second; ACTOR Hub publishes no
+    quota and answers 429 + Retry-After): see factory.sms_max_tps."""
     def __init__(self, tps: float):
         self.interval = 1.0 / max(0.1, tps)
         self.last = 0.0
@@ -306,7 +308,7 @@ def run():
     cfg = Settings()
     r = redis.Redis.from_url(cfg.redis_url, decode_responses=True, socket_connect_timeout=3, socket_timeout=3)
     engine = create_engine(worker_url(cfg), pool_pre_ping=True, pool_recycle=1800)
-    throttle = SmsThrottle(cfg.orange_sms_max_tps)
+    throttle = SmsThrottle(sms_max_tps(cfg))
     last_receipts = 0.0
     last_health = -1e9
     last_parents = 0.0

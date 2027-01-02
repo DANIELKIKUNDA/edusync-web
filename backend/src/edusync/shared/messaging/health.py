@@ -3,6 +3,7 @@ provider secrets). A check never sends a message:
   * e-mail (SMTP, e.g. Brevo): TCP connect + STARTTLS/TLS + AUTH, then QUIT;
   * push (FCM HTTP v1): an OAuth2 access token is obtained with the service account (proves the key and the project);
   * SMS (Orange): an OAuth2 token is obtained with the client credentials.
+  * SMS (ACTOR Hub): an authenticated read of a message id that cannot exist (no SMS sent, nothing debited).
 The snapshot (Redis `edusync:messaging:health`, 1 h) carries only non-secret facts: provider, environment, host, port,
 security, whether a sender / username is configured, credential source, Firebase project id, outcome, latency,
 sanitized error code. Never a password, a key, a token or a recipient.
@@ -41,8 +42,17 @@ def describe(cfg) -> dict:
         "push": {"provider": _kind(cfg.push_provider),
                  "credential_source": "json" if (cfg.fcm_service_account_json or "").strip() else "file" if fcm_file else None,
                  "credential_file_readable": bool(fcm_file) and os.path.isfile(fcm_file) and os.access(fcm_file, os.R_OK)},
-        "sms": {"provider": _kind(cfg.sms_provider), "client_configured": bool(cfg.orange_sms_client_id and cfg.orange_sms_client_secret),
-                "sender_configured": bool(cfg.orange_sms_sender_address)},
+        "sms": ({"provider": "actorhub", "client_configured": bool(getattr(cfg, "actorhub_sms_api_key", "")),
+                 "sender_configured": bool(getattr(cfg, "actorhub_sms_sender_id", ""))}
+                if _kind(cfg.sms_provider) == "actorhub" else
+                {"provider": "d7", "client_configured": bool(getattr(cfg, "d7_sms_api_token", "")),
+                 "sender_configured": bool(getattr(cfg, "d7_sms_originator", ""))}
+                if _kind(cfg.sms_provider) == "d7" else
+                {"provider": "twilio", "client_configured": bool(getattr(cfg, "twilio_sms_account_sid", "") and getattr(cfg, "twilio_sms_auth_token", "")),
+                 "sender_configured": bool(getattr(cfg, "twilio_sms_sender_id", ""))}
+                if _kind(cfg.sms_provider) == "twilio" else
+                {"provider": _kind(cfg.sms_provider), "client_configured": bool(cfg.orange_sms_client_id and cfg.orange_sms_client_secret),
+                 "sender_configured": bool(cfg.orange_sms_sender_address)}),
     }
 
 

@@ -26,7 +26,7 @@ réservation des crédits SMS                         envoi : port fournisseur (
 
 | Port (`edusync/shared/messaging/ports.py`) | Adaptateur réel | Simulation (dev/tests uniquement) |
 |---|---|---|
-| `SmsProviderPort.send_sms` | `OrangeSmsProvider` (`sms_orange.py`, httpx.AsyncClient) | `FakeSmsProvider` |
+| `SmsProviderPort.send_sms` | `OrangeSmsProvider` (`sms_orange.py`), `ActorHubSmsProvider` (`sms_actorhub.py`), `D7SmsProvider` (`sms_d7.py`), `TwilioSmsProvider` (`sms_twilio.py`), httpx.AsyncClient | `FakeSmsProvider` |
 | `EmailProviderPort.send_email` | `SmtpEmailProvider` (`email_smtp.py`, aiosmtplib + `EmailMessage`) | `FakeEmailProvider` |
 | `PushProviderPort.send_push` | `FcmPushProvider` (`push_fcm.py`, firebase-admin) | `FakePushProvider` |
 
@@ -101,5 +101,5 @@ notification restent valides même si les fournisseurs sont indisponibles (outbo
 
 ## 9. Documents liés
 
-SMS_ORANGE_INTEGRATION.md · SMS_WALLET_MODEL.md · PUSH_FCM_INTEGRATION.md · EMAIL_TRANSACTIONAL_INTEGRATION.md ·
+SMS_ORANGE_INTEGRATION.md · SMS_ACTORHUB_INTEGRATION.md · SMS_D7_INTEGRATION.md · SMS_TWILIO_INTEGRATION.md · SMS_WALLET_MODEL.md · PUSH_FCM_INTEGRATION.md · EMAIL_TRANSACTIONAL_INTEGRATION.md ·
 EXTERNAL_MESSAGING_SECURITY_REVIEW.md · EXTERNAL_MESSAGING_CERTIFICATION.md.
