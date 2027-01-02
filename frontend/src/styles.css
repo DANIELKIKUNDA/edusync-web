@@ -609,7 +609,9 @@ button.sj-row{cursor:pointer}
 @media (max-width:640px){.ob-panel li{flex-wrap:wrap}.ob-panel .ob-actions{width:100%;flex-wrap:wrap}.ob-panel .ob-actions button{min-height:44px;flex:1 1 130px}}
 @media (max-width:640px){.ob-chip{min-height:34px;padding:0 10px;font-size:12px}.ob-sheet{align-items:flex-end;padding:0}.ob-sheet>div{width:100%;max-height:85vh;border-radius:20px 20px 0 0}}
 /* Monthly recovery: months, then one band per non-monthly fee (owner report 2026-11-08). */
-.recoveryRow{grid-template-columns:200px 80px 75px 85px repeat(5,130px) 70px;min-width:1255px}
+/* 2027-01-02: « Reste » and « Taux » were outside the screen of a laptop (1366 px); the columns now share the width. */
+.recoveryRow{grid-template-columns:minmax(130px,1.6fr) 98px 72px 78px repeat(5,minmax(112px,1fr)) 66px;min-width:1004px}
+small{font-size:max(12px,.84em)}
 .recoveryRow>*:first-child{white-space:normal;line-height:1.3}
 .recoveryRow.recoveryBand>b{grid-column:1/-1;text-align:left;background:#f9fafb;color:#475467;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
 /* Personnel cards open the filtered directory (owner, 2026-11-16) */

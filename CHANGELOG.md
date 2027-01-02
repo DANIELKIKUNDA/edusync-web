@@ -30,6 +30,7 @@ seulement comme « compilation » pour le support.
 - **Abonnements** : une même période ne peut plus être facturée deux fois, même à la main.
 - **Bulletins** : des cotes d'examen étaient cachées sous les barres du modèle de l'État dans une vingtaine de classes ; la commune chevauchait son étiquette en 7e et 8e ; les maxima généraux de la 8e étaient imprimés deux fois.
 - **Lisibilité** : sur ordinateur, plus aucun texte de moins de 12 pixels.
+- **Recouvrement** : sur un ordinateur portable, le suivi mensuel montre le reste et le taux sans faire glisser le tableau.
 
 ## [1.70.1] - 2027-01-02
 
